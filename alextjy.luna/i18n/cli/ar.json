@@ -189,5 +189,10 @@
   "Window plugin": "ملحق النوافذ",
   "{0} MiB available": "المتاح {0} MiB",
   "{0} · Check compatibility with Omarchy 4.x.": "{0} · تحقق من التوافق مع Omarchy 4.x.",
-  "Hyprland build mismatch. Restart Hyprland and run ./luna install.": "إصدار بناء Hyprland غير مطابق. أعد تشغيل Hyprland وشغّل ‎./luna install."
+  "Hyprland build mismatch. Restart Hyprland and run ./luna install.": "إصدار بناء Hyprland غير مطابق. أعد تشغيل Hyprland وشغّل ‎./luna install.",
+  "File chooser registration already in use at {0}": "تسجيل أداة اختيار الملفات قيد الاستخدام بالفعل في {0}",
+  "Check for a newer theme release": "التحقق من وجود إصدار أحدث للسمة",
+  "Theme or update preferences changed. Check again.": "تغيّرت السمة أو تفضيلات التحديث. أعد التحقق.",
+  "Could not check for theme updates.": "تعذّر التحقق من وجود تحديثات للسمة.",
+  "Theme update available: {0}": "يتوفر تحديث للسمة: {0}"
 }

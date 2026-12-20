@@ -12,7 +12,7 @@ Omarchy XP brings the blue Windows XP Luna desktop to Omarchy 4.x. Press **Super
 
 ## Install
 
-Open a terminal in an unlocked Omarchy session as your usual user. Until the first stable release, the installer defaults to **v1.6.0-rc.1**. It checks the source archive against its SHA-256 checksum and builds locally. If dependencies are missing, review and run the suggested pacman command, then retry.
+Open a terminal in an unlocked Omarchy session as your usual user. Until the first stable release, the installer defaults to **v1.6.0-rc.2**. It checks the source archive against its SHA-256 checksum and builds locally. If dependencies are missing, review and run the suggested pacman command, then retry.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/alextjy/Omarchy-XP/main/install.sh | bash

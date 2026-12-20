@@ -28,12 +28,12 @@ curl -fsSLo install.sh https://raw.githubusercontent.com/alextjy/Omarchy-XP/main
 Review the file, then run it from that directory. This example installs the desktop and skips the boot image rebuild.
 
 ```bash
-bash install.sh --version 1.6.0-rc.1 --desktop-only
+bash install.sh --version 1.6.0-rc.2 --desktop-only
 ```
 
 | Option | Effect |
 | --- | --- |
-| `--version 1.6.0-rc.1` | Select a release by version, omitting the leading v. The default is pinned to this RC until the first stable release. |
+| `--version 1.6.0-rc.2` | Select a release by version, omitting the leading v. The default is pinned to this RC until the first stable release. |
 | `--desktop-only` | Install the desktop components without updating the boot image. |
 | `--non-interactive` | Check sudo access for boot changes without prompting. The check fails if authorization is required and unavailable. |
 
@@ -41,7 +41,7 @@ The installer verifies the downloaded archive against SHA-256 checksums. A full 
 
 ### Offline installation
 
-1. Prepare the [dependencies](#requirements) and a local checkout. Alternatively, download `omarchy-xp-1.6.0-rc.1.tar.gz` and `SHA256SUMS` from the same [GitHub release](https://github.com/alextjy/Omarchy-XP/releases).
+1. Prepare the [dependencies](#requirements) and a local checkout. Alternatively, download `omarchy-xp-1.6.0-rc.2.tar.gz` and `SHA256SUMS` from the same [GitHub release](https://github.com/alextjy/Omarchy-XP/releases).
 2. For a release archive, place both files in one directory. Run `sha256sum -c SHA256SUMS --ignore-missing` there and check for an OK result for that archive before extracting it. If verification fails, download both files again.
 3. From the extracted source directory or checkout, run `./luna install` for a full installation or `./luna install --desktop-only` for the desktop alone. Use the same command to rebuild after upgrading Hyprland.
 4. Press Super to open Start. Run `omarchy-xp doctor` to check your installation.
@@ -55,7 +55,7 @@ Open **Omarchy XP Theme Settings → About and diagnostics** to see the version 
 | `omarchy-xp doctor` | Check the installed components and session. |
 | `omarchy-xp doctor --json` | Read the results from a script. |
 | `omarchy-xp update` | Update to the default release. |
-| `omarchy-xp update --version 1.6.0-rc.1` | Select a specific release. |
+| `omarchy-xp update --version 1.6.0-rc.2` | Select a specific release. |
 | `omarchy-xp rollback` | Return to the previous version when available. |
 | `omarchy-xp uninstall` | Remove XP and restore the settings it managed. |
 

@@ -22,10 +22,10 @@ class ReleaseTests(unittest.TestCase):
         command.write_text("""#!/bin/bash
 set -eu
 while [[ $1 != -o ]]; do shift; done
-url=$3
+url=${!#}
 case ${url##*/} in
-  latest) echo -n 404 ;;
-  *) cp "$HOME/${url##*/}" "$2"; echo -n 200 ;;
+  latest) echo -n "${url%/latest}${TEST_REDIRECT:-}" ;;
+  *) cp "$HOME/${url##*/}" "$2" ;;
 esac
 """)
         command.chmod(0o755)
@@ -52,11 +52,15 @@ esac
         return result
 
     def test_default_and_explicit_update(self):
-        self.package("1.6.0-rc.1")
+        self.package("1.6.0-rc.2")
         result = self.invoke("bash", ROOT / "install.sh", "--desktop-only")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("received install --desktop-only", result.stdout)
         self.package("1.7.0")
+        self.env["TEST_REDIRECT"] = "/tag/v1.7.0"
+        self.assertIn("1.7.0", self.invoke(ROOT / "luna", "update").stdout)
+        self.env["TEST_REDIRECT"] = "/unexpected"
+        self.assertNotEqual(self.invoke(ROOT / "luna", "update").returncode, 0)
         result = self.invoke(ROOT / "luna", "update", "--version", "v1.7.0", "--non-interactive")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("received install --non-interactive", result.stdout)

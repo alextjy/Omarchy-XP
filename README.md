@@ -12,7 +12,7 @@ Omarchy XP 把 Windows XP 的蓝色 Luna 桌面带到 Omarchy 4.x。按 **Super*
 
 ## 安装与卸载
 
-在已解锁的 Omarchy 会话中，以当前用户打开终端。首次稳定版发布前，安装脚本默认下载 **v1.6.0-rc.1**，校验 SHA-256 后在本机编译。缺少依赖时，按提示核对并运行 pacman 命令，再重试安装。
+在已解锁的 Omarchy 会话中，以当前用户打开终端。首次稳定版发布前，安装脚本默认下载 **v1.6.0-rc.2**，校验 SHA-256 后在本机编译。缺少依赖时，按提示核对并运行 pacman 命令，再重试安装。
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/alextjy/Omarchy-XP/main/install.sh | bash

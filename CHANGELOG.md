@@ -1,5 +1,10 @@
 # 版本记录 · Changelog
 
+## v1.6.0-rc.2
+
+- 一键安装与更新通过 GitHub 发布页选择版本，解决共享网络中匿名 API 配额耗尽时的下载错误。RC1 用户可运行 `omarchy-xp update --version 1.6.0-rc.2`。
+- Install and update now follow GitHub’s public release redirect to avoid anonymous API rate limits. On RC1, run `omarchy-xp update --version 1.6.0-rc.2`.
+
 ## v1.6.0-rc.1
 
 候选版 · Release candidate

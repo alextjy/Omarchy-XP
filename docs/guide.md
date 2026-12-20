@@ -16,7 +16,7 @@
 
 ### 在线安装
 
-在已解锁的 Omarchy 4.x 桌面打开终端，用当前用户运行。在线安装需要 curl 和 Python 3.11 以上版本。首次稳定版发布前，引导脚本默认下载固定的候选版 v1.6.0-rc.1，按 `SHA256SUMS` 校验源码包的 SHA-256，再在本机编译。
+在已解锁的 Omarchy 4.x 桌面打开终端，用当前用户运行。在线安装需要 curl 和 Python 3.11 以上版本。首次稳定版发布前，引导脚本默认下载固定的候选版 v1.6.0-rc.2，按 `SHA256SUMS` 校验源码包的 SHA-256，再在本机编译。
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/alextjy/Omarchy-XP/main/install.sh | bash
@@ -29,12 +29,12 @@ curl -fsSLo install.sh https://raw.githubusercontent.com/alextjy/Omarchy-XP/main
 ```
 
 ```bash
-bash install.sh --version 1.6.0-rc.1 --desktop-only
+bash install.sh --version 1.6.0-rc.2 --desktop-only
 ```
 
 `bash install.sh` 的三个选项可分别使用，也可组合。`--version` 接受去掉前缀 v 的版本号，`--desktop-only` 跳过启动镜像更新，`--non-interactive` 让启动组件的 sudo 预检跳过密码提示。若需要授权但当前没有有效凭据，预检会失败。缺少依赖时，核对安装器列出的 pacman 命令，补齐后重试。
 
-也可从 [GitHub Releases](https://github.com/alextjy/Omarchy-XP/releases) 下载同一版本的 `omarchy-xp-1.6.0-rc.1.tar.gz` 和 `SHA256SUMS`。把两者放在同一目录，运行 `sha256sum -c SHA256SUMS --ignore-missing`，确认该包校验成功后再解压。校验失败时重新下载这两个文件。离线机器需提前备齐依赖。
+也可从 [GitHub Releases](https://github.com/alextjy/Omarchy-XP/releases) 下载同一版本的 `omarchy-xp-1.6.0-rc.2.tar.gz` 和 `SHA256SUMS`。把两者放在同一目录，运行 `sha256sum -c SHA256SUMS --ignore-missing`，确认该包校验成功后再解压。校验失败时重新下载这两个文件。离线机器需提前备齐依赖。
 
 ### 安装或更新
 
@@ -65,7 +65,7 @@ bash install.sh --version 1.6.0-rc.1 --desktop-only
 | `omarchy-xp doctor` | 检查当前安装和运行环境 |
 | `omarchy-xp doctor --json` | 输出供脚本读取的诊断结果 |
 | `omarchy-xp update` | 使用默认发行版本更新 |
-| `omarchy-xp update --version 1.6.0-rc.1` | 指定要安装的版本 |
+| `omarchy-xp update --version 1.6.0-rc.2` | 指定要安装的版本 |
 | `omarchy-xp rollback` | 有可用的上次版本时，撤回最近一次更新 |
 
 只更新桌面时使用 `omarchy-xp update --desktop-only`。若安装器提示上次启动镜像操作中断，请从源码目录运行完整的 `./luna install` 恢复。

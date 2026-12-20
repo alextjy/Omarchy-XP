@@ -5,7 +5,6 @@ install_luna_release() {
 python3 -B - "$@" <<'PY'
 import argparse
 import hashlib
-import json
 import os
 from pathlib import Path
 import re
@@ -13,7 +12,7 @@ import subprocess
 import tarfile
 import tempfile
 
-repo = "alextjy/Omarchy-XP"
+releases = "https://github.com/alextjy/Omarchy-XP/releases"
 language_file = Path(os.environ.get("OMARCHY_LANGUAGE_FILE") or
                      Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "omarchy/language")
 try:
@@ -26,16 +25,14 @@ def message(en, cn, tw):
     return {"zh-CN": cn, "zh-TW": tw}.get(language, en)
 
 
-def fetch(url, target, *, latest=False):
-    status = subprocess.check_output([
-        "curl", "-sSL", "--proto", "=https", "--proto-redir", "=https", "--retry", "3",
-        "--connect-timeout", "15", "--max-time", "300", "-w", "%{http_code}", "-o", target, url
-    ], text=True)
-    if latest and status == "404":
-        return False
-    if status != "200":
-        raise ValueError(f"HTTP {status} {url}")
-    return True
+def fetch(url, target, *, headers_only=False):
+    command = [
+        "curl", "-qfsSL", "--proto", "=https", "--proto-redir", "=https", "--retry", "3",
+        "--connect-timeout", "15", "--max-time", "300", "-o", target,
+    ]
+    if headers_only:
+        command.extend(["--head", "-w", "%{url_effective}"])
+    return subprocess.check_output([*command, url], text=True)
 
 
 def install(directory):
@@ -46,16 +43,17 @@ def install(directory):
     args = parser.parse_args()
     version = args.version
     if version is None:
-        metadata = directory / "latest.json"
-        if fetch(f"https://api.github.com/repos/{repo}/releases/latest", metadata, latest=True):
-            version = json.loads(metadata.read_text())["tag_name"]
+        # GitHub redirects to the list when only prereleases exist.
+        latest = fetch(releases + "/latest", os.devnull, headers_only=True)
+        if latest.rstrip("/") == releases:
+            version = "1.6.0-rc.2"
         else:
-            version = "1.6.0-rc.1"
+            version = latest.removeprefix(releases + "/tag/")
     version = version.removeprefix("v")
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:-rc\.[0-9]+)?", version):
         raise ValueError(message("Invalid version", "版本号无效", "版本號無效"))
     print(message("Downloading Omarchy XP", "正在下载 Omarchy XP", "正在下載 Omarchy XP"), version, flush=True)
-    base = f"https://github.com/{repo}/releases/download/v{version}"
+    base = f"{releases}/download/v{version}"
     name = "omarchy-xp-" + version
     archive = directory / (name + ".tar.gz")
     sums = directory / "SHA256SUMS"

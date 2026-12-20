@@ -126,10 +126,6 @@ void Explorer::buildMenus() {
     newFolder->setToolTip(tr("New Folder") + " (Ctrl+Shift+N)");
     newMenu->addAction(newFolder);
     newMenu->addAction(command(tr("&Text Document"), "text", {}, [this] { create(false); }));
-    auto *newVolume = command(tr("VeraCrypt volume…"), "veracrypt", {}, [this] {
-        manageVolumes(VeraCrypt::Action::Create);
-    });
-    newMenu->addAction(newVolume);
     file->addAction(command(tr("New &Window"), "computer", QKeySequence::New, [this] { newWindow(current.path); }));
     file->addSeparator();
     file->addActions({openAction, quickView, restoreAction, emptyBinAction, shortcutAction, deleteAction, renameAction, propertyAction});
@@ -239,28 +235,7 @@ void Explorer::buildMenus() {
     connect(bookmarks, &QMenu::aboutToShow, this, [this, bookmarks] { favorites(bookmarks); });
     tools->addAction(search);
     tools->addActions({archives, createArchiveAction, extractHereAction, extractAction});
-    veraCrypt = command("VeraCrypt", "veracrypt", {}, [this] {
-        const auto items = selected();
-        const bool volume = current.folder() && items.size() == 1 && items.first().icon == "veracrypt";
-        manageVolumes(VeraCrypt::Action::Panel, volume ? selectedPaths() : QStringList());
-    });
-    veraCrypt->setToolTip(tr("VeraCrypt Control Panel"));
-    volumeMenu = tools->addMenu(art("veracrypt"), "VeraCrypt");
-    volumeMenu->setObjectName("volumeMenu");
-    volumeMenu->addAction(art("veracrypt"), tr("VeraCrypt Control Panel"), veraCrypt, &QAction::trigger);
-    volumeMenu->addAction(newVolume);
-    openVolume = command(tr("Mount and open with VeraCrypt…"), "opened", {}, [this] {
-        manageVolumes(VeraCrypt::Action::Open, selectedPaths());
-    });
-    volumeMenu->addAction(openVolume);
-    volumeMenu->addSeparator();
-    addNewVolume = command(tr("Add to new encrypted volume…"), "add", {}, [this] {
-        manageVolumes(VeraCrypt::Action::Create, selectedPaths());
-    });
-    addExistingVolume = command(tr("Add to existing encrypted volume…"), "copyto", {}, [this] {
-        manageVolumes(VeraCrypt::Action::Add, selectedPaths());
-    });
-    volumeMenu->addActions({addNewVolume, addExistingVolume});
+    buildPrivacyMenu(tools);
     tools->addAction(compressAction);
     sendFiles = command("LocalSend", "networkdrive", {}, [this] {
         const auto paths = current.folder() ? selectedPaths() : QStringList{};
@@ -579,7 +554,7 @@ void Explorer::contextMenu(QAbstractItemView *source, const QPoint &point) {
                 menu.addAction(quickView);
             if (compressAction->isEnabled())
                 menu.addAction(compressAction);
-            if (entry.file.isDir()) {
+            if (entry.file.isDir() && !entry.disk()) {
                 menu.addAction(tr("Open in New Tab"), this, [this, entry] { openTab(entry.path()); });
                 menu.addAction(tr("Open in New Window"), this, [this, entry] { newWindow(entry.path()); });
             } else if (entry.file.isFile() && selected().size() == 1)
@@ -587,7 +562,7 @@ void Explorer::contextMenu(QAbstractItemView *source, const QPoint &point) {
             if ((entry.disk() || entry.file.isDir()) && selected().size() == 1)
                 menu.addActions({diskTree, moleMenuEntry()});
             if (current.folder() || entry.disk())
-                menu.addMenu(volumeMenu);
+                menu.addMenu(privacyMenu);
             if (current.searching())
                 menu.addAction(tr("Open Containing Folder"), this, [this, entry] {
                     navigate({entry.file.path()}, -1, entry.path());
@@ -620,10 +595,15 @@ void Explorer::contextMenu(QAbstractItemView *source, const QPoint &point) {
                 send->addAction(art("archive"), tr("Compressed (zipped) Folder"), this, [this] {
                     createArchive(".zip");
                 });
-                for (const auto &drive : std::as_const(disks))
+                for (const auto &drive : std::as_const(disks)) {
+                    // Encrypted destinations require a pinned mount. Use the
+                    // dedicated Add actions instead of a path-only transfer.
+                    if (!drive.encryptedDevice.isEmpty())
+                        continue;
                     for (const auto &path : drive.mounts)
                         send->addAction(art(drive.icon), drive.name + " " + path, this,
                                         [this, path] { transfer(selectedPaths(), path, Action::Copy); });
+                }
                 menu.addSeparator();
                 menu.addActions({cutAction, copyAction, copyPath});
                 if (entry.file.isDir() && pasteAction->isEnabled())
@@ -649,7 +629,7 @@ void Explorer::contextMenu(QAbstractItemView *source, const QPoint &point) {
         if (trash)
             menu.addAction(emptyBinAction);
         else
-            menu.addMenu(volumeMenu);
+            menu.addMenu(privacyMenu);
         if (current.folder()) {
             menu.addActions({diskTree, moleMenuEntry()});
             menu.addSeparator();
@@ -763,8 +743,8 @@ void Explorer::copyTo(bool moving) {
         transfer(selectedPaths(), input->text(), moving ? Action::Move : Action::Copy);
 }
 
-int Explorer::runVeraCrypt(VeraCrypt::Action action, const QString &folder, const QStringList &paths) {
-    auto target = VeraCrypt::show(nullptr, action, folder, paths);
+int Explorer::runPrivacy(Privacy::Action action, const QString &folder, const QStringList &paths) {
+    auto target = Privacy::show(nullptr, action, folder, paths);
     if (target.folder.isEmpty())
         return 0;
     auto *window = new Explorer(target.folder);
@@ -775,15 +755,15 @@ int Explorer::runVeraCrypt(VeraCrypt::Action action, const QString &folder, cons
     return QApplication::exec();
 }
 
-void Explorer::manageVolumes(VeraCrypt::Action action, const QStringList &paths) {
+void Explorer::managePrivacy(Privacy::Action action, const QStringList &paths) {
     if (busy)
         return;
     const auto folder = current.folder() ? current.path : QDir::homePath();
-    useVolume(VeraCrypt::show(this, action, folder, paths));
+    useVolume(Privacy::show(this, action, folder, paths));
     updateDrives();
 }
 
-void Explorer::useVolume(const VeraCrypt::Destination &target) {
+void Explorer::useVolume(const Files::MountedDestination &target) {
     if (target.folder.isEmpty())
         return;
     if (current.path != target.folder || current.searching())
@@ -793,7 +773,7 @@ void Explorer::useVolume(const VeraCrypt::Destination &target) {
 }
 
 void Explorer::transfer(const QStringList &paths, const QString &target, Action action,
-                        const VeraCrypt::Destination *volume) {
+                        const Files::MountedDestination *volume) {
     if (!QFileInfo(target).isDir()) {
         warning(tr("Invalid destination."));
         return;

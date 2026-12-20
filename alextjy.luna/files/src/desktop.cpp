@@ -44,7 +44,11 @@ static QByteArray thumbnail(const Entry &entry) {
 int desktopAction(const QString &action, const QStringList &arguments) {
     const QString desktop = QDir::home().filePath("Desktop");
     if (action == "volumeNew" && arguments.isEmpty())
-        return Explorer::runVeraCrypt(VeraCrypt::Action::Create, desktop);
+        return Explorer::runPrivacy(VeraCrypt::Action::Create, desktop);
+    if (action == "vaultNew" && arguments.isEmpty())
+        return Explorer::runPrivacy(Cryptomator::Action::Create, desktop);
+    if (action == "privacyPanel" && arguments.isEmpty())
+        return Explorer::runPrivacy({}, desktop);
     if (arguments.isEmpty())
         return 1;
     auto paths = arguments;
@@ -77,12 +81,26 @@ int desktopAction(const QString &action, const QStringList &arguments) {
             if (QFileInfo(path).path() != desktop || !Files::validName(QFileInfo(path).fileName()))
                 return 1;
         }
-        if (action == "volumeOpen" && paths.size() == 1)
-            return Explorer::runVeraCrypt(VeraCrypt::Action::Open, desktop, paths);
-        if (action == "volumeCreate")
-            return Explorer::runVeraCrypt(VeraCrypt::Action::Create, desktop, paths);
-        if (action == "volumeAdd")
-            return Explorer::runVeraCrypt(VeraCrypt::Action::Add, desktop, paths);
+        if (action == "openFolder" && paths.size() == 1 && QFileInfo(paths.first()).isDir()) {
+            if (Privacy::isVaultFolder(paths.first()))
+                return Explorer::runPrivacy(Cryptomator::Action::Open, desktop, paths);
+            return QProcess::startDetached("xdg-open", paths) ? 0 : 1;
+        }
+        static const QMap<QString, Privacy::Action> privacyActions{
+            {"privacyPanel", {}}, {"agePanel", Age::Action::Panel},
+            {"vaultPanel", Cryptomator::Action::Panel}, {"volumePanel", VeraCrypt::Action::Panel},
+            {"ageEncrypt", Age::Action::Encrypt},
+            {"ageDecrypt", Age::Action::Decrypt}, {"ageInspect", Age::Action::Inspect},
+            {"vaultCreate", Cryptomator::Action::Create}, {"vaultAdd", Cryptomator::Action::Add},
+            {"volumeCreate", VeraCrypt::Action::Create}, {"volumeAdd", VeraCrypt::Action::Add}};
+        if (auto it = privacyActions.constFind(action); it != privacyActions.cend())
+            return Explorer::runPrivacy(it.value(), desktop, paths);
+        if (paths.size() == 1) {
+            if (action == "vaultOpen")
+                return Explorer::runPrivacy(Cryptomator::Action::Open, desktop, paths);
+            if (action == "volumeOpen")
+                return Explorer::runPrivacy(VeraCrypt::Action::Open, desktop, paths);
+        }
         if (action.startsWith("archive"))
             return ArchiveDialog::desktop(action, paths);
         if (action == "thumbnails") {
@@ -189,7 +207,9 @@ int watchDesktop(Language &language) {
             links.append(QJsonObject{{"path", path}, {"name", locationName(path)}, {"icon", locationIcon(path, icons)}});
         const QJsonObject snapshot{{"favorites", links}, {"full", hasTrash()}, {"folderIcons", icons},
                                    {"archiveExtensions", QJsonArray::fromStringList(Archives::extensions())},
-                                   {"volumeExtensions", QJsonArray::fromStringList(VeraCrypt::extensions)}};
+                                   {"volumeExtensions", QJsonArray::fromStringList(VeraCrypt::extensions)},
+                                   {"ageExtensions", QJsonArray::fromStringList(Age::extensions)},
+                                   {"vaultMarkers", QJsonArray::fromStringList(Cryptomator::markers)}};
         const auto data = QJsonDocument(snapshot).toJson(QJsonDocument::Compact);
         if (data != last) {
             puts(data.constData());

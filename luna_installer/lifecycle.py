@@ -93,7 +93,7 @@ def rollback(desktop, installed, info):
         installed.save(info)
     uninstall_boot(record, attempt)
     desktop.deactivate(record, attempt)
-    for key in ("mole", "packages"):
+    for key in ("mole", "packages", "bundles"):
         if key in info:
             previous[key] = info[key]
     installed.save(previous)

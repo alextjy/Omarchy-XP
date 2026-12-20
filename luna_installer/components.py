@@ -2,12 +2,17 @@
 import os
 from pathlib import Path
 import shutil
+import subprocess
 import tempfile
 
-from . import digest, run, tr
+from . import cryptomator, digest, run, tr
 
 
-packages = {"clamav": "clamav", "syncthing": "syncthing", "veracrypt": "veracrypt"}
+packages = {
+    "clamav": "clamav", "syncthing": "syncthing", "veracrypt": "veracrypt",
+    "age": "age", "age-keygen": "age", "age-inspect": "age",
+}
+component_names = (*packages, "mole", *cryptomator.releases)
 
 
 def package_stamp(database, name, version):
@@ -21,6 +26,10 @@ def installed_packages():
     return dict(line.split(" ", 1) for line in run("pacman", "-Q", capture=True).splitlines())
 
 
+def user_path(home):
+    return os.pathsep.join((*os.get_exec_path(), str(home / ".local/bin"), str(home / "bin")))
+
+
 class Components:
     def __init__(self, journal):
         self.journal = journal
@@ -30,7 +39,7 @@ class Components:
         mole = self.mole
         home = self.journal.home
         state = self.journal.state
-        paths = os.pathsep.join((os.environ.get("PATH", ""), str(home / ".local/bin"), str(mole)))
+        paths = os.pathsep.join((user_path(home), str(mole)))
         if any(shutil.which(command, path=paths) for command in ("mole", "mo")):
             return
         if mole.exists() or mole.is_symlink() or state.resolve() != state:
@@ -64,7 +73,12 @@ class Components:
         if name == "mole":
             self.install_mole(info)
             return
+        if name in cryptomator.releases:
+            cryptomator.install(self.journal, info, name, user_path(self.journal.home))
+            return
         target = packages[name]
+        if target == "age" and shutil.which(name, path=user_path(self.journal.home)):
+            return
         before = installed_packages()
         if target in before:
             return
@@ -85,6 +99,7 @@ class Components:
             self.journal.save(info)
 
     def uninstall(self, info):
+        cryptomator.uninstall(self.journal, info)
         if "mole" in info:
             self.journal.restore({"original": {}, "changes": info["mole"]})
         tracked = info.get("packages", {})
@@ -102,8 +117,15 @@ class Components:
                 if package_stamp(database, name, installed[name]) != tracked[name]:
                     continue
                 details = run("pacman", "-Qii", "--", name, capture=True, LC_ALL="C")
-                if "[modified]" not in details:
-                    remove.append(name)
+                if "[modified]" in details:
+                    continue
+                # -Qii only covers backup files. Also keep packages whose
+                # executables or other files have been replaced in place.
+                try:
+                    run("pacman", "-Qkk", "--", name, capture=True)
+                except subprocess.CalledProcessError:
+                    continue
+                remove.append(name)
             if not remove:
                 break
             run("sudo", "pacman", "-R", "--noconfirm", "--", *remove)

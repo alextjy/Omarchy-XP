@@ -1,4 +1,4 @@
-"""Install the directory, archive and encrypted volume handlers for a Luna session."""
+"""Install the directory, archive, encrypted volume and vault handlers for a Luna session."""
 import json
 import os
 from pathlib import Path

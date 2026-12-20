@@ -91,6 +91,9 @@ int main(int argc, char **argv) {
     parser.addOption({"updates", QObject::tr("Open the Luna package manager")});
     parser.addOption({"check-updates", QObject::tr("Refresh the Start menu update count")});
     parser.addOption({"clamav", QObject::tr("Open the ClamAV control panel")});
+    parser.addOption({"privacy", QObject::tr("Open Encryption and Privacy")});
+    parser.addOption({"age", QObject::tr("Open the age control panel")});
+    parser.addOption({"cryptomator", QObject::tr("Open the Cryptomator control panel")});
     parser.addOption({"veracrypt", QObject::tr("Open the VeraCrypt control panel")});
     parser.addOption({"clamav-config", QObject::tr("Edit a ClamAV configuration copy for sudoedit"), QObject::tr("name")});
     parser.addOption({"clamav-status", QObject::tr("Report ClamAV status for the Start menu")});
@@ -104,7 +107,7 @@ int main(int argc, char **argv) {
     parser.addOption({"service", QObject::tr("Handle FileManager1 requests")});
     parser.addOption({"background", QObject::tr("Receive LocalSend transfers while Luna is active")});
     parser.addPositionalArgument(QObject::tr("location"),
-        QObject::tr("Folder, archive or encrypted volume to open, local URL or file to select"), QObject::tr("[location…]"));
+        QObject::tr("Folder, archive, encrypted file or volume to open, local URL or file to select"), QObject::tr("[location…]"));
     parser.process(app);
     if (parser.isSet("mihomo"))
         return runMihomo();
@@ -118,8 +121,14 @@ int main(int argc, char **argv) {
         return ClamAV::editConfiguration(parser.value("clamav-config"), parser.positionalArguments().value(0));
     if (parser.isSet("clamav"))
         return ClamAV::run();
+    if (parser.isSet("privacy"))
+        return Explorer::runPrivacy({}, QDir::homePath());
+    if (parser.isSet("age"))
+        return Explorer::runPrivacy(Age::Action::Panel, QDir::homePath());
+    if (parser.isSet("cryptomator"))
+        return Explorer::runPrivacy(Cryptomator::Action::Panel, QDir::homePath());
     if (parser.isSet("veracrypt"))
-        return Explorer::runVeraCrypt(VeraCrypt::Action::Panel, QDir::homePath());
+        return Explorer::runPrivacy(VeraCrypt::Action::Panel, QDir::homePath());
     if (parser.isSet("watch-desktop"))
         return watchDesktop(language);
     if (parser.isSet("desktop-action"))

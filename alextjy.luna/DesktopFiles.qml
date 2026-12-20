@@ -13,6 +13,10 @@ DropArea {
     onArchiveExtensionsChanged: if (ready) read()
     required property var volumeExtensions
     onVolumeExtensionsChanged: if (ready) read()
+    required property var ageExtensions
+    onAgeExtensionsChanged: if (ready) read()
+    required property var vaultMarkers
+    onVaultMarkersChanged: if (ready) read()
     readonly property string directory: Quickshell.env("HOME") + "/Desktop"
     readonly property string helper: decodeURIComponent(Qt.resolvedUrl("desktop-files").toString().replace(/^(file|qs):\/\//, ""))
     property var items: []
@@ -56,6 +60,8 @@ DropArea {
         if (folder) return "folder"
         const lower = name.toLowerCase()
         if (archiveExtensions.some(extension => lower.endsWith(extension))) return "archive"
+        if (ageExtensions.some(extension => lower.endsWith(extension))) return "age"
+        if (vaultMarkers.includes(name)) return "cryptomator"
         if (volumeExtensions.some(extension => lower.endsWith(extension))) return "veracrypt"
         const suffix = name.split(".").pop().toLowerCase()
         if (/^(png|jpe?g|bmp|gif|tiff?|ico|webp|svg|avif|heic|heif|jxl)$/.test(suffix)) return "image"

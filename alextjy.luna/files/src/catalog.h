@@ -32,6 +32,7 @@ struct Entry {
     qint64 free = -1;
     QStringList mounts = {};
     qint64 capacity = 0;
+    QByteArray encryptedDevice = {};
 
     QString path() const { return file.filePath(); }
     bool disk() const { return capacity > 0; }

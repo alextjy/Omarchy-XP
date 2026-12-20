@@ -986,7 +986,8 @@ printf 'stderr-tail' >&2
           {"kname":"loop1","type":"loop","size":500},
           {"kname":"nvme0n1","type":"disk","model":"Example","size":2000,"children":[
             {"mountpoints":["/boot"]},{"children":[{"mountpoints":["/var/log","/home","/"]}]}]},
-          {"kname":"sda","type":"disk","tran":"usb","size":500}]})");
+          {"kname":"sda","type":"disk","tran":"usb","size":500,"children":[
+            {"name":"veracrypt12","kname":"dm-2","mountpoints":["/media/veracrypt12"]}]}]})");
         QCOMPARE(disks.size(), 2);
         QCOMPARE(disks[0].mounts, QStringList{"/"});
         QCOMPARE(disks[0].name, "Omarchy");

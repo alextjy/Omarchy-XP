@@ -15,6 +15,30 @@
 #include <unistd.h>
 
 namespace Files {
+// Look up the actual Linux mount, even if a dead FUSE server no longer answers stat().
+Mounts mountTable() {
+    QFile file("/proc/self/mountinfo");
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    Mounts result;
+    for (const auto &line : file.readAll().split('\n')) {
+        const auto fields = line.split(' ');
+        const auto split = fields.indexOf("-", 6);
+        if (split < 6 || split + 3 >= fields.size())
+            continue;
+        auto path = fields.at(4);
+        path.replace("\\040", " ").replace("\\011", "\t").replace("\\012", "\n").replace("\\134", "\\");
+        const auto point = QFile::decodeName(path);
+        // Stacked mounts are ambiguous. Never unmount the upper one on behalf of the lower one.
+        if (result.contains(point))
+            result[point] = {-1, {}, {}, false};
+        else
+            result.insert(point, {fields.at(0).toInt(), fields.at(split + 1), fields.at(split + 2),
+                                  fields.at(5).split(',').contains("ro")});
+    }
+    return result;
+}
+
 CopyDirectory::CopyDirectory(const QString &path)
     : descriptor(::open(QFile::encodeName(path), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)) {}
 

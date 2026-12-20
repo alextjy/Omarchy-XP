@@ -12,7 +12,7 @@ sys.dont_write_bytecode = True
 
 from luna_installer import run, tr
 from luna_installer.diagnostics import doctor
-from luna_installer.components import Components, packages
+from luna_installer.components import Components, component_names
 from luna_installer.desktop import Desktop
 from luna_installer.journal import Journal
 from luna_installer.lifecycle import install, recover, revert, rollback
@@ -46,8 +46,7 @@ def argument_parser():
         command.add_argument("--desktop-only", action="store_true", help=tr("Skip early boot files"))
         command.add_argument("--non-interactive", action="store_true", help=tr("Disable password prompts"))
     component = commands.add_parser("component", help=tr("Install an optional file manager component"))
-    choices = (*packages, "mole")
-    component.add_argument("name", choices=choices, metavar="{" + ",".join(choices) + "}",
+    component.add_argument("name", choices=component_names, metavar="{" + ",".join(component_names) + "}",
                            help=tr("Component to install"))
     commands.metavar = "{" + ",".join(commands.choices) + "}"
     return parser
@@ -102,5 +101,7 @@ if __name__ == "__main__":
     except subprocess.CalledProcessError as error:
         command = error.cmd if isinstance(error.cmd, str) else shlex.join(map(str, error.cmd))
         sys.exit(tr("Luna: {0} exited with status {1}.", command, error.returncode))
+    except KeyboardInterrupt:
+        sys.exit(130)
     except (OSError, ValueError, RuntimeError) as error:
         sys.exit(f"Luna: {error}")

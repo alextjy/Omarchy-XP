@@ -1,6 +1,6 @@
 #include "catalog.h"
 #include "archives.h"
-#include "veracrypt.h"
+#include "privacy.h"
 #include "skin.h"
 
 #include <QCollator>
@@ -130,7 +130,15 @@ struct Volumes {
     int priority = 0;
 };
 
+static bool volumeMapper(const QString &name) {
+    return name.startsWith("veracrypt") && QStringView(name).sliced(9).toUInt() > 0;
+}
+
 static void collectMounts(const QJsonObject &node, Volumes &volumes) {
+    // A mapped volume is shown separately. Its path must also stay out of
+    // the underlying disk's ordinary "Send to" destinations.
+    if (volumeMapper(node.value("name").toString()))
+        return;
     QString best;
     bool boot = false;
     for (const auto &mount : node.value("mountpoints").toArray()) {
@@ -216,9 +224,43 @@ QList<Entry> drives() {
     if (!process.waitForFinished(4000)) {
         process.kill();
         process.waitForFinished();
-        return {};
     }
-    return diskEntries(process.readAllStandardOutput());
+    auto entries = diskEntries(process.readAllStandardOutput());
+    // Filter mountinfo first. Polling every network filesystem for free
+    // space would make unrelated servers part of each drive refresh.
+    const auto mounts = Files::mountTable();
+    std::optional<QList<Cryptomator::Session>> vaults;
+    for (const auto &[point, mount] : mounts.asKeyValueRange()) {
+        const auto &device = mount.source;
+        const bool vault = device.startsWith("luna-cryptomator-");
+        if (!vault && !(device.startsWith("/dev/mapper/") && volumeMapper(QString::fromLatin1(device.mid(12)))))
+            continue;
+        Entry drive;
+        drive.file = QFileInfo(point);
+        drive.name = drive.file.fileName();
+        if (vault) {
+            if (!vaults)
+                vaults = Cryptomator::sessions(mounts);
+            const auto found = std::ranges::find_if(*vaults, [&](const auto &session) {
+                return session.ready && session.point == point && session.source() == device;
+            });
+            if (found == vaults->end())
+                continue;
+            drive.name = QFileInfo(found->vault).fileName();
+        }
+        const QStorageInfo storage(point);
+        if (!storage.isReady() || storage.rootPath() != point || storage.device() != device || storage.bytesTotal() <= 0)
+            continue;
+        drive.encryptedDevice = device;
+        drive.icon = vault ? "cryptomator" : "veracrypt";
+        drive.type = vault ? QObject::tr("Cryptomator vault") : QObject::tr("VeraCrypt volume");
+        drive.group = QObject::tr("Encrypted volumes");
+        drive.mounts = {point};
+        drive.capacity = drive.size = storage.bytesTotal();
+        drive.free = storage.bytesAvailable();
+        entries.append(drive);
+    }
+    return entries;
 }
 
 QStringList trashFolders() {
@@ -282,7 +324,11 @@ static void describe(Entry &entry, const QMimeDatabase &database, const QJsonObj
     const auto type = mime.name();
     const auto extension = QFileInfo(entry.name).suffix().toUpper();
     entry.icon = "file";
-    if (VeraCrypt::isContainer(entry.name))
+    if (Age::encryptedSuffix(entry.name))
+        entry.icon = "age";
+    else if (Cryptomator::markers.contains(entry.name))
+        entry.icon = "cryptomator";
+    else if (VeraCrypt::isContainer(entry.name))
         entry.icon = "veracrypt";
     else if (type.startsWith("image/"))
         entry.icon = "image";
@@ -303,6 +349,10 @@ static void describe(Entry &entry, const QMimeDatabase &database, const QJsonObj
 
     if (entry.file.isSymLink() || type == "application/x-desktop")
         entry.type = QObject::tr("Shortcut");
+    else if (entry.icon == "age")
+        entry.type = QObject::tr("age encrypted file");
+    else if (entry.icon == "cryptomator")
+        entry.type = QObject::tr("Cryptomator vault");
     else if (type == "text/plain")
         entry.type = QObject::tr("Text Document");
     else if (entry.icon == "archive")

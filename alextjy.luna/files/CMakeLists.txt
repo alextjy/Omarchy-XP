@@ -36,6 +36,10 @@ add_library(explorer STATIC
     src/documents.cpp
     src/pictures.cpp
     src/syncthing.cpp
+    src/privacy.cpp
+    src/age.cpp
+    src/cryptomator.cpp
+    src/cryptomator_panel.cpp
     src/veracrypt.cpp
     src/veracrypt_panel.cpp
     src/mihomo.cpp
@@ -72,7 +76,7 @@ target_link_options(explorer INTERFACE "LINKER:--exclude-libs,libarchive.a:libfi
 file(GLOB artwork CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" art/*.png)
 qt_add_resources(explorer "luna" PREFIX "/" FILES ${artwork} i18n/zh-CN.json i18n/zh-TW.json)
 qt_add_resources(explorer "shared" PREFIX "/" BASE ".." FILES
-    ../art/download.png ../art/app.png ../art/desktop.png ../art/button-normal.png ../art/button-down.png
+    ../art/lock.png ../art/download.png ../art/app.png ../art/desktop.png ../art/button-normal.png ../art/button-down.png
     ../art/button-hot.png ../art/button-default.png ../art/button-disabled.png
     ../art/checkbox.png ../art/shortcut.png ../art/omarchy.png ../art/updates.png ../art/config.png
     ../fonts/tahoma.ttf ../fonts/tahomabd.ttf)
@@ -84,16 +88,12 @@ if(BUILD_TESTING)
     enable_testing()
     find_package(Qt6 REQUIRED COMPONENTS Test)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
-    add_executable(explorer_tests tests/explorer_tests.cpp)
-    target_link_libraries(explorer_tests PRIVATE explorer Qt6::Test)
-    add_test(NAME explorer_tests COMMAND explorer_tests)
-    add_executable(tools_tests tests/tools_tests.cpp)
-    target_link_libraries(tools_tests PRIVATE explorer Qt6::Test)
-    add_test(NAME tools_tests COMMAND tools_tests)
-    add_executable(storage_tests tests/storage_tests.cpp)
-    target_link_libraries(storage_tests PRIVATE explorer Qt6::Test)
-    add_test(NAME storage_tests COMMAND storage_tests)
-    set_tests_properties(explorer_tests tools_tests storage_tests PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
+    foreach(suite IN ITEMS explorer_tests tools_tests storage_tests age_tests cryptomator_tests)
+        add_executable(${suite} tests/${suite}.cpp)
+        target_link_libraries(${suite} PRIVATE explorer Qt6::Test)
+        add_test(NAME ${suite} COMMAND ${suite})
+        set_tests_properties(${suite} PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
+    endforeach()
     add_test(NAME integration_tests COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration_tests.py")
     add_test(NAME component_tests COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/component_tests.py")
     add_test(NAME update_tests COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/update_tests.py")

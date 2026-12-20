@@ -32,7 +32,7 @@ public:
     Panel(QWidget *parent, Action action, const QString &folder, const QStringList &paths)
         : QDialog(parent), folder(folder), program(componentExecutable(Component::VeraCrypt)) {
         setObjectName("veraCryptPanel");
-        setWindowTitle(tr("VeraCrypt Control Panel"));
+        setWindowTitle(tr("Omarchy XP Encrypted Volumes"));
         setWindowIcon(art("veracrypt"));
         resizeForScreen(this, {750, 485});
         auto *layout = new QVBoxLayout(this);

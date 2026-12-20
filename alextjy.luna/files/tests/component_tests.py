@@ -5,11 +5,11 @@ import sys
 import subprocess
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from luna_installer import components
+from luna_installer import components, cryptomator, lifecycle
 from luna_installer.journal import Journal
 
 
@@ -24,6 +24,7 @@ class ComponentTests(unittest.TestCase):
         self.info = {"phase": "installed"}
         self.installed = {"existing": "1"}
         self.modified = set()
+        self.altered_files = set()
         self.removed = []
 
     def pacman(self, args, **kwargs):
@@ -48,6 +49,9 @@ class ComponentTests(unittest.TestCase):
             output = "\n".join(unused)
         elif args[:2] == ("pacman", "-Qii"):
             output = "[modified]" if args[-1] in self.modified else "[unmodified]"
+        elif args[:2] == ("pacman", "-Qkk"):
+            if args[-1] in self.altered_files:
+                raise subprocess.CalledProcessError(1, args)
         elif args[:5] == ("sudo", "pacman", "-R", "--noconfirm", "--"):
             for name in args[5:]:
                 self.removed.append(name)
@@ -93,6 +97,158 @@ class ComponentTests(unittest.TestCase):
             self.manager.install(fresh, "veracrypt")
             self.manager.uninstall(fresh)
             self.assertEqual(self.installed["veracrypt"], "2")
+
+    def test_age_tools_share_one_package(self):
+        with patch.dict(os.environ, PATH=str(self.directory)), patch.object(subprocess, "run", self.pacman):
+            with self.assertRaises(subprocess.CalledProcessError):
+                self.manager.install(self.info, "age-keygen")
+            saved = self.journal.load()
+            self.assertEqual(set(saved["packages"]), {"age", "dependency"})
+            self.manager.install(saved, "age")
+            self.manager.install(saved, "age-inspect")
+            self.altered_files.add("age")
+            self.manager.uninstall(saved)
+            self.assertEqual(self.removed, [])
+            self.altered_files.clear()
+            self.manager.uninstall(saved)
+            self.assertEqual(self.removed, ["age", "dependency"])
+            self.installed["age"] = "2"
+            fresh = {"phase": "installed"}
+            self.manager.install(fresh, "age-keygen")
+            self.manager.uninstall(fresh)
+            self.assertEqual(self.installed["age"], "2")
+
+    def test_age_inspect_missing_with_standalone_age(self):
+        standalone = self.directory / "age"
+        standalone.write_text("user copy")
+        standalone.chmod(0o700)
+        with patch.dict(os.environ, PATH=str(self.directory)), patch.object(subprocess, "run", self.pacman):
+            self.manager.install(self.info, "age")
+            self.assertNotIn("packages", self.info)
+            with self.assertRaises(subprocess.CalledProcessError):
+                self.manager.install(self.info, "age-inspect")
+            saved = self.journal.load()
+            self.assertEqual(set(saved["packages"]), {"age", "dependency"})
+            self.manager.uninstall(saved)
+            self.assertEqual(self.removed, ["age", "dependency"])
+            self.assertEqual(standalone.read_text(), "user copy")
+
+    def test_reuse_existing_commands_flatpak_and_appimage(self):
+        data = self.directory / "data"
+        with patch.dict(os.environ, PATH=str(self.directory), XDG_DATA_HOME=str(data)), \
+                patch.object(subprocess, "run", side_effect=AssertionError("unexpected installation")):
+            for name, path in [
+                ("age", self.directory / "age"),
+                ("age-keygen", self.directory / ".local/bin/age-keygen"),
+                ("age-inspect", self.directory / ".local/bin/age-inspect"),
+                ("cryptomator-cli", self.directory / "cryptomator-cli"),
+                ("cryptomator", self.directory / "cryptomator"),
+                ("cryptomator", data / "flatpak/exports/bin/org.cryptomator.Cryptomator"),
+                ("cryptomator", self.directory / "Applications/Cryptomator-1.20.0-x86_64.AppImage"),
+            ]:
+                path.parent.mkdir(exist_ok=True, parents=True)
+                path.touch(mode=0o700)
+                self.manager.install(self.info, name)
+                self.manager.uninstall(self.info)
+                self.assertEqual(self.info, {"phase": "installed"})
+                self.assertTrue(path.is_file())
+                path.unlink()
+
+    def test_unverified_download_never_runs(self):
+        def corrupt(*args):
+            self.assertEqual(args[0], "curl")
+            Path(args[-2]).write_bytes(b"bad payload")
+
+        with patch.object(cryptomator, "available", return_value=False), \
+                patch.object(cryptomator, "run", side_effect=corrupt), \
+                patch.object(subprocess, "run", side_effect=AssertionError("unverified program")):
+            for name in cryptomator.releases:
+                with self.assertRaisesRegex(RuntimeError, "Checksum mismatch"):
+                    self.manager.install(self.info, name)
+                self.assertFalse((self.journal.state / ("luna-" + name)).exists())
+                self.assertEqual(list(self.journal.directory.iterdir()), [])
+
+    def test_broken_runtime_and_unmanaged_destination_stop_publication(self):
+        name = "cryptomator-cli"
+        release = cryptomator.releases[name]
+        target = self.journal.state / ("luna-" + name)
+
+        def missing_runtime(*args):
+            if args[0] == "bsdtar":
+                self.assertIn("--no-same-owner", args)
+                root = self.stage_bundle(args[-1], name, release)
+                (root / "lib/runtime/lib/modules").unlink()
+            else:
+                self.assertEqual(args[0], "curl")
+
+        with patch.object(cryptomator, "available", return_value=False), \
+                patch.object(cryptomator, "digest", return_value=release.assets["x86_64"][1]), \
+                patch.object(cryptomator.platform, "machine", return_value="x86_64"), \
+                patch.object(cryptomator, "run", side_effect=missing_runtime):
+            with self.assertRaisesRegex(RuntimeError, "Missing launcher or runtime"):
+                self.manager.install(self.info, name)
+            self.assertFalse(target.exists())
+            target.mkdir()
+            (target / "notes").write_text("mine")
+            with self.assertRaisesRegex(RuntimeError, "Cannot replace"):
+                self.manager.install(self.info, name)
+            self.manager.uninstall(self.info)
+            self.assertEqual((target / "notes").read_text(), "mine")
+            self.assertNotIn("bundles", self.info)
+
+    @staticmethod
+    def stage_bundle(stage, name, release):
+        root = stage / name
+        (root / "bin").mkdir(parents=True)
+        (root / "bin" / release.executable).touch(mode=0o700)
+        (root / "lib/runtime/lib").mkdir(parents=True)
+        (root / "lib/runtime/lib/modules").write_text("original")
+        (root / "LICENSE.txt").write_text("license")
+        return root
+
+    def test_bundles_survive_upgrade_and_rollback_and_keep_user_changes(self):
+        self.info.update(version="1", changes={}, original={})
+        upgrade = Journal(self.directory, upgrade=True)
+        upgrade.prepare()
+        applied = upgrade.begin([], self.directory / "shell.json", self.info, version="2")
+        with patch.object(cryptomator, "available", return_value=False), \
+                patch.object(cryptomator, "unpack", side_effect=self.stage_bundle) as unpack:
+            self.manager.install(self.info, "cryptomator-cli")
+            self.journal.commit_upgrade(self.info, upgrade, applied)
+            self.manager.install(self.info, "cryptomator")
+            self.manager.install(self.journal.load(), "cryptomator-cli")
+            self.assertEqual(unpack.call_count, 2)
+        lifecycle.rollback(Mock(), self.journal, self.journal.load())
+        saved = self.journal.load()
+        self.assertEqual(set(saved["bundles"]), set(cryptomator.releases))
+        cli = self.journal.state / "luna-cryptomator-cli"
+        desktop = self.journal.state / "luna-cryptomator"
+        (cli / "lib/runtime/lib/modules").write_text("local edit")
+        (cli / "bin/cryptomator-cli").chmod(0o600)
+        replacement = self.directory / "replacement"
+        replacement.write_text("license")
+        replacement.replace(cli / "LICENSE.txt")
+        self.manager.uninstall(saved)
+        self.manager.uninstall(saved)
+        self.assertFalse(desktop.exists())
+        self.assertEqual((cli / "lib/runtime/lib/modules").read_text(), "local edit")
+        self.assertTrue((cli / "bin/cryptomator-cli").exists())
+        self.assertTrue((cli / "LICENSE.txt").is_file())
+
+    def test_bundle_interrupted_publication_and_redirected_directory(self):
+        target = self.journal.state / "luna-cryptomator-cli"
+        with patch.object(cryptomator, "available", return_value=False), \
+                patch.object(cryptomator, "unpack", side_effect=self.stage_bundle):
+            with patch.object(cryptomator, "run", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+                self.manager.install(self.info, "cryptomator-cli")
+            self.assertFalse(target.exists())
+            self.manager.install(self.journal.load(), "cryptomator-cli")
+            owned = self.directory / "moved"
+            target.rename(owned)
+            target.symlink_to(owned, target_is_directory=True)
+            self.manager.uninstall(self.journal.load())
+            self.assertTrue(target.is_symlink())
+            self.assertTrue((owned / "bin/cryptomator-cli").is_file())
 
     def test_mole_keeps_local_edits(self):
         def installer(args, env, **kwargs):

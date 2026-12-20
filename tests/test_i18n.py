@@ -140,7 +140,8 @@ class TranslationTests(unittest.TestCase):
             setting.write_text("zh-CN\n")
             self.assertIn("安装或更新", run(ROOT / "luna", "--help"))
             self.assertIn("缺少必需参数：{install,uninstall,doctor,update,rollback,component}", run(ROOT / "luna", code=2))
-            self.assertIn("缺少必需参数：{clamav,syncthing,veracrypt,mole}", run(ROOT / "luna", "component", code=2))
+            self.assertIn("缺少必需参数：{clamav,syncthing,veracrypt,age,age-keygen,age-inspect,mole,cryptomator-cli,cryptomator}",
+                          run(ROOT / "luna", "component", code=2))
             self.assertIn("需要一个参数", run(ROOT / "luna", "install", "--adopt-legacy", code=2))
             override = Path(tmp) / "override"
             env["OMARCHY_LANGUAGE_FILE"] = str(override)

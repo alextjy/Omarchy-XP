@@ -110,6 +110,98 @@ private slots:
         QVERIFY(QDir(folder).isEmpty());
     }
 
+    void privacyActions() {
+        const auto dir = sandbox.filePath("privacy");
+        const auto file = dir + "/报告 'one'.AGE.txt";
+        const auto vault = dir + "/Vacation";
+        const auto marker = vault + "/vault.cryptomator";
+        save(file, "encrypted");
+        save(marker, "vault");
+        save(vault + "/masterkey.cryptomator", "masterkey");
+        save(dir + "/other.age", "binary");
+        QVERIFY(QDir().mkdir(dir + "/folder.age"));
+        QCOMPARE(fileEntry(QFileInfo(file)).icon, "age");
+        QCOMPARE(fileEntry(QFileInfo(marker)).icon, "cryptomator");
+        QVERIFY(Privacy::openFile(file) == Privacy::Action{Age::Action::Decrypt});
+        QVERIFY(Privacy::openFile(dir + "/other.age") == Privacy::Action{Age::Action::Decrypt});
+        QVERIFY(Privacy::openFile(marker) == Privacy::Action{Cryptomator::Action::Open});
+        QVERIFY(Privacy::openFile(vault + "/masterkey.cryptomator") == Privacy::Action{Cryptomator::Action::Open});
+        save(vault + "/VAULT.cryptomator", "case-sensitive");
+        QVERIFY(!Privacy::openFile(vault + "/VAULT.cryptomator"));
+        QVERIFY(!Privacy::openFile(dir + "/folder.age"));
+        QVERIFY(!Privacy::openFile(dir + "/missing.age"));
+        QVERIFY(Privacy::isVaultFolder(vault));
+        QVERIFY(!Privacy::isVaultFolder(dir));
+
+        qputenv("PATH", dir.toUtf8());
+        Explorer window(dir);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        auto *button = window.findChild<QToolButton *>("privacy");
+        auto *menu = window.findChild<QMenu *>("privacyMenu");
+        QVERIFY(button && menu && button->menu() == menu);
+        auto *age = menu->findChild<QMenu *>("ageMenu");
+        auto *vaults = menu->findChild<QMenu *>("vaultMenu");
+        QVERIFY(age && vaults && menu->findChild<QMenu *>("volumeMenu"));
+        const auto actionNamed = [](QMenu *menu, const QString &name) -> QAction * {
+            for (auto *action : menu->actions())
+                if (action->text() == name)
+                    return action;
+            return nullptr;
+        };
+        auto *decrypt = actionNamed(age, "Decrypt with age…");
+        auto *unlock = actionNamed(vaults, "Unlock and open vault…");
+        QVERIFY(decrypt && unlock);
+        auto *view = window.findChild<IconView *>();
+        auto *catalog = window.findChild<Catalog *>();
+        QVERIFY(view && catalog);
+        QTRY_COMPARE(catalog->rowCount(), 4);
+        const auto center = view->visualRect(catalog->find(file)).center();
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, center);
+        QTRY_VERIFY(decrypt->isEnabled());
+        QVERIFY(!unlock->isEnabled());
+
+        bool opened = false;
+        QTimer::singleShot(0, &window, [&] {
+            auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            if (!dialog)
+                return;
+            opened = dialog->objectName() == "privacyPanel";
+            snapshot(dialog, "privacy");
+            dialog->resize(405, 242);
+            snapshot(dialog, "privacy-small");
+            dialog->reject();
+        });
+        QTest::mouseClick(button, Qt::LeftButton);
+        QVERIFY(opened);
+
+        bool asked = false;
+        QTimer::singleShot(0, &window, [&] {
+            auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            if (auto *prompt = qobject_cast<QMessageBox *>(dialog))
+                asked = prompt->text().contains("age") && prompt->defaultButton() == prompt->button(QMessageBox::No);
+            if (dialog)
+                dialog->reject();
+        });
+        QTest::mouseDClick(view->viewport(), Qt::LeftButton, {}, center);
+        QVERIFY(asked);
+        QCOMPARE(QDir(dir).entryList(QDir::Files).size(), 2);
+        const auto vaultCenter = view->visualRect(catalog->find(vault)).center();
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, vaultCenter);
+        QTRY_VERIFY(unlock->isEnabled());
+        QVERIFY(!decrypt->isEnabled());
+        QString selectedVault;
+        QTimer::singleShot(0, &window, [&] {
+            if (auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget())) {
+                if (auto *path = dialog->findChild<QLineEdit *>("vaultPath"))
+                    selectedVault = path->text();
+                dialog->reject();
+            }
+        });
+        QTest::mouseDClick(view->viewport(), Qt::LeftButton, {}, vaultCenter);
+        QCOMPARE(selectedVault, vault);
+    }
+
     void volumeActions() {
         const auto dir = sandbox.filePath("volume actions");
         const auto file = dir + "/My 'disk'.HC";

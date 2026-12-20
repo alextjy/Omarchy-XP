@@ -6,7 +6,7 @@
 | --- | --- |
 | Set up or remove XP | [Requirements](#requirements) · [Install options](#install-options) · [Diagnostics and recovery](#diagnostics-and-recovery) |
 | Personalize your desktop | [Start and taskbar](#start-and-taskbar) · [Theme settings](#theme-settings) · [Windows and gestures](#windows-and-gestures) |
-| Manage files and devices | [Files and archives](#files-and-archives) · [VeraCrypt](#veracrypt-volumes) · [Resource monitor](#resource-monitor) · [Networks and devices](#networks-and-devices) · [Packages and ClamAV](#packages-and-clamav) |
+| Manage files and devices | [Files and archives](#files-and-archives) · [Encryption and Privacy](#encryption-and-privacy) · [Resource monitor](#resource-monitor) · [Networks and devices](#networks-and-devices) · [Packages and ClamAV](#packages-and-clamav) |
 
 ## Requirements
 
@@ -119,13 +119,31 @@ Double-click **My Computer** for favorites and drives, or press Super+Shift+F fo
 
 Add a favorite and drag it in the sidebar to reorder it in Start. Each folder remembers its view. Right-click images to create compressed JPEG, WebP or PNG copies. Animated images use the first frame.
 
-### VeraCrypt volumes
+### Encryption and Privacy
 
-Click **VeraCrypt** on the toolbar, choose **Tools → VeraCrypt → VeraCrypt Control Panel**, or run `luna-files --veracrypt`. If the program is missing, accept the prompt to install it through pacman.
+Click **Encryption and Privacy** on the toolbar, choose **Tools → Encryption and Privacy → Encryption Control Panel**, or run `luna-files --privacy`. The panel shows which tools are ready. Right-click a selection on the desktop or in My Computer to act on it directly from **Encryption and Privacy**.
 
-- **Open a volume** by double-clicking a `.hc`, `.veracrypt`, `.vc` or `.tc` file in My Computer or on the desktop. For other names, including files without extensions, right-click and choose **VeraCrypt → Mount and open with VeraCrypt…**. The installed version determines format support.
-- **Create a volume** by selecting files and folders, then right-clicking and choosing **VeraCrypt → Add to new encrypted volume…**. Check the path, suggested capacity, encryption algorithm, key derivation and file system. Follow VeraCrypt’s prompts to set a password and unlock the new volume. For an empty volume, choose **File → New → VeraCrypt volume…**.
-- **Add to an existing volume** with **VeraCrypt → Add to existing encrypted volume…**. Select a mounted volume and click **Add here**, or select a container or device and click **Mount and add**. Both workflows copy items to the root of the volume and keep originals in place. Keep both copies or skip a name conflict. Press Ctrl+Z while the volume is mounted to undo the copy.
+Luna uses existing installations first. On first use, confirm installation of a missing component to continue. Pacman provides age and VeraCrypt. Luna downloads Cryptomator CLI and Desktop separately from the official releases, checks each download and installs it for the current user. Encryption and copy operations keep the originals.
+
+#### Files (age)
+
+- **Encrypt** one or more files with a passphrase, recipient public keys, identity files or plugins. SSH keys, post-quantum protection and ASCII armor are available. Encrypt files individually or combine files and folders into an encrypted TAR archive.
+- **Decrypt** by double-clicking a `.age` or `.age.txt` file and choosing the output path. Leave the identities list empty for a passphrase or add the matching identities or plugins. Double-click a decrypted TAR file to browse or extract it.
+- **Keys** in the control panel (`luna-files --age`) generates classic and post-quantum identities, supports passphrase protection and exports public keys. **Inspect** reads the header and estimated sizes with `age-inspect`. Plugins must be available on your system.
+
+#### Vaults (Cryptomator)
+
+- **Create or add** by right-clicking files and choosing **Vaults (Cryptomator) → Add to new vault…** or **Add to existing vault…**. Enter a new folder path and password for a new vault. Adding files requires a writable FUSE mount. For an empty vault choose **File → New → Cryptomator vault…**.
+- **Unlock** by double-clicking a vault folder, `vault.cryptomator` or `masterkey.cryptomator`. Copy files out of the mount to save decrypted copies. To browse the encrypted directory, right-click it and open it in a new tab. Vaults stay unlocked after closing the file window. Open the control panel (`luna-files --cryptomator`), select a vault and click **Lock**. If the mount is busy, close open files and retry.
+- **Mount options** include a custom FUSE mount point, read-only access, disabling execution, GIO and local WebDAV. The native panel works with format 8 vaults protected by a local password. Use **Cryptomator Desktop…** to manage passwords, recovery keys and other vault types. Lock vaults opened by Desktop in that application.
+
+#### Volumes (VeraCrypt)
+
+Open **Encryption and Privacy → Volumes (VeraCrypt) → VeraCrypt Control Panel** or run `luna-files --veracrypt`.
+
+- **Open a volume** by double-clicking a `.hc`, `.veracrypt`, `.vc` or `.tc` file in My Computer or on the desktop. For other names, including files without extensions, right-click and choose **Volumes (VeraCrypt) → Mount and open with VeraCrypt…**. The installed version determines format support.
+- **Create a volume** by selecting files and folders, then right-clicking and choosing **Volumes (VeraCrypt) → Add to new encrypted volume…**. Check the path, suggested capacity, encryption algorithm, key derivation and file system. Follow VeraCrypt’s prompts to set a password and unlock the new volume. For an empty volume, choose **File → New → VeraCrypt volume…**.
+- **Add to an existing volume** with **Volumes (VeraCrypt) → Add to existing encrypted volume…**. Select a mounted volume and click **Add here**, or select a container or device and click **Mount and add**. Both workflows copy items to the root of the volume and keep originals in place. Keep both copies or skip a name conflict. Press Ctrl+Z while the volume is mounted to undo the copy.
 - **Manage mounts** in the control panel. Choose a slot or read-only access before mounting. Use **Mount options** to specify an empty mount folder, use the backup header or change kernel driver options. Set PIM, keyfiles and hidden volume protection in VeraCrypt. Check free space and properties, close files in use, then click **Dismount** or confirm **Dismount all**.
 - **Volumes** and **Tools** provide device and favorite mounting, password, PIM and keyfile changes, header backup and recovery, keyfile generation, security tokens and self-tests. Choose **Open VeraCrypt…** for the official hidden volume and device wizards, favorites manager, benchmarks and preferences. Press F5 to refresh the panel afterwards.
 

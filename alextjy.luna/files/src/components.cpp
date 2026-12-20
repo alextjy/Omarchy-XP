@@ -3,69 +3,161 @@
 #include "terminal.h"
 
 #include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QLabel>
 #include <QMessageBox>
+#include <QProcess>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QStandardPaths>
 #include <QTimer>
 #include <QVBoxLayout>
 
 namespace {
-QString componentName(Component component) {
+struct ComponentInfo {
+    QString name;
+    QString command;
+    QString icon;
+};
+
+ComponentInfo componentInfo(Component component) {
     switch (component) {
-    case Component::ClamAV: return "ClamAV";
-    case Component::Syncthing: return "Syncthing";
-    case Component::Mole: return "Mole";
-    case Component::VeraCrypt: return "VeraCrypt";
+    case Component::ClamAV: return {"ClamAV", "clamav", "download"};
+    case Component::Syncthing: return {"Syncthing", "syncthing", "download"};
+    case Component::Mole: return {"Mole", "mole", "download"};
+    case Component::VeraCrypt: return {"VeraCrypt", "veracrypt", "veracrypt"};
+    case Component::Age: return {"age", "age", "age"};
+    case Component::AgeKeygen: return {"age-keygen", "age-keygen", "age"};
+    case Component::AgeInspect: return {"age-inspect", "age-inspect", "age"};
+    case Component::CryptomatorCli: return {"Cryptomator CLI", "cryptomator-cli", "cryptomator"};
+    case Component::Cryptomator: return {"Cryptomator", "cryptomator", "cryptomator"};
     }
     Q_UNREACHABLE();
+}
+
+const QString flatpakId = "org.cryptomator.Cryptomator";
+
+QString themeDirectory() {
+    return QDir::home().filePath(".config/omarchy/themes/omarchy-xp");
+}
+
+bool needsAppImageExtraction(const QString &program, const QString &vaultFile) {
+    // Upstream's AppRun expands unquoted arguments. Check for type 2 AppImages
+    // even when the user has renamed or linked one as "cryptomator" on PATH.
+    static const QRegularExpression shellChars(R"([\s*?\[])");
+    if (QFileInfo("/dev/fuse").isWritable() && !vaultFile.contains(shellChars))
+        return false;
+    QFile image(program);
+    return image.open(QIODevice::ReadOnly) && image.read(11).mid(8) == "AI\x02";
+}
+
+QString cryptomatorExecutable(Component component, QStringList paths) {
+    const auto command = componentInfo(component).command;
+    const auto home = QDir::home();
+    paths << home.filePath(".local/opt/" + command + "/bin")
+          << home.filePath("Applications/" + command + "/bin") << "/opt/" + command + "/bin";
+    if (component == Component::CryptomatorCli) {
+        paths << home.filePath(".local/state/omarchy/luna-cryptomator-cli/bin");
+        return QStandardPaths::findExecutable(command, paths);
+    }
+    const auto native = QStandardPaths::findExecutable(command, paths);
+    if (!native.isEmpty())
+        return native;
+
+    const auto data = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
+    paths << "/opt/Cryptomator/bin" << data + "/flatpak/exports/bin" << "/var/lib/flatpak/exports/bin";
+    for (const auto &name : QStringList{"Cryptomator", flatpakId, "Cryptomator.AppImage", "cryptomator.AppImage"}) {
+        const auto program = QStandardPaths::findExecutable(name, paths);
+        if (!program.isEmpty())
+            return program;
+    }
+    // Flatpak usually exports an executable shim. Also handle installations
+    // that have a deployment but no exported command.
+    const auto flatpak = QStandardPaths::findExecutable("flatpak", paths);
+    const auto metadata = "/flatpak/app/" + flatpakId + "/current/active/metadata";
+    if (!flatpak.isEmpty() && (QFileInfo::exists(data + metadata) || QFileInfo::exists("/var/lib" + metadata)))
+        return flatpak;
+
+    for (const auto &folder : {home.filePath("Applications"), home.filePath("AppImages"),
+                               home.filePath(".local/bin"), data + "/applications"}) {
+        const auto images = QDir(folder).entryInfoList({"cryptomator*.AppImage"},
+                                                       QDir::Files | QDir::Executable, QDir::Time);
+        for (const auto &image : images) {
+            if (!image.fileName().startsWith("cryptomator-cli", Qt::CaseInsensitive))
+                return image.absoluteFilePath();
+        }
+    }
+    return QStandardPaths::findExecutable(home.filePath(".local/state/omarchy/luna-cryptomator/bin/Cryptomator"));
 }
 
 class Installation final : public QDialog {
 public:
     Installation(QWidget *parent, Component component) : QDialog(parent) {
-        const auto name = componentName(component);
-        setWindowTitle(tr("Install %1").arg(name));
+        const auto info = componentInfo(component);
+        setWindowTitle(tr("Install %1").arg(info.name));
+        setWindowIcon(art(info.icon));
         resizeForScreen(this, {650, 370});
         auto *layout = new QVBoxLayout(this);
-        auto *status = new QLabel(tr("Installing %1…").arg(name));
-        auto *terminal = new UpdateTerminal;
-        auto *close = new QPushButton(tr("&Close"));
-        close->setEnabled(false);
-        layout->addWidget(status);
-        layout->addWidget(terminal);
-        layout->addWidget(close, 0, Qt::AlignRight);
-        connect(close, &QPushButton::clicked, this, &QDialog::reject);
+        auto *content = new QWidget;
+        auto *page = new QVBoxLayout(content);
+        page->setContentsMargins(0, 0, 0, 0);
+        auto *status = new QLabel(tr("Installing %1…").arg(info.name));
+        status->setWordWrap(true);
+        terminal->setAccessibleName(windowTitle());
+        page->addWidget(status);
+        page->addWidget(terminal, 1);
+        layout->addWidget(scrollPage(content), 1);
+        closeButton->setAutoDefault(false);
+        layout->addWidget(closeButton, 0, Qt::AlignRight);
+        connect(closeButton, &QPushButton::clicked, this, &Installation::reject);
         connect(terminal, &UpdateTerminal::completed, this, [=, this](int code) {
             running = false;
+            if (cancelled) {
+                reject();
+                return;
+            }
             if (code == 0 && !componentExecutable(component).isEmpty()) {
                 accept();
                 return;
             }
-            status->setText(tr("Could not install %1.").arg(name));
-            close->setEnabled(true);
-            close->setFocus();
+            status->setText(tr("Could not install %1.").arg(info.name));
+            closeButton->setText(tr("&Close"));
+            closeButton->setFocus();
         });
-        QTimer::singleShot(0, terminal, [terminal, name] {
-            const auto helper = QDir::home().filePath(".config/omarchy/themes/omarchy-xp/luna");
-            terminal->run("python3", {"-B", helper, "component", name.toLower()});
+        QTimer::singleShot(0, this, [this, info] {
+            if (cancelled) {
+                QDialog::reject();
+                return;
+            }
+            terminal->run("python3", {"-B", themeDirectory() + "/luna", "component", info.command});
         });
     }
 
     void reject() override {
-        if (!running)
+        if (!running) {
             QDialog::reject();
+        } else if (!cancelled) {
+            cancelled = true;
+            closeButton->setText(tr("Cancelling…"));
+            closeButton->setEnabled(false);
+            terminal->interrupt();
+        }
     }
 
 private:
+    UpdateTerminal *terminal = new UpdateTerminal;
+    QPushButton *closeButton = new QPushButton(tr("Cancel"));
     bool running = true;
+    bool cancelled = false;
 };
 }
 
 QString componentExecutable(Component component) {
+    auto paths = qEnvironmentVariable("PATH").split(QDir::listSeparator(), Qt::SkipEmptyParts);
+    paths << QDir::home().filePath(".local/bin") << QDir::home().filePath("bin");
     if (component == Component::Mole) {
-        auto paths = qEnvironmentVariable("PATH").split(QDir::listSeparator(), Qt::SkipEmptyParts);
-        paths << QDir::home().filePath(".local/bin") << QDir::home().filePath(".local/state/omarchy/luna-mole");
+        paths << QDir::home().filePath(".local/state/omarchy/luna-mole");
         for (const auto *name : {"mole", "mo"}) {
             const auto path = QStandardPaths::findExecutable(name, paths);
             if (!path.isEmpty())
@@ -77,18 +169,48 @@ QString componentExecutable(Component component) {
         const auto daemon = QStandardPaths::findExecutable("clamd");
         return daemon.isEmpty() ? QStandardPaths::findExecutable("clamscan") : daemon;
     }
-    return QStandardPaths::findExecutable(componentName(component).toLower());
+    if (component == Component::Cryptomator || component == Component::CryptomatorCli)
+        return cryptomatorExecutable(component, paths);
+    return QStandardPaths::findExecutable(componentInfo(component).command, paths);
 }
 
 bool requireComponent(QWidget *parent, Component component) {
     if (!componentExecutable(component).isEmpty())
         return true;
-    const auto name = componentName(component);
-    QMessageBox prompt(QMessageBox::Question, QObject::tr("Install %1").arg(name),
-                       QObject::tr("%1 is not installed. Install it now?").arg(name),
+    const auto info = componentInfo(component);
+    auto message = QObject::tr("%1 is not installed. Install it now?").arg(info.name);
+    if (component == Component::Cryptomator || component == Component::CryptomatorCli)
+        message = QObject::tr("Download the official %1 release and install it for this user?").arg(info.name);
+    if (component == Component::Age || component == Component::AgeKeygen || component == Component::AgeInspect)
+        message = QObject::tr("Install the age package containing age, age-keygen and age-inspect?");
+    QMessageBox prompt(QMessageBox::Question, QObject::tr("Install %1").arg(info.name), message,
                        QMessageBox::Yes | QMessageBox::No, parent);
+    prompt.setWindowIcon(art(info.icon));
     prompt.setDefaultButton(QMessageBox::No);
     if (prompt.exec() != QMessageBox::Yes)
         return false;
     return Installation(parent, component).exec() == QDialog::Accepted;
+}
+
+bool startCryptomatorDesktop(QWidget *parent, const QString &vaultFile) {
+    if (!requireComponent(parent, Component::Cryptomator))
+        return false;
+    auto program = componentExecutable(Component::Cryptomator);
+    auto directory = QDir::homePath();
+    const auto marker = vaultFile.isEmpty() ? QString() : QFileInfo(vaultFile).absoluteFilePath();
+    QStringList arguments;
+    if (QFileInfo(program).fileName() == "flatpak") {
+        arguments << "run" << flatpakId;
+    } else if (needsAppImageExtraction(program, marker)
+               && QFileInfo::exists(themeDirectory() + "/luna_installer/cryptomator.py")) {
+        arguments << "-B" << "-m" << "luna_installer.cryptomator" << program;
+        directory = themeDirectory();
+        program = "python3";
+    }
+    if (!marker.isEmpty())
+        arguments << marker;
+    if (!program.isEmpty() && QProcess::startDetached(program, arguments, directory))
+        return true;
+    QMessageBox::warning(parent, componentInfo(Component::Cryptomator).name, QObject::tr("Could not start Cryptomator."));
+    return false;
 }

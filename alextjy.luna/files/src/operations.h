@@ -37,6 +37,17 @@ struct ArchiveOptions {
     QString renameTo;
 };
 
+struct Mount {
+    int id = 0;
+    QByteArray type;
+    QByteArray source;
+    bool readOnly = false;
+};
+
+using Mounts = QHash<QString, Mount>;
+
+Mounts mountTable();
+
 // Keep the selected filesystem open through conflict prompts, staging and
 // publication. A detached mount must never redirect a copy to its parent disk.
 class CopyDirectory {
@@ -49,6 +60,15 @@ public:
 
 private:
     const int descriptor;
+};
+
+// An independently mounted vault or volume can disappear while a conflict
+// prompt is open. Keep the validated directory and source identities together.
+struct MountedDestination {
+    QString folder;
+    QStringList sources;
+    QList<QByteArray> identities;
+    std::shared_ptr<CopyDirectory> directory;
 };
 
 struct Change {

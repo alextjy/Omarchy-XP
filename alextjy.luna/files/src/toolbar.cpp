@@ -186,8 +186,10 @@ void Explorer::buildToolbar(QVBoxLayout *layout) {
     tools->addLayout(commands);
     const QList<QPair<QString, QAction *>> actions{
         {"archives", archives}, {"localSend", sendFiles}, {"syncthing", manageSync},
-        {"diskTree", diskTree}, {"mole", mole}, {"veracrypt", veraCrypt}};
+        {"diskTree", diskTree}, {"mole", mole}, {"privacy", privacy}};
     auto order = settings.value("toolOrder").toStringList();
+    if (const auto old = order.indexOf("veracrypt"); old >= 0)
+        order[old] = "privacy";
     QMap<QString, QAction *> available;
     for (const auto &[id, action] : actions) {
         available.insert(id, action);
@@ -201,6 +203,8 @@ void Explorer::buildToolbar(QVBoxLayout *layout) {
         button->setObjectName(id);
         if (button->defaultAction() == mole)
             button->setMenu(moleMenu);
+        if (button->defaultAction() == privacy)
+            button->setMenu(privacyMenu);
         buttons.append(button);
     }
     new ReorderButtons(commands, buttons, [this, order](int from, int to) mutable {
@@ -221,7 +225,7 @@ void Explorer::fitToolbar() {
             if (actions.contains(button->defaultAction()))
                 button->setToolButtonStyle(value);
     };
-    const QList<QAction *> extras{archives, sendFiles, manageSync, diskTree, mole, veraCrypt};
+    const QList<QAction *> extras{archives, sendFiles, manageSync, diskTree, mole, privacy};
     const QList<QAction *> navigation{folders, search, viewMenu->menuAction()};
     style(extras, Qt::ToolButtonTextBesideIcon);
     style(navigation, Qt::ToolButtonTextBesideIcon);

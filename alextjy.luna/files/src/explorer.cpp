@@ -16,6 +16,7 @@
 #include <QScrollBar>
 #include <QShortcut>
 #include <QSplitter>
+#include <QStorageInfo>
 #include <QToolButton>
 #include <QUrl>
 #include <QtConcurrentRun>
@@ -139,8 +140,8 @@ Explorer::Explorer(const QString &start, QWidget *parent)
     }
     navigate({path}, -1, selected);
     view()->setFocus();
-    if (VeraCrypt::isContainer(selected) && QFileInfo(selected).isFile())
-        QTimer::singleShot(0, this, [this, selected] { manageVolumes(VeraCrypt::Action::Open, {selected}); });
+    if (const auto action = Privacy::openFile(selected))
+        QTimer::singleShot(0, this, [this, selected, action] { managePrivacy(*action, {selected}); });
     else if (!selected.isEmpty() && opensAsArchive(selected))
         QTimer::singleShot(0, this, [this, selected] { showArchive(selected); });
 }
@@ -598,6 +599,14 @@ void Explorer::updateDrives() {
 }
 
 QString Explorer::mountPoint(const Entry &drive) {
+    if (!drive.encryptedDevice.isEmpty()) {
+        const QStorageInfo storage(drive.path());
+        if (!storage.isReady() || storage.rootPath() != drive.path() || storage.device() != drive.encryptedDevice) {
+            updateDrives();
+            warning(tr("The mount point changed. Refresh and try again."));
+            return {};
+        }
+    }
     if (drive.mounts.isEmpty()) {
         QMessageBox::information(this, drive.name, tr("This disk has no mounted volumes."));
         return {};
@@ -642,10 +651,13 @@ void Explorer::open(const QString &path) {
         properties();
         return;
     }
-    if (QFileInfo(path).isDir())
-        navigate({path});
-    else if (VeraCrypt::isContainer(path) && QFileInfo(path).isFile())
-        manageVolumes(VeraCrypt::Action::Open, {path});
+    if (QFileInfo(path).isDir()) {
+        if (Privacy::isVaultFolder(path))
+            managePrivacy(Cryptomator::Action::Open, {path});
+        else
+            navigate({path});
+    } else if (const auto action = Privacy::openFile(path))
+        managePrivacy(*action, {path});
     else if (opensAsArchive(path))
         showArchive(path);
     else if (QFileInfo(path).isFile() && QMimeDatabase().mimeTypeForFile(path, QMimeDatabase::MatchExtension)
@@ -744,12 +756,17 @@ void Explorer::updateSelection() {
     archives->setEnabled(!busy);
     archives->setToolTip(change ? tr("Create Archive…") : tr("Archive Manager"));
     createArchiveAction->setEnabled(change);
-    veraCrypt->setEnabled(!busy);
-    volumeMenu->setEnabled(!busy);
-    addNewVolume->setEnabled(change);
-    addExistingVolume->setEnabled(change);
+    privacy->setEnabled(!busy);
+    privacyMenu->setEnabled(!busy);
+    privacySelection->setEnabled(change);
+    privacyFile->setEnabled(change && std::ranges::all_of(entries, [](const Entry &entry) {
+        return entry.file.isFile();
+    }));
+    openVault->setEnabled(change && entries.size() == 1
+                          && (entries.first().file.isDir() || entries.first().icon == "cryptomator"));
     openVolume->setEnabled(!busy && !trash && entries.size() == 1
-                           && (entries.first().file.isFile() || entries.first().disk()));
+                           && (entries.first().file.isFile()
+                               || (entries.first().disk() && entries.first().encryptedDevice.isEmpty())));
     const bool canExtract = change && std::all_of(entries.begin(), entries.end(), [](const Entry &entry) {
         return entry.icon == "archive" && entry.file.isFile();
     });

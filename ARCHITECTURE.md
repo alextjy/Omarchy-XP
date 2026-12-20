@@ -17,7 +17,8 @@
 | `icons.py`、`sound.py`、`abc.py`、`files/integration.py` | 各自维护激活记录。图标核对选择时间和渲染完成状态，音效核对 GSettings 和链接，输入法按键恢复 ClassicUI。文件关联选择通用或 Hyprland 专属清单，升级只补新类型，退出时去除受管关联。 |
 | `luna-lock`、`lock/Luna*.qml` | 原生锁屏 → 校验并准备本机版本的克隆 → 等待服务可用。热升级重启失败回换前一个目录。输入、验证、指纹、失败和唤醒由原生服务推进，视图同步提示与焦点。 |
 | `luna_installer/boot.py`、`boot/` | 检查支持和冲突 → 记录待写文件 → 最后启用启动钩子 → 重建镜像。撤销反序操作。配色匹配且处于启动或进度阶段才显示 Luna，解锁和错误信息交给原生界面。桌面启动遮罩等待 Shell 揭幕或超时。 |
-| `luna_installer/components.py`、`files/src/components.cpp` | 可用或缺失 → 确认 → 安装 → 验证。Mole 校验后发布到专用目录。系统包记录新增项与安装标记，卸载时逐层检查依赖、重装和配置变化。 |
+| `luna_installer/components.py`、`files/src/components.cpp` | 可用或缺失 → 确认 → 安装 → 验证。Mole 校验后发布到专用目录。age 与 VeraCrypt 等系统包记录新增项与安装标记，卸载时逐层检查依赖、重装和配置变化。 |
+| `luna_installer/cryptomator.py` | 独立探测 CLI 与桌面程序。按架构下载 → 核对 SHA-256、运行时和版本 → 记录文件身份、权限和摘要 → 同文件系统独占发布。卸载时保留已有程序与用户改动。 |
 
 ## 桌面与设置
 
@@ -73,6 +74,9 @@
 | `reorderbuttons.cpp`、`commands.cpp` | 按下 → 越阈值 → 插入预览 → 重排或取消。保存收藏前核对外部列表，避免覆盖另一窗口的调整。 |
 | `scanjob.h`、`explorer.cpp`、`catalog.cpp` | 浏览或搜索 → 增量进度 → 结果、取消或替换。新的扫描接管界面，旧回调失效。编辑和文件操作期间推迟刷新。筛选、排序和各视图共享选择。 |
 | `commands.cpp`、`operations.cpp`、`fileprogress.cpp` | 剪贴板、拖放或命令 → 核对目标 → 处理冲突 → 运行、暂停、取消或完成。部分完成也记录撤销项。位置版本和文件身份约束异步回写、替换、回收和撤销。 |
+| `privacy.cpp`、`desktop.cpp` | 工具栏、菜单、桌面与 `--privacy` 共用入口。按选中路径、扩展名和保险库标记选择操作。总面板只探测程序，执行具体功能时按需安装。保险库和卷的添加操作共用 `Files::MountedDestination`，在处理重名和复制期间持有挂载目录，复核来源身份。 |
+| `age.cpp` | `--age` 或文件动作 → 选择输入和密钥 → 专用终端交互。文件夹通过 TAR 管道送入 age。子进程和归档写入都成功后独占保存，取消或失败清理当前临时文件。批量操作保留已完成项。 |
+| `cryptomator_panel.cpp`、`cryptomator.cpp` | `--cryptomator` 或保险库动作 → 运行时目录加锁 → 创建或解锁 → 校验进程与挂载 → 打开或复制。独立进程通过标准输入接收口令。运行时记录供其他窗口识别和锁定。FUSE 正常卸载失败时保留会话供重试，GIO 和 WebDAV 由 CLI 收尾。 |
 | `veracrypt_panel.cpp`、`veracrypt.cpp` | 桌面、资源管理器与 `--veracrypt` 共用控制面板。查询挂载列表（8 秒超时）→ 选择已有卷或在同目录暂存新卷 → VeraCrypt 交互 → 重新查询。新卷按大小核验后独占发布，失败或取消清理暂存。核对挂载点、设备与写权限后打开或复制，复制期间持有目录描述符并复查源文件身份。 |
 | `app_properties.cpp`、`desktop.cpp` | 解析启动器、包和位置，目录属性异步累计。回收站支持恢复和永久删除，清空前确认并复核对象。 |
 | `archive_dialog.cpp`、`archives.cpp`、`seven.cpp` | 配置与校验 → 列表或密码重试 → 树加载 → 创建、编辑、解压或测试 → 校验、发布或回滚。冲突、取消、分卷和源文件变化各有退出路径。 |

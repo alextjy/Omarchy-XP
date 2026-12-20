@@ -338,6 +338,10 @@ QWidget *scrollPage(QWidget *content) {
 }
 
 QIcon art(const QString &name) {
+    if (name == "age")
+        return art("lock");
+    if (name == "cryptomator")
+        return QIcon::fromTheme("org.cryptomator.Cryptomator", art("folder"));
     if (name == "veracrypt")
         return QIcon::fromTheme("veracrypt", art("drive"));
     static QHash<QString, QIcon> icons;

@@ -729,5 +729,19 @@
   "resource.short.write": "W",
   "resource.short.swap": "SWP",
   "cableReceive": "RX %1",
-  "cableSend": "TX %1"
+  "cableSend": "TX %1",
+  "privacy": "Encryption and Privacy",
+  "privacyPanel": "Encryption Control Panel",
+  "volumes": "Volumes (VeraCrypt)",
+  "ageFiles": "Files (age)",
+  "agePanel": "age Control Panel",
+  "ageEncrypt": "Encrypt with age…",
+  "ageDecrypt": "Decrypt with age…",
+  "ageInspect": "Inspect encrypted file…",
+  "vaults": "Vaults (Cryptomator)",
+  "vaultPanel": "Cryptomator Control Panel",
+  "vaultNew": "Cryptomator vault…",
+  "vaultOpen": "Unlock and open vault…",
+  "vaultCreate": "Add to new vault…",
+  "vaultAdd": "Add to existing vault…"
 }

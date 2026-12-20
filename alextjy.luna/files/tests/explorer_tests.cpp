@@ -482,7 +482,7 @@ private slots:
         QVERIFY(QDir().mkpath(last));
         saveFavorites({first, last});
         QSettings settings(QSettings::IniFormat, QSettings::UserScope, "alextjy.luna", "files");
-        settings.setValue("toolOrder", QStringList{"clamav", "archives", "diskTree", "mole"});
+        settings.setValue("toolOrder", QStringList{"clamav", "archives", "diskTree", "mole", "veracrypt"});
         Explorer window(sandbox.path());
         window.show();
         QVERIFY(QTest::qWaitForWindowActive(&window));
@@ -506,6 +506,9 @@ private slots:
         drag(mole, diskTree);
         QTRY_VERIFY(mole->x() < diskTree->x());
         QVERIFY(!settings.value("toolOrder").toStringList().contains("clamav"));
+        const auto order = settings.value("toolOrder").toStringList();
+        QCOMPARE(order.count("privacy"), 1);
+        QVERIFY(!order.contains("veracrypt"));
         auto favorite = [&window](const QString &path) -> QToolButton * {
             for (auto *button : window.findChildren<QToolButton *>("link"))
                 if (button->isVisible() && button->property("favoritePath") == path)
@@ -551,6 +554,8 @@ private slots:
             });
             if (QString(id) == "clamav")
                 QCOMPARE(ClamAV::run(), 0);
+            else if (QString(id) == "veracrypt")
+                window.findChild<QMenu *>("volumeMenu")->actions().first()->trigger();
             else
                 QTest::mouseClick(window.findChild<QToolButton *>(id), Qt::LeftButton);
             QVERIFY(asked);

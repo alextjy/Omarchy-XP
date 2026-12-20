@@ -729,5 +729,19 @@
   "resource.short.write": "写",
   "resource.short.swap": "交换",
   "cableReceive": "接收 %1",
-  "cableSend": "发送 %1"
+  "cableSend": "发送 %1",
+  "privacy": "加密与隐私",
+  "privacyPanel": "加密控制面板",
+  "volumes": "加密卷 (VeraCrypt)",
+  "ageFiles": "文件加密 (age)",
+  "agePanel": "age 控制面板",
+  "ageEncrypt": "用 age 加密…",
+  "ageDecrypt": "用 age 解密…",
+  "ageInspect": "查看加密文件信息…",
+  "vaults": "保险库 (Cryptomator)",
+  "vaultPanel": "Cryptomator 控制面板",
+  "vaultNew": "Cryptomator 保险库…",
+  "vaultOpen": "解锁并打开保险库…",
+  "vaultCreate": "添加到新建保险库…",
+  "vaultAdd": "添加到已有保险库…"
 }

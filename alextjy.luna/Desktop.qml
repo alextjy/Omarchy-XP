@@ -117,8 +117,10 @@ PanelWindow {
         if (item.system) locations.open(item.system)
         else if (item.art === "archive" && item.path)
             Util.execArgv([locations.explorer, "--desktop-action", "archiveOpen", "--", item.path])
-        else if (item.art === "veracrypt" && item.path)
+        else if (["veracrypt", "age", "cryptomator"].includes(item.art) && item.path)
             Util.execArgv([locations.explorer, "--", item.path])
+        else if (item.art === "folder" && item.path)
+            Util.execArgv([locations.explorer, "--desktop-action", "openFolder", "--", item.path])
         else if (item.path || item.link) Util.execArgv(["xdg-open", item.path || item.link])
         else launch(item.entry)
     }
@@ -271,6 +273,24 @@ PanelWindow {
             } else actions.push(row("moveHere", {bold: true, accelerator: "m"}))
             return actions.concat([separator, row("cancel")])
         }
+        if (kind === "privacy") {
+            return [row("privacyPanel", {art: "lock"}), separator,
+                row("ageFiles", {art: "lock", submenu: "ageFiles"}),
+                row("vaults", {art: "folder", submenu: "vaults"}),
+                row("volumes", {art: "drive", submenu: "volumes"})]
+        }
+        if (kind === "ageFiles") {
+            const rows = [row("agePanel", {art: "lock"}), separator, row("ageEncrypt")]
+            if (grid.chosen.every(item => item.art !== "folder"))
+                rows.push(row("ageDecrypt"), row("ageInspect"))
+            return rows
+        }
+        if (kind === "vaults") {
+            const rows = [row("vaultPanel", {art: "folder"})]
+            if (grid.chosen.length === 1 && ["folder", "cryptomator"].includes(target?.art))
+                rows.push(row("vaultOpen"))
+            return rows.concat([separator, row("vaultCreate"), row("vaultAdd")])
+        }
         if (kind === "volumes") {
             const rows = [row("volumePanel", {art: "drive"})]
             if (grid.chosen.length === 1 && target?.art !== "folder") rows.push(row("volumeOpen"))
@@ -306,7 +326,7 @@ PanelWindow {
                         rows.push(archive("archiveExtractTo"), archive("archiveExtractHere"),
                             archive("archiveExtract"), archive("archiveTest"))
                     rows.push(archive("archiveCreate"), archive("archiveZip"), archive("archive7z"))
-                    rows.push({label: "VeraCrypt", art: "drive", submenu: "volumes", disabled: files.busy})
+                    rows.push(row("privacy", {art: "lock", submenu: "privacy", disabled: files.busy}))
                 }
                 rows.push(separator, row("cut"), row("copy"))
                 if (target.art === "folder" && grid.chosen.length === 1)
@@ -325,13 +345,15 @@ PanelWindow {
                 row("alignToGrid", {check: preferences.alignToGrid}),
                 separator, row("show", {check: preferences.showIcons})])
         }
-        if (kind === "new") return [row("add", {art: "shortcut"}), row("volumeNew", {art: "drive"})]
+        if (kind === "new") return [row("add", {art: "shortcut"}), row("vaultNew", {art: "folder"}),
+            row("volumeNew", {art: "drive"})]
 
         const canPaste = availableShortcuts(files.clipboard.shortcuts).length > 0
         const canLink = unlinkedFiles(files.clipboard.desktopCopies).length > 0
         return [row("arrange", {submenu: "arrange"}), row("refresh"), separator,
             row("paste", {disabled: !canPaste && !files.clipboard.paste}), row("pasteShortcut", {disabled: !canPaste && !canLink}),
-            separator, row("new", {submenu: "new"}), separator,
+            separator, row("new", {submenu: "new"}),
+            row("privacyPanel", {label: strings.t("privacy"), art: "lock"}), separator,
             row("themeSettings", {art: "appearance"}), row("properties")]
     }
 
@@ -379,12 +401,22 @@ PanelWindow {
             for (const item of grid.chosen) activate(item)
             break
         case "openFolder": Util.execArgv(["xdg-open", files.directory]); break
-        case "volumePanel": Util.execArgv([locations.explorer, "--veracrypt"]); break
+        case "vaultNew":
         case "volumeNew": Util.execArgv([locations.explorer, "--desktop-action", action]); break
+        case "privacyPanel":
+        case "agePanel":
+        case "vaultPanel":
+        case "volumePanel":
+        case "ageEncrypt":
+        case "ageDecrypt":
+        case "ageInspect":
+        case "vaultCreate":
+        case "vaultOpen":
+        case "vaultAdd":
         case "volumeOpen":
         case "volumeCreate":
         case "volumeAdd":
-            if (fileAction) Util.execArgv([locations.explorer, "--desktop-action", action, "--"].concat(paths))
+            Util.execArgv([locations.explorer, "--desktop-action", action, "--"].concat(fileAction ? paths : []))
             break
         case "archiveCreate":
         case "archiveZip":
@@ -492,6 +524,8 @@ PanelWindow {
         explorer: desktop.locations.explorer
         archiveExtensions: desktop.locations.archiveExtensions
         volumeExtensions: desktop.locations.volumeExtensions
+        ageExtensions: desktop.locations.ageExtensions
+        vaultMarkers: desktop.locations.vaultMarkers
         onPasteShortcuts: (data, position) => {
             if (data.shortcuts.length) desktop.editShortcuts(desktop.availableShortcuts(data.shortcuts), [], position)
             else desktop.linkFiles(data.desktopCopies, position)

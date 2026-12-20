@@ -14,6 +14,8 @@ Item {
     property var folderIcons: ({})
     property var archiveExtensions: []
     property var volumeExtensions: []
+    property var ageExtensions: []
+    property var vaultMarkers: []
     property bool full: false
 
     // On login the active theme can already be staged. The session bus
@@ -65,6 +67,8 @@ Item {
                     places.folderIcons = next.folderIcons ?? {}
                     places.archiveExtensions = next.archiveExtensions ?? []
                     places.volumeExtensions = next.volumeExtensions ?? []
+                    places.ageExtensions = next.ageExtensions ?? []
+                    places.vaultMarkers = next.vaultMarkers ?? []
                     places.full = next.full
                 } catch (error) {
                     console.warn("Luna desktop locations:", error)

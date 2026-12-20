@@ -24,12 +24,7 @@ Listing parseListing(const QByteArray &output, const QByteArray &errors, int cod
 
 enum class Action { Panel, Open, Create, Add };
 
-struct Destination {
-    QString folder;
-    QStringList sources;
-    QList<QByteArray> identities;
-    std::shared_ptr<Files::CopyDirectory> directory;
-};
+using Destination = Files::MountedDestination;
 
 Destination show(QWidget *parent, Action action, const QString &folder, const QStringList &paths = {});
 

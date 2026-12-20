@@ -39,6 +39,7 @@
 | `ShortcutPicker.qml`、`AvatarPicker.qml`、`Avatar.qml` | 搜索、翻页、多选 → 计算增删 → 写入或保留草稿。移除快捷方式可撤销。头像在内置、浏览和预览间切换，解码、保存失败时保留原头像。 |
 | `ThemeSettings.qml`、`SettingsNavigation.qml`、`SettingsForm.qml` | 选择分类 → 搜索 → 定位、滚动和高亮。窄屏切换导航和内容。规则编辑器首次访问才加载，切页保持草稿。 |
 | `SettingsConfirmation.qml`、`RuleEditor.qml`、`RecordKey.qml` | 规则新增或修改 → 录入 → 检查冲突 → 保存、撤销或丢弃。离开、重置、卸载共用确认流程。取消恢复焦点，设备写入时禁止离开。确认卸载后由独立终端执行已安装入口。 |
+| `TouchOperations.qml`、`ThemeSettings.qml`、`TriggerPreview.qml`、`GestureDiagram.qml` | 规则草稿或窗口手势 → `TouchOptions.js` 换算实际滑动方向 → 演示修饰键、按键和指法。切换输入重新播放，移出视区或隐藏时停止，减少动画时显示静态示意。 |
 | `LunaPreferences.qml`、`*Options.js` | 文件缺失采用默认值，成功读取后规范化旧配置。写入失败重新加载，损坏文件阻止覆盖。规则变化更新触控修订号，过期事件失效。 |
 | `LunaDialog.qml`、`LunaScrollBar.qml`、`LunaButton.qml` | 对话框按下标题栏记住起点，拖动时限制偏移。滚动条区分点击翻页、拖动和按住箭头连发，松开或到边界停止。按钮区分默认操作和当前键盘焦点。 |
 | `PanelStyle.qml`、`SelectorStyle.qml`、`CalendarStyle.qml`、`NotificationStyle.qml` | 面板出现时发现原生控件，跟随悬停、按下、焦点、展开和选择。列表重建后同步高亮，长通知滚动并在删除后重定位。日历随可用高度收紧。 |

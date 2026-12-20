@@ -273,6 +273,7 @@
   "turnAngle": "Angle de rotation",
   "sharedGestures": "Commun aux gestes de fenêtre",
   "touchInput": "Déclencheur",
+  "replayTrigger": "Rejouer",
   "touchAction": "Action",
   "touchModifier": "Touches / application",
   "touchScope": "Application",

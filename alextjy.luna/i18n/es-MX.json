@@ -273,6 +273,7 @@
   "turnAngle": "Ángulo de rotación",
   "sharedGestures": "Compartidos con los gestos de ventana",
   "touchInput": "Activador",
+  "replayTrigger": "Repetir",
   "touchAction": "Acción",
   "touchModifier": "Teclas / aplicación",
   "touchScope": "Aplicación",

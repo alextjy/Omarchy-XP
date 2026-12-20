@@ -10,6 +10,8 @@ import "ApplicationSearch.js" as Applications
 
 RuleEditor {
     id: page
+    required property Flickable viewport
+    availableHeight: viewport.height
     section: "touchRules"
     readonly property bool compact: availableHeight < Style.space(440)
     readonly property bool keyboard: draft.device === "touchKeyboard"
@@ -26,6 +28,7 @@ RuleEditor {
             .sort((a, b) => a.label.localeCompare(b.label))
         : []
     spacing: Style.space(compact ? 4 : 8)
+    onNewRuleChanged: if (!selection) sample.play()
 
     function selectMouse() {
         const index = rules.findIndex(rule => rule.device === "touchMouse")
@@ -46,10 +49,11 @@ RuleEditor {
         return ids.map(id => ({value: id, label: strings.t(id === "start" ? "openStart" : id)}))
     }
 
-    function inputName(rule) {
+    function triggerName(rule) {
+        if (rule.device === "touchKeyboard") return Touch.keyName(rule.trigger, strings)
         const separator = strings.baseLanguage === "zh" ? "" : " · "
         const device = rule.device.startsWith("pad") ? strings.t(rule.device) + separator : ""
-        return Touch.chord(rule.mods, device + (rule.device === "touchKeyboard" ? Touch.keyName(rule.trigger, strings) : strings.t(rule.trigger)))
+        return device + strings.t(Touch.physicalTrigger(rule.trigger, preferences.windows.invert))
     }
 
     component LabelText: Text {
@@ -99,14 +103,85 @@ RuleEditor {
 
     RuleList {
         editor: page
-        tableHeight: page.compact ? Math.max(Style.space(78), Math.min(Style.space(155),
-                         page.availableHeight - Style.space(260))) : Style.space(155)
+        tableHeight: Math.max(Style.space(78), Math.min(Style.space(155),
+            page.availableHeight - preview.height - Style.space(page.compact ? 278 : 322)))
         headings: ["touchInput", "touchAction", "touchScope"]
-        fields: rule => [page.inputName(rule), Touch.actionName(rule, page.strings, DesktopEntries),
+        fields: rule => [Touch.chord(rule.mods, page.triggerName(rule)), Touch.actionName(rule, page.strings, DesktopEntries),
                          rule.app || page.strings.t("allApps")]
     }
 
-    Rectangle { width: page.width; height: 1; color: "#cbc8b8" }
+    Rectangle {
+        id: preview
+        width: page.width
+        readonly property int stageHeight: Style.space(page.compact ? 76 : 96)
+        readonly property bool stacked: replay.visible && sample.implicitWidth + replay.width + Style.space(12) > width
+        height: stageHeight + (stacked ? replay.height : 0)
+        radius: Style.space(4)
+        border.color: "#b5cbe6"
+        gradient: Gradient {
+            GradientStop { position: 0; color: "#e8f2ff" }
+            GradientStop { position: 1; color: "#f7fbff" }
+        }
+        readonly property string caption: page.triggerName(page.draft)
+        readonly property string timing: sample.holding
+            ? page.strings.t("unit.milliseconds").arg(I18n.formatNumber(sample.holdTime)) : ""
+        readonly property int spaceLeft: Math.max(1, width - (replay.visible && !stacked ? replay.width : 0) - Style.space(12))
+        Row {
+            x: Math.min((parent.width - width) / 2, preview.spaceLeft - width + Style.space(6))
+            y: Math.round((preview.stageHeight - height) / 2)
+            spacing: Style.space(16)
+            TriggerPreview {
+                id: sample
+                viewport: page.viewport
+                width: Math.min(implicitWidth, preview.spaceLeft)
+                height: preview.stageHeight - Style.space(14)
+                trigger: Touch.physicalTrigger(page.draft.trigger, page.preferences.windows.invert)
+                fingers: Touch.fingerCount(page.draft.device)
+                modifiers: page.draft.mods
+                compactKeys: preview.width < Style.space(514)
+                keyLabel: page.keyboard ? page.triggerName(page.draft) : ""
+                holdTime: page.preferences.windows.holdTime
+                Accessible.role: Accessible.Graphic
+                Accessible.name: Touch.chord(modifiers, preview.caption) + (holding ? " · " + preview.timing : "")
+            }
+            Column {
+                anchors.verticalCenter: parent.verticalCenter
+                visible: !page.keyboard && sample.width + parent.spacing + implicitWidth <= preview.spaceLeft
+                spacing: Style.space(3)
+                LabelText {
+                    text: preview.caption
+                    font.bold: true
+                    color: "#153f91"
+                    Accessible.ignored: true
+                }
+                LabelText {
+                    visible: sample.holding
+                    text: preview.timing
+                    color: "#42628e"
+                    Accessible.ignored: true
+                }
+            }
+        }
+        AbstractButton {
+            id: replay
+            x: preview.stacked ? (preview.width - width) / 2 : preview.width - width
+            y: preview.stacked ? preview.stageHeight : (preview.height - height) / 2
+            visible: !Style.reduceMotion
+            text: page.strings.t("replayTrigger")
+            hoverEnabled: true
+            focusPolicy: Qt.StrongFocus
+            padding: Style.space(12)
+            verticalPadding: Style.space(preview.stacked ? 5 : 12)
+            onClicked: sample.play()
+            Keys.onReturnPressed: click()
+            contentItem: LabelText {
+                text: replay.text
+                font.underline: replay.hovered || replay.visualFocus
+                color: replay.down ? "#0a246a" : "#164db2"
+                LunaFocus { anchors.fill: parent; anchors.margins: -2; visible: replay.visualFocus }
+            }
+        }
+    }
 
     Field {
         id: triggerRow
@@ -128,7 +203,8 @@ RuleEditor {
             width: triggerRow.second - (keyInput.visible ? keyInput.width + triggerRow.spacing : 0)
             Accessible.name: page.strings.t(page.draft.device)
             Binding on value { value: page.draft.trigger }
-            options: page.keyboard ? Touch.keyChoices(page.strings) : page.choices(Touch.inputs(page.draft.device))
+            options: page.keyboard ? Touch.keyChoices(page.strings) : Touch.inputs(page.draft.device).map(input =>
+                ({value: input, label: page.strings.t(Touch.physicalTrigger(input, page.preferences.windows.invert))}))
             onChanged: trigger => page.edit({trigger})
         }
         RecordKey {

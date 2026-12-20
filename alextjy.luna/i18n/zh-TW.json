@@ -265,6 +265,7 @@
   "turnAngle": "旋轉角度",
   "sharedGestures": "與視窗手勢共用",
   "touchInput": "觸發方式",
+  "replayTrigger": "重播",
   "touchAction": "執行操作",
   "touchModifier": "輔助鍵 / 程式",
   "touchScope": "應用程式",

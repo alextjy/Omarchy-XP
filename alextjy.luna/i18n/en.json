@@ -271,6 +271,7 @@
   "turnAngle": "Rotation angle",
   "sharedGestures": "Shared with window gestures",
   "touchInput": "Trigger",
+  "replayTrigger": "Replay",
   "touchAction": "Action",
   "touchModifier": "Keys / app",
   "touchScope": "Application",

@@ -129,7 +129,9 @@ Right-click the title bar and press P, then select a position using the number p
 | Task button | Cycle windows of the same app | Activate or minimize | Close the app's windows or launch another instance |
 | Empty taskbar | Cycle workspace windows | Restore or minimize workspace windows | Pinch to restore snapped windows |
 
-Slide back to the starting point, pause for 800 ms or press Esc to cancel. Configure these actions under window management. For custom gestures, open **Touch and input**, choose a gesture, optionally specify an app and save the rule. App-specific rules take priority. Ctrl+Z restores the last deleted rule.
+Slide back to the starting point, pause for 800 ms or press Esc to cancel. Under **Title bar gestures** and **Taskbar gestures**, hover over a gesture, focus its drop-down or tap its diagram to replay the motion.
+
+For custom gestures, open **Touch and input → Touch actions** and add or select a rule. The preview shows you which keys to hold and how to press the main key, use the mouse or move your fingers. Choose **Replay** to watch again. Swipe labels and arrows follow the physical direction of movement, including when **Reverse swipe direction** is on. Turning off system animations leaves a still diagram. Optionally specify an app and save the rule. App-specific rules take priority. Ctrl+Z restores the last deleted rule.
 
 ## Files and archives
 

@@ -8,6 +8,7 @@
 - 单击任务栏读数打开资源查看器。悬停预览分区显示处理器、内存、显卡、网络和磁盘数据，总览和进程排行以颜色标出高占用。
 - 「我的电脑」支持多个文件窗格、跨窗格拖放、远程位置及使用桌面门户的应用选取文件。Syncthing 使用本机服务的官方界面。
 - 加入触发角、触摸板调节、最大化按钮分屏、农历与节假日订阅，扩展线缆识别、Omarchy 设置和插件管理。
+- 添加触控规则时可预览键盘、鼠标和触摸板操作。标题栏和任务栏的每项手势旁都有可重播的指法演示。
 - 更新字体和多语言界面。发行包与 `SHA256SUMS` 配套使用，安装说明见项目首页。
 
 ### English
@@ -16,6 +17,7 @@
 - Click the taskbar readings to inspect resource usage. Preview panels and process lists highlight heavy use.
 - Browse multiple folders, drag between panes, connect to remote storage and use Luna's file picker in portal-aware apps. Syncthing opens its official interface.
 - Configure hot corners, touchpad gestures, snap layouts, lunar dates, holiday subscriptions, Omarchy and plugins. Cable detection covers more devices.
+- Preview keyboard, mouse and touchpad triggers while editing a rule. Replay each gesture beside its title bar or taskbar action.
 - Updated typography and translated interfaces. Use the archive with its matching `SHA256SUMS`.
 
 ## v1.6.0-rc.2

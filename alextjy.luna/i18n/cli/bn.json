@@ -189,5 +189,10 @@
   "Window plugin": "উইন্ডো প্লাগইন",
   "{0} MiB available": "{0} MiB খালি আছে",
   "{0} · Check compatibility with Omarchy 4.x.": "{0} · Omarchy 4.x-এর সঙ্গে সামঞ্জস্য পরীক্ষা করুন।",
-  "Hyprland build mismatch. Restart Hyprland and run ./luna install.": "Hyprland বিল্ড মেলেনি। Hyprland আবার চালু করে ./luna install চালান।"
+  "Hyprland build mismatch. Restart Hyprland and run ./luna install.": "Hyprland বিল্ড মেলেনি। Hyprland আবার চালু করে ./luna install চালান।",
+  "File chooser registration already in use at {0}": "{0}-এ ফাইল নির্বাচকের নিবন্ধন আগেই ব্যবহৃত হচ্ছে",
+  "Check for a newer theme release": "থিমের নতুন সংস্করণ খুঁজুন",
+  "Theme or update preferences changed. Check again.": "থিম বা আপডেটের পছন্দ বদলেছে। আবার পরীক্ষা করুন।",
+  "Could not check for theme updates.": "থিমের আপডেট খোঁজা যায়নি।",
+  "Theme update available: {0}": "থিমের আপডেট পাওয়া যাচ্ছে: {0}"
 }

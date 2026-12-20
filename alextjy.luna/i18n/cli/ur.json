@@ -189,5 +189,10 @@
   "Window plugin": "ونڈو پلگ اِن",
   "{0} MiB available": "{0} MiB دستیاب ہے",
   "{0} · Check compatibility with Omarchy 4.x.": "{0} · Omarchy 4.x کے ساتھ مطابقت چیک کریں۔",
-  "Hyprland build mismatch. Restart Hyprland and run ./luna install.": "Hyprland کا بلڈ مختلف ہے۔ Hyprland دوبارہ شروع کریں اور ./luna install چلائیں۔"
+  "Hyprland build mismatch. Restart Hyprland and run ./luna install.": "Hyprland کا بلڈ مختلف ہے۔ Hyprland دوبارہ شروع کریں اور ./luna install چلائیں۔",
+  "File chooser registration already in use at {0}": "{0} پر فائل منتخب کرنے والے ڈائیلاگ کی رجسٹریشن پہلے سے زیر استعمال ہے",
+  "Check for a newer theme release": "تھیم کی نئی ریلیز چیک کریں",
+  "Theme or update preferences changed. Check again.": "تھیم یا اپ ڈیٹ کی ترجیحات بدل گئی ہیں۔ دوبارہ چیک کریں۔",
+  "Could not check for theme updates.": "تھیم کی اپ ڈیٹس چیک نہیں ہو سکیں۔",
+  "Theme update available: {0}": "تھیم کی اپ ڈیٹ دستیاب ہے: {0}"
 }

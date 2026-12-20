@@ -64,6 +64,13 @@ target_link_libraries(explorer PUBLIC Qt6::Widgets Qt6::Concurrent Qt6::DBus Qt6
     PkgConfig::TSM PRIVATE PkgConfig::GIO archive_static
     # The archive and codec registries are populated by static constructors.
     -Wl,--whole-archive seven -Wl,--no-whole-archive)
+
+# Syncthing can also open its local GUI in the system browser.
+find_package(Qt6 6.8 QUIET COMPONENTS WebEngineWidgets)
+if(TARGET Qt6::WebEngineWidgets)
+    target_link_libraries(explorer PUBLIC Qt6::WebEngineWidgets)
+endif()
+
 # Avoid interposing bundled codec symbols on Qt and its loadable plugins.
 target_link_options(explorer INTERFACE "LINKER:--exclude-libs,libarchive.a:libfilters.a:liblzma.a:libseven.a")
 

@@ -6,6 +6,7 @@
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QLibraryInfo>
+#include <QRegularExpression>
 #include <QStandardPaths>
 #include <QWindow>
 
@@ -20,8 +21,17 @@ Language::Language() {
 void Language::refresh() {
     QFile setting(path);
     QString code = setting.open(QIODevice::ReadOnly) ? QString::fromUtf8(setting.read(64)).trimmed() : QString();
-    if (code != "zh-CN" && code != "zh-TW")
+    static const QRegularExpression validCode("^[a-z]{2,3}(-[A-Za-z]{2})?$");
+    if (!validCode.match(code).hasMatch())
         code = "en";
+    // Match Omarchy Translations.qml's regional fallback while keeping the
+    // regional locale for Qt controls, dates and numerical formatting.
+    QString catalogCode = code;
+    if (!QFile::exists(":/i18n/" + code + ".json")) {
+        catalogCode = code.section('-', 0, 0);
+        if (!QFile::exists(":/i18n/" + catalogCode + ".json"))
+            catalogCode = code = "en";
+    }
     if (code == current)
         return;
 
@@ -33,7 +43,7 @@ void Language::refresh() {
     current = code;
     QLocale::setDefault(QLocale(code));
     strings = {};
-    QFile catalog(":/i18n/" + code + ".json");
+    QFile catalog(":/i18n/" + catalogCode + ".json");
     if (catalog.open(QIODevice::ReadOnly))
         strings = QJsonDocument::fromJson(catalog.readAll()).object();
     if (controls.load(QLocale(), "qtbase", "_", QLibraryInfo::path(QLibraryInfo::TranslationsPath)))

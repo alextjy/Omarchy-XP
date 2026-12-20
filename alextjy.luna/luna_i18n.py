@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import sys
 
 
@@ -12,18 +13,22 @@ def language():
         code = path.read_text(encoding="utf-8").strip()
     except (OSError, UnicodeError):
         return "en"
-    return code if code in ("zh-CN", "zh-TW") else "en"
+    return code if re.fullmatch(r"[a-z]{2,3}(?:-[A-Za-z]{2})?", code) else "en"
 
 
 def load_catalog(code):
     if code == "en":
         return {}
-    path = Path(__file__).resolve().parent / "i18n" / "cli" / (code + ".json")
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-    return data if isinstance(data, dict) else {}
+    root = Path(__file__).resolve().parent / "i18n" / "cli"
+    messages = {}
+    for locale in dict.fromkeys((code.partition("-")[0], code)):
+        try:
+            data = json.loads((root / (locale + ".json")).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(data, dict):
+            messages.update(data)
+    return messages
 
 
 # The installed copy can disappear while it is printing its own uninstall result.

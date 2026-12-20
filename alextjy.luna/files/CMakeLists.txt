@@ -68,7 +68,8 @@ target_link_libraries(explorer PUBLIC Qt6::Widgets Qt6::Concurrent Qt6::DBus Qt6
 target_link_options(explorer INTERFACE "LINKER:--exclude-libs,libarchive.a:libfilters.a:liblzma.a:libseven.a")
 
 file(GLOB artwork CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" art/*.png)
-qt_add_resources(explorer "luna" PREFIX "/" FILES ${artwork} i18n/zh-CN.json i18n/zh-TW.json)
+file(GLOB catalogs CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" i18n/*.json)
+qt_add_resources(explorer "luna" PREFIX "/" FILES ${artwork} ${catalogs})
 qt_add_resources(explorer "shared" PREFIX "/" BASE ".." FILES
     ../art/download.png ../art/app.png ../art/desktop.png ../art/button-normal.png ../art/button-down.png
     ../art/button-hot.png ../art/button-default.png ../art/button-disabled.png

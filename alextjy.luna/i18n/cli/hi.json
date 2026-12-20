@@ -189,5 +189,10 @@
   "Window plugin": "विंडो प्लगइन",
   "{0} MiB available": "{0} MiB उपलब्ध",
   "{0} · Check compatibility with Omarchy 4.x.": "{0} · Omarchy 4.x के साथ संगतता जाँचें।",
-  "Hyprland build mismatch. Restart Hyprland and run ./luna install.": "Hyprland का बिल्ड मेल नहीं खाता। Hyprland फिर शुरू करें और ./luna install चलाएँ।"
+  "Hyprland build mismatch. Restart Hyprland and run ./luna install.": "Hyprland का बिल्ड मेल नहीं खाता। Hyprland फिर शुरू करें और ./luna install चलाएँ।",
+  "File chooser registration already in use at {0}": "{0} पर फ़ाइल चयनकर्ता का पंजीकरण पहले से इस्तेमाल में है",
+  "Check for a newer theme release": "थीम का नया संस्करण खोजें",
+  "Theme or update preferences changed. Check again.": "थीम या अपडेट की प्राथमिकताएँ बदल गई हैं। फिर जाँचें।",
+  "Could not check for theme updates.": "थीम के अपडेट की जाँच नहीं हो सकी।",
+  "Theme update available: {0}": "थीम का अपडेट उपलब्ध है: {0}"
 }

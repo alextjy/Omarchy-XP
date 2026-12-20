@@ -1,0 +1,119 @@
+#!/bin/bash
+# Invoked by the update window inside its controlling terminal.
+set -euo pipefail
+
+if [[ ${1:-} != locked ]]; then
+  exec omarchy-update-lock run bash "$0" locked "$@"
+fi
+shift
+(( $# )) || exit 2
+
+full=false
+if [[ $1 == all ]]; then
+  shift
+  (( $# )) || exit 2
+  # Omarchy 4's full pipeline already runs the repository, mise and AUR
+  # updates. Plugin and standalone package managers need separate passes.
+  if [[ " $* " == *" Omarchy "* || " $* " == *" Pacman "* ]]; then
+    omarchy update -y
+    full=true
+  fi
+fi
+
+sync_unit=archlinux-keyring-wkd-sync
+resume_timer=false
+
+finish_system() {
+  local status=$?
+  trap - EXIT HUP INT TERM
+  if $resume_timer; then
+    sudo systemctl start "$sync_unit.timer" || status=1
+  fi
+  omarchy-update-stay-awake stop || status=1
+  exit "$status"
+}
+
+pause_keyring_sync() {
+  # As in omarchy-update, let a running key sync finish before updating
+  # the pacman keyring. Restore the timer on both success and failure.
+  [[ -d /run/systemd/system ]] || return 0
+  if systemctl is-active --quiet "$sync_unit.timer"; then
+    resume_timer=true
+    sudo systemctl stop "$sync_unit.timer"
+  fi
+  local state deadline=$((SECONDS + 180)) announced=false
+  while true; do
+    state=$(systemctl show --value --property=ActiveState "$sync_unit.service")
+    [[ $state == inactive || $state == failed ]] && return 0
+    if (( SECONDS >= deadline )); then
+      omarchy-i18n update.keyringSyncTimeout "$sync_unit.service" >&2
+      return 1
+    fi
+    if ! $announced; then
+      omarchy-i18n update.waitingKeyringSync "$sync_unit.service"
+      announced=true
+    fi
+    sleep 2
+  done
+}
+
+update_system() {
+  # Pacman cannot split an Omarchy package out of a system transaction.
+  # Use Omarchy's repository phase for a single selection so it does not
+  # also upgrade unrelated user tools or build AUR packages.
+  omarchy-update-requires-free-space
+  omarchy-snapshot create || (( $? == 127 ))
+  omarchy-update-stay-awake start
+  trap finish_system EXIT
+  trap 'exit 129' HUP
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  if [[ $1 == Omarchy || $1 == dev-only ]]; then
+    omarchy-update-dev
+  fi
+  if [[ $1 != dev-only ]]; then
+    omarchy-update-legacy-mac-check
+    pause_keyring_sync
+    omarchy-update-keyring
+    omarchy-update-system-pkgs
+    omarchy-update-apple-graphics
+  fi
+  if omarchy-migrate --pending >/dev/null; then
+    omarchy-restart-shell || true
+  fi
+  omarchy-migrate
+  omarchy-update-restart --services-only
+  omarchy-hook post-update
+  omarchy-update-boot
+  OMARCHY_UPDATE_UNATTENDED=1 omarchy-update-restart --reboot-only
+}
+
+status=0
+while (( $# )); do
+  source=$1
+  shift
+  if [[ $source == package ]]; then
+    # A mixed selection can reach this point with finish_system still armed.
+    python3 -B "${0%/*}/packages.py" action "$@"
+    exit "$status"
+  fi
+  if $full; then
+    case $source in
+      Omarchy|Pacman|dev-only|AUR|mise) continue ;;
+    esac
+  fi
+  title=${source/dev-only/Omarchy}
+  if [[ $source == Plugins ]]; then title=$(python3 -B "${0%/*}/luna_i18n.py" "Plugins"); fi
+  printf '\n\033[1;36m%s\033[0m\n' "$title"
+  case $source in
+    Omarchy|Pacman|dev-only) update_system "$source" ;;
+    AUR) omarchy-update-aur-pkgs || status=$? ;;
+    mise) omarchy-update-mise || status=$? ;;
+    Plugins) omarchy plugin update --yes || status=$? ;;
+    npm) npm update --global || status=$? ;;
+    uv) uv tool upgrade --all || status=$? ;;
+    Flatpak) flatpak update || status=$? ;;
+    *) exit 2 ;;
+  esac
+done
+exit "$status"

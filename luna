@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+"""Install, update or remove the Luna desktop for this Omarchy session."""
+import argparse
+import fcntl
+import os
+from pathlib import Path
+import shlex
+import subprocess
+import sys
+
+sys.dont_write_bytecode = True
+
+from luna_installer import run, tr
+from luna_installer.diagnostics import doctor
+from luna_installer.components import Components, packages
+from luna_installer.desktop import Desktop
+from luna_installer.journal import Journal
+from luna_installer.lifecycle import install, recover, revert, rollback
+
+
+def parse_args():
+    # argparse resolves built-in headings, usage and errors via its gettext hook.
+    previous = argparse._
+    try:
+        argparse._ = tr
+        return argument_parser().parse_args()
+    finally:
+        argparse._ = previous
+
+
+def argument_parser():
+    parser = argparse.ArgumentParser(description=tr(__doc__))
+    version = (Path(__file__).resolve().parent / "VERSION").read_text().strip()
+    parser.add_argument("--version", action="version", version=version, help=tr("Show the installed release"))
+    commands = parser.add_subparsers(dest="command", required=True)
+    setup = commands.add_parser("install", help=tr("Install or update Omarchy XP"))
+    setup.add_argument("--adopt-legacy", metavar=tr("PREVIOUS_THEME"),
+                       help=tr("Restore this theme on uninstall after an older manual installation"))
+    commands.add_parser("uninstall", help=tr("Revert the managed installation"))
+    diagnose = commands.add_parser("doctor", help=tr("Check dependencies and desktop health"))
+    diagnose.add_argument("--json", action="store_true", help=tr("Print a JSON report"))
+    update = commands.add_parser("update", help=tr("Download and install a verified release"))
+    update.add_argument("--version", metavar="VERSION", help=tr("Select a release"))
+    commands.add_parser("rollback", help=tr("Restore the previous version"))
+    for command in (setup, update):
+        command.add_argument("--desktop-only", action="store_true", help=tr("Skip early boot files"))
+        command.add_argument("--non-interactive", action="store_true", help=tr("Disable password prompts"))
+    component = commands.add_parser("component", help=tr("Install an optional file manager component"))
+    choices = (*packages, "mole")
+    component.add_argument("name", choices=choices, metavar="{" + ",".join(choices) + "}",
+                           help=tr("Component to install"))
+    commands.metavar = "{" + ",".join(commands.choices) + "}"
+    return parser
+
+
+def main():
+    args = parse_args()
+    desktop = Desktop(Path(__file__).resolve().parent, Path.home())
+    if args.command == "doctor":
+        sys.exit(doctor(desktop, json_output=args.json))
+    if args.command == "update":
+        # Take the session lock in the downloaded installer only.
+        command = ["bash", desktop.source / "install.sh"]
+        if args.version is not None:
+            command.extend(["--version", args.version])
+        if args.desktop_only:
+            command.append("--desktop-only")
+        if args.non_interactive:
+            command.append("--non-interactive")
+        sys.exit(subprocess.call(command))
+    if getattr(args, "non_interactive", False):
+        os.environ["LUNA_NON_INTERACTIVE"] = "1"
+    installed = Journal(desktop.home)
+    upgrade = Journal(desktop.home, upgrade=True)
+    runtime = os.environ.get("XDG_RUNTIME_DIR")
+    if not runtime:
+        sys.exit(tr("Run Luna from a logged-in Omarchy session."))
+    with (Path(runtime) / "omarchy-luna-install.lock").open("a") as guard:
+        fcntl.flock(guard, fcntl.LOCK_EX)
+        if run("omarchy-shell", "lock", "isLocked", capture=True).strip() != "false":
+            sys.exit(tr("Run Luna from an unlocked Omarchy session."))
+        if args.command == "rollback" and installed.load().get("phase") == "rolling_back":
+            rollback(desktop, installed, installed.load())
+            return
+        info = recover(desktop, installed, upgrade, desktop_only=getattr(args, "desktop_only", False))
+        if args.command == "component":
+            Components(installed).install(info, args.name)
+        elif args.command == "install":
+            install(desktop, installed, upgrade, info, args)
+        elif args.command == "rollback":
+            rollback(desktop, installed, info)
+        elif info:
+            revert(desktop, installed, info)
+            print(tr("Omarchy XP installation reverted."))
+        else:
+            print(tr("No managed Luna installation."))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except subprocess.CalledProcessError as error:
+        command = error.cmd if isinstance(error.cmd, str) else shlex.join(map(str, error.cmd))
+        sys.exit(tr("Luna: {0} exited with status {1}.", command, error.returncode))
+    except (OSError, ValueError, RuntimeError) as error:
+        sys.exit(f"Luna: {error}")

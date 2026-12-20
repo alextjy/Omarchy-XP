@@ -1,0 +1,22 @@
+#!/bin/bash
+# Runs after omarchy-splash. Only the boot image gets the additional view.
+build() {
+  local ui=/usr/lib/omarchy-splash/ui
+  local assets=/etc/initcpio/omarchy-xp
+  local files=(LunaBoot.qml boot.png blocks.png Splash.qml)
+  local file
+
+  # Other splash backends do not build a Quickshell window.
+  [[ -n $BUILDROOT && -f $BUILDROOT$ui/Splash.qml ]] || return 0
+  for file in "${files[@]}"; do
+    if [[ ! -s $assets/$file ]]; then
+      warning "Omarchy XP: missing $file, using the packaged splash"
+      return 0
+    fi
+  done
+
+  add_file "$BUILDROOT$ui/Splash.qml" "$ui/NativeSplash.qml" || return 1
+  for file in "${files[@]}"; do
+    add_file "$assets/$file" "$ui/$file" || return 1
+  done
+}

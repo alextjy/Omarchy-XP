@@ -1,0 +1,72 @@
+name: CI
+
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  static:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: ./tools/ci-deps
+      - run: ./tools/ci static
+      - name: Verify release archive
+        shell: bash
+        run: |
+          args=()
+          if [[ $GITHUB_REF == refs/tags/v* ]]; then
+            args+=(--tag "$GITHUB_REF_NAME")
+          fi
+          ./tools/package "${args[@]}"
+          cd dist
+          sha256sum -c SHA256SUMS
+
+  arch:
+    runs-on: ubuntu-24.04
+    container: archlinux:base-devel
+    timeout-minutes: 60
+    steps:
+      - name: Install Arch build and offscreen test dependencies
+        run: |
+          pacman -Syu --noconfirm --needed git cmake python python-gobject python-pillow jq \
+            qt6-declarative qt6-multimedia qt6-webengine qt6-imageformats ttf-dejavu ffmpeg \
+            hyprutils wayland wayland-protocols llhttp libtsm glib2 openssl shared-mime-info
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Prepare unprivileged test user
+        run: |
+          useradd -M tester
+          install -d -o tester .work/ci
+      - name: Python, installation regressions and QML
+        run: runuser -u tester -- ./tools/ci tests
+      - name: Snapping, capture and Explorer CTest
+        run: runuser -u tester -- ./tools/ci native
+
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [static, arch]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - run: ./tools/package --tag "$GITHUB_REF_NAME"
+      - name: Publish versioned source and checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          args=()
+          if [[ $GITHUB_REF_NAME == *-* ]]; then
+            args+=(--prerelease)
+          fi
+          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
+            "${args[@]}" dist/omarchy-xp-*.tar.gz dist/SHA256SUMS

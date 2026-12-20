@@ -1,0 +1,22 @@
+name: 功能建议 / Feature request
+description: 描述希望改进的操作 / Describe a task you would like to improve
+body:
+  - type: textarea
+    id: task
+    attributes:
+      label: 当前操作和困难 / Current workflow and problem
+      description: 从哪个入口开始，在哪一步遇到困难？ / Where do you start and which step gets in the way?
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: 希望实现的效果 / Desired behavior
+      description: 举例说明如何完成这项操作 / Give an example of how the task should work
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: 其他方案或截图 / Alternatives or screenshots
+      description: 请先移除个人信息 / Remove personal information first

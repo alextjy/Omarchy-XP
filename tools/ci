@@ -1,0 +1,53 @@
+#!/bin/bash
+# Portable runner checks. The Omarchy session and compositor checks live in tools/check.
+set -euo pipefail
+cd -- "$(dirname -- "$(realpath "${BASH_SOURCE[0]}")")/.."
+[[ ! -L .work && ! -L .work/ci ]]
+mkdir -p .work/ci
+scratch=$(mktemp -d "$PWD/.work/ci/run.XXXXXXXX")
+trap 'rm -rf -- "$scratch"' EXIT
+mkdir -m700 "$scratch"/{home,run,cache,tmp}
+export HOME="$scratch/home" TMPDIR="$scratch/tmp" XDG_RUNTIME_DIR="$scratch/run"
+export XDG_CACHE_HOME="$scratch/cache" QT_QPA_PLATFORM=offscreen PYTHONDONTWRITEBYTECODE=1
+export PATH="$PWD/.work/ci/bin:$PATH"
+export OMARCHY_PATH="$scratch/omarchy"
+unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME DBUS_SESSION_BUS_ADDRESS WAYLAND_DISPLAY DISPLAY
+
+case ${1:-} in
+  static)
+    ./tools/check-version
+    ./tools/check-source
+    ./tools/check-i18n
+    actionlint .github/workflows/*.yml
+    gitleaks git --redact --log-opts=--all .
+    # Include edits and new files before commit without scanning ignored build caches.
+    git diff --name-only --diff-filter=ACMRT -z HEAD >"$scratch/paths"
+    git ls-files -z --others --exclude-standard >>"$scratch/paths"
+    if [[ -s $scratch/paths ]]; then
+      mkdir "$scratch/changes"
+      tar -cf - --null -T "$scratch/paths" | tar -xf - -C "$scratch/changes"
+      gitleaks dir --redact "$scratch/changes"
+    fi
+    ;;
+  tests)
+    ./luna --help >/dev/null
+    version=$(./tools/check-version)
+    [[ $(./luna --version) == "$version" ]]
+    python3 -B -m unittest discover -s tests -v
+    python3 -B -m unittest discover -s alextjy.luna/tests -p '*_tests.py'
+    /usr/lib/qt6/bin/qmltestrunner -input alextjy.luna/tests
+    ;;
+  native)
+    g++ -std=c++23 alextjy.luna/frame/tests/snap.cpp -lhyprutils -o "$scratch/snap"
+    "$scratch/snap"
+    cp -R alextjy.luna/capture "$scratch/capture"
+    bash "$scratch/capture/build"
+    cmake -S alextjy.luna/files -B "$scratch/files" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
+    cmake --build "$scratch/files" --parallel "${CMAKE_BUILD_PARALLEL_LEVEL:-2}"
+    ctest --test-dir "$scratch/files" --no-tests=error --output-on-failure
+    ;;
+  *)
+    echo 'Usage: tools/ci static|tests|native' >&2
+    exit 2
+    ;;
+esac

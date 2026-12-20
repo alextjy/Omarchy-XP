@@ -1,0 +1,19 @@
+#!/bin/bash
+# Build on enable only. A failed build leaves the previous executable intact.
+set -euo pipefail
+source_dir=$(dirname "$(realpath "${BASH_SOURCE[0]}")")
+state=${1:-"$HOME/.local/state/omarchy/luna-files"}
+mkdir -p "$state"
+# CMake caches the absolute source directory. A renamed theme gets a new cache.
+source_id=$(cksum <<< "$source_dir")
+build_dir="${2:-$state}/build-${source_id%% *}"
+if [[ -L $build_dir ]]; then
+  python3 -B "$source_dir/../luna_i18n.py" "Unexpected link at {0}" "$build_dir" >&2
+  exit 1
+fi
+cmake -S "$source_dir" -B "$build_dir" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
+cmake --build "$build_dir" --parallel 3
+temp=$(mktemp "$state/.luna-files.XXXXXX")
+trap 'rm -f -- "$temp"' EXIT
+install -m755 "$build_dir/luna-files" "$temp"
+mv -fT -- "$temp" "$state/luna-files"

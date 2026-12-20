@@ -1,0 +1,36 @@
+#!/usr/bin/python3 -B
+"""Check translation contracts or print catalog entries for manual review."""
+import argparse
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+root = Path(__file__).resolve().parents[1]
+plugin = root / "alextjy.luna"
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--unused", action="store_true", help="list possible stale keys as JSON")
+args = parser.parse_args()
+if not args.unused:
+    sys.exit(subprocess.call([sys.executable, "-B", "-m", "unittest", "discover",
+                              "-s", "tests", "-p", "test_i18n.py", "-v"], cwd=root))
+
+# Computed keys, translated manifests and old user settings need human review.
+sources = {
+    "i18n": [*plugin.glob("*.qml"), *plugin.glob("*.js"), *plugin.glob("*.py"), plugin / "luna.lua"],
+    "lock/i18n": (plugin / "lock").glob("*.qml"),
+    "files/i18n": (plugin / "files/src").glob("*.[ch]*"),
+    "i18n/cli": [Path(argparse.__file__), root / "luna", root / "luna-lock", root / "luna-bar", plugin / "update",
+                 plugin / "manifest.json", plugin / "desktop-files", plugin / "files/build",
+                 plugin / "files/integration.py", *(root / "luna_installer").glob("*.py"), *plugin.glob("*.py")],
+}
+review = {}
+for folder, paths in sources.items():
+    source = "\n".join(path.read_text() for path in paths)
+    literals = re.sub(r'"\s*\n\s*"', "", source).replace(r"\n", "\n")
+    keys = json.loads((plugin / folder / "zh-CN.json").read_text())
+    review[folder] = sorted(key for key in keys if key not in source and key not in literals
+                            and key.rsplit(".", 1)[-1] not in source
+                            and not key.startswith(("key.", "avatar.", "wallpaper.")))
+print(json.dumps(review, ensure_ascii=False, indent=2))

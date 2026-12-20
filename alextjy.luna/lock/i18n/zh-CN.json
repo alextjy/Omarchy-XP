@@ -1,0 +1,9 @@
+{
+  "password": "输入密码，按回车解锁",
+  "unlock": "解锁",
+  "help": "密码提示",
+  "hint": "输入 Omarchy 登录密码后，\n按回车或单击绿色箭头即可解锁。",
+  "power": "关闭计算机",
+  "powerHint": "请先解锁，然后在 Omarchy 菜单中\n选择「系统」→「关机」。",
+  "clear": "按 Esc 清空输入"
+}

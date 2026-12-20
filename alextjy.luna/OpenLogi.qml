@@ -1,0 +1,305 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Controls
+import Quickshell.Io
+import qs.Commons
+import "PythonHelper.js" as Helper
+
+Column {
+    id: panel
+    required property bool active
+    required property var strings
+    signal openPackages()
+    property var snapshot: ({})
+    property var draft: ({})
+    readonly property var devices: snapshot.devices ?? []
+    readonly property var device: devices[snapshot.selected]
+    readonly property var dpi: snapshot.choices?.dpi ?? []
+    readonly property var rates: snapshot.choices?.["report-rate"] ?? []
+    readonly property bool hasSettings: Object.keys(draft).length > 0
+    readonly property bool busy: worker.running
+    readonly property bool changed: Object.keys(draft).some(key =>
+        (key !== "threshold" || draft.wheel === "auto") && draft[key] !== snapshot.values?.[key])
+    readonly property string message: {
+        if (busy) return changed ? "saving" : "reading"
+        if (changed) return "pending"
+        if (snapshot.warning) return snapshot.warning
+        if (!device) return "empty"
+        if (device.problem) return device.problem
+        if (!hasSettings) return "unsupported"
+        return snapshot.saved ? "saved" : ""
+    }
+    spacing: Style.space(7)
+    onActiveChanged: if (active) Qt.callLater(refresh)
+    Component.onCompleted: if (active) Qt.callLater(refresh)
+
+    function edit(key, value) {
+        draft = Object.assign({}, draft, {[key]: value})
+    }
+
+    function request(args) {
+        retry.stop()
+        worker.command = worker.helperCommand.concat(JSON.stringify(args))
+        worker.running = true
+    }
+
+    function refresh() {
+        if (active && !busy && !changed) request({id: device?.id})
+    }
+
+    function select(index) {
+        if (busy || changed || !devices[index] || index === snapshot.selected) return
+        const target = devices[index]
+        draft = {}
+        snapshot = {devices, selected: index}
+        if (!target.problem) request({id: target.id})
+    }
+
+    function apply() {
+        if (busy || !changed || !device || device.problem) return
+        request({id: device.id, name: device.name, kind: device.kind, before: snapshot.values, draft})
+    }
+
+    Timer {
+        id: retry
+        interval: 1200
+        onTriggered: panel.refresh()
+    }
+    Process {
+        id: worker
+        readonly property var helperCommand: Helper.command(Qt.resolvedUrl("openlogi.py"))
+        stdout: StdioCollector { waitForEnd: true }
+        onExited: code => {
+            try {
+                panel.snapshot = code === 0 ? JSON.parse(stdout.text) : {warning: "failed"}
+            } catch (error) {
+                panel.snapshot = {warning: "failed"}
+            }
+            panel.draft = panel.snapshot.values ?? {}
+            if (panel.active && panel.snapshot.warning === "scanning") retry.restart()
+            if (list.count) list.positionViewAtIndex(panel.snapshot.selected, ListView.Contain)
+        }
+    }
+
+    component Label: Text {
+        font.family: Style.font.family
+        font.pixelSize: Style.font.body
+        textFormat: Text.PlainText
+        verticalAlignment: Text.AlignVCenter
+        color: "black"
+    }
+
+    component Cells: Item {
+        id: cells
+        property var entry: null
+        property color ink: "black"
+        readonly property var battery: entry?.battery
+        readonly property bool connected: !!entry && entry.problem !== "offline"
+        readonly property bool metered: connected && Number.isInteger(battery?.percentage)
+            && battery.percentage >= 0 && battery.percentage <= 100
+        readonly property bool charging: ["charging", "charging_slow"].includes(battery?.status)
+        readonly property string charge: {
+            if (!entry) return panel.strings.t("logi.battery")
+            if (!connected) return ""
+            if (metered) return I18n.formatNumber(battery.percentage) + "%"
+            if (["full", "good", "low", "critical"].includes(battery?.level))
+                return panel.strings.t("logi." + battery.level)
+            return ""
+        }
+        readonly property string status: {
+            if (!entry) return "status"
+            if (!connected) return "offline"
+            if (charging) return "charging"
+            if (battery?.status === "error") return "batteryError"
+            return "connected"
+        }
+        Image {
+            visible: !!cells.entry
+            x: Style.space(5)
+            anchors.verticalCenter: parent.verticalCenter
+            width: Style.space(16)
+            height: width
+            mipmap: true
+            source: ["mouse", "trackball"].includes(cells.entry?.kind) ? "art/mouse.png"
+                : ["keyboard", "numpad"].includes(cells.entry?.kind) ? "art/keyboard.png" : "files/art/usb.png"
+        }
+        Label {
+            id: name
+            x: cells.entry ? Style.space(26) : Style.space(6)
+            height: parent.height
+            width: stateLabel.x - x - Style.space(5)
+            color: cells.ink
+            elide: Text.ElideRight
+            text: {
+                if (!cells.entry) return panel.strings.t("logi.device")
+                const label = cells.entry.name || panel.strings.t("logi.unnamed")
+                if (cells.entry.id && panel.devices.some(row => row.name === cells.entry.name && row.id !== cells.entry.id))
+                    return label + " (" + cells.entry.id + ")"
+                return label
+            }
+            HoverHandler { id: nameHover }
+            LunaTip { text: name.text; visible: name.truncated && nameHover.hovered }
+        }
+        Label {
+            id: stateLabel
+            x: Math.round(parent.width * 0.48)
+            width: batteryBox.x - x - Style.space(3)
+            height: parent.height
+            color: cells.ink
+            elide: Text.ElideRight
+            text: panel.strings.t("logi." + cells.status)
+        }
+        Item {
+            id: batteryBox
+            x: Math.round(parent.width * 0.71)
+            height: parent.height
+            width: parent.width - x - Style.space(6)
+            BorderImage {
+                visible: cells.metered && width >= Style.space(26)
+                anchors.verticalCenter: parent.verticalCenter
+                width: parent.width - amount.implicitWidth - Style.space(7)
+                height: Style.space(15)
+                source: "files/art/progresstrack.png"
+                border { left: 4; right: 4; top: 3; bottom: 3 }
+                Row {
+                    anchors { fill: parent; margins: Style.space(3) }
+                    spacing: Style.space(2)
+                    readonly property int blocks: Math.max(1, Math.floor(width / Style.space(7)))
+                    Repeater {
+                        model: cells.metered ? Math.ceil(parent.blocks * cells.battery.percentage / 100) : 0
+                        Image {
+                            height: parent.height
+                            width: Math.floor((parent.width + parent.spacing) / parent.blocks) - parent.spacing
+                            source: "files/art/progresschunk.png"
+                            sourceClipRect: Qt.rect(0, 0, 8, 12)
+                        }
+                    }
+                }
+            }
+            Label {
+                id: amount
+                anchors.fill: parent
+                horizontalAlignment: cells.metered ? Text.AlignRight : Text.AlignLeft
+                color: cells.ink
+                text: cells.charge
+            }
+        }
+    }
+
+    Label {
+        width: parent.width
+        wrapMode: Text.Wrap
+        text: panel.strings.t("logi.credit")
+        Accessible.role: Accessible.StaticText
+        Accessible.name: text
+    }
+    Rectangle {
+        id: table
+        readonly property int rowHeight: Style.space(25)
+        width: parent.width
+        height: 4 * rowHeight + 2
+        border.color: "#7f9db9"
+        color: "white"
+        Rectangle {
+            id: header
+            anchors { left: parent.left; right: parent.right; top: parent.top; margins: 1 }
+            height: table.rowHeight
+            color: "#ece9d8"
+            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: "#aca899" }
+            Cells { anchors.fill: parent; anchors.rightMargin: bar.visible ? bar.width : 0 }
+        }
+        ListView {
+            id: list
+            anchors { left: parent.left; right: parent.right; top: header.bottom; bottom: parent.bottom; margins: 1; topMargin: 0 }
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            model: panel.devices
+            currentIndex: panel.snapshot.selected ?? -1
+            enabled: !panel.changed && !panel.busy && count > 0
+            activeFocusOnTab: true
+            keyNavigationEnabled: false
+            Accessible.role: Accessible.List
+            Accessible.name: panel.strings.t("logiTab")
+            Keys.onUpPressed: panel.select(currentIndex - 1)
+            Keys.onDownPressed: panel.select(currentIndex + 1)
+            Keys.onPressed: event => {
+                if (event.key === Qt.Key_Home) panel.select(0)
+                else if (event.key === Qt.Key_End) panel.select(count - 1)
+                else return
+                event.accepted = true
+            }
+            ScrollBar.vertical: LunaScrollBar { id: bar; lineHeight: table.rowHeight }
+            delegate: Rectangle {
+                id: row
+                required property int index
+                required property var modelData
+                readonly property bool selected: ListView.isCurrentItem
+                width: list.width - (bar.visible ? bar.width : 0)
+                height: table.rowHeight
+                color: selected ? "#316ac5" : hit.containsMouse ? "#e0edff" : "white"
+                Accessible.role: Accessible.ListItem
+                Accessible.selected: selected
+                Accessible.name: modelData.name
+                Cells {
+                    anchors.fill: parent
+                    entry: row.modelData
+                    ink: row.selected ? "white" : !list.enabled || row.modelData.problem ? "#77776d" : "black"
+                }
+                LunaFocus { visible: row.selected && list.activeFocus; anchors.fill: parent; ink: "white" }
+                MouseArea {
+                    id: hit
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    onClicked: {
+                        list.forceActiveFocus(Qt.MouseFocusReason)
+                        panel.select(row.index)
+                    }
+                }
+            }
+        }
+        Label {
+            visible: !list.count
+            anchors { fill: list; margins: Style.space(8) }
+            wrapMode: Text.Wrap
+            horizontalAlignment: Text.AlignHCenter
+            text: visible ? panel.strings.t("logi." + panel.message) : ""
+        }
+    }
+    Item {
+        width: parent.width
+        height: Math.max(statusText.implicitHeight, refreshButton.height)
+        Label {
+            id: statusText
+            anchors.verticalCenter: parent.verticalCenter
+            x: serviceButton.visible ? serviceButton.width + Style.space(8) : 0
+            width: refreshButton.x - x - Style.space(8)
+            wrapMode: Text.Wrap
+            color: !panel.busy && !panel.changed && panel.snapshot.warning ? "#aa1500" : "black"
+            text: {
+                if (!list.count || !panel.message) return ""
+                const message = panel.strings.t("logi." + panel.message)
+                return panel.snapshot.partial && !panel.changed && !panel.busy
+                    ? panel.strings.t("logi.partial").arg(message) : message
+            }
+        }
+        LunaButton {
+            id: serviceButton
+            readonly property bool missing: panel.message === "missing"
+            anchors.verticalCenter: parent.verticalCenter
+            visible: missing || panel.message === "stopped" || panel.message === "startFailed"
+            text: panel.strings.t(missing ? "openUpdates" : "logi.start")
+            onClicked: {
+                if (missing) panel.openPackages()
+                else panel.request({start: true})
+            }
+        }
+        LunaButton {
+            id: refreshButton
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            text: panel.strings.t("logi.refresh")
+            enabled: !panel.busy && !panel.changed
+            onClicked: panel.refresh()
+        }
+    }
+}

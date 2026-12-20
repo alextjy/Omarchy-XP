@@ -1,0 +1,314 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Controls
+import Quickshell
+import Quickshell.Hyprland
+import Quickshell.Io
+import Quickshell.Wayland
+import qs.Commons
+import "CableInfo.js" as CableInfo
+import "PythonHelper.js" as Helper
+
+PanelWindow {
+    id: peek
+    required property var preferences
+    required property var strings
+    required property bool fullscreen
+    readonly property var helperCommand: Helper.command(Qt.resolvedUrl("cablepeek.py"), "python3")
+    readonly property bool resident: preferences.cableResident
+    readonly property var monitors: Hyprland.monitors.values.map(m => m.lastIpcObject)
+    property var ports: []
+    readonly property var portIds: ports.map(port => port.id)
+    property var selection: []
+    property bool ready: false
+    property bool showEmpty: false
+    readonly property int hoverDelay: 300
+    property bool fromEdge: false
+    property string feedback: ""
+    readonly property var shown: selection.map(id => ports.find(p => p.id === id)).filter(p => !!p)
+    readonly property bool left: (shown[0] ?? ports[0])?.side === "left"
+
+    function dismiss() {
+        fromEdge = false
+        timeout.stop()
+        negotiation.stop()
+        selection = []
+        showEmpty = false
+        feedback = ""
+    }
+
+    function reveal(ids, byHover = false) {
+        fromEdge = byHover
+        selection = ids
+        showEmpty = !ids.length
+        feedback = ""
+        scroll.contentY = 0
+        timeout.restart()
+    }
+
+    function accept(snapshot) {
+        const change = CableInfo.popupChange(peek, snapshot)
+        if (change.negotiating.length) {
+            negotiation.ids = change.negotiating
+            negotiation.restart()
+        }
+        ports = snapshot.ports
+        ready = true
+        if (change.reveal) reveal(change.selection)
+        else selection = change.selection
+    }
+
+    Connections {
+        target: peek.preferences
+        function onShowCables() { peek.reveal(peek.portIds) }
+    }
+    onResidentChanged: {
+        if (!ready) return
+        if (resident && ports.length) reveal(portIds)
+        else dismiss()
+    }
+
+    Process {
+        id: watcher
+        command: peek.helperCommand.concat("--watch")
+        stdinEnabled: true
+        running: true
+        stdout: SplitParser {
+            onRead: line => Helper.readLine(line, "Luna cable viewer", peek.accept)
+        }
+        onExited: {
+            peek.dismiss()
+            peek.ready = false
+            peek.ports = []
+            retry.restart()
+        }
+    }
+    Timer { id: retry; interval: Helper.restartDelay; onTriggered: watcher.running = true }
+
+    Process {
+        id: eject
+        onExited: code => {
+            peek.feedback = code === 0 ? "cableEjected" : "cableBusy"
+            timeout.restart()
+        }
+    }
+
+    Timer {
+        id: negotiation
+        property var ids: []
+        interval: 2400
+        onTriggered: timeout.restart()
+    }
+    Timer {
+        id: timeout
+        interval: 4000
+        onTriggered: {
+            if (hover.hovered || eject.running || (peek.fromEdge && !peek.feedback)) restart()
+            else if (peek.resident && peek.shown.length) peek.feedback = ""
+            else peek.dismiss()
+        }
+    }
+    Timer {
+        interval: peek.hoverDelay
+        running: peek.visible && peek.fromEdge && !atEdge.hovered && !hover.hovered
+            && !peek.resident && !eject.running && !peek.feedback
+        onTriggered: peek.dismiss()
+    }
+
+    visible: shown.length > 0 || showEmpty || !!feedback
+    onVisibleChanged: {
+        if (watcher.running) watcher.write(visible ? "1" : "0")
+        if (visible) appear.restart()
+    }
+    implicitWidth: Math.min(Style.space(392), (screen?.width ?? 420) - Style.space(16))
+    readonly property int tailHeight: Style.space(18)
+    implicitHeight: Math.min(Style.space(58) + content.height + tailHeight, (screen?.height ?? 600) - Style.space(90))
+    anchors { left: peek.left; right: !peek.left; bottom: true }
+    margins { left: Style.space(8); right: Style.space(8); bottom: Style.space(4) }
+    exclusionMode: ExclusionMode.Normal
+    exclusiveZone: 0
+    WlrLayershell.namespace: "luna-cables"
+    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+    color: "transparent"
+
+    // A small strip at the same screen edge recalls the connected devices.
+    PanelWindow {
+        id: edge
+        screen: peek.screen
+        visible: peek.preferences.cableEdge && (!peek.visible || peek.fromEdge)
+            && peek.ports.length > 0 && !peek.fullscreen
+        anchors { left: peek.left; right: !peek.left; bottom: true }
+        margins.bottom: Style.space(56)
+        implicitWidth: Style.space(6)
+        implicitHeight: Style.space(38)
+        exclusionMode: ExclusionMode.Normal
+        exclusiveZone: 0
+        WlrLayershell.namespace: "luna-cable-edge"
+        WlrLayershell.layer: WlrLayer.Top
+        color: "transparent"
+        Rectangle {
+            anchors.fill: parent
+            radius: Style.space(3)
+            color: "#ffffe1"
+            border.color: "#665942"
+            HoverHandler { id: atEdge }
+            Timer {
+                interval: peek.hoverDelay
+                running: edge.visible && !peek.visible && atEdge.hovered
+                onTriggered: peek.reveal(peek.portIds, true)
+            }
+            TapHandler { onTapped: peek.reveal(peek.portIds) }
+        }
+    }
+
+    component LabelText: Text {
+        textFormat: Text.PlainText
+        font.family: Style.font.family
+        font.pixelSize: Style.font.body
+        wrapMode: Text.Wrap
+        color: "#141414"
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        anchors.bottomMargin: peek.tailHeight
+        color: "#ffffe1"
+        border.color: "#514e41"
+        radius: Style.space(9)
+        BalloonTail {
+            width: Style.space(24)
+            height: peek.tailHeight
+            x: peek.left ? Style.space(30) : parent.width - width - Style.space(38)
+            y: parent.height - 1
+            outline: parent.border.color
+            transform: Scale { origin.x: Style.space(12); xScale: peek.left ? -1 : 1 }
+        }
+        HoverHandler { id: hover }
+        NumberAnimation on opacity {
+            id: appear
+            running: false
+            from: 0
+            to: 1
+            duration: Style.duration(160)
+            easing.type: Easing.OutCubic
+        }
+
+        Image {
+            id: icon
+            x: Style.space(12)
+            y: Style.space(8)
+            width: Style.space(24)
+            height: width
+            mipmap: true
+            source: "files/art/usb.png"
+        }
+        LabelText {
+            anchors.left: icon.right
+            anchors.leftMargin: Style.space(7)
+            anchors.verticalCenter: icon.verticalCenter
+            font.bold: true
+            font.pixelSize: Style.font.subtitle
+            text: peek.strings.t("cableViewer")
+        }
+        AbstractButton {
+            id: closeButton
+            anchors.verticalCenter: icon.verticalCenter
+            anchors.right: parent.right
+            anchors.rightMargin: Style.space(10)
+            width: Style.space(20)
+            height: width
+            hoverEnabled: true
+            Accessible.name: peek.strings.t("close")
+            onClicked: peek.dismiss()
+            background: BalloonClose { hot: closeButton.hovered; down: closeButton.down }
+            LunaTip { visible: closeButton.hovered && !closeButton.pressed; text: peek.strings.t("close") }
+        }
+
+        Flickable {
+            id: scroll
+            anchors.top: icon.bottom
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            anchors.margins: Style.space(13)
+            anchors.topMargin: Style.space(8)
+            clip: true
+            contentHeight: content.height
+            boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: LunaScrollBar { id: bar }
+
+            Column {
+                id: content
+                width: scroll.width - (bar.visible ? bar.width + Style.space(3) : 0)
+                spacing: Style.space(8)
+                LabelText {
+                    visible: !!peek.feedback || peek.showEmpty
+                    width: parent.width
+                    text: peek.strings.t(peek.feedback || "cableEmpty")
+                    color: peek.feedback === "cableBusy" ? "#943600" : "#141414"
+                }
+                Repeater {
+                    model: peek.shown.length
+                    delegate: Column {
+                        id: group
+                        required property int index
+                        readonly property var port: peek.shown[index]
+                        readonly property var details: CableInfo.describe(port, peek.monitors, peek.strings, I18n,
+                            negotiation.running && negotiation.ids.includes(port.id))
+                        width: content.width
+                        spacing: Style.space(5)
+                        Rectangle { width: group.width; height: 1; color: "#ccc8a8" }
+                        LabelText {
+                            width: group.width
+                            text: group.details.heading
+                            font.bold: true
+                            color: "#003399"
+                        }
+                        Repeater {
+                            model: group.details.rows.length
+                            delegate: Item {
+                                id: line
+                                required property int index
+                                readonly property var info: group.details.rows[index]
+                                width: group.width
+                                height: Math.max(label.implicitHeight, entry.implicitHeight, remove.visible ? remove.height : 0)
+                                LabelText {
+                                    id: label
+                                    width: Style.space(100)
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    color: "#555444"
+                                    text: line.info.label ?? ""
+                                }
+                                LabelText {
+                                    id: entry
+                                    anchors.left: line.info.warning ? parent.left : label.right
+                                    anchors.right: remove.visible ? remove.left : parent.right
+                                    anchors.rightMargin: remove.visible ? Style.space(6) : 0
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: line.info.text
+                                    color: line.info.warning ? "#943600" : "#141414"
+                                }
+                                Loader {
+                                    id: remove
+                                    active: !!line.info.mount
+                                    visible: active
+                                    anchors.right: parent.right
+                                    sourceComponent: LunaButton {
+                                        enabled: !eject.running
+                                        text: peek.strings.t("cableEject")
+                                        onClicked: {
+                                            peek.feedback = "cableEjecting"
+                                            eject.command = peek.helperCommand.concat("--eject", line.info.mount)
+                                            eject.running = true
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,283 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Controls
+import Quickshell
+import Quickshell.Hyprland
+import qs.Commons
+import qs.Ui as Ui
+import "TouchOptions.js" as Touch
+import "ApplicationSearch.js" as Applications
+
+RuleEditor {
+    id: page
+    section: "touchRules"
+    readonly property bool compact: availableHeight < Style.space(440)
+    readonly property bool keyboard: draft.device === "touchKeyboard"
+    readonly property var shortcut: Touch.parseChord(draft.value)
+    readonly property string group: Touch.category(draft.action)
+    readonly property var appIds: {
+        const ids = Hyprland.toplevels.values.map(item => item.lastIpcObject?.class || item.wayland?.appId)
+        for (const rule of rules) ids.push(rule.app)
+        return Array.from(new Set(ids.filter(id => id && Touch.validApp(id)))).sort()
+    }
+    readonly property var appChoices: draft.action === "launchApp"
+        ? DesktopEntries.applications.values.filter(entry => !entry.noDisplay && entry.name)
+            .map(entry => ({value: entry.id, label: Applications.displayName(entry, strings)}))
+            .sort((a, b) => a.label.localeCompare(b.label))
+        : []
+    spacing: Style.space(compact ? 4 : 8)
+
+    function selectMouse() {
+        const index = rules.findIndex(rule => rule.device === "touchMouse")
+        if (index >= 0) {
+            select(index)
+        } else if (rules.length < Touch.maxRules) {
+            selection = null
+            newRule = Touch.create("touchMouse", "sideButton", "navBack")
+        }
+    }
+
+    function changeAction(action) {
+        const focusPointer = !["passThrough", "hyperKey"].includes(action) && draft.focusPointer
+        edit({action, focusPointer, value: action === "sendKeys" ? "Ctrl+T" : ""})
+    }
+
+    function choices(ids) {
+        return ids.map(id => ({value: id, label: strings.t(id === "start" ? "openStart" : id)}))
+    }
+
+    function inputName(rule) {
+        const separator = strings.baseLanguage === "zh" ? "" : " · "
+        const device = rule.device.startsWith("pad") ? strings.t(rule.device) + separator : ""
+        return Touch.chord(rule.mods, device + (rule.device === "touchKeyboard" ? Touch.keyName(rule.trigger, strings) : strings.t(rule.trigger)))
+    }
+
+    component LabelText: Text {
+        textFormat: Text.PlainText
+        font.family: Style.font.family
+        font.pixelSize: Style.font.body
+        color: "black"
+        verticalAlignment: Text.AlignVCenter
+        elide: Text.ElideRight
+    }
+
+    component Picker: Ui.Dropdown {
+        id: picker
+        rowHeight: Style.space(23)
+        foreground: "black"
+        background: "white"
+        accent: "#316ac5"
+        SelectorStyle { control: picker }
+    }
+
+    component Field: Row {
+        required property string caption
+        width: page.width
+        height: Style.space(24)
+        spacing: Style.space(6)
+        readonly property int spaceLeft: width - label.width - spacing
+        readonly property int first: Math.round(spaceLeft * 0.41)
+        readonly property int second: spaceLeft - first - spacing
+        LabelText {
+            id: label
+            width: Math.min(Style.space(86), page.width * 0.23)
+            height: parent.height
+            text: page.strings.t(parent.caption)
+        }
+    }
+
+    component Modifiers: Picker {
+        options: Touch.modifiers.map(mod => ({value: mod, label: mod || page.strings.t("noModifiers")}))
+    }
+
+    LunaCheck {
+        width: page.width
+        text: page.strings.t("touchEnabled")
+        checked: page.preferences.touchEnabled
+        onPicked: next => page.preferences.update({touchEnabled: next})
+    }
+
+    RuleList {
+        editor: page
+        tableHeight: page.compact ? Math.max(Style.space(78), Math.min(Style.space(155),
+                         page.availableHeight - Style.space(260))) : Style.space(155)
+        headings: ["touchInput", "touchAction", "touchScope"]
+        fields: rule => [page.inputName(rule), Touch.actionName(rule, page.strings, DesktopEntries),
+                         rule.app || page.strings.t("allApps")]
+    }
+
+    Rectangle { width: page.width; height: 1; color: "#cbc8b8" }
+
+    Field {
+        id: triggerRow
+        caption: "touchInput"
+        Picker {
+            width: triggerRow.first
+            Accessible.name: page.strings.t("touchInput")
+            Binding on value { value: page.draft.device }
+            options: page.choices(Touch.devices)
+            onChanged: device => {
+                const inputs = Touch.inputs(device)
+                const trigger = inputs.includes(page.draft.trigger) ? page.draft.trigger
+                    : device === "touchKeyboard" ? "F1" : inputs[0]
+                page.edit({device, trigger})
+                if (!page.keyboard && page.draft.action === "hyperKey") page.changeAction("sendKeys")
+            }
+        }
+        Picker {
+            width: triggerRow.second - (keyInput.visible ? keyInput.width + triggerRow.spacing : 0)
+            Accessible.name: page.strings.t(page.draft.device)
+            Binding on value { value: page.draft.trigger }
+            options: page.keyboard ? Touch.keyChoices(page.strings) : page.choices(Touch.inputs(page.draft.device))
+            onChanged: trigger => page.edit({trigger})
+        }
+        RecordKey {
+            id: keyInput
+            strings: page.strings
+            visible: page.keyboard
+            onCaptured: (mods, key) => page.edit({mods, trigger: key})
+        }
+    }
+    Field {
+        id: filterRow
+        caption: "inputModifiers"
+        Modifiers {
+            width: filterRow.spaceLeft
+            Accessible.name: page.strings.t("inputModifiers")
+            Binding on value { value: page.draft.mods }
+            onChanged: mods => page.edit({mods})
+        }
+    }
+    Field {
+        id: scopeRow
+        caption: "touchScope"
+        TextField {
+            width: scopeRow.spaceLeft - appPicker.width - scopeRow.spacing
+            height: scopeRow.height
+            font.family: Style.font.family
+            font.pixelSize: Style.font.body
+            color: "black"
+            padding: Style.space(4)
+            maximumLength: 192
+            Accessible.name: page.strings.t("touchScope")
+            placeholderText: page.strings.t("allApps")
+            text: page.draft.app
+            onTextEdited: page.edit({app: text})
+            background: Rectangle { color: "white"; border.color: parent.activeFocus ? "#316ac5" : "#7f9db9" }
+        }
+        Picker {
+            id: appPicker
+            width: Math.round(scopeRow.spaceLeft * 0.46)
+            Accessible.name: page.strings.t("chooseApp")
+            Binding on value { value: page.appIds.includes(page.draft.app) ? page.draft.app : "" }
+            options: [{value: "", label: page.strings.t("chooseApp")}].concat(page.appIds)
+            onChanged: app => page.edit({app})
+        }
+    }
+    Field {
+        id: actionRow
+        caption: "touchAction"
+        Picker {
+            width: actionRow.first
+            Accessible.name: page.strings.t("touchAction")
+            Binding on value { value: page.group }
+            options: page.choices(Object.keys(Touch.groups))
+            onChanged: group => page.changeAction(Touch.groups[group][0])
+        }
+        Picker {
+            width: actionRow.second
+            Accessible.name: page.strings.t(page.group)
+            Binding on value { value: page.draft.action }
+            options: page.choices(Touch.groups[page.group].filter(id => page.keyboard || id !== "hyperKey"))
+            onChanged: action => page.changeAction(action)
+        }
+    }
+    Field {
+        id: shortcutRow
+        visible: page.draft.action === "sendKeys"
+        caption: "sendKeys"
+        Modifiers {
+            width: shortcutRow.first
+            Accessible.name: page.strings.t("inputModifiers")
+            Binding on value { value: page.shortcut?.mods ?? "" }
+            onChanged: mods => page.edit({value: Touch.chord(mods, page.shortcut.key)})
+        }
+        Picker {
+            width: shortcutRow.second - keyOutput.width - shortcutRow.spacing
+            Accessible.name: page.strings.t("sendKeys")
+            options: Touch.keyChoices(page.strings)
+            Binding on value { value: page.shortcut?.key ?? "" }
+            onChanged: key => page.edit({value: Touch.chord(page.shortcut.mods, key)})
+        }
+        RecordKey {
+            id: keyOutput
+            strings: page.strings
+            onCaptured: (mods, key) => page.edit({value: Touch.chord(mods, key)})
+        }
+    }
+    Field {
+        id: appRow
+        visible: page.draft.action === "launchApp"
+        caption: "touchScope"
+        Picker {
+            width: appRow.spaceLeft
+            Accessible.name: page.strings.t("launchApp")
+            Binding on value { value: page.draft.value }
+            options: [{value: "", label: page.strings.t("chooseApp")}].concat(page.appChoices)
+            onChanged: value => page.edit({value})
+        }
+    }
+    Field {
+        id: scriptRow
+        visible: page.draft.action === "runScript"
+        caption: "scriptPath"
+        TextField {
+            width: scriptRow.spaceLeft
+            Accessible.name: page.strings.t("scriptPath")
+            height: parent.height
+            font.family: Style.font.family
+            font.pixelSize: Style.font.body
+            color: "black"
+            padding: Style.space(4)
+            maximumLength: 1024
+            placeholderText: page.strings.t("scriptPathHint")
+            text: scriptRow.visible ? page.draft.value : ""
+            onTextEdited: page.edit({value: text})
+            background: Rectangle { color: "white"; border.color: parent.activeFocus ? "#316ac5" : "#7f9db9" }
+        }
+    }
+    LunaCheck {
+        width: page.width
+        enabled: !["passThrough", "hyperKey"].includes(page.draft.action)
+        text: page.strings.t("focusPointer")
+        checked: page.draft.focusPointer
+        onPicked: next => page.edit({focusPointer: next})
+    }
+    Row {
+        spacing: Style.space(6)
+        LunaButton {
+            text: page.strings.t("saveTouch")
+            enabled: page.canSave
+            primary: enabled
+            onClicked: page.save()
+        }
+        LunaButton {
+            text: page.strings.t("cancel")
+            enabled: page.changed && (!!page.pending || !!page.selection || page.rules.length > 0)
+            onClicked: page.cancel()
+        }
+    }
+    LabelText {
+        width: page.width
+        wrapMode: Text.Wrap
+        color: page.problem ? "#aa1500" : "#464638"
+        text: {
+            if (page.problem) return page.strings.t(page.problem)
+            if (Touch.inputConflict(page.draft, page.preferences.inputOptions)) return page.strings.t("touchInputConflict")
+            if (page.draft.trigger === "middleButton") return page.strings.t("middleHint")
+            if (page.draft.device === "pad2" && Touch.cardinal.includes(page.draft.trigger))
+                return page.strings.t("scrollHint")
+            return page.strings.t("inputHint.app")
+        }
+    }
+}

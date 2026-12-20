@@ -1,0 +1,332 @@
+"""Sample Linux counters for the Luna taskbars and viewer on one JSON stream."""
+from functools import lru_cache
+import json
+import os
+from pathlib import Path
+import pwd
+import shutil
+import sys
+import time
+
+TICKS = os.sysconf("SC_CLK_TCK")
+PAGE_SIZE = os.sysconf("SC_PAGE_SIZE")
+
+
+def read(path):
+    try:
+        # Procfs and sysfs entries are short and read only once per sample.
+        with open(path, "rb", buffering=0) as stream:
+            return stream.read().decode(errors="replace").strip()
+    except OSError:
+        return ""
+
+
+def cpu_times(line):
+    fields = line.split()
+    # guest and guest_nice are already included in user and nice.
+    if len(fields) < 9 or not all(field.isdigit() for field in fields[1:9]):
+        return None
+    ticks = list(map(int, fields[1:9]))
+    return sum(ticks), ticks[3] + ticks[4], ticks[0] + ticks[1]
+
+
+def cpu_usage(before, after):
+    if not before or not after or after[0] <= before[0]:
+        return None
+    busy = 1 - (after[1] - before[1]) / (after[0] - before[0])
+    return round(100 * min(1, max(0, busy)))
+
+
+def memory(detailed=False):
+    sizes = {}
+    for line in read("/proc/meminfo").splitlines():
+        key, _, value = line.partition(":")
+        if key in ("MemTotal", "MemAvailable", "SwapTotal", "SwapFree", "Cached", "Buffers", "SReclaimable"):
+            size = value.strip().split(" ")[0]
+            if size.isdigit():
+                sizes[key] = int(size) * 1024
+    result = {}
+    for key, total, free in (("memory", "MemTotal", "MemAvailable"), ("swap", "SwapTotal", "SwapFree")):
+        if sizes.get(total) and free in sizes:
+            used = max(0, sizes[total] - sizes[free])
+            result[key] = round(100 * used / sizes[total])
+            result[key + "Used"] = used
+            result[key + "Total"] = sizes[total]
+    if detailed:
+        result["cache"] = sum(sizes.get(key, 0) for key in ("Cached", "Buffers", "SReclaimable"))
+        # PSI "some" is the percentage of time a task stalled on memory.
+        pressure = read("/proc/pressure/memory").partition("\n")[0]
+        if pressure.startswith("some avg10="):
+            result["pressure"] = float(pressure.split()[1].partition("=")[2])
+    return result
+
+
+def interfaces():
+    result = {}
+    for line in read("/proc/net/dev").splitlines():
+        name, _, values = line.rpartition(":")
+        name = name.strip()
+        fields = values.split()
+        if name and name != "lo" and len(fields) >= 9 and fields[0].isdigit() and fields[8].isdigit():
+            result[name] = (int(fields[8]), int(fields[0]))
+    return result
+
+
+def default_interface(links):
+    routes = []
+    for line in read("/proc/net/route").splitlines():
+        fields = line.split()
+        if (len(fields) >= 8 and fields[0] in links and fields[1] == fields[7] == "00000000"
+                and fields[6].isdigit() and int(fields[3], 16) & 1):
+            routes.append((int(fields[6]), fields[0]))
+    if not routes:
+        for line in read("/proc/net/ipv6_route").splitlines():
+            fields = line.split()
+            if len(fields) == 10 and fields[9] in links and fields[1] == "00" and int(fields[8], 16) & 1:
+                routes.append((int(fields[5], 16), fields[9]))
+    if routes:
+        return min(routes)[1]
+    # LAN-only connections may have no default route.
+    active = [name for name in links if read(Path("/sys/class/net") / name / "operstate") == "up"]
+    return max(active or links, key=lambda name: sum(links[name]), default="")
+
+
+def disks():
+    result = {}
+    for line in read("/proc/diskstats").splitlines():
+        fields = line.split()
+        if len(fields) < 13:
+            continue
+        name = fields[2]
+        # Whole hardware devices only. Partitions, LVM and dm-crypt would
+        # count requests already seen at their backing device a second time.
+        if (Path("/sys/block") / name / "device").exists():
+            result[name] = (int(fields[5]) * 512, int(fields[9]) * 512, int(fields[12]))
+    return result
+
+
+def counter_rates(before, after, seconds):
+    if not before or seconds <= 0 or any(new < old for new, old in zip(after, before)):
+        return None
+    return [(new - old) / seconds for new, old in zip(after, before)]
+
+
+def disk_usage(before, after, seconds, drives=None):
+    valid = []
+    for name, counters in after.items():
+        rate = counter_rates(before.get(name), counters, seconds)
+        if rate:
+            valid.append(rate)
+        if drives is not None:
+            device = Path("/sys/block") / name
+            size = read(device / "size")
+            drive = dict(name=name, model=read(device / "device/model"),
+                         capacity=int(size) * 512 if size.isdigit() else None)
+            if rate:
+                drive.update(read=round(rate[0]), write=round(rate[1]), disk=min(100, round(rate[2] / 10)))
+            drives.append(drive)
+    if not valid:
+        return {}
+    return {
+        "read": round(sum(rate[0] for rate in valid)),
+        "write": round(sum(rate[1] for rate in valid)),
+        "disk": min(100, round(max(rate[2] for rate in valid) / 10)),
+    }
+
+
+def volumes():
+    # Only query local block-backed mounts. Avoid probing network shares or
+    # reporting each bind mount and Btrfs subvolume as a separate disk.
+    seen = set()
+    for line in read("/proc/self/mounts").splitlines():
+        fields = line.split()
+        if len(fields) < 3 or not fields[0].startswith("/dev/") or fields[0] in seen:
+            continue
+        path = fields[1].replace(r"\040", " ").replace(r"\011", "\t").replace(r"\134", "\\")
+        try:
+            usage = shutil.disk_usage(path)
+        except OSError:
+            continue
+        seen.add(fields[0])
+        if usage.total:
+            yield dict(path=path, device=fields[0], total=usage.total, free=usage.free)
+
+
+def highest(paths, scale=1):
+    numbers = [int(value) for path in paths if (value := read(path)).isdigit()]
+    return round(max(numbers) / scale) if numbers else None
+
+
+def cpu_sensors():
+    for sensor in Path("/sys/class/hwmon").glob("hwmon*"):
+        driver = read(sensor / "name")
+        if driver in ("coretemp", "k10temp", "zenpower", "cpu_thermal"):
+            channel = "temp2_input" if read(sensor / "temp2_label") == "Tdie" else "temp1_input"
+            yield sensor / channel
+
+
+def graphics():
+    for card in sorted(Path("/sys/class/drm").glob("card[0-9]*")):
+        if not card.name[4:].isdigit():
+            continue
+        device = card / "device"
+        driver = (device / "driver").resolve().name
+        clocks = [card / "gt_cur_freq_mhz", *device.glob("tile*/gt*/freq*/cur_freq")]
+        yield dict(name=card.name, driver=driver if driver != "driver" else "",
+                   gpu=highest([device / "gpu_busy_percent"]),
+                   gpuTemperature=highest(device.glob("hwmon/hwmon*/temp1_input"), 1000),
+                   vram=highest([device / "mem_info_vram_used"]),
+                   vramTotal=highest([device / "mem_info_vram_total"]), frequency=highest(clocks))
+
+
+def batteries():
+    for device in sorted(Path("/sys/class/power_supply").glob("*")):
+        if read(device / "type") != "Battery" or read(device / "scope") == "Device":
+            continue
+        power = highest([device / "power_now"])
+        if power is None:
+            current = highest([device / "current_now"])
+            voltage = highest([device / "voltage_now"])
+            if current is not None and voltage:
+                power = current * voltage / 1e6
+        health = None
+        for unit in ("energy", "charge"):
+            full = highest([device / (unit + "_full")])
+            design = highest([device / (unit + "_full_design")])
+            if full and design:
+                health = round(100 * full / design)
+                break
+        yield dict(name=device.name, capacity=highest([device / "capacity"]),
+                   status=read(device / "status"), cycles=highest([device / "cycle_count"]),
+                   health=health, watts=round(power / 1e6, 1) if power is not None else None)
+
+
+@lru_cache(maxsize=256)
+def username(uid):
+    try:
+        return pwd.getpwuid(uid).pw_name
+    except KeyError:
+        return str(uid)
+
+
+def process_stat(line):
+    # comm is parenthesized and can contain spaces, newlines and ")".
+    prefix, _, rest = line.rpartition(")")
+    fields = rest.split()
+    if len(fields) < 22:
+        return None
+    return dict(name=prefix.partition("(")[2].replace("\n", " "), state=fields[0],
+                parent=int(fields[1]), ticks=int(fields[11]) + int(fields[12]),
+                threads=int(fields[17]), start=int(fields[19]), memory=int(fields[21]) * PAGE_SIZE)
+
+
+def process_io(path):
+    values = {}
+    for line in read(path).splitlines():
+        key, _, value = line.partition(": ")
+        if key in ("read_bytes", "write_bytes") and value.isdigit():
+            values[key] = int(value)
+    if len(values) == 2:
+        return values["read_bytes"], values["write_bytes"]
+    return None
+
+
+def processes(previous, total_ticks, elapsed):
+    rows, current = [], {}
+    for directory in os.scandir("/proc"):
+        if not directory.name.isdigit():
+            continue
+        try:
+            uid = directory.stat().st_uid
+        except OSError:
+            continue
+        entry = process_stat(read(directory.path + "/stat"))
+        if not entry:
+            continue
+        pid = int(directory.name)
+        key = (pid, entry["start"])
+        ticks = entry.pop("ticks")
+        io = process_io(directory.path + "/io")
+        current[key] = ticks, io
+        entry.update(pid=pid, user=username(uid), seconds=round(ticks / TICKS, 1))
+        if key in previous:
+            old_ticks, old_io = previous[key]
+            # Like the CPU gauge, a process using the entire machine is 100%.
+            if total_ticks > 0 and ticks >= old_ticks:
+                entry["cpu"] = min(100, round(100 * (ticks - old_ticks) / total_ticks, 1))
+            rates = counter_rates(old_io, io, elapsed) if io else None
+            if rates:
+                entry.update(read=round(rates[0]), write=round(rates[1]))
+        rows.append(entry)
+    return rows, current
+
+
+class Sampler:
+    def __init__(self):
+        self.cpu = None
+        self.links = {}
+        self.devices = {}
+        self.timestamp = time.monotonic()
+        self.sensors = list(cpu_sensors())
+        self.cores = {}
+        self.process_times = {}
+        self.processor = next((line.partition(":")[2].strip() for line in read("/proc/cpuinfo").splitlines()
+                               if line.startswith("model name")), "")
+
+    def sample(self, gpu=False, detailed=False):
+        now = time.monotonic()
+        elapsed = now - self.timestamp
+        first, _, remaining = read("/proc/stat").partition("\n")
+        cpu = cpu_times(first)
+        links = interfaces()
+        devices = disks()
+        result = memory(detailed)
+        result.update(time=round(now * 1000), cpu=cpu_usage(self.cpu, cpu), temperature=highest(self.sensors, 1000),
+                      adapter=default_interface(links), links={}, btop=bool(shutil.which("btop")))
+        for name, counts in links.items():
+            rates = counter_rates(self.links.get(name), counts, elapsed)
+            link = {"sent": counts[0], "received": counts[1]}
+            if rates:
+                link.update(upload=round(rates[0]), download=round(rates[1]))
+            result["links"][name] = link
+        drives = [] if detailed else None
+        result.update(disk_usage(self.devices, devices, elapsed, drives))
+        # Some discrete GPUs wake on a sensor read. Only query them on request.
+        if detailed:
+            cores = {}
+            for line in remaining.splitlines():
+                if not line.startswith("cpu"):
+                    break
+                cores[line.split()[0]] = cpu_times(line)
+            total = cpu[0] - self.cpu[0] if cpu and self.cpu else 0
+            if total > 0:
+                result["user"] = round(100 * (cpu[2] - self.cpu[2]) / total)
+                result["system"] = max(0, result["cpu"] - result["user"])
+            rows, self.process_times = processes(self.process_times, total, elapsed)
+            cards = list(graphics())
+            power = list(batteries())
+            result["details"] = dict(processes=rows, processor=self.processor, drives=drives, volumes=list(volumes()),
+                                     cores={name: cpu_usage(self.cores.get(name), counts)
+                                            for name, counts in cores.items()},
+                                     cards=cards, batteries=power, uptime=int(time.clock_gettime(time.CLOCK_BOOTTIME)))
+            self.cores = cores
+            result["battery"] = power[0]["capacity"] if power else None
+            for key in ("gpu", "gpuTemperature", "frequency"):
+                result[key] = max((card[key] for card in cards if card[key] is not None), default=None)
+        else:
+            self.cores.clear()
+            self.process_times.clear()
+            if gpu:
+                cards = Path("/sys/class/drm")
+                result["gpu"] = highest(cards.glob("card[0-9]*/device/gpu_busy_percent"))
+                result["gpuTemperature"] = highest(cards.glob("card[0-9]*/device/hwmon/hwmon*/temp1_input"), 1000)
+        self.timestamp, self.cpu, self.links, self.devices = now, cpu, links, devices
+        return result
+
+
+if __name__ == "__main__":
+    sampler = Sampler()
+    for request in sys.stdin:
+        mode = request.strip()
+        print(json.dumps(sampler.sample(gpu=mode == "gpu", detailed=mode == "viewer"),
+                         separators=(",", ":")), flush=True)

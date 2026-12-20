@@ -1,0 +1,235 @@
+#!/bin/bash
+# Optional companion for the Luna theme. Omarchy runs theme-set hooks with bash.
+set -euo pipefail
+source omarchy-shell-config
+
+config_dir="$HOME/.config/omarchy"
+plugin="$config_dir/plugins/alextjy.luna"
+hook="$config_dir/hooks/theme-set.d/luna-bar"
+current="$HOME/.local/state/omarchy/current/theme"
+legacy_frame="$OMARCHY_PATH/default/hypr/toggles/window-no-gaps.lua"
+frame="$HOME/.local/state/omarchy/toggles/hypr/zz-alextjy-luna.lua"
+script=$(realpath "${BASH_SOURCE[0]}")
+explorer="$HOME/.local/state/omarchy/luna-files/luna-files"
+integration_status=0
+
+# Theme retints can finish out of order. Read the staged theme under the lock.
+exec 7>"${XDG_RUNTIME_DIR:?}/omarchy-luna-bar.lock"
+flock 7
+
+translate() {
+  python3 -B "$translator" "$@"
+}
+
+translator="${script%/*}/alextjy.luna/luna_i18n.py"
+if [[ $script -ef $hook ]]; then translator="$plugin/luna_i18n.py"; fi
+
+managed_frame() {
+  [[ -f $frame ]] && { cmp -s "$legacy_frame" "$frame" || cmp -s "$plugin/luna.lua" "$frame"; }
+}
+
+reload_luna() {
+  omarchy-restart-hyprctl
+  [[ -f $plugin/Omarchy-XP/cursors/left_ptr ]] || return 0
+
+  local -a ctl=(hyprctl)
+  [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]] || ctl+=(--instance 0)
+  # A hook launched from an existing terminal may have a stale environment.
+  local settings size path root theme=""
+  settings=$("${ctl[@]}" repl '
+    local size = os.getenv("XCURSOR_SIZE") or "24"
+    if os.getenv("XCURSOR_THEME") == "Omarchy-XP" and not hl.get_config("cursor.sync_gsettings_theme") then
+      return size, os.getenv("XCURSOR_PATH")
+    end
+    return os.getenv("HYPRCURSOR_SIZE") or size
+  ' 2>/dev/null) || return 0
+  IFS=$'\t' read -r size path <<< "$settings"
+  [[ $size =~ ^[1-9][0-9]*$ ]] || return 0
+
+  if [[ -f $frame ]]; then
+    # libXcursor caches its search path on first use. Resolve the embedded
+    # theme relative to a directory already known to the running compositor.
+    local -a paths
+    IFS=: read -ra paths <<< "$path"
+    for root in "${paths[@]}"; do
+      root=${root/#\~/$HOME}
+      [[ $root == /* && -d $root && $root != "$plugin" ]] || continue
+      theme=$(realpath --relative-to="$root" "$plugin/Omarchy-XP") || continue
+      break
+    done
+    [[ -n $theme ]] || return 0
+  fi
+  # With GLib's file backend, Hyprland can flush a stale copy of the entire
+  # settings file when restoring the cursor. Keep the restored sound choice.
+  local sound_schema=org.gnome.desktop.sound sound_theme="" events=""
+  if [[ -z $theme && ${GSETTINGS_BACKEND:-} == keyfile ]]; then
+    sound_theme=$(gsettings get "$sound_schema" theme-name 2>/dev/null) || sound_theme=""
+    events=$(gsettings get "$sound_schema" event-sounds 2>/dev/null) || events=""
+  fi
+  # An empty name asks Hyprland to resolve the restored session environment.
+  "${ctl[@]}" setcursor "$theme" "$size" >/dev/null 2>&1 || true
+  if [[ -n $sound_theme && $sound_theme != "$(gsettings get "$sound_schema" theme-name)" ]]; then
+    gsettings set "$sound_schema" theme-name "$sound_theme" || integration_status=$?
+  fi
+  if [[ -n $events && $events != "$(gsettings get "$sound_schema" event-sounds)" ]]; then
+    gsettings set "$sound_schema" event-sounds "$events" || integration_status=$?
+  fi
+}
+
+update_layout() {
+  commit '$layout[0] // error($failure)' --arg failure "$(translate "Luna layout failed")" --slurpfile layout \
+    <(python3 -B "$plugin/layout.py" "$(source_file)" "$@")
+}
+
+refresh_terminals() (
+  # Another theme may have replaced the current one while this hook waited.
+  exec 8>"$XDG_RUNTIME_DIR/omarchy-theme-set.lock"
+  flock 8 || return 1
+  [[ -f $current/alextjy.luna/manifest.json && -f $current/foot.ini ]] || return 0
+
+  # Only use the installed plugin's copy for Git checkouts. A later git pull
+  # must not silently change the configs that a terminal will execute.
+  if [[ -d $config_dir/themes/omarchy-xp/.git && $(<"$current.name") == omarchy-xp &&
+        -f $plugin/terminal/foot.ini ]]; then
+    install -Cm644 "$plugin/terminal"/{ghostty.conf,kitty.conf,foot.ini,alacritty.toml} "$current/" || return 1
+    if command -v omarchy-theme-set-glass >/dev/null; then
+      omarchy-theme-set-glass "$current" || return 1
+    fi
+    omarchy-restart-terminal || return 1
+  fi
+
+  # The live updates normally use the light desktop colors. Scope the palette
+  # reader to these commands so Omarchy handles PTYs, opacity and tmux itself.
+  local updater
+  for updater in omarchy-theme-set-foot omarchy-theme-set-tmux; do
+    if command -v "$updater" >/dev/null; then
+      PATH="$plugin/terminal:$PATH" "$updater" || return 1
+    fi
+  done
+)
+
+restore_bar() {
+  if [[ -f $plugin/icons.py ]]; then
+    python3 -B "$plugin/icons.py" off || integration_status=$?
+  fi
+  if [[ -f $plugin/sound.py ]]; then
+    python3 -B "$plugin/sound.py" off || integration_status=$?
+  fi
+  if [[ -f $plugin/abc.py ]]; then
+    python3 -B "$plugin/abc.py" off || integration_status=$?
+  fi
+  if [[ -f $plugin/files/integration.py ]]; then
+    python3 -B "$plugin/files/integration.py" off || integration_status=$?
+  fi
+  if managed_frame; then
+    rm -- "$frame"
+    reload_luna
+  fi
+  if jq -e 'has("alextjy.luna")' "$(source_file)" >/dev/null; then
+    update_layout off
+  fi
+  rm -f -- "$XDG_RUNTIME_DIR/alextjy.luna-updates.json"
+}
+
+prepare_bar() {
+  local target=$1 binaries=$2 cache=$3 source_plugin="${script%/*}/alextjy.luna"
+  omarchy plugin validate "$source_plugin"
+  bash "$source_plugin/files/build" "$binaries/luna-files" "$cache"
+  mkdir -p "$target"
+  cp -R "$source_plugin/." "$target/"
+  translate --manifest <"$source_plugin/manifest.json" >"$target/manifest.json"
+  find "$target" -type d -name __pycache__ -prune -exec rm -rf -- {} +
+  bash "$target/capture/build"
+  if ! bash "$target/frame/build" "$binaries/luna-frame"; then
+    translate "Luna frame build failed. Check g++, pkg-config and matching Hyprland headers." >&2
+    if [[ ${LUNA_REQUIRE_FRAME:-0} == 1 ]]; then exit 1; fi
+  fi
+  if [[ -f ${script%/*}/preview.png ]]; then
+    cp "${script%/*}/preview.png" "$target/preview.png"
+  fi
+}
+
+if [[ ! $script -ef $hook ]]; then
+  case ${1:-} in
+    prepare)
+      prepare_bar "${2:?}" "${3:?}" "${4:?}"
+      exit 0
+      ;;
+    enable)
+      refresh=rescanPlugins
+      if [[ -e $plugin ]]; then
+        omarchy plugin validate "$plugin"
+        jq -e '.id == "alextjy.luna"' "$plugin/manifest.json" >/dev/null || fail "$(translate "Unexpected plugin at {0}" "$plugin")"
+        refresh=reloadPlugins
+      fi
+      mkdir -p "$config_dir/plugins"
+      update_frame=false
+      if managed_frame; then update_frame=true; fi
+      # Quickshell watches the plugin tree. Publish QML, translations and
+      # the capture library together after their builds have succeeded.
+      stage=$(mktemp -d "$config_dir/.luna-bar.XXXXXXXX")
+      trap 'rm -rf -- "$stage"' EXIT
+      if [[ -n ${2:-} ]]; then
+        cp -R "$2/." "$stage/"
+      else
+        prepare_bar "$stage" "$HOME/.local/state/omarchy" "$HOME/.local/state/omarchy/luna-files"
+      fi
+      if [[ -d $plugin ]]; then
+        cp -R --update=none "$plugin/." "$stage/"
+        mv -T --exchange "$stage" "$plugin"
+      else
+        mv -T "$stage" "$plugin"
+      fi
+      if $update_frame; then
+        if [[ -f $current/alextjy.luna/manifest.json ]]; then
+          python3 -B "$plugin/icons.py" on
+        fi
+        install -m644 "$plugin/luna.lua" "$frame"
+        reload_luna
+      fi
+      omarchy hook install theme-set "$script"
+      omarchy-shell -q shell "$refresh" || true
+      ;;
+    disable)
+      restore_bar
+      if (( integration_status )); then exit "$integration_status"; fi
+      if [[ ${LUNA_KEEP_HOOK:-0} != 1 ]]; then rm -f -- "$hook"; fi
+      exit 0
+      ;;
+    *)
+      fail "$(translate "Usage: luna-bar enable|disable")"
+      ;;
+  esac
+fi
+
+if [[ ! -f $current/alextjy.luna/manifest.json || ! -f $plugin/manifest.json ]]; then
+  restore_bar
+  exit "$integration_status"
+fi
+
+refresh_terminals || integration_status=$?
+python3 -B "$plugin/icons.py" on || integration_status=$?
+python3 -B "$plugin/abc.py" on || integration_status=$?
+python3 -B "$plugin/sound.py" on || integration_status=$?
+if [[ -x $explorer && -f $plugin/files/integration.py ]]; then
+  python3 -B "$plugin/files/integration.py" on || integration_status=$?
+fi
+
+# Keep Omarchy's own gap toggle independent, including during a v1.1 upgrade.
+if [[ ! -e $frame ]] || cmp -s "$legacy_frame" "$frame"; then
+  install -Dm644 "$plugin/luna.lua" "$frame"
+  reload_luna
+fi
+
+# Migrate an already active Luna layout using the current widget settings, only once.
+if ! jq -e '.["alextjy.luna"].layoutVersion == 4' "$(source_file)" >/dev/null; then
+  language_file=${OMARCHY_LANGUAGE_FILE:-${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/language}
+  clock_format="h:mm AP"
+  if jq -e 'any(.bar.layout[][]?; .id? == "omarchy.clock" and (.format // "" | contains("HH:mm")))' "$(source_file)" >/dev/null; then
+    clock_format="HH:mm"
+  elif [[ -f $language_file && $(<"$language_file") == zh* ]]; then
+    clock_format="AP h:mm"
+  fi
+  update_layout on "$clock_format"
+fi
+exit "$integration_status"

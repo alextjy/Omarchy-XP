@@ -1,0 +1,44 @@
+mode = "light"
+
+# Luna NormalColor. Qt uses the accent behind white text. Editors also
+# use the selection as a translucent wash over black text and syntax.
+accent = "#316ac5"
+selection = "#b9d7fb"
+muted = "#626257"
+
+background = "#ffffff"
+dark_background = "#ece9d8"
+darker_background = "#d6d2c2"
+lighter_background = "#f1efe2"
+
+foreground = "#000000"
+dark_foreground = "#5b5b52"
+light_foreground = "#0a246a"
+bright_foreground = "#000000"
+
+# Darker shades of the flag colors for text on paper.
+red = "#b52113"
+yellow = "#805000"
+orange = "#a43e00"
+green = "#18651e"
+cyan = "#006270"
+blue = "#003399"
+magenta = "#81217d"
+brown = "#7a3c18"
+
+bright_red = "#cb3218"
+bright_yellow = "#906000"
+bright_green = "#217925"
+bright_cyan = "#007580"
+bright_blue = "#0054e3"
+bright_magenta = "#a12a93"
+
+hyprland_active_border = "rgb(3d95ff) rgb(0054e3) rgb(003cba) 90deg"
+hyprland_inactive_border = "rgb(9db9eb) rgb(7a96df) rgb(5476c0) 90deg"
+icon_mark = "#0054e3"
+
+# Welcome screen. The initramfs identifies Luna by this quartet in boot/Splash.qml.
+splash_background = "#003399"
+splash_foreground = "#ffffff"
+splash_accent = "#a9d2ff"
+splash_error = "#ffbc98"

@@ -1,0 +1,148 @@
+[bar]
+background = "#245edc"
+background-alpha = 1.0
+# The panel body inherits this ink. Luna sets the bar buttons separately.
+text = "#000000"
+active = "#781800"
+size-horizontal = 36
+size-vertical = 36
+icon-size = 14
+scale-with-font = true
+
+[font]
+base-size = 12
+caption = 11
+body-small = 11
+title = 14
+heading = 16
+
+[spacing]
+scale = 1.0
+scale-with-font = true
+control-height = 25
+control-padding-y = 4
+popup-row-height = 25
+row-padding-x = 9
+row-gap = 4
+panel-padding = 12
+popup-padding = 10
+
+[hyprland]
+active-border = "rgb(3d95ff) rgb(0054e3) rgb(003cba) 90deg"
+active-border-foreground = "#003c74"
+
+# Warm highlights on hover, blue focus rings and a recessed pressed state.
+[controls]
+normal-color = "#ffffff"
+normal-fill-alpha = 0.48
+normal-border = "#003c74"
+normal-border-width = 1
+normal-border-alpha = 1.0
+hover-cursor-color = "#fac458"
+hover-cursor-fill-alpha = 0.22
+hover-cursor-border = "rgb(fbd776) rgb(e68b2c) 90deg"
+hover-cursor-border-width = 2
+hover-cursor-border-alpha = 1.0
+focus-color = "#316ac5"
+focus-fill-alpha = 0.10
+focus-border = "#0054e3"
+focus-border-width = 2
+focus-border-alpha = 1.0
+selected-color = "#316ac5"
+selected-fill-alpha = 0.20
+selected-border = "#316ac5"
+selected-border-width = 1
+selected-border-alpha = 1.0
+pressed-color = "#0a246a"
+pressed-fill-alpha = 0.25
+selection-color = "#316ac5"
+selection-fill-alpha = 0.32
+
+[popups]
+background = "#ece9d8"
+background-alpha = 1.0
+text = "#000000"
+border = "hyprland.active-border"
+border-width = "4 3 3"
+border-alpha = 1.0
+
+[tooltip]
+background = "#ffffe1"
+background-alpha = 1.0
+text = "#000000"
+border = "#000000"
+border-alpha = 1.0
+border-width = 1
+
+[notifications]
+background = "#ffffe1"
+background-alpha = 1.0
+text = "#000000"
+border = "#716f64"
+border-width = 1
+border-alpha = 1.0
+countdown = "#258321"
+
+[menu]
+background = "#ffffff"
+background-alpha = 1.0
+text = "#000000"
+border = "hyprland.active-border"
+border-width = "4 3 3"
+border-alpha = 1.0
+scrim = "#001b48"
+scrim-alpha = 0.16
+selected-background = "#316ac5"
+selected-background-alpha = 1.0
+selected-text = "#ffffff"
+selected-border = "#316ac5"
+selected-border-alpha = 1.0
+
+[launcher]
+background = "#d3e5fa"
+background-alpha = 1.0
+text = "#0a246a"
+border = "hyprland.active-border"
+border-width = 3
+border-alpha = 1.0
+scrim = "#001b48"
+scrim-alpha = 0.16
+selected-background = "#316ac5"
+selected-background-alpha = 1.0
+selected-text = "#ffffff"
+selected-border = "#316ac5"
+selected-border-alpha = 1.0
+
+[polkit]
+background = "#ece9d8"
+background-alpha = 1.0
+text = "#000000"
+text-error = "#b52113"
+border = "hyprland.active-border"
+border-error = "#b52113"
+border-alpha = 1.0
+scrim = "#003399"
+scrim-alpha = 0.36
+accent = "#0054e3"
+
+[lock]
+# The lock view follows the active theme.
+layout = "alextjy.luna"
+background = "#ffffff"
+background-alpha = 1.0
+text = "#000000"
+placeholder = "#505e76"
+text-error = "#b52113"
+border = "#7a96df"
+border-active = "hyprland.active-border"
+border-error = "#b52113"
+border-alpha = 1.0
+selection = "#b9d7fb"
+selection-alpha = 1.0
+
+[image-picker]
+text = "#0a246a"
+selected-border = "#0054e3"
+selected-border-alpha = 1.0
+unselected-border = "#7a96df"
+unselected-border-alpha = 0.55

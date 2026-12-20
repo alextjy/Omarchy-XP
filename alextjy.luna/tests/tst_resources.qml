@@ -1,0 +1,103 @@
+import QtTest
+import "../ResourceStats.js" as Stats
+
+TestCase {
+    name: "ResourceStats"
+
+    readonly property var numbers: ({formatNumber: (value, digits) => value.toFixed(digits ?? 0)})
+    readonly property var strings: ({t: id => id === "resource.ram" ? "RAM" : "Free"})
+
+    function test_preferences() {
+        const defaults = Stats.normalize()
+        compare(defaults.items, ["upload", "download", "cpu", "memory"])
+        compare(defaults.app, "viewer")
+        compare(Stats.normalize({app: "viewer"}).app, "viewer")
+        compare(Stats.normalize({app: "btop"}).app, "btop")
+        const saved = Stats.normalize({
+            order: ["cpu", "old", "cpu"], items: ["missing", "cpu", "cpu"],
+            interval: -1, graph: "bad", app: "app:viewer"
+        })
+        compare(saved.order[0], "cpu")
+        compare(saved.order.length, Stats.metrics.length)
+        compare(saved.items, ["cpu"])
+        compare(saved.interval, 1000)
+        compare(saved.graph, "none")
+        compare(saved.app, "app:viewer")
+        compare(Stats.normalize({app: ""}).app, "")
+        compare(Stats.normalize({app: "app:/path"}).app, "viewer")
+        compare(Stats.normalize({items: []}).items, defaults.items)
+    }
+
+    function test_units() {
+        const data = {download: 125000, read: 1024, memory: 75, memoryTotal: 8192, memoryUsed: 6144}
+        const options = Stats.normalize({unit: "bit", memory: "available"})
+        compare(Stats.format("download", data, options, numbers), "1.00 Mb/s")
+        compare(Stats.format("read", data, options, numbers), "1.00 KB/s")
+        compare(Stats.format("memory", data, options, numbers), "2.00 KB")
+        compare(Stats.graphValue("memory", data, options.memory), 25)
+        compare(Stats.format("gpu", data, options, numbers), "--")
+        compare(Stats.size(0, numbers), "0 B")
+        compare(Stats.size(99.99 * 1024, numbers), "100 KB")
+    }
+
+    function test_history_tracks_adapter_and_gaps() {
+        const history = [
+            {cpu: 55, links: {eth0: {upload: 60}}},
+            {cpu: 20, links: {eth0: {upload: 0}, wlan0: {upload: 8}}}
+        ]
+        compare(Stats.series("cpu", history, "eth0"), [55, 20])
+        compare(Stats.series("upload", history, "eth0"), [60, 0])
+        compare(Stats.series("upload", history, "wlan0"), [undefined, 8])
+    }
+
+    function test_shared_history() {
+        const history = []
+        const sample = {cpu: 15, details: {processes: [{pid: 1}]}}
+        for (let i = 0; i <= 130; ++i)
+            Stats.record(history, Object.assign({time: i * 500}, sample), false)
+        compare(history.length, 121)
+        compare(history[0].cpu, 15)
+        verify(!history[0].details)
+        compare(sample.details.processes[0].pid, 1)
+        for (let t = 66000; t <= 1000000; t += 1000) Stats.record(history, {time: t}, true)
+        compare(history[0].time, 100000)
+        Stats.record(history, {time: 1001000}, false)
+        compare(history[0].time, 941000)
+    }
+
+    function test_process_sort_search_and_group() {
+        const items = [
+            {name: "Browser", pid: 1, user: "sam", start: 4, memory: 12, cpu: 0.1},
+            {name: "Browser", pid: 2, user: "sam", start: 5, memory: 30, cpu: 0.2},
+            {name: "Browser", pid: 3, user: "other", start: 6, memory: 90}
+        ]
+        const grouped = Stats.processRows(items, "broW", true, "cpu", true)
+        compare(grouped.length, 2)
+        compare(grouped[0].count, 2)
+        compare(grouped[0].memory, 42)
+        compare(grouped[0].cpu, 0.3)
+        compare(grouped[0].read, undefined)
+        compare(Stats.processRows(items, "SAM", false, "memory", true)[0].pid, 2)
+        compare(Stats.processRows(items, "3", false, "pid", true).length, 1)
+        compare(Stats.processRows(items, "", false, "cpu", false)[2].pid, 3)
+        verify(Stats.processId(items[0]) !== Stats.processId({pid: 1, start: 7}))
+        compare(items[0].memory, 12)
+    }
+
+    function test_tray_expansion() {
+        const options = Stats.normalize({horizontal: true})
+        function columns(width) {
+            return Stats.columns(options, width, 1, text => text.length, strings)
+        }
+        compare(columns(80).length, 4)
+        const two = columns(22)
+        compare(two.length, 2)
+        compare(two[0].cells.map(cell => cell.id), ["upload", "download"])
+        compare(two[1].cells.map(cell => cell.id), ["cpu", "memory"])
+        const odd = columns(18)
+        compare(odd[1].stacked, true)
+        compare(odd[1].cells[0].id, "cpu")
+        compare(columns(10)[0].stacked, true)
+        compare(columns(8).length, 0)
+    }
+}

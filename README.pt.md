@@ -44,6 +44,13 @@ Faça duplo clique em **O meu computador** para aceder aos Favoritos e às unida
 
 ![O meu computador em chinês com uma pasta de imagens em vista de tira de filme](alextjy.luna/files/preview.png)
 
+## Novidades em desenvolvimento
+
+- Em **Atualizações e cabos**, escolha **Verificar agora** para procurar novas versões do tema. Se preferir a instalação automática, defina um intervalo de verificação e ative **Instalar atualizações do tema automaticamente**.
+- Em **O meu computador**, use **Ver → Disposição** para abrir até quatro painéis e prima **F6** para passar ao seguinte. **Ligar ao servidor…** permite aceder a pastas por FTP, SFTP e WebDAV, bem como a destinos S3 configurados com `rclone config`.
+- Em **Cantos ativos**, associe uma ação a um canto do ecrã. Deixe o ponteiro nesse canto até a ação ser executada.
+- Em **Calendário**, ative as datas do calendário lunar chinês e subscreva feriados por país ou região. Também pode usar uma ligação iCalendar.
+
 ## Atualizar, reverter ou desinstalar
 
 | Operação | Comando |

@@ -189,5 +189,10 @@
   "Window plugin": "Plugin de janelas",
   "{0} MiB available": "{0} MiB disponíveis",
   "{0} · Check compatibility with Omarchy 4.x.": "{0} · Verifique a compatibilidade com o Omarchy 4.x.",
-  "Hyprland build mismatch. Restart Hyprland and run ./luna install.": "A compilação do Hyprland não corresponde à versão em execução. Reinicie o Hyprland e execute ./luna install."
+  "Hyprland build mismatch. Restart Hyprland and run ./luna install.": "A compilação do Hyprland não corresponde à versão em execução. Reinicie o Hyprland e execute ./luna install.",
+  "File chooser registration already in use at {0}": "Registo do seletor de ficheiros já em uso em {0}",
+  "Check for a newer theme release": "Procurar uma versão mais recente do tema",
+  "Theme or update preferences changed. Check again.": "O tema ou as preferências de atualização mudaram. Verifique de novo.",
+  "Could not check for theme updates.": "Não foi possível procurar atualizações do tema.",
+  "Theme update available: {0}": "Atualização do tema disponível: {0}"
 }

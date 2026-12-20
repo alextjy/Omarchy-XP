@@ -32,6 +32,8 @@ omarchy-xp doctor
 
 Haz clic derecho en el escritorio y abre **Configuración del tema Omarchy XP**. Presiona **Ctrl+F** para buscar el fondo de pantalla, los gestos o el idioma. Para usar la interfaz en español, elige **Cambiar idioma…** y selecciona **Español (México)** en Omarchy. Vuelve a abrir **Mi PC** y sus herramientas después del cambio. [Guía de configuración](docs/guide.en.md#theme-settings)
 
+El escritorio, la pantalla de bloqueo, el administrador de archivos y los comandos de Luna comparten la traducción al español de México para todas las variantes regionales del español, incluidas `es-ES`, `es-AR` y `es-419`.
+
 ![Opciones de fondo de pantalla e iconos en la configuración del tema](docs/media/settings-en.png)
 
 ## Visor de recursos

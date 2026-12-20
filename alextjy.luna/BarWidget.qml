@@ -341,7 +341,7 @@ BarWidget {
             ? root.shellRoot?.services?.["omarchy.notifications"] ?? null : null
     }
 
-    Translations {
+    LunaTranslations {
         id: translations
         directory: Qt.resolvedUrl("i18n")
     }

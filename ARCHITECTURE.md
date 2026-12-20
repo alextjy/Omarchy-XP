@@ -86,7 +86,9 @@
 
 ## 并行验证
 
-桌面和锁屏分别使用 `alextjy.luna/i18n/` 和 `alextjy.luna/lock/i18n/`，按稳定键维护三语词典。原生工具和脚本在 `alextjy.luna/files/i18n/` 和 `alextjy.luna/i18n/cli/` 按英文原文查找简繁译文。面向用户的标签在显示时翻译，保存和传输使用原有标识。新增动态键时补充 `tests/test_i18n.py` 的覆盖范围。
+桌面和锁屏分别使用 `alextjy.luna/i18n/` 和 `alextjy.luna/lock/i18n/`，按稳定键维护词典。原生工具和脚本在 `alextjy.luna/files/i18n/` 和 `alextjy.luna/i18n/cli/` 按英文原文查找译文。面向用户的标签在显示时翻译，保存和传输使用原有标识。新增动态键时补充 `tests/test_i18n.py` 的覆盖范围。
+
+西班牙语及其地区变体共用 `es-MX.json`。桌面和锁屏通过 `LunaTranslations.qml` 读取 Omarchy 请求的原始语言代码，覆盖 `es-419` 等会被 Shell 归为英文的地区代码。文件管理器按用户所在地区格式化数字和日期。验证时在隔离的 `OMARCHY_LANGUAGE_FILE` 中切换 `es`、`es-MX`、`es-ES`、`es-419` 与英文，检查复数、锁屏、诊断、文件菜单和 `./luna --help`。
 
 运行 `./tools/check`。需要本机的 Omarchy、Bubblewrap、Qt 6 测试工具和 README 所列编译依赖。每次运行独占仓库内的临时目录，外部文件系统只读，隔离网络和会话。覆盖安装记录、组件、输入设备、QML、吸附、原生构建和资源管理器 CTest。
 

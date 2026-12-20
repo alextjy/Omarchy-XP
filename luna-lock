@@ -57,7 +57,7 @@ prepare_lock() {
   jq --arg id "$id" '.id = $id | .omarchy.clonedFrom = "omarchy.lock"' \
     "$stock/manifest.json" | python3 -B "$luna/luna_i18n.py" --manifest >"$stage/manifest.json"
   cp "$luna/lock/"{Luna,LunaWelcome}.qml "$stage/"
-  cp "$luna/"{Avatar,BalloonTail,LunaFonts}.qml "$stage/"
+  cp "$luna/"{Avatar,BalloonTail,LunaFonts,LunaTranslations}.qml "$stage/"
   cp -R "$luna/lock/i18n" "$luna/avatars" "$luna/fonts" "$stage/"
   mkdir -p "$stage/art"
   cp "$luna/art/"{omarchy,power}.png "$luna/lock/"{shine,submit,help}.png "$stage/art/"

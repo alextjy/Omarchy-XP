@@ -8,7 +8,7 @@ Column {
     id: panel
     required property var strings
     readonly property string installDir: Quickshell.env("HOME") + "/.config/omarchy/themes/omarchy-xp"
-    readonly property string language: strings.language
+    readonly property string language: strings.requestedLanguage
     property string report: ""
     property string status: "reportRunning"
     spacing: Style.space(12)

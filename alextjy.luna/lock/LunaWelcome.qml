@@ -31,7 +31,7 @@ Rectangle {
     }
 
     LunaFonts { id: xpFonts }
-    Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
+    LunaTranslations { id: strings; directory: Qt.resolvedUrl("i18n") }
     Timer { id: tipTimeout; interval: 6000; onTriggered: page.tip = "" }
     Timer {
         id: clock

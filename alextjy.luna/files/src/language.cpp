@@ -22,13 +22,16 @@ void Language::refresh() {
     QFile setting(path);
     QString code = setting.open(QIODevice::ReadOnly) ? QString::fromUtf8(setting.read(64)).trimmed() : QString();
     static const QRegularExpression validCode("^[a-z]{2,3}(-[A-Za-z]{2})?$");
-    if (!validCode.match(code).hasMatch())
+    static const QRegularExpression spanish(
+        R"(^es(?:[-_]Latn)?(?:[-_](?:[a-z]{2}|[0-9]{3}))?(?:\.utf-?8)?$)", QRegularExpression::CaseInsensitiveOption);
+    const bool useSpanish = spanish.match(code).hasMatch();
+    if (!useSpanish && !validCode.match(code).hasMatch())
         code = "en";
     // Match Omarchy Translations.qml's regional fallback while keeping the
     // regional locale for Qt controls, dates and numerical formatting.
     QString catalogCode = code;
     if (!QFile::exists(":/i18n/" + code + ".json")) {
-        catalogCode = code.section('-', 0, 0);
+        catalogCode = useSpanish ? "es-MX" : code.section('-', 0, 0);
         if (!QFile::exists(":/i18n/" + catalogCode + ".json"))
             catalogCode = code = "en";
     }

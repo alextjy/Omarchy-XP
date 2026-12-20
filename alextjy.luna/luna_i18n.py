@@ -13,6 +13,8 @@ def language():
         code = path.read_text(encoding="utf-8").strip()
     except (OSError, UnicodeError):
         return "en"
+    if re.fullmatch(r"es(?:[-_]Latn)?(?:[-_](?:[a-z]{2}|[0-9]{3}))?(?:\.utf-?8)?", code, re.I | re.ASCII):
+        return "es-MX"
     return code if re.fullmatch(r"[a-z]{2,3}(?:-[A-Za-z]{2})?", code) else "en"
 
 

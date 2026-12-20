@@ -189,5 +189,10 @@
   "Window plugin": "Plugin jendela",
   "{0} MiB available": "Tersedia {0} MiB",
   "{0} · Check compatibility with Omarchy 4.x.": "{0} · Periksa kompatibilitas dengan Omarchy 4.x.",
-  "Hyprland build mismatch. Restart Hyprland and run ./luna install.": "Versi kompilasi Hyprland tidak cocok. Mulai ulang Hyprland dan jalankan ./luna install."
+  "Hyprland build mismatch. Restart Hyprland and run ./luna install.": "Versi kompilasi Hyprland tidak cocok. Mulai ulang Hyprland dan jalankan ./luna install.",
+  "File chooser registration already in use at {0}": "Pendaftaran pemilih berkas sudah digunakan di {0}",
+  "Check for a newer theme release": "Periksa apakah ada rilis tema yang lebih baru",
+  "Theme or update preferences changed. Check again.": "Tema atau preferensi pembaruan telah berubah. Periksa lagi.",
+  "Could not check for theme updates.": "Gagal memeriksa pembaruan tema.",
+  "Theme update available: {0}": "Pembaruan tema tersedia: {0}"
 }

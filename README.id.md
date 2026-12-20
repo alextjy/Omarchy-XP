@@ -50,6 +50,13 @@ Tekan **Ctrl+T** untuk membuka tab baru. Untuk mencoba tampilan pada gambar, buk
 
 ![Dua tab di Komputer Saya, dengan filter WebP dan deretan miniatur di bawah gambar Bliss](alextjy.luna/files/preview.png)
 
+## Fitur yang sedang dikembangkan
+
+- **Pembaruan tema** — Periksa rilis baru di GitHub dari pengaturan tema atau jadwalkan pemeriksaan berkala. Pemasangan otomatis hanya berjalan jika Anda mengaktifkannya.
+- **Komputer Saya** — Susun beberapa panel dalam baris, kolom, atau kisi 2 × 2 untuk menyeret berkas antarfolder. Hubungkan ke server FTP, SFTP, atau WebDAV. Akses penyimpanan S3 melalui `rclone`.
+- **Sudut aktif** — Pilih tindakan untuk tiap sudut layar dan atur berapa lama penunjuk harus diam di sana untuk memicunya.
+- **Kalender** — Tampilkan tanggal Imlek dan berlangganan kalender hari libur satu atau beberapa wilayah melalui Google Kalender atau tautan iCalendar.
+
 ## Pembaruan, pemulihan, dan penghapusan
 
 | Tujuan | Perintah |

@@ -66,9 +66,11 @@ class FontTests(unittest.TestCase):
     def test_classicui_recovery_after_font_replacement(self):
         abc = runpy.run_path(str(PLUGIN / "abc.py"))
         switch, config, state = abc["switch"], abc["config"], abc["state"]
-        config.parent.mkdir(parents=True)
+        # Model an Fcitx5 user with no existing ClassicUI configuration.
+        (abc["data"] / "fcitx5").mkdir(parents=True)
         self.enterContext(patch("subprocess.run"))
         switch(True)
+        self.assertTrue(config.is_file())
         self.language.write_text("zh-TW")
         replace = os.replace
 

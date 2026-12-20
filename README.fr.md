@@ -44,6 +44,13 @@ Double-cliquez sur **Poste de travail** pour accéder à vos lecteurs et favoris
 
 Pour copier un fichier, maintenez **Ctrl** en le faisant glisser. Pour le déplacer, maintenez **Shift**. Un clic droit sur une sélection permet de créer une archive ZIP, 7z ou TAR. [Fichiers et archives](docs/guide.en.md#files-and-archives)
 
+## Fonctionnalités en développement
+
+- **Mises à jour du thème** — La recherche se fera à la demande ou à intervalles réguliers. L’installation automatique sera désactivée par défaut.
+- **Poste de travail** — Des volets côte à côte ou en grille faciliteront le glisser-déposer entre dossiers. Le gestionnaire se connectera aux serveurs FTP, SFTP et WebDAV, ainsi qu’aux compartiments S3 via `rclone`.
+- **Coins actifs** — Chaque coin de l’écran pourra déclencher une action lorsque le pointeur s’y attarde. Vous choisirez l’action et le délai.
+- **Calendrier** — Vous pourrez afficher les dates du calendrier lunaire chinois et vous abonner aux jours fériés de plusieurs pays ou régions via Google Calendar ou un lien iCalendar public.
+
 ## Mise à jour et désinstallation
 
 | Opération | Commande |

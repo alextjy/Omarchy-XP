@@ -1,0 +1,1016 @@
+#include "explorer.h"
+#include "clamav.h"
+#include "components.h"
+#include "fileprogress.h"
+#include "language.h"
+#include "scanjob.h"
+
+#include <QClipboard>
+#include <QDialog>
+#include <QDropEvent>
+#include <QFile>
+#include <QMenuBar>
+#include <QMessageBox>
+#include <QMimeData>
+#include <QProgressBar>
+#include <QScrollArea>
+#include <QScrollBar>
+#include <QSaveFile>
+#include <QTemporaryDir>
+#include <QToolButton>
+#include <QtTest>
+
+using Files::Action;
+
+class ExplorerTests : public QObject {
+    Q_OBJECT
+    QTemporaryDir sandbox;
+
+    static void save(const QString &path, const QByteArray &data) {
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(file.write(data), data.size());
+    }
+
+    static void snapshot(Explorer &window, const QString &name) {
+        const auto directory = qEnvironmentVariable("LUNA_SCREENSHOTS");
+        if (!directory.isEmpty()) {
+            QTest::qWait(150);
+            QVERIFY(window.grab().save(directory + "/" + name + ".png"));
+        }
+    }
+
+private slots:
+    void initTestCase() {
+        QVERIFY(sandbox.isValid());
+        qputenv("XDG_DATA_HOME", sandbox.filePath("data").toUtf8());
+        qputenv("XDG_CONFIG_HOME", sandbox.filePath("config").toUtf8());
+        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, sandbox.path());
+        applySkin();
+        QVERIFY(!art("folder").pixmap(48).isNull());
+    }
+
+    void transfers() {
+        const auto src = sandbox.filePath("source");
+        const auto dst = sandbox.filePath("target");
+        QVERIFY(QDir().mkdir(src));
+        save(src + "/document.txt", "original");
+        QVERIFY(QFile::link(src + "/missing", src + "/link"));
+        QPromise<Files::Result> progress;
+        progress.start();
+        auto result = Files::apply({{Action::Copy, src, dst}}, &progress);
+        QCOMPARE(progress.future().progressValue(), progress.future().progressMaximum());
+        progress.finish();
+        QVERIFY2(result.error.isEmpty(), qPrintable(result.error));
+        QVERIFY(QFileInfo(dst + "/link").isSymLink());
+        QCOMPARE(scan({dst}, false).size(), 2);
+        QVERIFY(!Files::apply({{Action::Copy, src, dst}}).error.isEmpty());
+        QVERIFY(!Files::apply({{Action::Copy, src, src + "/child"}}).error.isEmpty());
+        QVERIFY(!Files::apply({{Action::Move, dst, src}}).error.isEmpty());
+        QVERIFY(!Files::apply({{Action::NewFile, {}, dst + "/link"}}).error.isEmpty());
+        QVERIFY(!Files::validName("../test"));
+        QVERIFY(!Files::validName("."));
+        QVERIFY(Files::validName(".hidden"));
+        auto moved = Files::apply({{Action::Move, dst + "/document.txt", dst + "/moved"}});
+        QCOMPARE(moved.completed, 1);
+        QCOMPARE(Files::apply(moved.undo).completed, 1);
+        const auto copied = Files::apply({{Action::Copy, dst + "/document.txt", dst + "/draft"}});
+        QCOMPARE(copied.completed, 1);
+        save(dst + "/draft", "my changes");
+        QVERIFY(!Files::apply(copied.undo).error.isEmpty());
+        QVERIFY(QFile::exists(dst + "/draft"));
+    }
+
+    void trashAndRestore() {
+        const QString path = sandbox.filePath("测试 & #%.txt");
+        save(path, "recover me");
+        const auto trashed = Files::apply({{Action::Trash, path, {}}});
+        QVERIFY2(trashed.error.isEmpty(), qPrintable(trashed.error));
+        QVERIFY(!QFile::exists(path));
+        QCOMPARE(trashed.undo.size(), 1);
+        const auto item = trashed.undo.first();
+        QVERIFY(QFile::exists(trashInfo(item.from)));
+        const auto entries = scan({recycleBin}, false);
+        QVERIFY(std::any_of(entries.begin(), entries.end(), [&](const Entry &e) { return e.original == path; }));
+        save(path, "replacement");
+        QVERIFY(!Files::apply(trashed.undo).error.isEmpty());
+        QVERIFY(QFile::remove(path));
+        QCOMPARE(Files::apply(trashed.undo).completed, 1);
+        QVERIFY(!QFile::exists(trashInfo(item.from)));
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll(), "recover me");
+    }
+
+    void replacement() {
+        const auto source = sandbox.filePath("original");
+        const auto dest = sandbox.filePath("existing");
+        save(source, "new");
+        save(dest, "old");
+        const auto initial = Files::identity(dest);
+        Files::Change change{Action::Copy, source, dest, {}, initial};
+        auto result = Files::apply({change});
+        QCOMPARE(result.completed, 1);
+        QCOMPARE(result.undo.size(), 2);
+        QCOMPARE(Files::apply(result.undo).completed, 2);
+        QFile file(dest);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll(), "old");
+        file.close();
+        // The original decision to replace is stale after restoration.
+        save(dest, "changed externally");
+        QVERIFY(!Files::apply({change}).error.isEmpty());
+        change.replace = Files::identity(dest);
+        change.expected = "source has changed";
+        QVERIFY(!Files::apply({change}).error.isEmpty());
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll(), "changed externally");
+    }
+
+    void cancelReplacement() {
+        const auto folder = sandbox.filePath("cancel-copy");
+        QVERIFY(QDir().mkpath(folder));
+        const auto oldPath = qgetenv("PATH");
+        const auto restore = qScopeGuard([oldPath] { qputenv("PATH", oldPath); });
+        const auto script = folder + "/cp";
+        // Pause halfway through an ordinary file, even on a reflink-capable disk.
+        save(script, "#!/bin/sh\nprintf half > \"$4\"\nexec sleep 10\n");
+        QVERIFY(QFile::setPermissions(script, QFile::ReadOwner | QFile::ExeOwner | QFile::WriteOwner));
+        qputenv("PATH", folder.toUtf8() + ":" + oldPath);
+        const auto source = folder + "/source";
+        const auto target = folder + "/target";
+        const auto first = folder + "/first";
+        save(source, "halfmore");
+        save(target, "original");
+        const auto stamp = Files::identity(target);
+        const Files::Change replace{Action::Copy, source, target, {}, stamp};
+        FileProgress progress(nullptr, {{Action::NewFile, {}, first}, replace});
+        progress.start();
+        QTRY_VERIFY(progress.isVisible());
+        auto *bar = progress.findChild<QProgressBar *>();
+        QVERIFY(bar);
+        QTRY_COMPARE(bar->value() * 4, bar->maximum() * 3);
+        QCOMPARE(Files::identity(target), stamp);
+        QTest::keyClick(&progress, Qt::Key_Escape);
+        QTRY_VERIFY(progress.job.isFinished());
+        const auto result = progress.job.result();
+        QVERIFY2(result.error.isEmpty(), qPrintable(result.error));
+        QCOMPARE(result.completed, 1);
+        QCOMPARE(result.created, QStringList{first});
+        QCOMPARE(Files::identity(target), stamp);
+        QVERIFY(QDir(folder).entryList({".luna-copy-*"}, QDir::Dirs | QDir::Hidden).isEmpty());
+        QCOMPARE(Files::apply(result.undo).completed, 1);
+        QVERIFY(!Files::exists(first));
+
+        // A third party changes the target between staging and publication.
+        save(script, "#!/bin/sh\nprintf new > \"$4\"\nprintf edited > \"${3%/*}/target\"\n");
+        const auto changed = Files::apply({replace});
+        QVERIFY(!changed.error.isEmpty());
+        QVERIFY(changed.undo.isEmpty());
+        QFile file(target);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll(), "edited");
+    }
+
+    void zippedFolder() {
+        const auto folder = sandbox.filePath("folder to zip");
+        const auto file = sandbox.filePath("@file.txt");
+        const auto zip = sandbox.filePath("folder.zip");
+        const auto unpacked = sandbox.filePath("unpacked");
+        QVERIFY(QDir().mkdir(folder));
+        save(folder + "/中文.txt", "sample");
+        save(file, "sample");
+        auto packed = Files::apply({{Action::Compress, folder, zip, {}, {}, {folder, file}}});
+        QVERIFY2(packed.error.isEmpty(), qPrintable(packed.error));
+        auto extracted = Files::apply({{Action::Extract, zip, unpacked}});
+        QVERIFY2(extracted.error.isEmpty(), qPrintable(extracted.error));
+        QVERIFY(QFile::exists(unpacked + "/folder to zip/中文.txt"));
+        QVERIFY(QFile::exists(unpacked + "/@file.txt"));
+        QVERIFY(!Files::apply({{Action::Extract, file, sandbox.filePath("invalid")}}).error.isEmpty());
+        QVERIFY(!QFile::exists(sandbox.filePath("invalid")));
+    }
+
+    void overlappingScans() {
+        ScanJob scanner;
+        QStringList progress;
+        QList<std::optional<int>> results;
+        auto start = [&](QPromise<int> &promise) {
+            promise.start();
+            promise.setProgressRange(0, 2);
+            scanner.start(promise.future(), [&](const QString &text) { progress.append(text); },
+                          [&](std::optional<int> result) { results.append(result); });
+        };
+
+        // A finished worker may still have progress and a result queued for the GUI.
+        QPromise<int> queued, previous, current;
+        start(queued);
+        queued.setProgressValueAndText(2, "old");
+        queued.addResult(42);
+        queued.finish();
+        start(previous);
+        start(current);
+        QVERIFY(previous.isCanceled());
+        previous.finish();
+        current.setProgressValueAndText(2, "new");
+        QTRY_VERIFY(progress.contains("new"));
+        QVERIFY(!progress.contains("old"));
+        QVERIFY(results.isEmpty());
+        QVERIFY(scanner.isRunning());
+        current.addResult(0);
+        current.finish();
+        QTRY_COMPARE(results.size(), 1);
+        QVERIFY(results.first() == 0);
+        QVERIFY(!scanner.isRunning());
+
+        QPromise<int> stopped;
+        start(stopped);
+        scanner.cancel();
+        QVERIFY(stopped.isCanceled());
+        QVERIFY(scanner.isRunning());
+        stopped.finish();
+        QTRY_COMPARE(results.size(), 2);
+        QVERIFY(!results.last());
+        QVERIFY(!scanner.isRunning());
+    }
+
+    void search() {
+        const auto root = sandbox.filePath("search");
+        QVERIFY(QDir().mkpath(root + "/under"));
+        save(root + "/under/photo.txt", "HELLO");
+        save(root + "/.hidden.txt", "hello");
+        save(root + "/under/photo.txt.bak", "hello");
+        QVERIFY(QFile::link(root, root + "/under/cycle"));
+        QCOMPARE(scan({root, "*.txt", "hello"}, false).size(), 1);
+        QCOMPARE(scan({root, "photo", {}, false}, false).size(), 0);
+        QCOMPARE(scan({root, "*.txt", "hello"}, true).size(), 2);
+    }
+
+    void dragAndDrop() {
+        const auto root = sandbox.filePath("drop");
+        const auto target = root + "/target";
+        QVERIFY(QDir().mkpath(target));
+        save(root + "/sample.txt", "abc");
+        Explorer window(root);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        auto *icons = window.findChild<IconView *>("icons");
+        auto *catalog = window.findChild<Catalog *>();
+        QTRY_COMPARE(catalog->rowCount(), 2);
+        auto drop = [root](QWidget *area, const QPoint &point,
+                           Qt::KeyboardModifiers keys, Qt::DropAction expected) {
+            QVERIFY(area->rect().contains(point));
+            QMimeData mime;
+            mime.setUrls({QUrl::fromLocalFile(root + "/sample.txt")});
+            const auto possible = Qt::CopyAction | Qt::MoveAction | Qt::LinkAction;
+            QVERIFY(area->acceptDrops());
+#if QT_VERSION >= QT_VERSION_CHECK(6, 12, 0)
+            QDragEnterEvent enter(QPointF(point), possible, &mime, Qt::LeftButton, keys);
+#else
+            QDragEnterEvent enter(point, possible, &mime, Qt::LeftButton, keys);
+#endif
+            QApplication::sendEvent(area, &enter);
+            QVERIFY(enter.isAccepted());
+            QDropEvent release(point, possible, &mime, Qt::LeftButton, keys);
+            QApplication::sendEvent(area, &release);
+            QVERIFY(release.isAccepted());
+            QCOMPARE(release.dropAction(), expected);
+        };
+        QSignalSpy refresh(catalog, &QAbstractItemModel::modelReset);
+        drop(icons->viewport(), icons->visualRect(catalog->find(target)).center(), Qt::ControlModifier, Qt::CopyAction);
+        QTRY_VERIFY(!refresh.isEmpty());
+        QTRY_VERIFY(QFileInfo::exists(target + "/sample.txt"));
+        QVERIFY(QFileInfo::exists(root + "/sample.txt"));
+        QTRY_VERIFY(catalog->find(target).isValid());
+        QTest::keyClick(icons, Qt::Key_E, Qt::ControlModifier | Qt::ShiftModifier);
+        auto *tree = window.findChild<QTreeView *>("tree");
+        QTRY_VERIFY(tree->isVisible());
+        auto *folders = qobject_cast<QFileSystemModel *>(tree->model());
+        QTRY_COMPARE(tree->currentIndex(), folders->index(root));
+        tree->expand(folders->index(root));
+        QTRY_VERIFY(folders->rowCount(folders->index(root)) > 0);
+        QTRY_VERIFY(tree->visualRect(folders->index(target)).isValid());
+        tree->scrollTo(folders->index(target));
+        refresh.clear();
+        const auto folder = tree->visualRect(folders->index(target)).intersected(tree->viewport()->rect());
+        QVERIFY(folder.isValid());
+        drop(tree->viewport(), folder.center(), Qt::ControlModifier | Qt::ShiftModifier, Qt::LinkAction);
+        QTRY_VERIFY(QFileInfo(target + "/Shortcut to sample.txt").isSymLink());
+        QCOMPARE(QFileInfo(target + "/Shortcut to sample.txt").symLinkTarget(), root + "/sample.txt");
+        QTRY_VERIFY(!refresh.isEmpty());
+
+        const auto other = root + "/other";
+        QVERIFY(QDir().mkdir(other));
+        QTRY_VERIFY(catalog->find(other).isValid());
+        auto *tabs = window.findChild<QTabBar *>("locations");
+        QTest::mouseClick(icons->viewport(), Qt::MiddleButton, {}, icons->visualRect(catalog->find(other)).center());
+        QTRY_COMPARE(tabs->count(), 2);
+        tabs->setCurrentIndex(0);
+        QTRY_COMPARE(catalog->rowCount(), 3);
+        icons->setCurrentIndex(catalog->find(root + "/sample.txt"));
+        refresh.clear();
+        drop(tabs, tabs->tabRect(1).center(), Qt::ControlModifier, Qt::CopyAction);
+        QTRY_VERIFY(!refresh.isEmpty());
+        QVERIFY(QFileInfo::exists(other + "/sample.txt"));
+        QCOMPARE(tabs->currentIndex(), 0);
+        QCOMPARE(icons->currentIndex().data().toString(), "sample.txt");
+        tabs->setCurrentIndex(1);
+        QTRY_COMPARE(catalog->rowCount(), 1);
+        QTest::keyClick(icons, Qt::Key_Z, Qt::ControlModifier);
+        QTRY_VERIFY(!QFile::exists(other + "/sample.txt"));
+        QVERIFY(QFileInfo::exists(root + "/sample.txt"));
+    }
+
+    void partialCutPaste() {
+        const auto folder = sandbox.filePath("paste");
+        const auto one = sandbox.filePath("one.txt");
+        const auto two = sandbox.filePath("two.txt");
+        QVERIFY(QDir().mkpath(folder));
+        save(one, "first");
+        save(two, "second");
+        save(folder + "/one.txt", "existing");
+        Explorer window(folder);
+        window.show();
+        auto *catalog = window.findChild<Catalog *>();
+        auto *icons = window.findChild<IconView *>();
+        QTRY_COMPARE(catalog->rowCount(), 1);
+        auto *clipboard = QApplication::clipboard();
+        auto *cut = new QMimeData;
+        cut->setUrls({QUrl::fromLocalFile(one), QUrl::fromLocalFile(two)});
+        cut->setData("application/x-kde-cutselection", "1");
+        clipboard->setMimeData(cut);
+        QTimer::singleShot(0, &window, [] {
+            auto *conflict = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+            if (!conflict)
+                return;
+            for (auto *button : conflict->buttons()) {
+                if (button->text() == "Skip") {
+                    button->click();
+                    return;
+                }
+            }
+            conflict->reject();
+        });
+        QTest::keyClick(icons, Qt::Key_V, Qt::ControlModifier);
+        QTRY_COMPARE(catalog->rowCount(), 2);
+        QCOMPARE(clipboard->mimeData()->urls(), QList<QUrl>{QUrl::fromLocalFile(one)});
+        QCOMPARE(clipboard->mimeData()->data("application/x-kde-cutselection"), "1");
+        QVERIFY(QFile::exists(one));
+        QVERIFY(!QFile::exists(two));
+        QVERIFY(QFile::remove(folder + "/one.txt"));
+        QTRY_COMPARE(catalog->rowCount(), 1);
+        QTest::keyClick(icons, Qt::Key_V, Qt::ControlModifier);
+        clipboard->setText("copied during the move");
+        QTRY_COMPARE(catalog->rowCount(), 2);
+        QVERIFY(!QFile::exists(one));
+        QCOMPARE(clipboard->text(), "copied during the move");
+    }
+
+    void pictureTasks() {
+        const auto root = sandbox.filePath("pictures");
+        QVERIFY(QDir().mkpath(root));
+        QVERIFY(art("computer").pixmap(48).save(root + "/first.png"));
+        QVERIFY(art("folder").pixmap(48).save(root + "/second.png"));
+        Explorer window(root);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        auto *catalog = window.findChild<Catalog *>();
+        QTRY_COMPARE(catalog->rowCount(), 2);
+        QTest::qWait(30);
+        bool viewed = false;
+        for (auto *button : window.findChildren<QToolButton *>()) {
+            if (button->text() != "View as a slide show" || !button->isVisible())
+                continue;
+            QTimer::singleShot(120, &window, [&] {
+                auto *dialog = window.findChild<QDialog *>();
+                if (!dialog)
+                    return;
+                viewed = dialog->windowTitle() == "Slide Show" && !dialog->findChild<QLabel *>()->pixmap().isNull();
+                QTest::keyClick(dialog, Qt::Key_Right);
+                QTest::keyClick(dialog, Qt::Key_Space);
+                QTest::keyClick(dialog, Qt::Key_Escape);
+                dialog->reject();
+            });
+            button->click();
+            break;
+        }
+        QVERIFY(viewed);
+    }
+
+    void addressButtons() {
+        const auto root = sandbox.filePath("Work & Play");
+        const auto folder = root + "/子目录";
+        QVERIFY(QDir().mkpath(folder));
+        Explorer window(folder);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        auto *address = window.findChild<AddressEdit *>();
+        QVERIFY(address);
+        auto segment = [&](const QString &path) -> QToolButton * {
+            for (auto *part : address->findChildren<QToolButton *>())
+                if (part->isVisible() && part->property("path").toString() == path)
+                    return part;
+            return nullptr;
+        };
+        QTRY_VERIFY(segment(folder));
+        QVERIFY(segment(root));
+        auto choose = [](QWidget *target, const QPoint &point, const QString &label) {
+            QTimer::singleShot(0, target, [label] {
+                auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+                if (!menu)
+                    return;
+                for (auto *action : menu->actions()) {
+                    if (action->text() == label) {
+                        menu->setActiveAction(action);
+                        QTest::keyClick(menu, Qt::Key_Return);
+                        return;
+                    }
+                }
+                menu->close();
+            });
+            QContextMenuEvent event(QContextMenuEvent::Mouse, point, target->mapToGlobal(point));
+            QApplication::sendEvent(target, &event);
+        };
+        const QPoint blank(address->width() - 12, address->height() / 2);
+        choose(segment(root), {4, 4}, "Copy path");
+        QCOMPARE(QApplication::clipboard()->text(), root);
+        choose(address, blank, "Copy current path");
+        QCOMPARE(QApplication::clipboard()->text(), folder);
+        const auto terminal = sandbox.filePath("xdg-terminal-exec");
+        save(terminal, "#!/bin/sh\npwd > \"$0.directory\"\n");
+        QVERIFY(QFile::setPermissions(terminal, QFile::ReadOwner | QFile::ExeOwner));
+        const auto originalPath = qgetenv("PATH");
+        const auto restorePath = qScopeGuard([originalPath] { qputenv("PATH", originalPath); });
+        qputenv("PATH", sandbox.path().toUtf8());
+        auto openTerminal = [&](QWidget *widget, const QPoint &point, const QString &directory) {
+            choose(widget, point, "Open in terminal");
+            QFile marker(terminal + ".directory");
+            QTRY_COMPARE(marker.size(), directory.toUtf8().size() + 1);
+            QVERIFY(marker.open(QIODevice::ReadOnly));
+            QCOMPARE(marker.readAll(), directory.toUtf8() + '\n');
+            QVERIFY(marker.remove());
+        };
+        openTerminal(segment(root), {4, 4}, root);
+        openTerminal(address, blank, folder);
+        window.activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        QTest::mouseClick(segment(root), Qt::LeftButton);
+        QTRY_COMPARE(address->text(), root);
+        QTest::mouseClick(address, Qt::LeftButton, {}, blank);
+        QCOMPARE(address->selectedText(), root);
+        QVERIFY(!segment(root));
+        openTerminal(address, blank, root);
+        window.activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        address->setFocus();
+        address->setText(folder);
+        QTest::keyClick(address, Qt::Key_Escape);
+        QTRY_VERIFY(segment(root));
+        QCOMPARE(address->text(), root);
+        QTest::keyClick(window.findChild<IconView *>("icons"), Qt::Key_D, Qt::AltModifier);
+        QCOMPARE(address->selectedText(), root);
+        address->setText(folder);
+        QTest::keyClick(QApplication::focusWidget(), Qt::Key_Return);
+        QTRY_VERIFY(segment(folder));
+        choose(segment(root), {4, 4}, "Go to folder");
+        QTRY_COMPARE(address->text(), root);
+    }
+
+    void reorderButtons() {
+        const auto first = sandbox.filePath("first");
+        const auto last = sandbox.filePath("last");
+        QVERIFY(QDir().mkpath(first));
+        QVERIFY(QDir().mkpath(last));
+        saveFavorites({first, last});
+        QSettings settings(QSettings::IniFormat, QSettings::UserScope, "alextjy.luna", "files");
+        settings.setValue("toolOrder", QStringList{"clamav", "archives", "diskTree", "mole"});
+        Explorer window(sandbox.path());
+        window.show();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        auto drag = [](QToolButton *from, QToolButton *to) {
+            const auto end = from->mapFromGlobal(to->mapToGlobal(to->rect().center()));
+            QTest::mousePress(from, Qt::LeftButton);
+            QTest::mouseMove(from, end);
+            QTest::mouseRelease(from, Qt::LeftButton, {}, end);
+        };
+        auto *archives = window.findChild<QToolButton *>("archives");
+        QVERIFY(!window.findChild<QToolButton *>("clamav"));
+        for (auto *action : window.findChildren<QAction *>())
+            QVERIFY(!action->text().contains("ClamAV"));
+        auto *diskTree = window.findChild<QToolButton *>("diskTree");
+        auto *mole = window.findChild<QToolButton *>("mole");
+        QVERIFY(archives && diskTree && mole);
+        window.resize(480, 320);
+        QTRY_VERIFY(diskTree->width() >= diskTree->iconSize().width() && diskTree->geometry().right() < window.width());
+        drag(diskTree, archives);
+        QTRY_VERIFY(diskTree->x() < archives->x());
+        drag(mole, diskTree);
+        QTRY_VERIFY(mole->x() < diskTree->x());
+        QVERIFY(!settings.value("toolOrder").toStringList().contains("clamav"));
+        auto favorite = [&window](const QString &path) -> QToolButton * {
+            for (auto *button : window.findChildren<QToolButton *>("link"))
+                if (button->isVisible() && button->property("favoritePath") == path)
+                    return button;
+            return nullptr;
+        };
+        QTRY_VERIFY(favorite(first) && favorite(last) && favorite(last)->height() > QApplication::startDragDistance());
+        drag(favorite(first), favorite(last));
+        QCOMPARE(favoritePaths(), QStringList({last, first}));
+        QCOMPARE(window.findChild<AddressEdit *>()->text(), sandbox.path());
+        Explorer reopened(computer);
+        reopened.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&reopened));
+        QVERIFY(reopened.findChild<QToolButton *>("mole")->x() < reopened.findChild<QToolButton *>("diskTree")->x());
+        auto *catalog = reopened.findChild<Catalog *>();
+        QTRY_COMPARE(catalog->find(last).row(), 0);
+        catalog->sort(Catalog::Name, Qt::AscendingOrder);
+        QCOMPARE(catalog->find(first).row(), 0);
+        settings.remove("toolOrder");
+        settings.remove("favorites");
+    }
+
+    void missingComponents() {
+        const auto bin = sandbox.filePath("no-components");
+        QVERIFY(QDir().mkpath(bin));
+        const auto previous = qgetenv("PATH");
+        const auto restore = qScopeGuard([previous] { qputenv("PATH", previous); });
+        qputenv("PATH", bin.toUtf8());
+        Explorer window(sandbox.path());
+        window.show();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        for (const auto id : {"clamav", "syncthing", "mole"}) {
+            if (QString(id) == "mole" && !componentExecutable(Component::Mole).isEmpty())
+                continue; // A user-level installation also works outside PATH.
+            bool asked = false;
+            QTimer::singleShot(0, &window, [&] {
+                auto *prompt = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+                if (!prompt)
+                    return;
+                asked = prompt->text().contains(id, Qt::CaseInsensitive) && prompt->button(QMessageBox::Yes)
+                        && prompt->defaultButton() == prompt->button(QMessageBox::No);
+                prompt->reject();
+            });
+            if (QString(id) == "clamav")
+                QCOMPARE(ClamAV::run(), 0);
+            else
+                QTest::mouseClick(window.findChild<QToolButton *>(id), Qt::LeftButton);
+            QVERIFY(asked);
+        }
+        // A simulated successful installation resumes the action that requested it.
+        save(bin + "/python3", "#!/bin/sh\n[ \"$3\" = component ] && [ \"$4\" = syncthing ] || exit 1\n"
+                              "/usr/bin/cp \"$0\" \"$PATH/syncthing\"\n");
+        QVERIFY(QFile::setPermissions(bin + "/python3", QFile::ReadOwner | QFile::ExeOwner));
+        QTimer::singleShot(0, &window, [] {
+            if (auto *prompt = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
+                prompt->button(QMessageBox::Yes)->click();
+        });
+        QTimer::singleShot(3000, &window, [] {
+            if (auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget()))
+                dialog->reject();
+        });
+        QTest::mouseClick(window.findChild<QToolButton *>("syncthing"), Qt::LeftButton);
+        QVERIFY(QFileInfo(bin + "/syncthing").isExecutable());
+        QTRY_VERIFY(window.findChild<QDialog *>("syncthing"));
+    }
+
+    void navigation() {
+        const auto root = sandbox.filePath("window");
+        QVERIFY(QDir().mkpath(root + "/Folder"));
+        save(root + "/Letter.txt", "abc");
+        save(root + "/.hidden", "hidden");
+        QVERIFY(art("computer").pixmap(48).save(root + "/picture.png"));
+        Explorer window(root);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        window.activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(&window, 1000));
+        auto *icons = window.findChild<IconView *>("icons");
+        auto *catalog = window.findChild<Catalog *>();
+        auto *address = window.findChild<QComboBox *>("address");
+        QVERIFY(icons && catalog && address);
+        QTRY_COMPARE(catalog->rowCount(), 3);
+        snapshot(window, "tiles");
+        auto click = [icons, catalog, root](const QString &name) {
+            const auto item = catalog->find(root + "/" + name);
+            QVERIFY(item.isValid());
+            const auto center = icons->visualRect(item).center();
+            QTest::mouseClick(icons->viewport(), Qt::LeftButton, {}, center);
+            QCOMPARE(icons->selectionModel()->selectedIndexes().first(), item);
+        };
+        click("Letter.txt");
+        QTest::qWait(20);
+        QTest::keyClick(icons, Qt::Key_C, Qt::ControlModifier);
+        QTRY_VERIFY(QApplication::clipboard()->mimeData()->hasUrls());
+        click("Folder");
+        QCOMPARE(icons->selectionModel()->selectedIndexes().size(), 1);
+        QTest::keyClick(icons, Qt::Key_Return);
+        QTRY_COMPARE(address->currentText(), root + "/Folder");
+        QTRY_COMPARE(catalog->rowCount(), 0);
+        QCOMPARE(QApplication::clipboard()->mimeData()->urls().first().toLocalFile(), root + "/Letter.txt");
+        QTest::keyClick(icons, Qt::Key_V, Qt::ControlModifier);
+        QTRY_VERIFY(QFileInfo::exists(root + "/Folder/Letter.txt"));
+        QTRY_COMPARE(catalog->rowCount(), 1);
+        QVERIFY(window.isActiveWindow());
+        for (auto *action : window.actions())
+            if (action->text() == "&Undo")
+                QVERIFY(action->isEnabled());
+        QTest::keyClick(icons, Qt::Key_Z, Qt::ControlModifier);
+        QTRY_COMPARE(catalog->rowCount(), 0);
+        QVERIFY(QFileInfo::exists(root + "/Letter.txt"));
+        QTest::keyClick(icons, Qt::Key_Left, Qt::AltModifier);
+        QTRY_COMPARE(catalog->rowCount(), 3);
+        QTest::keyClick(icons, Qt::Key_H, Qt::ControlModifier);
+        QTRY_COMPARE(catalog->rowCount(), 4);
+        QTest::keyClick(icons, Qt::Key_H, Qt::ControlModifier);
+        QTRY_COMPARE(catalog->rowCount(), 3);
+
+        QTest::keyClick(icons, Qt::Key_F3);
+        auto *pattern = window.findChild<QLineEdit *>("pattern");
+        QVERIFY(pattern->isVisible());
+        auto *fields = window.findChild<QScrollArea *>("searchFields");
+        QVERIFY(fields);
+        QTRY_COMPARE(fields->verticalScrollBar()->maximum(), 0);
+        snapshot(window, "search");
+        pattern->setText("*.txt");
+        QTest::keyClick(pattern, Qt::Key_Return);
+        QTRY_COMPARE(catalog->rowCount(), 1);
+        QCOMPARE(catalog->at(0).name, "Letter.txt");
+        auto *details = window.findChild<QTreeView *>("details");
+        QVERIFY(details->isVisible());
+        QVERIFY(!details->isColumnHidden(Catalog::Folder));
+        QTest::keyClick(details, Qt::Key_Backspace);
+        QTRY_COMPARE(catalog->rowCount(), 3);
+        QVERIFY(icons->isVisible());
+        QTest::keyClick(icons, Qt::Key_E, Qt::ControlModifier | Qt::ShiftModifier);
+        auto *tree = window.findChild<QTreeView *>("tree");
+        QVERIFY(tree->isVisible());
+        snapshot(window, "folders");
+        QTRY_VERIFY(tree->visualRect(tree->currentIndex()).intersects(tree->viewport()->rect()));
+        QTest::keyClick(icons, Qt::Key_E, Qt::ControlModifier | Qt::ShiftModifier);
+        icons->clearSelection();
+        for (const auto &label : {"Filmstri&p", "T&humbnails", "Ico&ns", "&List", "&Details", "Tile&s"}) {
+            auto *action = window.findChild<QActionGroup *>()->actions().first();
+            for (auto *candidate : window.findChildren<QAction *>())
+                if (candidate->text() == label)
+                    action = candidate;
+            QCOMPARE(action->text(), label);
+            action->trigger();
+            QTest::qWait(15);
+            snapshot(window, QString(label).remove('&'));
+            QCOMPARE(icons->currentIndex().data().toString(), "picture.png");
+        }
+        icons->selectAll();
+        for (auto *action : window.findChildren<QAction *>())
+            if (action->text() == "&Invert Selection")
+                action->trigger();
+        QVERIFY(!icons->selectionModel()->hasSelection());
+
+        QTest::keyClick(icons, Qt::Key_N, Qt::ControlModifier | Qt::ShiftModifier);
+        QTRY_VERIFY(QFileInfo(root + "/New Folder").isDir());
+        QTRY_VERIFY(icons->findChild<QLineEdit *>());
+        auto *editor = icons->findChild<QLineEdit *>();
+        editor->setText("My Folder");
+        QTest::keyClick(editor, Qt::Key_Return);
+        QTRY_VERIFY(QFileInfo(root + "/My Folder").isDir());
+        QTRY_VERIFY(catalog->find(root + "/My Folder").isValid());
+        QTest::keyClick(icons, Qt::Key_Z, Qt::ControlModifier);
+        QTRY_VERIFY(catalog->find(root + "/New Folder").isValid());
+        QTest::keyClick(icons, Qt::Key_Z, Qt::ControlModifier);
+        QTRY_COMPARE(catalog->rowCount(), 3);
+        QVERIFY(!QFileInfo::exists(root + "/New Folder"));
+        QTest::keyClick(icons, Qt::Key_L, Qt::ControlModifier);
+        address->setEditText(root + "/Folder");
+        QTest::keyClick(address->lineEdit(), Qt::Key_Return);
+        QTRY_COMPARE(address->currentData().toString(), root + "/Folder");
+    }
+
+    void filterAndSelection() {
+        const auto root = sandbox.filePath("filter");
+        QVERIFY(QDir().mkpath(root + "/other"));
+        save(root + "/other/nested.txt", "excluded");
+        save(root + "/工作.txt", "ab");
+        save(root + "/Work.TXT", "a");
+        save(root + "/Work.pdf", "larger");
+        Explorer window(root);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        auto *catalog = window.findChild<Catalog *>();
+        auto *icons = window.findChild<IconView *>();
+        auto *filter = window.findChild<QLineEdit *>("filter");
+        auto *empty = window.findChild<QLabel *>("emptyState");
+        QTRY_COMPARE(catalog->rowCount(), 4);
+        icons->setCurrentIndex(catalog->find(root + "/工作.txt"));
+        QTest::keyClick(icons, Qt::Key_Slash);
+        QVERIFY(filter->hasFocus());
+        filter->setText("*.txt");
+        QCOMPARE(catalog->rowCount(), 2);
+        QCOMPARE(catalog->totalCount(), 4);
+        catalog->sort(Catalog::Size, Qt::DescendingOrder);
+        QCOMPARE(icons->currentIndex(), catalog->index(0, 0));
+        QCOMPARE(icons->currentIndex().data().toString(), "工作.txt");
+        filter->setText("work.");
+        QCOMPARE(catalog->rowCount(), 2);
+        QVERIFY(!icons->selectionModel()->hasSelection());
+        filter->setText("nothing");
+        QVERIFY(empty->isVisible());
+        filter->setText("工作");
+        QVERIFY(!empty->isVisible());
+        QTest::keyClick(filter, Qt::Key_Return);
+        QVERIFY(icons->hasFocus());
+        QTest::keyClick(icons, Qt::Key_C, Qt::ControlModifier | Qt::ShiftModifier);
+        QCOMPARE(QApplication::clipboard()->text(), root + "/工作.txt");
+        QTest::keyClick(icons, Qt::Key_Escape);
+        QCOMPARE(catalog->rowCount(), 4);
+        QCOMPARE(icons->currentIndex().data().toString(), "工作.txt");
+        filter->setText("*.txt");
+        save(root + "/new.txt", "test");
+        QTRY_COMPARE(catalog->rowCount(), 3);
+        QTest::keyClick(icons, Qt::Key_N, Qt::ControlModifier | Qt::ShiftModifier);
+        QTRY_VERIFY(icons->findChild<QLineEdit *>());
+        QVERIFY(filter->text().isEmpty());
+        QCOMPARE(icons->currentIndex().data().toString(), "New Folder");
+        QTest::keyClick(icons->findChild<QLineEdit *>(), Qt::Key_Escape);
+    }
+
+    void keyboardAndLayout() {
+        const auto root = sandbox.filePath("keyboard");
+        QVERIFY(QDir().mkpath(root + "/Folder.v2"));
+        save(root + "/Draft.v2.txt", "draft");
+        Explorer window(root);
+        window.resize(480, 300);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        auto *catalog = window.findChild<Catalog *>();
+        auto *icons = window.findChild<IconView *>();
+        auto *details = window.findChild<QTreeView *>("details");
+        auto *sidebar = window.findChild<QStackedWidget *>("sidebar");
+        auto *filter = window.findChild<QLineEdit *>("filter");
+        QTRY_COMPARE(catalog->rowCount(), 2);
+        QTest::keyClick(icons, Qt::Key_F9);
+        QVERIFY(!sidebar->isVisible());
+        QTest::keyClick(icons, Qt::Key_F9);
+        QVERIFY(sidebar->isVisible());
+        QTest::keyClick(icons, Qt::Key_F, Qt::ControlModifier);
+        auto *pattern = window.findChild<QLineEdit *>("pattern");
+        QTRY_VERIFY(pattern->hasFocus());
+        pattern->setText("*.txt");
+        QTest::keyClick(pattern, Qt::Key_Escape);
+        QVERIFY(!pattern->isVisible());
+        QTRY_VERIFY(icons->hasFocus());
+        QTest::keyClick(icons, Qt::Key_F3);
+        QCOMPARE(pattern->selectedText(), "*.txt");
+        QTest::keyClick(pattern, Qt::Key_E, Qt::ControlModifier | Qt::ShiftModifier);
+        auto *tree = window.findChild<QTreeView *>("tree");
+        QTRY_VERIFY(tree->hasFocus());
+        QTest::keyClick(tree, Qt::Key_Escape);
+        QTRY_VERIFY(icons->hasFocus());
+        QTest::keyClick(icons, Qt::Key_K, Qt::ControlModifier);
+        QVERIFY(filter->hasFocus());
+        filter->setText("draft");
+        QTest::keyClick(filter, Qt::Key_Return);
+        QTRY_VERIFY(icons->hasFocus());
+        for (auto *area : {static_cast<QAbstractItemView *>(icons), static_cast<QAbstractItemView *>(details)}) {
+            if (area == details) {
+                for (auto *action : window.findChildren<QAction *>())
+                    if (action->text() == "&Details")
+                        action->trigger();
+            }
+            QVERIFY(area->isVisible());
+            QCOMPARE(area->currentIndex().data().toString(), "Draft.v2.txt");
+            QTest::keyClick(area, Qt::Key_F2);
+            QTRY_VERIFY(area->findChild<QLineEdit *>());
+            auto *editor = area->findChild<QLineEdit *>();
+            QTRY_COMPARE(editor->selectedText(), "Draft.v2");
+            QTest::keyClick(editor, Qt::Key_Escape);
+            QTRY_VERIFY(!area->findChild<QLineEdit *>());
+            QCOMPARE(filter->text(), "draft");
+        }
+        QTest::keyClick(details, Qt::Key_Escape);
+        QCOMPARE(catalog->rowCount(), 2);
+        details->setCurrentIndex(catalog->find(root + "/Folder.v2"));
+        QTest::keyClick(details, Qt::Key_F2);
+        QTRY_VERIFY(details->findChild<QLineEdit *>());
+        auto *editor = details->findChild<QLineEdit *>();
+        QCOMPARE(editor->selectedText(), "Folder.v2");
+        QTest::keyClick(editor, Qt::Key_Escape);
+    }
+
+    void filteredRecycleBin() {
+        const auto prefix = QFileInfo(sandbox.path()).fileName();
+        const auto visible = sandbox.filePath(prefix + "-visible.txt");
+        const auto hidden = sandbox.filePath(prefix + "-hidden.txt");
+        save(visible, "restore");
+        save(hidden, "keep in trash");
+        const auto removed = Files::apply({{Action::Trash, visible, {}}, {Action::Trash, hidden, {}}});
+        QCOMPARE(removed.completed, 2);
+        Explorer window(recycleBin);
+        window.show();
+        auto *filter = window.findChild<QLineEdit *>("filter");
+        auto *catalog = window.findChild<Catalog *>();
+        filter->setText(QFileInfo(visible).fileName());
+        QTRY_COMPARE(catalog->rowCount(), 1);
+        const auto actions = window.actions();
+        const auto empty = std::find_if(actions.cbegin(), actions.cend(), [](QAction *action) {
+            return action->text() == "Empty Recycle Bin";
+        });
+        QVERIFY(empty != actions.cend());
+        QVERIFY(!(*empty)->isEnabled());
+        auto *restore = window.findChild<QToolButton *>("restoreItems");
+        QVERIFY(restore && restore->isEnabled());
+        QCOMPARE(restore->text(), "Restore visible items");
+        restore->click();
+        QTRY_VERIFY(QFile::exists(visible));
+        QTRY_COMPARE(catalog->rowCount(), 0);
+        QVERIFY(!QFile::exists(hidden));
+        filter->setText(prefix);
+        QCOMPARE(catalog->rowCount(), 1);
+        QCOMPARE(catalog->at(0).original, hidden);
+        filter->clear();
+        QVERIFY((*empty)->isEnabled());
+    }
+
+    void tabHistory() {
+        const auto root = sandbox.filePath("tabs");
+        const auto child = root + "/Design & art";
+        QVERIFY(QDir().mkpath(child + "/Drafts"));
+        for (int i = 0; i < 60; ++i)
+            save(root + "/Design " + QString::number(i) + ".txt", "x");
+        save(root + "/Notes.md", "y");
+        Explorer window(root);
+        window.resize(720, 420);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        auto *tabs = window.findChild<QTabBar *>("locations");
+        auto *icons = window.findChild<IconView *>();
+        auto *catalog = window.findChild<Catalog *>();
+        auto *filter = window.findChild<QLineEdit *>("filter");
+        auto *address = window.findChild<AddressEdit *>();
+        QTRY_COMPARE(catalog->rowCount(), 62);
+        QVERIFY(!tabs->isVisible());
+        filter->setText("design");
+        icons->setCurrentIndex(catalog->find(child));
+        QTest::mouseClick(icons->viewport(), Qt::MiddleButton, {}, icons->visualRect(icons->currentIndex()).center());
+        QTRY_COMPARE(catalog->rowCount(), 1);
+        QCOMPARE(address->text(), child);
+        QVERIFY(tabs->isVisible());
+        QVERIFY(filter->text().isEmpty());
+        icons->setCurrentIndex(catalog->index(0, 0));
+        QTest::keyClick(icons, Qt::Key_Return);
+        QTRY_COMPARE(address->text(), child + "/Drafts");
+        QTest::keyClick(icons, Qt::Key_Tab, Qt::ControlModifier);
+        QTRY_COMPARE(catalog->rowCount(), 61);
+        QCOMPARE(filter->text(), "design");
+        QCOMPARE(icons->currentIndex().data().toString(), "Design & art");
+        icons->verticalScrollBar()->setValue(135);
+        QCOMPARE(icons->verticalScrollBar()->value(), 135);
+        QTest::keyClick(icons, Qt::Key_Tab, Qt::ControlModifier | Qt::ShiftModifier);
+        QTRY_COMPARE(address->text(), child + "/Drafts");
+        QTest::keyClick(icons, Qt::Key_Left, Qt::AltModifier);
+        QTRY_COMPARE(address->text(), child);
+        QTRY_COMPARE(catalog->rowCount(), 1);
+        tabs->moveTab(1, 0);
+        QCOMPARE(address->text(), child);
+        QTest::keyClick(icons, Qt::Key_W, Qt::ControlModifier);
+        QTRY_COMPARE(catalog->rowCount(), 61);
+        QCOMPARE(icons->verticalScrollBar()->value(), 135);
+        QCOMPARE(address->text(), root);
+        QCOMPARE(tabs->count(), 1);
+        QTest::keyClick(icons, Qt::Key_T, Qt::ControlModifier | Qt::ShiftModifier);
+        QTRY_COMPARE(catalog->rowCount(), 1);
+        QCOMPARE(address->text(), child);
+        QTest::keyClick(icons, Qt::Key_Right, Qt::AltModifier);
+        QTRY_COMPARE(address->text(), child + "/Drafts");
+        QTest::keyClick(icons, Qt::Key_W, Qt::ControlModifier);
+        QTRY_COMPARE(catalog->rowCount(), 61);
+        QTest::keyClick(icons, Qt::Key_T, Qt::ControlModifier);
+        QTRY_COMPARE(catalog->rowCount(), 62);
+        QTest::mouseClick(tabs, Qt::MiddleButton, {}, tabs->tabRect(0).center());
+        QCOMPARE(tabs->count(), 1);
+        QVERIFY(filter->text().isEmpty());
+        QCOMPARE(address->text(), root);
+    }
+
+    void computerGroups() {
+        const auto custom = sandbox.filePath("My favorite");
+        QVERIFY(QDir().mkpath(custom));
+        saveFavorites({custom});
+        Explorer window(computer);
+        window.show();
+        auto *icons = window.findChild<IconView *>("icons");
+        auto *catalog = window.findChild<Catalog *>();
+        QTRY_VERIFY(catalog->rowCount() > 0);
+        QTRY_VERIFY(icons->visualRect(catalog->index(0, 0)).top() >= 30);
+        QTRY_VERIFY(catalog->rowCount() >= 1);
+        QCOMPARE(catalog->at(0).path(), custom);
+        QCOMPARE(catalog->at(0).group, "Favorites");
+        saveFavorites({custom, sandbox.path()});
+        QTRY_VERIFY(catalog->find(sandbox.path()).isValid());
+        saveFavorites({custom});
+        QTRY_VERIFY(!catalog->find(sandbox.path()).isValid());
+        const auto disks = drives();
+        if (disks.isEmpty())
+            QSKIP("No hardware disks available in this environment");
+        QTRY_VERIFY(catalog->find(disks.first().path()).isValid());
+        const auto root = catalog->find(disks.first().path());
+        QVERIFY(root.isValid());
+        QVERIFY(catalog->at(root.row()).disk());
+        QVERIFY(root.row() > 0);
+        icons->setCurrentIndex(root);
+        QAction *properties = nullptr;
+        for (auto *action : window.actions())
+            if (action->shortcut() == QKeySequence("Alt+Return"))
+                properties = action;
+        QVERIFY(properties);
+        QTRY_VERIFY(properties->isEnabled());
+        bool showedDrive = false;
+        QTimer::singleShot(100, &window, [&] {
+            auto *dialog = window.findChild<QDialog *>();
+            if (!dialog)
+                return;
+            for (auto *label : dialog->findChildren<QLabel *>())
+                if (label->text() == "Capacity")
+                    showedDrive = true;
+            const auto directory = qEnvironmentVariable("LUNA_SCREENSHOTS");
+            if (!directory.isEmpty())
+                dialog->grab().save(directory + "/drive.png");
+            dialog->accept();
+        });
+        properties->trigger();
+        QVERIFY(showedDrive);
+        icons->clearSelection();
+        window.resize(560, 390);
+        QTest::qWait(60);
+        snapshot(window, "narrow");
+        QTest::keyClick(icons, Qt::Key_L, Qt::ControlModifier);
+        auto *address = window.findChild<QComboBox *>("address");
+        address->setEditText(sandbox.path());
+        QTest::keyClick(address->lineEdit(), Qt::Key_Return);
+        QTRY_VERIFY(catalog->rowCount() > 0);
+        QTRY_VERIFY(icons->visualRect(catalog->index(0, 0)).top() < 30);
+    }
+
+    void languageChangesBetweenWindows() {
+        const auto path = sandbox.filePath("config/omarchy/language");
+        QVERIFY(QDir().mkpath(QFileInfo(path).absolutePath()));
+        const auto previous = qgetenv("OMARCHY_LANGUAGE_FILE");
+        const auto locale = QLocale();
+        const auto title = qApp->applicationDisplayName();
+        const auto restore = qScopeGuard([&] {
+            if (previous.isNull())
+                qunsetenv("OMARCHY_LANGUAGE_FILE");
+            else
+                qputenv("OMARCHY_LANGUAGE_FILE", previous);
+            QLocale::setDefault(locale);
+            qApp->setApplicationDisplayName(title);
+            applySkinFont();
+        });
+        qunsetenv("OMARCHY_LANGUAGE_FILE");
+        save(path, "zh-CN\n");
+        {
+            Language language;
+            language.followChanges();
+            QCOMPARE(locationName(computer), QString("我的电脑"));
+            QCOMPARE(fileCount(1), QString("1 个文件"));
+            {
+                Explorer window(sandbox.path());
+                window.show();
+                const auto *menu = window.findChild<QMenuBar *>();
+                QVERIFY(menu && !menu->actions().isEmpty());
+                QCOMPARE(menu->actions().first()->text(), QString("文件(&F)"));
+                snapshot(window, "zh-CN");
+                QSaveFile change(path);
+                QVERIFY(change.open(QIODevice::WriteOnly));
+                change.write("zh-TW\n");
+                QVERIFY(change.commit());
+                QTest::qWait(80);
+                QCOMPARE(locationName(computer), QString("我的电脑"));
+                QVERIFY(window.close());
+            }
+            QTRY_COMPARE(locationName(computer), QString("我的電腦"));
+            QCOMPARE(QLocale().territory(), QLocale::Taiwan);
+            QVERIFY(qApp->styleSheet().contains("Noto Sans CJK TC"));
+            QCOMPARE(fileCount(2), QString("2 個檔案"));
+            {
+                Explorer window(sandbox.path());
+                const auto *menu = window.findChild<QMenuBar *>();
+                QVERIFY(menu && !menu->actions().isEmpty());
+                QCOMPARE(menu->actions().first()->text(), QString("檔案(&F)"));
+                snapshot(window, "zh-TW");
+            }
+            QVERIFY(QFile::remove(path));
+            QTRY_COMPARE(locationName(computer), QString("My Computer"));
+            QCOMPARE(qApp->font().pixelSize(), 11);
+            QCOMPARE(fileCount(1), QString("1 file"));
+            QCOMPARE(fileCount(0), QString("0 files"));
+            save(path, "unknown\n");
+            QCOMPARE(locationName(computer), QString("My Computer"));
+        }
+        const auto overridePath = sandbox.filePath("override");
+        save(overridePath, "zh-TW\n");
+        qputenv("OMARCHY_LANGUAGE_FILE", overridePath.toUtf8());
+        Language overrideLanguage;
+        QCOMPARE(locationName(computer), QString("我的電腦"));
+    }
+};
+
+QTEST_MAIN(ExplorerTests)
+#include "explorer_tests.moc"

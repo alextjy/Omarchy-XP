@@ -1,0 +1,25 @@
+#!/bin/bash
+# Hyprland loads native decorations by absolute path. Use a different path
+# after an update so a reload cannot reuse a previous dlopen handle.
+set -euo pipefail
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
+state=${1:-"$HOME/.local/state/omarchy/luna-frame"}
+deps=(hyprland hyprgraphics libdrm libinput libudev libeis-1.0 pixman-1 wayland-server xkbcommon gio-unix-2.0 lua)
+version=$(pkg-config --modversion hyprland)
+flags=$(pkg-config --cflags "${deps[@]}")
+libs=$(pkg-config --libs "${deps[@]}")
+read -ra includes <<< "$flags"
+read -ra libraries <<< "$libs"
+key=$(sha256sum build frame.cpp ./*.hpp frame.png buttons.png gesture-buttons.png /usr/include/hyprland/src/version.h | sha256sum)
+name="luna-$version-${key:0:16}.so"
+mkdir -p "$state"
+if [[ ! -f $state/$name ]]; then
+  temp=$(mktemp "$state/build.XXXXXXXX")
+  trap 'rm -f -- "$temp"' EXIT
+  g++ -std=c++23 -shared -fPIC -fno-gnu-unique -O1 "${includes[@]}" frame.cpp "${libraries[@]}" -o "$temp"
+  mv -- "$temp" "$state/$name"
+fi
+temp=$(mktemp "$state/current.XXXXXXXX")
+trap 'rm -f -- "$temp"' EXIT
+printf '%s\n' "$name" >"$temp"
+mv -- "$temp" "$state/current"

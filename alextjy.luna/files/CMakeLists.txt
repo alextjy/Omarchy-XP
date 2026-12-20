@@ -1,0 +1,98 @@
+cmake_minimum_required(VERSION 3.21)
+project(luna-files LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_AUTOMOC ON)
+
+find_package(Qt6 6.8 REQUIRED COMPONENTS Widgets Concurrent DBus Network MultimediaWidgets PdfWidgets)
+find_package(OpenSSL 3 REQUIRED COMPONENTS Crypto)
+add_subdirectory(vendor)
+add_compile_options(-Wall -Wextra)
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(LLHTTP REQUIRED IMPORTED_TARGET libllhttp)
+pkg_check_modules(TSM REQUIRED IMPORTED_TARGET libtsm>=4.1)
+pkg_check_modules(GIO REQUIRED IMPORTED_TARGET gio-unix-2.0)
+add_library(explorer STATIC
+    src/catalog.cpp
+    src/app_properties.cpp
+    src/desktop.cpp
+    src/operations.cpp
+    src/fileprogress.cpp
+    src/archives.cpp
+    src/seven.cpp
+    src/archive_dialog.cpp
+    src/language.cpp
+    src/skin.cpp
+    src/explorer.cpp
+    src/toolbar.cpp
+    src/navigation.cpp
+    src/addressedit.cpp
+    src/commands.cpp
+    src/components.cpp
+    src/sidebar.cpp
+    src/reorderbuttons.cpp
+    src/preview.cpp
+    src/documents.cpp
+    src/pictures.cpp
+    src/syncthing.cpp
+    src/mihomo.cpp
+    src/mihomo_settings.cpp
+    src/mihomo_activity.cpp
+    src/tailscale.cpp
+    src/tailscale_settings.cpp
+    src/clamav.cpp
+    src/clamav_agent.cpp
+    src/clamav_config.cpp
+    src/clamav_scan.cpp
+    src/clamav_threats.cpp
+    src/virustotal.cpp
+    src/mole.cpp
+    src/updates.cpp
+    src/package_browser.cpp
+    src/terminal.cpp
+    src/diskusage.cpp
+    src/treemap.cpp
+    src/disktree.cpp
+    src/localsend.cpp
+    src/receive.cpp
+    src/send.cpp
+)
+target_include_directories(explorer PUBLIC src)
+target_link_libraries(explorer PUBLIC Qt6::Widgets Qt6::Concurrent Qt6::DBus Qt6::Network
+    Qt6::MultimediaWidgets Qt6::PdfWidgets OpenSSL::Crypto PkgConfig::LLHTTP
+    PkgConfig::TSM PRIVATE PkgConfig::GIO archive_static
+    # The archive and codec registries are populated by static constructors.
+    -Wl,--whole-archive seven -Wl,--no-whole-archive)
+# Avoid interposing bundled codec symbols on Qt and its loadable plugins.
+target_link_options(explorer INTERFACE "LINKER:--exclude-libs,libarchive.a:libfilters.a:liblzma.a:libseven.a")
+
+file(GLOB artwork CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" art/*.png)
+qt_add_resources(explorer "luna" PREFIX "/" FILES ${artwork} i18n/zh-CN.json i18n/zh-TW.json)
+qt_add_resources(explorer "shared" PREFIX "/" BASE ".." FILES
+    ../art/download.png ../art/app.png ../art/desktop.png ../art/button-normal.png ../art/button-down.png
+    ../art/button-hot.png ../art/button-default.png ../art/button-disabled.png
+    ../art/checkbox.png ../art/shortcut.png ../art/omarchy.png ../art/updates.png ../art/config.png
+    ../fonts/tahoma.ttf ../fonts/tahomabd.ttf)
+add_executable(luna-files src/main.cpp)
+target_link_libraries(luna-files PRIVATE explorer)
+
+option(BUILD_TESTING "Build the offscreen Explorer tests" OFF)
+if(BUILD_TESTING)
+    enable_testing()
+    find_package(Qt6 REQUIRED COMPONENTS Test)
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    add_executable(explorer_tests tests/explorer_tests.cpp)
+    target_link_libraries(explorer_tests PRIVATE explorer Qt6::Test)
+    add_test(NAME explorer_tests COMMAND explorer_tests)
+    add_executable(tools_tests tests/tools_tests.cpp)
+    target_link_libraries(tools_tests PRIVATE explorer Qt6::Test)
+    add_test(NAME tools_tests COMMAND tools_tests)
+    add_executable(storage_tests tests/storage_tests.cpp)
+    target_link_libraries(storage_tests PRIVATE explorer Qt6::Test)
+    add_test(NAME storage_tests COMMAND storage_tests)
+    set_tests_properties(explorer_tests tools_tests storage_tests PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
+    add_test(NAME integration_tests COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration_tests.py")
+    add_test(NAME component_tests COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/component_tests.py")
+    add_test(NAME update_tests COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/update_tests.py")
+endif()

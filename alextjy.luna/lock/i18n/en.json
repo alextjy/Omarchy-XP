@@ -1,0 +1,9 @@
+{
+  "password": "Enter your password to unlock",
+  "unlock": "Unlock",
+  "help": "Password hint",
+  "hint": "Use your Omarchy password. Press Enter or click the green arrow to unlock.",
+  "power": "Turn off computer",
+  "powerHint": "Unlock first, then choose System → Shutdown in the Omarchy menu.",
+  "clear": "Esc to clear"
+}

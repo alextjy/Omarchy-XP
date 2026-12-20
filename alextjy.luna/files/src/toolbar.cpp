@@ -1,0 +1,241 @@
+#include "explorer.h"
+#include "reorderbuttons.h"
+
+#include <QHeaderView>
+#include <QScrollBar>
+#include <QShortcut>
+#include <QToolButton>
+
+namespace {
+QHBoxLayout *bar(QWidget *widget) {
+    auto *layout = new QHBoxLayout(widget);
+    layout->setContentsMargins(7, 3, 7, 3);
+    layout->setSpacing(2);
+    return layout;
+}
+
+void separator(QHBoxLayout *row) {
+    row->addSpacing(4);
+    auto *line = new QFrame;
+    line->setFixedSize(1, 18);
+    line->setStyleSheet("background: #bdc9db;");
+    row->addWidget(line);
+    row->addSpacing(4);
+}
+
+QToolButton *tool(QHBoxLayout *row, QAction *action, int size = 20) {
+    auto *button = new QToolButton;
+    button->setDefaultAction(action);
+    button->setIconSize({size, size});
+    button->setFixedHeight(30);
+    button->setFocusPolicy(Qt::NoFocus);
+    row->addWidget(button);
+    return button;
+}
+}
+
+void Explorer::buildToolbar(QVBoxLayout *layout) {
+    auto *menu = new QWidget;
+    menu->setObjectName("menu");
+    menu->setStyleSheet(R"(
+        QWidget#menu, QMenuBar { background: #e3edfb; color: #213f62; }
+        QMenuBar::item { padding: 3px 5px; }
+        QMenuBar::item:selected { color: white; background: #2666b8; }
+    )");
+    auto *top = bar(menu);
+    top->setContentsMargins(0, 0, 6, 0);
+    menuBar->setNativeMenuBar(false);
+    top->addWidget(menuBar, 1);
+    auto *plus = tool(top, newTab);
+    plus->setObjectName("newTab");
+    plus->setFixedHeight(24);
+    plus->setText("+  " + newTab->text());
+    plus->setToolTip(tr("New Tab") + " (Ctrl+T)");
+    plus->setStyleSheet("color: #174887;");
+    menu->installEventFilter(this);
+    layout->addWidget(menu);
+
+    tabBar->setObjectName("locations");
+    tabBar->setAutoHide(true);
+    tabBar->setTabsClosable(true);
+    tabBar->setMovable(true);
+    tabBar->setAcceptDrops(true);
+    tabBar->setExpanding(false);
+    tabBar->setDrawBase(false);
+    tabBar->setElideMode(Qt::ElideMiddle);
+    tabBar->setUsesScrollButtons(true);
+    tabBar->setSelectionBehaviorOnRemove(QTabBar::SelectPreviousTab);
+    tabBar->setStyleSheet(R"(
+        QTabBar { background: #e2eaf6; }
+        QTabBar::tab { padding: 5px 9px; min-width: 78px; max-width: 180px; margin: 3px 1px 0 2px;
+                        background: #eff4fb; color: #425c7c; border-top-left-radius: 4px; border-top-right-radius: 4px; }
+        QTabBar::tab:hover { background: #f8fbff; }
+        QTabBar::tab:selected { background: white; color: #164990; }
+        QTabBar::close-button { image: url(:/art/x.png); width: 16px; height: 16px; }
+        QTabBar::close-button:hover { image: url(:/art/x-hot.png); }
+        QTabBar::close-button:pressed { image: url(:/art/x-down.png); }
+    )");
+    tabBar->addTab(QString());
+    tabBar->installEventFilter(this);
+    connect(tabBar, &QTabBar::tabCloseRequested, this, &Explorer::closeTab);
+    connect(tabBar, &QTabBar::currentChanged, this, &Explorer::switchTab);
+    connect(tabBar, &QTabBar::tabMoved, this, [this](int from, int to) {
+        tabs.move(from, to);
+        activeTab = tabBar->currentIndex();
+    });
+    layout->addWidget(tabBar);
+
+    auto *row = bar(addressBar);
+    addressBar->setObjectName("navigation");
+    addressBar->setStyleSheet(R"(
+        QWidget#navigation { background: #fff; }
+        QComboBox#address, QLineEdit#filter { border: 1px solid #a9bdd6; border-radius: 4px;
+                                             padding: 2px 4px; min-height: 21px; color: #1b334f; }
+        QComboBox#address:focus, QLineEdit#filter:focus { border-color: #3579cc; }
+        QComboBox#address QLineEdit { border: none; padding: 0; }
+        QComboBox#address::drop-down { width: 21px; }
+        QLineEdit#filter { placeholder-text-color: #58718f; }
+    )");
+    for (int direction : {-1, 1}) {
+        auto *action = direction < 0 ? back : forward;
+        auto *button = tool(row, action, 24);
+        auto *historyMenu = new QMenu(button);
+        connect(historyMenu, &QMenu::aboutToShow, this, [this, historyMenu, direction] {
+            historyMenu->clear();
+            const auto icons = folderIcons();
+            const auto &history = tab().history;
+            for (int i = tab().position + direction; i >= 0 && i < history.size(); i += direction) {
+                const auto &location = history.at(i).location;
+                const auto label = location.searching() ? tr("Search Results") : locationName(location.path);
+                const auto icon = location.searching() ? art("search") : art(locationIcon(location.path, icons));
+                historyMenu->addAction(icon, QString(label).replace("&", "&&"), this,
+                                       [this, i] { navigate(tab().history.at(i).location, i); })
+                    ->setToolTip(location.path);
+            }
+        });
+        button->setMenu(historyMenu);
+        button->setPopupMode(QToolButton::MenuButtonPopup);
+        button->setStyleSheet(R"(
+            QToolButton { padding-right: 10px; }
+            QToolButton::menu-button { width: 12px; border: none; }
+        )");
+    }
+    tool(row, parentFolder, 24);
+    row->addSpacing(4);
+    address->setObjectName("address");
+    address->setAccessibleName(tr("Address"));
+    pathEdit->setAccessibleName(tr("Address"));
+    address->setLineEdit(pathEdit);
+    connect(pathEdit, &AddressEdit::navigate, this, [this](const QString &path) { navigate({path}); });
+    connect(pathEdit, &AddressEdit::openTab, this, &Explorer::openTab);
+    address->setInsertPolicy(QComboBox::NoInsert);
+    address->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    address->setCompleter(nullptr);
+    address->installEventFilter(this);
+    pathEdit->installEventFilter(this);
+    row->addWidget(address, 4);
+    connect(address, &QComboBox::activated, this, [this](int index) {
+        const auto path = address->itemData(index).toString();
+        if (!path.isEmpty())
+            navigate({path});
+    });
+    auto *go = new QToolButton;
+    go->setObjectName("go");
+    go->setFocusPolicy(Qt::NoFocus);
+    go->setIcon(art("go"));
+    go->setIconSize({20, 20});
+    go->setToolTip(tr("Go"));
+    go->setAccessibleName(tr("Go"));
+    connect(go, &QToolButton::clicked, this, &Explorer::addressEntered);
+    row->addWidget(go);
+    row->addSpacing(4);
+    filter->setObjectName("filter");
+    filter->setPlaceholderText(tr("Filter by name (/)"));
+    filter->setAccessibleName(tr("Filter by name (/)"));
+    filter->setToolTip(tr("Filter by name (/)") + "   Ctrl+K");
+    filter->setClearButtonEnabled(true);
+    filter->setMinimumWidth(142);
+    filter->setMaximumWidth(300);
+    filter->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    filter->installEventFilter(this);
+    connect(filter, &QLineEdit::textChanged, this, &Explorer::filterChanged);
+    row->addWidget(filter, 1);
+    addressBar->installEventFilter(this);
+    layout->addWidget(addressBar);
+
+    toolbar->setObjectName("commands");
+    toolbar->setStyleSheet(R"(
+        QWidget#commands { background: #f0f5fc; border-top: 1px solid #d9e4f0; border-bottom: 1px solid #c1d2e7; }
+        QToolButton { color: #173a64; }
+        QToolButton:disabled { color: #78889e; }
+    )");
+    auto *tools = bar(toolbar);
+    tool(tools, newFolder);
+    for (auto *action : {cutAction, copyAction, pasteAction, undoAction})
+        tool(tools, action, 16);
+    separator(tools);
+    tool(tools, folders);
+    tool(tools, search);
+    auto *viewsButton = tool(tools, viewMenu->menuAction());
+    viewsButton->setObjectName("viewsButton");
+    viewsButton->setPopupMode(QToolButton::InstantPopup);
+    tools->addStretch();
+    separator(tools);
+    auto *commands = new QHBoxLayout;
+    commands->setSpacing(2);
+    tools->addLayout(commands);
+    const QList<QPair<QString, QAction *>> actions{
+        {"archives", archives}, {"localSend", sendFiles}, {"syncthing", manageSync},
+        {"diskTree", diskTree}, {"mole", mole}};
+    auto order = settings.value("toolOrder").toStringList();
+    QMap<QString, QAction *> available;
+    for (const auto &[id, action] : actions) {
+        available.insert(id, action);
+        order.append(id);
+    }
+    order.removeDuplicates();
+    order.removeIf([&](const QString &id) { return !available.contains(id); });
+    QList<QToolButton *> buttons;
+    for (const auto &id : std::as_const(order)) {
+        auto *button = tool(commands, available.value(id));
+        button->setObjectName(id);
+        if (button->defaultAction() == mole)
+            button->setMenu(moleMenu);
+        buttons.append(button);
+    }
+    new ReorderButtons(commands, buttons, [this, order](int from, int to) mutable {
+        order.move(from, to);
+        settings.setValue("toolOrder", order);
+        settings.sync();
+    });
+    toolbar->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    toolbar->installEventFilter(this);
+    layout->addWidget(toolbar);
+}
+
+// Collapse labels a whole group at a time, keeping every command reachable.
+void Explorer::fitToolbar() {
+    const auto buttons = toolbar->findChildren<QToolButton *>(Qt::FindDirectChildrenOnly);
+    const auto style = [&buttons](const QList<QAction *> &actions, Qt::ToolButtonStyle value) {
+        for (auto *button : buttons)
+            if (actions.contains(button->defaultAction()))
+                button->setToolButtonStyle(value);
+    };
+    const QList<QAction *> extras{archives, sendFiles, manageSync, diskTree, mole};
+    const QList<QAction *> navigation{folders, search, viewMenu->menuAction()};
+    style(extras, Qt::ToolButtonTextBesideIcon);
+    style(navigation, Qt::ToolButtonTextBesideIcon);
+    style({newFolder}, Qt::ToolButtonTextBesideIcon);
+    auto crowded = [this, &buttons] {
+        int width = 14 + 2 * 13 + 2 * (buttons.size() - 1);
+        for (auto *button : buttons)
+            width += button->sizeHint().width();
+        return width > toolbar->width();
+    };
+    if (crowded())
+        style(extras, Qt::ToolButtonIconOnly);
+    if (crowded())
+        style(navigation, Qt::ToolButtonIconOnly);
+    if (crowded())
+        style({newFolder}, Qt::ToolButtonIconOnly);
+}

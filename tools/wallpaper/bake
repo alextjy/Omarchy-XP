@@ -1,0 +1,25 @@
+#!/bin/bash
+# Build the SPIR-V and OpenGL variants consumed by Qt's RHI.
+set -euo pipefail
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
+out=../../alextjy.luna/wallpaper
+baker=${QSB:-/usr/lib/qt6/bin/qsb}
+stage=$(mktemp -d .bake.XXXXXXXX)
+trap 'rm -rf -- "$stage"' EXIT
+export TMPDIR=$PWD/$stage
+for program in sky pasture canopy spindrift seabed ocean glass \
+               grass blade sand twig drift sprig plankton flower herb palm yacht fish; do
+    case "$program" in
+        sky|pasture|canopy|spindrift|seabed|ocean|glass) source=light ;;
+        grass|blade|sand|twig|drift|sprig|plankton) source=instances ;;
+        fish) source=fish ;;
+        *) source=botany ;;
+    esac
+    for extension in vert frag; do
+        flags=(--qsbversion 64 --glsl "300 es,330" -D "${program^^}")
+        if [[ $extension == vert ]]; then flags+=(-b); fi
+        cat common.glsl "$source.$extension" > "$stage/$program.$extension"
+        "$baker" "${flags[@]}" "$stage/$program.$extension" -o "$stage/$program.$extension.qsb"
+    done
+done
+mv "$stage"/*.qsb "$out/"

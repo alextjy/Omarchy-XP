@@ -1,0 +1,377 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Controls
+import Qt.labs.folderlistmodel
+import Quickshell
+import Quickshell.Io
+import qs.Commons
+
+LunaDialog {
+    id: picker
+    required property DesktopLocations locations
+    text: strings.t("profile")
+    readonly property var names: preview.names
+    property string choice: preview.saved
+    readonly property bool modified: choice !== preview.saved
+    property bool browsing: false
+    property bool saving: false
+    property bool saveError: false
+    onChoiceChanged: saveError = false
+    focus: true
+    enabled: !saving
+    Component.onCompleted: gallery.forceActiveFocus()
+    Keys.onEscapePressed: cancel()
+    Keys.onReturnPressed: apply()
+    Keys.onEnterPressed: apply()
+    onBrowsingChanged: if (!browsing) gallery.forceActiveFocus()
+
+    function cancel() {
+        if (browsing) browsing = false
+        else dismiss()
+    }
+
+    function failed() {
+        saving = false
+        saveError = true
+    }
+
+    function save(picture) {
+        // FileView skips the write and its saved signal for identical bytes.
+        if (picture === preview.saved) dismiss()
+        else account.setText(picture + "\n")
+    }
+
+    function apply() {
+        if (saving || !modified || preview.status !== Image.Ready) return
+        saving = true
+        saveError = false
+        if (choice.startsWith("file:///")) convert.running = true
+        else save(choice)
+    }
+
+    function moveChoice(index) {
+        const next = Math.max(0, Math.min(names.length - 1, index))
+        choice = names[next]
+        gallery.positionViewAtIndex(next, GridView.Contain)
+    }
+
+    FileView {
+        id: account
+        path: I18n.configHome + "/omarchy/luna-avatar"
+        atomicWrites: true
+        printErrors: false
+        onSaved: picker.dismiss()
+        onSaveFailed: {
+            reload()
+            picker.failed()
+        }
+    }
+
+    // Store a small self-contained picture so lock and Start always use
+    // the same crop, even after the original file moves or is unmounted.
+    Process {
+        id: convert
+        command: ["python3", decodeURIComponent(Qt.resolvedUrl("avatar-image").toString().slice(7)), picker.choice]
+        stdout: StdioCollector {
+            waitForEnd: true
+            onStreamFinished: {
+                if (text.startsWith("data:image/png;base64,")) picker.save(text.trim())
+                else picker.failed()
+            }
+        }
+    }
+
+    Rectangle {
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: picker.caption.bottom
+        anchors.bottom: buttons.top
+        anchors.margins: Style.space(13)
+        color: "white"
+        border.color: "#7f9db9"
+        clip: true
+
+        Rectangle {
+            id: sample
+            width: Style.space(54)
+            height: width
+            x: Style.space(12)
+            y: Style.space(11)
+            radius: 4
+            border.color: "#4684d1"
+            border.width: 2
+            Avatar {
+                id: preview
+                anchors.fill: parent
+                anchors.margins: 3
+                picture: picker.choice
+                sourceSize: Qt.size(160, 160)
+            }
+        }
+        Text {
+            id: prompt
+            anchors.left: sample.right
+            anchors.leftMargin: Style.space(12)
+            anchors.verticalCenter: sample.verticalCenter
+            anchors.right: parent.right
+            anchors.rightMargin: Style.space(10)
+            readonly property bool error: preview.status === Image.Error || picker.saveError
+            text: error ? picker.strings.t("pictureError") : picker.saving ? picker.strings.t("pictureSaving")
+                : picker.choice.startsWith("file:///") ? decodeURIComponent(picker.choice.split("/").pop())
+                : picker.strings.t("pickPicture")
+            textFormat: Text.PlainText
+            maximumLineCount: 2
+            elide: Text.ElideMiddle
+            wrapMode: Text.Wrap
+            color: error ? "#aa2411" : "#003399"
+            font.family: Qt.fontFamilies().includes("Trebuchet MS") ? "Trebuchet MS" : Style.font.family
+            font.pixelSize: Style.font.heading
+            font.bold: true
+        }
+
+        GridView {
+            id: gallery
+            anchors.top: sample.bottom
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            anchors.margins: Style.space(10)
+            visible: !picker.browsing
+            clip: true
+            activeFocusOnTab: true
+            keyNavigationEnabled: false
+            boundsBehavior: Flickable.StopAtBounds
+            readonly property int columns: Math.max(1, Math.min(6, Math.floor(width / Style.space(56))))
+            cellWidth: Math.floor(width / columns)
+            cellHeight: Math.min(Style.space(60), Math.max(Style.space(48), Math.floor(height / Math.ceil(count / columns))))
+            ScrollBar.vertical: LunaScrollBar { lineHeight: gallery.cellHeight }
+            model: picker.names
+            currentIndex: picker.names.indexOf(picker.choice)
+            Keys.onPressed: event => {
+                let next = currentIndex
+                switch (event.key) {
+                case Qt.Key_Left: next--; break
+                case Qt.Key_Right: next++; break
+                case Qt.Key_Up: if (next >= columns) next -= columns; break
+                case Qt.Key_Down: if (next + columns < count) next += columns; break
+                case Qt.Key_Home: next = 0; break
+                case Qt.Key_End: next = count - 1; break
+                case Qt.Key_Space: break
+                default: return
+                }
+                if (currentIndex < 0 && event.key !== Qt.Key_End) next = 0
+                picker.moveChoice(next)
+                event.accepted = true
+            }
+            delegate: AbstractButton {
+                id: tile
+                required property string modelData
+                width: gallery.cellWidth
+                height: gallery.cellHeight
+                focusPolicy: Qt.NoFocus
+                hoverEnabled: true
+                text: picker.strings.t("avatar." + modelData)
+                Accessible.name: text
+                LunaTip { visible: tile.hovered || (gallery.activeFocus && tile.GridView.isCurrentItem); text: tile.text }
+                Accessible.selected: picker.choice === modelData
+                onClicked: {
+                    gallery.forceActiveFocus(Qt.MouseFocusReason)
+                    picker.choice = modelData
+                }
+                background: Rectangle {
+                    anchors.centerIn: parent
+                    width: Math.min(Style.space(56), tile.width - 2, tile.height - 2)
+                    height: width
+                    color: picker.choice === tile.modelData ? "#316ac5" : tile.hovered ? "#ffbd55" : "#ffffff"
+                    radius: 3
+                    Image {
+                        anchors.centerIn: parent
+                        width: parent.width - Style.space(8)
+                        height: width
+                        source: "avatars/" + tile.modelData + ".png"
+                    }
+                    LunaFocus {
+                        anchors.fill: parent
+                        anchors.margins: 1
+                        visible: gallery.activeFocus && tile.modelData === picker.choice
+                        ink: "white"
+                    }
+                }
+            }
+        }
+
+        Loader {
+            active: picker.browsing
+            anchors.fill: gallery
+            focus: true
+            sourceComponent: Item {
+                FolderListModel {
+                    id: pictures
+                    property url returningTo
+                    folder: Util.fileUrl(Quickshell.env("HOME"))
+                    nameFilters: ["*.png", "*.jpg", "*.jpeg", "*.webp", "*.bmp", "*.gif", "*.tif", "*.tiff"]
+                    caseSensitive: false
+                    showDirsFirst: true
+                    onStatusChanged: if (status === FolderListModel.Ready) {
+                        const previous = returningTo.toString() ? indexOf(returningTo) : -1
+                        returningTo = ""
+                        list.currentIndex = count ? Math.max(0, previous) : -1
+                        if (previous > 0) list.positionViewAtIndex(previous, ListView.Contain)
+                        else list.positionViewAtBeginning()
+                    }
+                }
+                LunaButton {
+                    id: up
+                    text: picker.strings.t("up")
+                    enabled: pictures.status === FolderListModel.Ready && pictures.parentFolder.toString() !== ""
+                    onClicked: {
+                        pictures.returningTo = pictures.folder
+                        pictures.folder = pictures.parentFolder
+                        list.forceActiveFocus()
+                    }
+                }
+                Text {
+                    id: path
+                    anchors.left: up.right
+                    anchors.leftMargin: Style.space(8)
+                    anchors.right: parent.right
+                    anchors.verticalCenter: up.verticalCenter
+                    elide: Text.ElideLeft
+                    textFormat: Text.PlainText
+                    text: decodeURIComponent(pictures.folder.toString().slice(7))
+                    font.family: Style.font.family
+                    font.pixelSize: Style.font.body
+                    HoverHandler { id: pathHover }
+                    LunaTip { visible: pathHover.hovered && path.truncated; text: path.text }
+                }
+                ListView {
+                    id: list
+                    anchors.top: up.bottom
+                    anchors.topMargin: Style.space(6)
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    clip: true
+                    focus: true
+                    activeFocusOnTab: true
+                    Component.onCompleted: forceActiveFocus()
+                    boundsBehavior: Flickable.StopAtBounds
+                    model: pictures
+                    function choose() {
+                        if (!currentItem || pictures.status !== FolderListModel.Ready) return
+                        if (currentItem.fileIsDir) pictures.folder = currentItem.url
+                        else picker.choice = currentItem.url
+                    }
+                    Keys.onReturnPressed: choose()
+                    Keys.onEnterPressed: choose()
+                    Keys.onSpacePressed: choose()
+                    Keys.onPressed: event => {
+                        if (event.key === Qt.Key_Backspace || (event.key === Qt.Key_Up && (event.modifiers & Qt.AltModifier))) {
+                            if (up.enabled) up.click()
+                            event.accepted = true
+                        } else if (count && [Qt.Key_Home, Qt.Key_End, Qt.Key_PageUp, Qt.Key_PageDown].includes(event.key)) {
+                            const rows = Math.max(1, Math.floor(height / scrollbar.lineHeight))
+                            if (event.key === Qt.Key_Home) currentIndex = 0
+                            else if (event.key === Qt.Key_End) currentIndex = count - 1
+                            else currentIndex = Math.max(0, Math.min(count - 1,
+                                currentIndex + (event.key === Qt.Key_PageUp ? -rows : rows)))
+                            positionViewAtIndex(currentIndex, ListView.Contain)
+                            event.accepted = true
+                        }
+                    }
+                    Text {
+                        anchors.centerIn: parent
+                        width: parent.width - Style.space(12)
+                        visible: !list.count
+                        text: picker.strings.t(pictures.status === FolderListModel.Loading ? "loading" : "emptyPictures")
+                        textFormat: Text.PlainText
+                        horizontalAlignment: Text.AlignHCenter
+                        wrapMode: Text.Wrap
+                        color: "#455870"
+                        font.family: Style.font.family
+                        font.pixelSize: Style.font.body
+                    }
+                    ScrollBar.vertical: LunaScrollBar { id: scrollbar; lineHeight: Style.space(28) }
+                    delegate: Rectangle {
+                        id: row
+                        required property int index
+                        required property string fileName
+                        required property string filePath
+                        required property bool fileIsDir
+                        readonly property string url: Util.fileUrl(filePath)
+                        width: list.width - (scrollbar.visible ? scrollbar.width : 0)
+                        height: Style.space(28)
+                        readonly property bool current: list.activeFocus && list.currentIndex === index
+                        color: picker.choice === url ? "#316ac5" : mouse.containsMouse || current ? "#dae8fd" : "#ffffff"
+                        Accessible.role: Accessible.ListItem
+                        Accessible.name: fileName
+                        Accessible.selected: picker.choice === url
+                        LunaFocus {
+                            anchors.fill: parent
+                            visible: row.current
+                            ink: picker.choice === row.url ? "white" : "black"
+                        }
+                        Image {
+                            width: Style.space(24)
+                            height: width
+                            anchors.verticalCenter: parent.verticalCenter
+                            source: row.fileIsDir ? picker.locations.folderArtwork(row.filePath) : row.url
+                            sourceSize: Qt.size(48, 48)
+                            asynchronous: true
+                            autoTransform: true
+                            fillMode: Image.PreserveAspectFit
+                        }
+                        Text {
+                            id: fileLabel
+                            x: Style.space(30)
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: parent.width - x
+                            text: row.fileName
+                            textFormat: Text.PlainText
+                            color: picker.choice === row.url ? "#ffffff" : "black"
+                            elide: Text.ElideRight
+                            font.family: Style.font.family
+                            font.pixelSize: Style.font.body
+                            LunaTip {
+                                visible: mouse.containsMouse && fileLabel.truncated
+                                text: row.fileName
+                            }
+                        }
+                        MouseArea {
+                            id: mouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            onClicked: {
+                                list.forceActiveFocus(Qt.MouseFocusReason)
+                                list.currentIndex = row.index
+                                list.choose()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Row {
+        id: buttons
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.margins: Style.space(13)
+        spacing: Style.space(7)
+        LunaButton {
+            text: picker.strings.t(picker.browsing ? "back" : "browse")
+            onClicked: picker.browsing = !picker.browsing
+        }
+        LunaButton {
+            text: picker.strings.t("changePicture")
+            enabled: picker.modified && preview.status === Image.Ready
+            primary: true
+            onClicked: picker.apply()
+        }
+        LunaButton {
+            text: picker.strings.t("cancel")
+            onClicked: picker.dismiss()
+        }
+    }
+}

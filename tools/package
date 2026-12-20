@@ -1,0 +1,32 @@
+#!/bin/bash
+# Archive one clean revision. Optionally require the tag supplied by Actions.
+set -euo pipefail
+cd -- "$(dirname -- "$(realpath "${BASH_SOURCE[0]}")")/.."
+revision=$(git rev-parse --verify HEAD)
+changes=$(git --no-optional-locks status --porcelain --untracked-files=normal)
+if [[ -n $changes ]]; then
+  echo "Package requires a clean checkout" >&2
+  exit 1
+fi
+if (( $# != 0 )) && [[ $# != 2 || $1 != --tag ]]; then
+  echo "Usage: tools/package [--tag vVERSION]" >&2
+  exit 2
+fi
+version=$(./tools/check-version "$@")
+name="omarchy-xp-$version"
+[[ ! -L dist && ! -L .work && ! -L .work/ci ]]
+mkdir -p dist .work/ci
+stage=$(mktemp -d "$PWD/.work/ci/package.XXXXXXXX")
+trap 'rm -rf -- "$stage"' EXIT
+git archive --format=tar --prefix="$name/" "$revision" | gzip -n >"$stage/$name.tar.gz"
+(
+  cd "$stage"
+  tar -tzf "$name.tar.gz" >members
+  for file in VERSION luna install.sh alextjy.luna/manifest.json alextjy.luna/files/vendor/sources.tar.xz; do
+    grep -Fxq "$name/$file" members || { echo "Missing $file in archive" >&2; exit 1; }
+  done
+  sha256sum "$name.tar.gz" >SHA256SUMS
+)
+mv -fT "$stage/$name.tar.gz" "dist/$name.tar.gz"
+mv -fT "$stage/SHA256SUMS" dist/SHA256SUMS
+echo "dist/$name.tar.gz"

@@ -1,0 +1,145 @@
+#!/bin/bash
+# Enable the Luna view on a local clone of this Omarchy release's lock plugin.
+set -euo pipefail
+
+id=alextjy.luna-lock
+plugin="$HOME/.config/omarchy/plugins/$id"
+stock="${OMARCHY_PATH:?}/shell/plugins/lock"
+theme=$(dirname "$(realpath "${BASH_SOURCE[0]}")")
+luna="$theme/alextjy.luna"
+
+fail() {
+  printf 'luna-lock: %s\n' "$(python3 -B "$luna/luna_i18n.py" "$@")" >&2
+  exit 1
+}
+
+unlocked() {
+  [[ $(omarchy-shell lock isLocked) == false ]] || fail "Run this from an unlocked Omarchy session."
+}
+
+wait_for_lock() {
+  # Plugin discovery can finish after the shell starts answering IPC.
+  local deadline=$((SECONDS + 10))
+  while (( SECONDS < deadline )); do
+    if omarchy-shell lock status >/dev/null 2>&1; then return 0; fi
+    sleep 0.1
+  done
+  return 1
+}
+
+exec 7>"${XDG_RUNTIME_DIR:?}/omarchy-luna-lock.lock"
+flock 7
+case ${1:-} in
+  disable)
+    unlocked
+    omarchy plugin disable "$id"
+    exit 0
+    ;;
+  enable|prepare) ;;
+  *) fail "Usage: luna-lock enable|disable" ;;
+esac
+
+plugins=$(omarchy plugin list --json)
+jq -e --arg id "$id" 'any(.[]; .enabled and (.id == "omarchy.lock" or .id == $id))
+  and all(.[]; .clonedFrom != "omarchy.lock" or .id == $id or (.enabled | not))' \
+  <<<"$plugins" >/dev/null || fail "Luna requires the built-in omarchy.lock plugin."
+unlocked
+
+if [[ -e $plugin || -L $plugin ]]; then
+  [[ ! -L $plugin && -f $plugin/LunaWelcome.qml ]] || fail "Unexpected plugin at {0}" "$plugin"
+  jq -e --arg id "$id" '.id == $id and .omarchy.clonedFrom == "omarchy.lock"' \
+    "$plugin/manifest.json" >/dev/null || fail "Unexpected manifest at {0}" "$plugin"
+fi
+
+prepare_lock() {
+  cp -R "$stock/." "$stage/"
+  cp "$luna/Omarchy.LICENSE" "$stage/"
+  jq --arg id "$id" '.id = $id | .omarchy.clonedFrom = "omarchy.lock"' \
+    "$stock/manifest.json" | python3 -B "$luna/luna_i18n.py" --manifest >"$stage/manifest.json"
+  cp "$luna/lock/"{Luna,LunaWelcome}.qml "$stage/"
+  cp "$luna/"{Avatar,BalloonTail,LunaFonts}.qml "$stage/"
+  cp -R "$luna/lock/i18n" "$luna/avatars" "$luna/fonts" "$stage/"
+  mkdir -p "$stage/art"
+  cp "$luna/art/"{omarchy,power}.png "$luna/lock/"{shine,submit,help}.png "$stage/art/"
+
+  # Place the artwork between the wallpaper and the existing password field.
+  # Keep the native service, focus handling, input events and submit handler.
+  awk '
+    /^ *id: (root|inputField|passwordInput|fingerprintIcon)$/ { ids[$2]++ }
+    /^    BorderSurface \{$/ {
+      print "    Luna {"
+      print "      anchors.fill: parent"
+      print "      view: root"
+      print "      field: inputField"
+      print "      entry: passwordInput"
+      print "      prompt: passwordLabel"
+      print "      fingerprint: fingerprintIcon"
+      print "      notice: readerNotice"
+      print "    }"
+      fields++
+    }
+    /anchors\.fill: passwordInput$/ { print "        id: passwordLabel"; labels++ }
+    /objectName: "fingerprintUnavailableNotice"/ { print "      id: readerNotice"; notices++ }
+    { print }
+    END {
+      if (fields != 1 || labels != 1 || notices != 1 || length(ids) != 4) exit 1
+    }
+  ' "$stock/LockView.qml" >"$stage/LockView.qml" || fail "Unsupported Omarchy LockView.qml"
+}
+
+if [[ $1 == prepare ]]; then
+  stage=${2:?}
+  mkdir -p "$stage"
+  prepare_lock
+  omarchy plugin validate "$stage"
+  exit 0
+fi
+
+mkdir -p "${plugin%/*}"
+stage=$(mktemp -d "${plugin%/*}/.luna-lock.XXXXXX")
+trap 'rm -rf -- "$stage"' EXIT
+if [[ -n ${2:-} ]]; then
+  cp -R "$2/." "$stage/"
+else
+  prepare_lock
+fi
+if [[ -d $plugin ]]; then
+  # Keep extra files added locally when exchanging the two directories.
+  cp -R --update=none "$plugin/." "$stage/"
+fi
+omarchy plugin validate "$stage"
+
+# Restart once for both the persistent lock service and cached taskbar code.
+# Theme switches use lock.layout and leave the service running.
+if jq -e --arg id "$id" 'any(.[]; .id == $id and .enabled)' <<<"$plugins" >/dev/null; then
+  if [[ ${LUNA_RESTART_SHELL:-0} != 1 ]] && diff -qr "$stage" "$plugin" >/dev/null; then exit 0; fi
+  unlocked
+  mv -T --exchange "$stage" "$plugin"
+  if omarchy restart shell && wait_for_lock; then exit 0; fi
+
+  # Keep the last working service available for recovery and the next retry.
+  mv -T --exchange "$stage" "$plugin"
+  if ! omarchy-shell lock status >/dev/null 2>&1; then
+    omarchy restart shell && wait_for_lock || fail "Could not restart the previous lock service."
+  fi
+  fail "Could not load the updated lock screen. Restored the previous files."
+fi
+
+if [[ -d $plugin ]]; then
+  mv -T --exchange "$stage" "$plugin"
+else
+  mv -T "$stage" "$plugin"
+fi
+
+omarchy-shell shell rescanPlugins >/dev/null
+for ((i = 0; i < 40; i++)); do
+  if omarchy plugin list --json | jq -e --arg id "$id" 'any(.[]; .id == $id)' >/dev/null; then
+    unlocked
+    omarchy plugin enable "$id"
+    if wait_for_lock; then exit 0; fi
+    omarchy plugin disable "$id"
+    fail "Luna Lock failed to start. Restored omarchy.lock."
+  fi
+  sleep 0.05
+done
+fail "Omarchy did not discover {0}." "$id"

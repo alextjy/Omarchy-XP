@@ -1,0 +1,9 @@
+{
+  "password": "輸入密碼，按 Enter 解鎖",
+  "unlock": "解鎖",
+  "help": "密碼提示",
+  "hint": "輸入 Omarchy 登入密碼後，\n按 Enter 或按一下綠色箭頭即可解鎖。",
+  "power": "關閉電腦",
+  "powerHint": "請先解鎖，然後在 Omarchy 選單中\n選擇「系統」→「關機」。",
+  "clear": "按 Esc 清除輸入內容"
+}

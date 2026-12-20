@@ -1,0 +1,38 @@
+#!/bin/bash
+# Run the suite in an isolated user session. Only the checkout's work
+# directory is writable, including the private /tmp used by Qt and CMake.
+set -euo pipefail
+cd -- "$(dirname -- "$(realpath "${BASH_SOURCE[0]}")")/.."
+[[ ! -L .work ]] || { echo "Expected a local .work directory" >&2; exit 1; }
+mkdir -p .work
+scratch=$(mktemp -d "$PWD/.work/check.XXXXXXXX")
+trap 'rm -rf -- "$scratch"' EXIT
+mkdir -m700 "$scratch"/{home,run,cache,tmp}
+bwrap --die-with-parent --unshare-all --ro-bind / / --proc /proc --dev /dev \
+  --tmpfs /run --bind "$scratch" /tmp --clearenv \
+  --setenv PATH /usr/bin:/usr/share/omarchy/bin --setenv LANG C.UTF-8 \
+  --setenv HOME /tmp/home --setenv XDG_RUNTIME_DIR /tmp/run \
+  --setenv TMPDIR /tmp/tmp --setenv XDG_CACHE_HOME /tmp/cache \
+  --setenv OMARCHY_PATH /usr/share/omarchy --setenv QT_QPA_PLATFORM offscreen \
+  --setenv PYTHONDONTWRITEBYTECODE 1 -- bash -euo pipefail <<'CHECKS'
+for script in install.sh luna-bar luna-lock alextjy.luna/{capture,frame,files}/build alextjy.luna/update; do
+  bash -n "$script"
+done
+./tools/check-version
+./luna --help >/dev/null
+omarchy plugin validate alextjy.luna
+python3 -B -m unittest discover -s tests
+python3 -B -m unittest discover -s alextjy.luna/tests -p '*_tests.py'
+/usr/lib/qt6/bin/qmltestrunner -input alextjy.luna/tests
+g++ -std=c++23 alextjy.luna/frame/tests/snap.cpp -lhyprutils -o /tmp/snap
+/tmp/snap
+bash alextjy.luna/frame/build
+cp -R alextjy.luna/capture /tmp/capture
+bash /tmp/capture/build
+cmake -S alextjy.luna/files -B /tmp/files -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
+cmake --build /tmp/files --parallel 4
+if command -v syncthing >/dev/null; then
+  export LUNA_TEST_SYNCTHING=1
+fi
+ctest --test-dir /tmp/files --output-on-failure
+CHECKS

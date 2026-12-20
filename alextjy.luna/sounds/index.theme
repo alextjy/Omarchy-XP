@@ -1,0 +1,7 @@
+[Sound Theme]
+Name=Omarchy XP
+Inherits=freedesktop
+Directories=stereo
+
+[stereo]
+OutputProfile=stereo

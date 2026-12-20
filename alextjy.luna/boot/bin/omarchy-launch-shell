@@ -1,0 +1,16 @@
+#!/bin/bash
+# Keep the system launcher's session checks, first-boot setup and supervision.
+# Redirect only its startup cover for a Luna session.
+luna_boot="$HOME/.config/omarchy/plugins/alextjy.luna/boot"
+export PATH="${PATH#"$luna_boot/bin:"}"
+
+systemd-cat() {
+  if [[ $2 == omarchy-startup-cover && ${!#} == "$OMARCHY_PATH/shell/startup-cover.qml" &&
+        -z ${OMARCHY_STARTUP_COVER_IMAGE:-} && -f $luna_boot/startup.qml &&
+        $(<"$HOME/.local/state/omarchy/current/theme.name") == omarchy-xp ]]; then
+    set -- "${@:1:$#-1}" "$luna_boot/startup.qml"
+  fi
+  command systemd-cat "$@"
+}
+
+source "${OMARCHY_PATH:?}/bin/omarchy-launch-shell"

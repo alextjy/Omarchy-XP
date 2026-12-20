@@ -1,0 +1,40 @@
+name: 故障报告 / Bug report
+description: 报告安装、桌面或工具问题 / Report an installation, desktop or tool problem
+body:
+  - type: markdown
+    attributes:
+      value: |
+        安全问题请[私下报告](https://github.com/alextjy/Omarchy-XP/blob/main/SECURITY.md)。请先删除个人信息。
+        [Report security issues privately](https://github.com/alextjy/Omarchy-XP/blob/main/SECURITY.md). Redact personal information before posting.
+  - type: input
+    id: version
+    attributes:
+      label: Omarchy XP 版本或提交 / Version or commit
+      placeholder: v1.6.0-rc.1
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: 环境和安装方式 / Environment and installation method
+      description: Omarchy、Hyprland 版本，在线或源码、完整或仅桌面安装 / Omarchy and Hyprland versions, online or source, full or desktop-only
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤 / Steps to reproduce
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: 预期与实际结果 / Expected and actual results
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: 诊断结果 / Diagnostics
+      description: 粘贴 omarchy-xp doctor 的相关输出或安装失败信息 / Paste relevant omarchy-xp doctor output or installer errors
+      render: text

@@ -1,0 +1,37 @@
+#!/usr/bin/python3 -B
+"""Check the release, plugin and frame versions. Print the release for packaging."""
+import argparse
+import json
+from pathlib import Path
+import re
+
+root = Path(__file__).resolve().parents[1]
+plugin = root / "alextjy.luna"
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--tag", help="require an exact vVERSION tag")
+args = parser.parse_args()
+
+version = (root / "VERSION").read_text().rstrip("\n")
+number = r"(?:0|[1-9][0-9]*)"
+match = re.fullmatch(rf"(({number}\.{number})\.{number})(?:-rc\.{number})?", version)
+if not match:
+    parser.error(f"invalid VERSION {version!r}")
+core, frame = match.groups()
+bootstrap = (root / "install.sh").read_text()
+if re.findall(r'^\s*version\s*=\s*"([^"]+)"', bootstrap, re.M) != [version]:
+    parser.error(f"install.sh must default to {version}")
+
+manifest = json.loads((plugin / "manifest.json").read_text())
+if manifest["version"] != core:
+    parser.error(f"manifest.json must declare {core}")
+if args.tag is not None and args.tag != "v" + version:
+    parser.error(f"expected tag v{version}, got {args.tag!r}")
+
+for path, pattern in (
+    (plugin / "frame/frame.cpp", r'return\s*\{\s*"luna-frame"[^{}]*,\s*"([^"]+)"\s*\}'),
+    (root / "luna_installer/desktop.py", r'item\["version"\]\s*==\s*"([^"]+)"'),
+    (root / "luna_installer/diagnostics.py", r'item\.get\("version"\)\s*==\s*"([^"]+)"'),
+):
+    if re.findall(pattern, path.read_text()) != [frame]:
+        parser.error(f"{path.name} must use luna-frame interface {frame}")
+print(version)

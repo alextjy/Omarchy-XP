@@ -1,0 +1,80 @@
+#!/bin/bash
+# Run the checkout's wallpaper on the current Wayland desktop.
+set -euo pipefail
+umask 077
+
+if [[ ${1:-} == still && -n ${LUNA_WALLPAPER_DIR:-} ]]; then
+    # Called inside the read-only sandbox after Wallpaper has identified a
+    # supported photo. Leave a newer picker selection alone during a switch.
+    [[ -f $HOME/.config/omarchy/plugins/alextjy.luna/Wallpaper.qml ]] || exit 0
+    file=$2
+    [[ $file -ef $HOME/.local/state/omarchy/current/background ]] || exit 0
+    name=still-${file##*/}
+    if [[ ! -f /tmp/$name ]]; then
+        cp --reflink=auto -- "$LUNA_STILLS/${file##*/}" "/tmp/$name"
+    fi
+    export XDG_RUNTIME_DIR=$LUNA_HOST_RUNTIME WAYLAND_DISPLAY=$LUNA_HOST_DISPLAY
+    selection=$(omarchy-shell shell selectedBackground)
+    [[ $selection -ef $file && $file -ef $HOME/.local/state/omarchy/current/background ]] || exit 0
+    omarchy-shell background setInstant "$LUNA_WALLPAPER_DIR/$name"
+    exit 0
+fi
+
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.."
+exec 9< tools/wallpaper/desktop
+case ${1:-start} in
+    stop)
+        for marker in .wallpaper-preview/live.*/stop; do
+            if [[ -f $marker && ! -L $marker ]]; then
+                touch -c -- "$marker"
+            fi
+        done
+        flock -w 5 9
+        exit 0 ;;
+    start) ;;
+    *) echo 'Usage: bash tools/wallpaper/desktop [start|stop]' >&2; exit 2 ;;
+esac
+
+flock -n 9 || { echo 'Wallpaper already running for this checkout.' >&2; exit 1; }
+mkdir -p .wallpaper-preview
+session=$(mktemp -d "$PWD/.wallpaper-preview/live.XXXXXXXX")
+cleanup() {
+    local current original
+    current=$(omarchy-shell shell selectedBackground 2>/dev/null || true)
+    if [[ $current == "$session"/still-* ]]; then
+        original=$(realpath -e -- "$HOME/.local/state/omarchy/current/background" 2>/dev/null || true)
+        if [[ -n $original ]]; then
+            omarchy-shell -q background setInstant "$original"
+        else
+            omarchy-shell -q background refresh
+        fi
+    fi
+    rm -rf -- "$session"
+}
+trap cleanup EXIT
+touch "$session/stop"
+mkdir -p "$session"/{Luna,run,cache,state,config}
+# The installed picker can still contain the previous seven references.
+# Let those exact files select their replacements in this checkout only.
+cat alextjy.luna/wallpaper/images.sha256 tools/wallpaper/references.sha256 > "$session/images.sha256"
+display=$WAYLAND_DISPLAY
+[[ $display == /* ]] || display=$XDG_RUNTIME_DIR/$display
+mounts=()
+for file in Wallpaper.qml LunaPreferences.qml WindowOptions.js TouchOptions.js wallpaper; do
+    mounts+=(--ro-bind "$PWD/alextjy.luna/$file" "/tmp/Luna/$file")
+done
+bwrap --die-with-parent --ro-bind / / --proc /proc --dev /dev --dev-bind /dev/dri /dev/dri \
+    --bind "$session" /tmp "${mounts[@]}" \
+    --ro-bind "$session/images.sha256" /tmp/Luna/wallpaper/images.sha256 \
+    --ro-bind "$PWD/tools/wallpaper/Preview.qml" /tmp/shell.qml \
+    --ro-bind "$PWD/tools/wallpaper/desktop" /tmp/desktop \
+    --ro-bind "$OMARCHY_PATH/shell/Commons" /tmp/Commons \
+    --ro-bind "$XDG_RUNTIME_DIR/hypr" /tmp/run/hypr \
+    --setenv LUNA_WALLPAPER_DIR "$session" \
+    --setenv LUNA_STILLS "$PWD/backgrounds" \
+    --setenv LUNA_HOST_RUNTIME "$XDG_RUNTIME_DIR" --setenv LUNA_HOST_DISPLAY "$WAYLAND_DISPLAY" \
+    --setenv WAYLAND_DISPLAY "$display" --setenv QT_QPA_PLATFORM wayland \
+    --setenv XDG_RUNTIME_DIR /tmp/run --setenv XDG_CACHE_HOME /tmp/cache \
+    --setenv XDG_STATE_HOME /tmp/state --setenv XDG_CONFIG_HOME /tmp/config \
+    --setenv QS_DISABLE_FILE_WATCHER 1 --setenv QS_DISABLE_CRASH_HANDLER 1 \
+    --setenv TMPDIR /tmp --chdir /tmp qs -n -p /tmp/shell.qml

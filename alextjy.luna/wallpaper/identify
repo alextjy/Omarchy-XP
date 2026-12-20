@@ -1,0 +1,12 @@
+#!/bin/bash
+# Match both the name and contents before applying camera-specific geometry.
+set -euo pipefail
+file=$(realpath -e -- "$1") || exit 0
+[[ -f $file && ${file##*/} == 0[1-7]-*.webp ]] || exit 0
+actual=$(sha256sum < "$file")
+while read -r digest name; do
+    if [[ ${file##*/} == "$name" && ${actual%% *} == "$digest" ]]; then
+        printf '%s' "$file"
+        exit 0
+    fi
+done < "${BASH_SOURCE[0]%/*}/images.sha256"

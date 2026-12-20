@@ -1,0 +1,31 @@
+#!/bin/bash
+# Only the live foot and tmux updates use this reader. Both ask for --all,
+# and foot also asks for the background separately to apply its opacity.
+current="$HOME/.local/state/omarchy/current/theme"
+if [[ $# != 3 || $1 != --file || $2 != "$current/colors.toml" ||
+      ( $3 != --all && $3 != background ) ]]; then
+  exec "$OMARCHY_PATH/bin/omarchy-theme-color" "$@"
+fi
+
+# Match the palette foot reads at launch, including its two-color cursor.
+declare -A palette=([mode]=dark)
+while IFS=' =' read -r key value; do
+  case $key in
+    background|foreground) ;;
+    cursor) value=${value##* } ;;
+    selection-background|selection-foreground) key=${key/-/_} ;;
+    regular[0-7]) key="color${key#regular}" ;;
+    bright[0-7]) key="color$((8 + ${key#bright}))" ;;
+    *) continue ;;
+  esac
+  [[ $value =~ ^[[:xdigit:]]{6}$ ]] || exit 1
+  palette[$key]="#$value"
+done < "$current/foot.ini"
+
+if [[ $3 == background ]]; then
+  printf '%s\n' "${palette[background]}"
+else
+  for key in "${!palette[@]}"; do
+    printf '%s\t%s\n' "$key" "${palette[$key]}"
+  done
+fi

@@ -230,7 +230,7 @@ void Treemap::place(const QList<int> &ids, QRect area, int level, int inherited)
         const int id = ids[i - (aggregate >= 0 && i > aggregate)];
         const auto &node = tree->nodes[id];
         const int kind = metric == Metric::Age ? age(node.modified) : category(*tree, id, inherited);
-        // Tahoma falls back to a taller typeface for CJK file names.
+        // Mixed-script file names can use a taller fallback face.
         const int header = qMax(fontMetrics().height(), font().pixelSize() + 5) + (level ? 4 : 7);
         const bool expand = node.children && level + 1 < depth && box.height() > header + 20 && box.width() > 55;
         tiles.append({box, id, level, kind, 0, expand});

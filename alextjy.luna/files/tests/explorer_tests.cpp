@@ -9,6 +9,7 @@
 #include <QDialog>
 #include <QDropEvent>
 #include <QFile>
+#include <QFontDatabase>
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QMimeData>
@@ -17,6 +18,7 @@
 #include <QScrollBar>
 #include <QSaveFile>
 #include <QTemporaryDir>
+#include <QTextLayout>
 #include <QToolButton>
 #include <QtTest>
 
@@ -948,6 +950,44 @@ private slots:
         QTRY_VERIFY(icons->visualRect(catalog->index(0, 0)).top() < 30);
     }
 
+    void scriptFonts() {
+        const auto locale = QLocale();
+        const auto restore = qScopeGuard([&] { QLocale::setDefault(locale); });
+        const struct {
+            QString code, family, text;
+        } samples[] = {
+            {"en", "Adwaita Sans", "My Computer"},
+            {"zh-CN", "Noto Sans CJK SC", "我的电脑"},
+            {"zh-TW", "Noto Sans CJK TC", "我的電腦"},
+            {"ar", "Noto Sans Arabic UI", "الإعدادات"},
+            {"ur", "Noto Sans Arabic UI", "میرا کمپیوٹر"},
+            {"bn", "Noto Sans Bengali UI", "আমার কম্পিউটার"},
+            {"hi", "Noto Sans Devanagari UI", "मेरा कंप्यूटर"},
+        };
+        for (const auto &sample : samples) {
+            QLocale::setDefault(QLocale(sample.code));
+            auto font = lunaFont(14);
+            QCOMPARE(font.pixelSize(), 14);
+            QCOMPARE(font.families().last(), QString("sans-serif"));
+            // Minimal CI images may have only DejaVu. Check actual shaping
+            // wherever the script's system fonts are available.
+            if (!QFontDatabase::hasFamily(sample.family))
+                continue;
+            QVERIFY2(font.families().contains(sample.family), qPrintable(sample.code));
+            for (bool bold : {false, true}) {
+                font.setBold(bold);
+                QTextLayout layout(sample.text + " 123", font);
+                layout.beginLayout();
+                layout.createLine();
+                layout.endLayout();
+                const auto runs = layout.glyphRuns();
+                QVERIFY(!runs.isEmpty());
+                for (const auto &run : runs)
+                    QVERIFY2(!run.glyphIndexes().contains(0), qPrintable(sample.code));
+            }
+        }
+    }
+
     void languageChangesBetweenWindows() {
         const auto path = sandbox.filePath("config/omarchy/language");
         QVERIFY(QDir().mkpath(QFileInfo(path).absolutePath()));
@@ -987,7 +1027,9 @@ private slots:
             }
             QTRY_COMPARE(locationName(computer), QString("我的電腦"));
             QCOMPARE(QLocale().territory(), QLocale::Taiwan);
-            QVERIFY(qApp->styleSheet().contains("Noto Sans CJK TC"));
+            QVERIFY(qApp->styleSheet().contains(qApp->font().family()));
+            if (QFontDatabase::hasFamily("Noto Sans CJK TC"))
+                QVERIFY(qApp->styleSheet().contains("Noto Sans CJK TC"));
             QCOMPARE(fileCount(2), QString("2 個檔案"));
             {
                 Explorer window(sandbox.path());
@@ -998,7 +1040,7 @@ private slots:
             }
             QVERIFY(QFile::remove(path));
             QTRY_COMPARE(locationName(computer), QString("My Computer"));
-            QCOMPARE(qApp->font().pixelSize(), 11);
+            QCOMPARE(qApp->font().pixelSize(), 13);
             QCOMPARE(fileCount(1), QString("1 file"));
             QCOMPARE(fileCount(0), QString("0 files"));
             save(path, "unknown\n");

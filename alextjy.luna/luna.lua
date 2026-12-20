@@ -176,9 +176,10 @@ hl.on("config.reloaded", function()
           bar_color = "rgb(0058ee)",
           bar_color_inactive = "rgb(7a96df)",
           col = { text = "rgb(ffffff)" },
-          bar_text_font = "Trebuchet MS, Tahoma, Liberation Sans",
+          bar_text_font = "SF Pro Text, SF Pro, Inter, Adwaita Sans, Noto Sans, "
+            .. "Noto Sans Arabic UI, Noto Sans Bengali UI, Noto Sans Devanagari UI, sans-serif",
           bar_text_size = 13,
-          bar_text_weight = "bold",
+          bar_text_weight = "semibold",
           bar_text_align = "left",
           bar_app_icon = has_app_icon or nil,
           bar_title_enabled = true,

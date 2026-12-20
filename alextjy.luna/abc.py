@@ -6,7 +6,7 @@ import subprocess
 import sys
 import tempfile
 
-from luna_i18n import tr
+from luna_i18n import language, tr
 
 home = Path.home()
 config = Path(os.getenv("XDG_CONFIG_HOME") or home / ".config") / "fcitx5/conf/classicui.conf"
@@ -18,13 +18,19 @@ settings = {
     "Theme": theme.name,
     "DarkTheme": theme.name,
     "Vertical Candidate List": "True",
-    "Font": '"SimSun,NSimSun,Noto Serif CJK SC,serif 11"',
-    "MenuFont": '"Tahoma,SimSun,Noto Sans CJK SC,sans 9"',
     "PreferTextIcon": "True",
-    "TrayFont": '"Tahoma,SimSun,Noto Sans CJK SC,sans Bold 10"',
     "TrayTextColor": "#ffffff",
     "TrayOutlineColor": "#0054e3",
 }
+font_sizes = {"Font": "11", "MenuFont": "10", "TrayFont": "Bold 10"}
+
+
+def font_settings():
+    families = json.loads((source.parent / "fonts/families.json").read_text())
+    code = language()
+    local = families.get(code, families.get(code.split("-")[0], []))
+    stack = ",".join(local + families["default"] + ["sans"])
+    return {key: f'"{stack} {size}"' for key, size in font_sizes.items()}
 
 
 def write(path, text):
@@ -49,15 +55,15 @@ def fields(text):
         if line.lstrip().startswith("["):
             break
         key, equals, value = line.partition("=")
-        if equals and key.strip() in settings:
+        if equals and (key.strip() in settings or key.strip() in font_sizes):
             values[key.strip()] = index, value.strip()
     return lines, values
 
 
-def activate(text):
+def activate(text, changes):
     lines, values = fields(text)
     additions = []
-    for key, value in settings.items():
+    for key, value in changes.items():
         if key in values:
             index, current = values[key]
             if current != value:
@@ -65,6 +71,20 @@ def activate(text):
         else:
             additions.append(f"{key}={value}\n")
     return "".join(additions + lines)
+
+
+def update_fonts(target, current, saved, fonts):
+    # An upgrade can run with ClassicUI already active. Keep the first
+    # backup and advance only the font entries that still belong to Luna.
+    _, values = fields(current)
+    _, applied = fields(saved["applied"])
+    changes = {key: value for key, value in fonts.items()
+               if key in values and key in applied and values[key][1] == applied[key][1] != value}
+    if changes:
+        write(state, json.dumps(dict(saved, pending_fonts=changes)))
+        write(target, activate(current, changes))
+        saved["applied"] = activate(saved["applied"], changes)
+        write(state, json.dumps(saved))
 
 
 def restore(text, saved):
@@ -88,24 +108,34 @@ def switch(active):
                        or Path("/usr/share/fcitx5").is_dir()):
         return
     target = config.resolve()
-    current = target.read_bytes().decode() if target.exists() else ""
+    if not active and str(target) != saved["path"]:
+        target = Path(saved["path"])
+    current = target.read_bytes().decode() if target.is_file() and not target.is_symlink() else ""
+    if saved and "pending_fonts" in saved and str(target) == saved["path"]:
+        # A retry or uninstall can follow either side of the atomic file replacement.
+        _, values = fields(current)
+        installed = {key: value for key, value in saved.pop("pending_fonts").items()
+                     if key in values and values[key][1] == value}
+        saved["applied"] = activate(saved["applied"], installed)
+        write(state, json.dumps(saved))
     if active:
         if os.path.lexists(theme) and not (theme.is_symlink() and theme.readlink() == source):
             raise OSError(tr("Existing input theme at {0}", theme))
+        fonts = font_settings()
         if not saved:
-            applied = activate(current)
+            applied = activate(current, settings | fonts)
             saved = dict(original=current, applied=applied, path=str(target), existed=target.exists(),
                          created=not theme.is_symlink())
             write(state, json.dumps(saved))
         theme.parent.mkdir(parents=True, exist_ok=True)
         if not theme.is_symlink():
             theme.symlink_to(source, target_is_directory=True)
-        if str(target) == saved["path"] and current == saved["original"] and current != saved["applied"]:
-            write(target, saved["applied"])
+        if str(target) == saved["path"]:
+            if current == saved["original"] and current != saved["applied"]:
+                current = saved["applied"]
+                write(target, current)
+            update_fonts(target, current, saved, fonts)
     else:
-        if str(target) != saved["path"]:
-            target = Path(saved["path"])
-            current = target.read_bytes().decode() if target.is_file() and not target.is_symlink() else ""
         if target.is_file() and not target.is_symlink():
             restored = restore(current, saved)
             if not restored and not saved["existed"]:

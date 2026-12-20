@@ -477,7 +477,6 @@ MITNC 排除 Anthropic 及第 2 条定义的相关方，因此属于源码可用
 - 系统音效取自 [BrycesPix 的 Windows XP 音效存档](https://lelegofrog.github.io/winwavxp.html)，按桌面事件命名，保留原始 WAV 数据。
 - Luna 标准蓝的颜色、字号和控件位图取自 [luna.msstyles](https://github.com/jewalky/lunatic/blob/2602b6c2e51e284a53a27ff21420ed5bc56012e5/luna.msstyles)。
 - [24 张 Windows XP 原始账户图片](https://archive.org/details/WindowsXPUserAccountPictures) 从 48 × 48 BMP 无损转换为 PNG。
-- [Wine Tahoma 字体](https://github.com/wine-mirror/wine/tree/wine-8.0/fonts) 取自 Debian 的 fonts-wine 8.0 包。[版权说明](../alextjy.luna/fonts/NOTICE) 和 [LGPL 2.1](../alextjy.luna/fonts/COPYING.LIB) 随附。
 - 记事本图标来自 [winXP](https://github.com/ShizukuIchi/winXP/tree/856bb554b3667f62078010b4cee10cc2645761e1/src/assets/windowsIcons)。
 - 开始按钮和锁屏共用以 Omarchy 自带的 `icon.png` 为轮廓的四色图标，渐变和立体光影参考 [Windows XP Logo](https://commons.wikimedia.org/wiki/File:Windows_XP_Logo.svg)。
 - 开机画面参考 [XP Professional 开机截图](https://commons.wikimedia.org/wiki/File:Windows_XP_Professional_boot.png)、[18 帧动画](https://www.betaarchive.com/wiki/index.php?title=File:Windows_XP_Professional_bootscreen.gif) 和 [ReactOS 的滑块与淡入时序](https://github.com/reactos/reactos/blob/master/ntoskrnl/inbv/bootanim.c)。Omarchy 字样使用 [Libre Franklin](https://github.com/googlefonts/Libre-Franklin) 绘制。

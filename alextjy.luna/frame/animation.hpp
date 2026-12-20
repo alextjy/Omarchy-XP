@@ -57,7 +57,7 @@ struct CaptionMotion {
             auto label = singleLine(info.title().empty() ? info.appID() : info.title());
             if (!label.empty())
                 text = g_pHyprRenderer->renderText(label, CHyprColor{0xffffffff}, std::round(13 * scale), false,
-                    "Trebuchet MS, Tahoma, Liberation Sans", std::max(from.w, to.w) * scale, 700);
+                    captionFont, std::max(from.w, to.w) * scale, 600);
         }
         if (text && current.w > 26) {
             CTexPassElement::SRenderData data;

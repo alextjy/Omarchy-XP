@@ -39,6 +39,6 @@
 
 [TrafficMonitor](https://github.com/zhongyang219/TrafficMonitor/blob/master/LICENSE) 的许可含 Anti-996 条件，包含原文展示及劳动用工要求。项目记录显示资源监控参考其布局，资源查看器参考 [Pulse](https://pulse.egoist.dev/)，未发现直接引入两者源码的证据。Pulse 官网链接的开源仓库是其开发框架 MyGo，尚未查到 Pulse 应用源码的复用许可。
 
-[Wine Tahoma 字体声明](alextjy.luna/fonts/NOTICE)及 [LGPL 文本](alextjy.luna/fonts/COPYING.LIB)已随字体提供。再发布字库时应核对对应版本字体源码的提供方式，以及 Bitstream Vera 的修改命名、禁止单独售卖等条件。
+界面字体由系统提供。主题只包含[字体族匹配顺序](alextjy.luna/fonts/families.json)。微软雅黑、微软正黑体、苹方及 SF Pro 等商业字体的使用和再分发须取得相应授权。
 
 **仍待确认的再分发权**包括 XP 图标、指针、头像、位图、动画、音效及壁纸等素材。现有记录列出提取、转换或参考来源，未提供覆盖全部素材的再分发授权。微软限制将产品图标用于软件，并禁止单独分发其 WAV 等文件。来自其他仓库的副本仍需核对原权利人的授权。公开分发涉及这些素材的版本前，需取得适用许可或换用授权清晰的资源。[微软版权内容使用规则](https://www.microsoft.com/en-us/legal/intellectualproperty/copyright/permissions)

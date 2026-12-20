@@ -73,7 +73,7 @@ qt_add_resources(explorer "shared" PREFIX "/" BASE ".." FILES
     ../art/download.png ../art/app.png ../art/desktop.png ../art/button-normal.png ../art/button-down.png
     ../art/button-hot.png ../art/button-default.png ../art/button-disabled.png
     ../art/checkbox.png ../art/shortcut.png ../art/omarchy.png ../art/updates.png ../art/config.png
-    ../fonts/tahoma.ttf ../fonts/tahomabd.ttf)
+    ../fonts/families.json)
 add_executable(luna-files src/main.cpp)
 target_link_libraries(luna-files PRIVATE explorer)
 

@@ -61,8 +61,9 @@ Item {
 
     FontMetrics {
         id: metrics
-        font.family: "Tahoma"
-        font.pixelSize: Style.space(12)
+        font.family: Style.font.family
+        font.pixelSize: Style.font.body
+        font.features: { "tnum": 1 }
     }
     FontMetrics {
         id: arrows

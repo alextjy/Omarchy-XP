@@ -392,7 +392,7 @@ BarWidget {
             x: Style.space(36)
             text: translations.t("start")
             textFormat: Text.PlainText
-            font.family: xpFonts.heading
+            font.family: xpFonts.family
             font.pixelSize: Style.space(19)
             font.italic: true
             font.bold: true
@@ -612,7 +612,7 @@ BarWidget {
                 width: Math.min(popup.width, implicitWidth)
                 height: Math.min(popup.height, Style.space(486))
                 strings: translations
-                headingFont: xpFonts.heading
+                headingFont: xpFonts.family
                 hoverMenus: root.options.hoverMenus
                 favorites: root.places.favorites
                 updates: root.firstBar?.localUpdates ?? updateStatus

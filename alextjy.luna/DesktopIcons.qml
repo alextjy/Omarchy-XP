@@ -38,8 +38,8 @@ Item {
     FontMetrics {
         id: lineMetrics
         font.family: Style.font.family
-        font.pixelSize: I18n.language.startsWith("zh") ? Style.font.body : Style.font.caption
-        font.hintingPreference: Font.PreferFullHinting
+        font.pixelSize: Style.font.body
+        font.hintingPreference: Font.PreferVerticalHinting
     }
     onLayoutChanged: {
         remember.restart()

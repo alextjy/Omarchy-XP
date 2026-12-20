@@ -48,9 +48,17 @@ PanelWindow {
 
     function accept(snapshot) {
         const change = CableInfo.popupChange(peek, snapshot)
+        const pending = negotiation.running ? negotiation.ids.filter(id => snapshot.ports.some(
+            p => p.id === id && CableInfo.awaitingPower(p))) : []
         if (change.negotiating.length) {
-            negotiation.ids = change.negotiating
+            negotiation.ids = pending.concat(change.negotiating)
             negotiation.restart()
+        } else if (negotiation.running) {
+            negotiation.ids = pending
+            if (!pending.length) {
+                negotiation.stop()
+                if (change.selection.length) timeout.restart()
+            }
         }
         ports = snapshot.ports
         ready = true
@@ -206,7 +214,11 @@ PanelWindow {
         LabelText {
             anchors.left: icon.right
             anchors.leftMargin: Style.space(7)
+            anchors.right: closeButton.left
+            anchors.rightMargin: Style.space(4)
             anchors.verticalCenter: icon.verticalCenter
+            maximumLineCount: 1
+            elide: Text.ElideRight
             font.bold: true
             font.pixelSize: Style.font.subtitle
             text: peek.strings.t("cableViewer")
@@ -245,7 +257,7 @@ PanelWindow {
                 LabelText {
                     visible: !!peek.feedback || peek.showEmpty
                     width: parent.width
-                    text: peek.strings.t(peek.feedback || "cableEmpty")
+                    text: peek.strings.t(peek.feedback || (peek.ready ? "cableEmpty" : "cableScanning"))
                     color: peek.feedback === "cableBusy" ? "#943600" : "#141414"
                 }
                 Repeater {
@@ -254,8 +266,10 @@ PanelWindow {
                         id: group
                         required property int index
                         readonly property var port: peek.shown[index]
-                        readonly property var details: CableInfo.describe(port, peek.monitors, peek.strings, I18n,
-                            negotiation.running && negotiation.ids.includes(port.id))
+                        readonly property var details: port
+                            ? CableInfo.describe(port, peek.monitors, peek.strings, I18n,
+                                negotiation.running && negotiation.ids.includes(port.id))
+                            : {heading: "", rows: []}
                         width: content.width
                         spacing: Style.space(5)
                         Rectangle { width: group.width; height: 1; color: "#ccc8a8" }
@@ -270,12 +284,12 @@ PanelWindow {
                             delegate: Item {
                                 id: line
                                 required property int index
-                                readonly property var info: group.details.rows[index]
+                                readonly property var info: group.details.rows[index] ?? {}
                                 width: group.width
                                 height: Math.max(label.implicitHeight, entry.implicitHeight, remove.visible ? remove.height : 0)
                                 LabelText {
                                     id: label
-                                    width: Style.space(100)
+                                    width: Math.min(Style.space(100), Math.round(parent.width * 0.34))
                                     anchors.verticalCenter: parent.verticalCenter
                                     color: "#555444"
                                     text: line.info.label ?? ""
@@ -286,7 +300,7 @@ PanelWindow {
                                     anchors.right: remove.visible ? remove.left : parent.right
                                     anchors.rightMargin: remove.visible ? Style.space(6) : 0
                                     anchors.verticalCenter: parent.verticalCenter
-                                    text: line.info.text
+                                    text: line.info.text ?? ""
                                     color: line.info.warning ? "#943600" : "#141414"
                                 }
                                 Loader {

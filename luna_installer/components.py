@@ -7,7 +7,7 @@ import tempfile
 from . import digest, run, tr
 
 
-packages = {"clamav": "clamav", "syncthing": "syncthing"}
+packages = {"clamav": "clamav", "syncthing": "syncthing", "veracrypt": "veracrypt"}
 
 
 def package_stamp(database, name, version):

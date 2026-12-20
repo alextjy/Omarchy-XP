@@ -6,7 +6,7 @@
 | --- | --- |
 | Set up or remove XP | [Requirements](#requirements) · [Install options](#install-options) · [Diagnostics and recovery](#diagnostics-and-recovery) |
 | Personalize your desktop | [Start and taskbar](#start-and-taskbar) · [Theme settings](#theme-settings) · [Windows and gestures](#windows-and-gestures) |
-| Manage files and devices | [Files and archives](#files-and-archives) · [Resource monitor](#resource-monitor) · [Networks and devices](#networks-and-devices) · [Packages and ClamAV](#packages-and-clamav) |
+| Manage files and devices | [Files and archives](#files-and-archives) · [VeraCrypt](#veracrypt-volumes) · [Resource monitor](#resource-monitor) · [Networks and devices](#networks-and-devices) · [Packages and ClamAV](#packages-and-clamav) |
 
 ## Requirements
 
@@ -118,6 +118,16 @@ Double-click **My Computer** for favorites and drives, or press Super+Shift+F fo
 | Delete | Delete moves items to the Recycle Bin. Shift+Delete permanently deletes after confirmation. Clear filters before emptying the bin. |
 
 Add a favorite and drag it in the sidebar to reorder it in Start. Each folder remembers its view. Right-click images to create compressed JPEG, WebP or PNG copies. Animated images use the first frame.
+
+### VeraCrypt volumes
+
+Click **VeraCrypt** on the toolbar, choose **Tools → VeraCrypt → VeraCrypt Control Panel**, or run `luna-files --veracrypt`. If the program is missing, accept the prompt to install it through pacman.
+
+- **Open a volume** by double-clicking a `.hc`, `.veracrypt`, `.vc` or `.tc` file in My Computer or on the desktop. For other names, including files without extensions, right-click and choose **VeraCrypt → Mount and open with VeraCrypt…**. The installed version determines format support.
+- **Create a volume** by selecting files and folders, then right-clicking and choosing **VeraCrypt → Add to new encrypted volume…**. Check the path, suggested capacity, encryption algorithm, key derivation and file system. Follow VeraCrypt’s prompts to set a password and unlock the new volume. For an empty volume, choose **File → New → VeraCrypt volume…**.
+- **Add to an existing volume** with **VeraCrypt → Add to existing encrypted volume…**. Select a mounted volume and click **Add here**, or select a container or device and click **Mount and add**. Both workflows copy items to the root of the volume and keep originals in place. Keep both copies or skip a name conflict. Press Ctrl+Z while the volume is mounted to undo the copy.
+- **Manage mounts** in the control panel. Choose a slot or read-only access before mounting. Use **Mount options** to specify an empty mount folder, use the backup header or change kernel driver options. Set PIM, keyfiles and hidden volume protection in VeraCrypt. Check free space and properties, close files in use, then click **Dismount** or confirm **Dismount all**.
+- **Volumes** and **Tools** provide device and favorite mounting, password, PIM and keyfile changes, header backup and recovery, keyfile generation, security tokens and self-tests. Choose **Open VeraCrypt…** for the official hidden volume and device wizards, favorites manager, benchmarks and preferences. Press F5 to refresh the panel afterwards.
 
 ### Archives and file tools
 

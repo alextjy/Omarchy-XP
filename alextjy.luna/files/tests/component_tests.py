@@ -33,9 +33,9 @@ class ComponentTests(unittest.TestCase):
         elif args == ("pacman-conf", "DBPath"):
             output = str(self.directory)
         elif args[:2] == ("pacman", "-Sp"):
-            output = "dependency\nclamav\n"
-        elif args == ("sudo", "pacman", "-S", "--needed", "--noconfirm", "clamav"):
-            for name in ("clamav", "dependency", "unrelated"):
+            output = f"dependency\n{args[-1]}\n"
+        elif args[:-1] == ("sudo", "pacman", "-S", "--needed", "--noconfirm"):
+            for name in (args[-1], "dependency", "unrelated"):
                 self.installed[name] = "1"
                 folder = self.directory / "local" / (name + "-1")
                 folder.mkdir(parents=True)
@@ -43,7 +43,7 @@ class ComponentTests(unittest.TestCase):
             raise subprocess.CalledProcessError(1, args)  # Post-install hook failure.
         elif args == ("pacman", "-Qtq"):
             unused = set(self.installed)
-            if "clamav" in unused:
+            if unused.intersection(components.packages):
                 unused.remove("dependency")
             output = "\n".join(unused)
         elif args[:2] == ("pacman", "-Qii"):
@@ -79,6 +79,20 @@ class ComponentTests(unittest.TestCase):
             (self.directory / "local/clamav-1/desc").write_text("reinstalled")
             self.manager.uninstall(self.info)
             self.assertEqual(self.removed, [])
+
+    def test_veracrypt_install_retry_and_user_owned_package(self):
+        with patch.object(subprocess, "run", self.pacman):
+            with self.assertRaises(subprocess.CalledProcessError):
+                self.manager.install(self.info, "veracrypt")
+            saved = self.journal.load()
+            self.manager.install(saved, "veracrypt")
+            self.manager.uninstall(saved)
+            self.assertEqual(self.removed, ["veracrypt", "dependency"])
+            self.installed["veracrypt"] = "2"
+            fresh = {"phase": "installed"}
+            self.manager.install(fresh, "veracrypt")
+            self.manager.uninstall(fresh)
+            self.assertEqual(self.installed["veracrypt"], "2")
 
     def test_mole_keeps_local_edits(self):
         def installer(args, env, **kwargs):

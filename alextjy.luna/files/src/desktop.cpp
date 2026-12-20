@@ -43,6 +43,8 @@ static QByteArray thumbnail(const Entry &entry) {
 
 int desktopAction(const QString &action, const QStringList &arguments) {
     const QString desktop = QDir::home().filePath("Desktop");
+    if (action == "volumeNew" && arguments.isEmpty())
+        return Explorer::runVeraCrypt(VeraCrypt::Action::Create, desktop);
     if (arguments.isEmpty())
         return 1;
     auto paths = arguments;
@@ -75,6 +77,12 @@ int desktopAction(const QString &action, const QStringList &arguments) {
             if (QFileInfo(path).path() != desktop || !Files::validName(QFileInfo(path).fileName()))
                 return 1;
         }
+        if (action == "volumeOpen" && paths.size() == 1)
+            return Explorer::runVeraCrypt(VeraCrypt::Action::Open, desktop, paths);
+        if (action == "volumeCreate")
+            return Explorer::runVeraCrypt(VeraCrypt::Action::Create, desktop, paths);
+        if (action == "volumeAdd")
+            return Explorer::runVeraCrypt(VeraCrypt::Action::Add, desktop, paths);
         if (action.startsWith("archive"))
             return ArchiveDialog::desktop(action, paths);
         if (action == "thumbnails") {
@@ -180,7 +188,8 @@ int watchDesktop(Language &language) {
         for (const auto &path : favoritePaths())
             links.append(QJsonObject{{"path", path}, {"name", locationName(path)}, {"icon", locationIcon(path, icons)}});
         const QJsonObject snapshot{{"favorites", links}, {"full", hasTrash()}, {"folderIcons", icons},
-                                   {"archiveExtensions", QJsonArray::fromStringList(Archives::extensions())}};
+                                   {"archiveExtensions", QJsonArray::fromStringList(Archives::extensions())},
+                                   {"volumeExtensions", QJsonArray::fromStringList(VeraCrypt::extensions)}};
         const auto data = QJsonDocument(snapshot).toJson(QJsonDocument::Compact);
         if (data != last) {
             puts(data.constData());

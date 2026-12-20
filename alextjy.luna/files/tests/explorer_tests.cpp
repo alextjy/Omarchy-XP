@@ -537,7 +537,7 @@ private slots:
         Explorer window(sandbox.path());
         window.show();
         QVERIFY(QTest::qWaitForWindowActive(&window));
-        for (const auto id : {"clamav", "syncthing", "mole"}) {
+        for (const auto id : {"clamav", "syncthing", "mole", "veracrypt"}) {
             if (QString(id) == "mole" && !componentExecutable(Component::Mole).isEmpty())
                 continue; // A user-level installation also works outside PATH.
             bool asked = false;

@@ -63,6 +63,119 @@ private slots:
         qputenv("PATH", originalPath);
     }
 
+    void veraCryptVolumes() {
+        const auto listing = VeraCrypt::parseListing(
+            "1: '/tmp/test file''s.hc' /dev/mapper/veracrypt1 '/media/a b'\n"
+            "2: /tmp/中文.hc /dev/loop3 - \n3: /dev/sdc1  -  - \n", {}, 0);
+        QVERIFY(listing.error.isEmpty());
+        QCOMPARE(listing.volumes.size(), 3);
+        QCOMPARE(listing.volumes.first().path, "/tmp/test file's.hc");
+        QCOMPARE(listing.volumes.first().mount, "/media/a b");
+        QCOMPARE(listing.volumes.at(1).path, "/tmp/中文.hc");
+        QVERIFY(listing.volumes.at(1).mount.isEmpty());
+        QVERIFY(listing.volumes.last().device.isEmpty());
+        QVERIFY(VeraCrypt::parseListing({}, "Error: No volumes mounted.\n", 1).error.isEmpty());
+        QVERIFY(!VeraCrypt::parseListing({}, "Volume discovery failed", 1).error.isEmpty());
+        const QByteArray row = "1: /data/file.hc /dev/mapper/veracrypt1 /media/veracrypt1\n";
+        for (const auto &bad : {row + row, row + "invalid", row + "3: /data/file - relative"}) {
+            const auto failed = VeraCrypt::parseListing(bad, {}, 0);
+            QVERIFY(!failed.error.isEmpty());
+            QVERIFY(failed.volumes.isEmpty());
+        }
+        VeraCrypt::Destination target;
+        QVERIFY(!VeraCrypt::checkDestination({1, "/tmp/test.hc", "/dev/mapper/veracrypt1", sandbox.path()},
+                                              target).isEmpty());
+        QVERIFY(target.folder.isEmpty());
+    }
+
+    void pinnedVolumeCopy() {
+        const auto source = sandbox.filePath("copy source");
+        const auto folder = sandbox.filePath("mounted");
+        save(source + "/sample.txt", "contents");
+        QVERIFY(QDir().mkdir(folder));
+        Files::Change copy{Files::Action::Copy, source, folder + "/copy", Files::identity(source)};
+        copy.directory = std::make_shared<Files::CopyDirectory>(folder);
+        const auto result = Files::apply({copy});
+        QVERIFY2(result.error.isEmpty(), qPrintable(result.error));
+        QCOMPARE(result.created, QStringList{copy.to});
+        QCOMPARE(result.undo.first().from, copy.to);
+        QVERIFY(!result.undo.first().directory);
+        QVERIFY(QFileInfo::exists(copy.to + "/sample.txt"));
+        QVERIFY(QFileInfo::exists(source + "/sample.txt"));
+
+        // Reusing the mount path must not redirect a delayed copy.
+        QVERIFY(QDir().rename(folder, folder + "-old"));
+        QVERIFY(QDir().mkdir(folder));
+        QVERIFY(!Files::apply({copy}).error.isEmpty());
+        QVERIFY(QDir(folder).isEmpty());
+    }
+
+    void volumeActions() {
+        const auto dir = sandbox.filePath("volume actions");
+        const auto file = dir + "/My 'disk'.HC";
+        const auto bin = sandbox.filePath("volume-bin");
+        save(file, "container");
+        save(bin + "/veracrypt", R"(#!/bin/sh
+case "$1" in
+    --text)
+        echo "Error: No volumes mounted." >&2
+        exit 1
+        ;;
+    --load-preferences)
+        printf '%s\n' "$@" > "$0.args"
+        ;;
+esac
+)");
+        QVERIFY(QFile::setPermissions(bin + "/veracrypt", QFile::ReadOwner | QFile::ExeOwner));
+        qputenv("PATH", bin.toUtf8() + ":" + originalPath);
+        Explorer window(dir);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        auto *view = window.findChild<IconView *>();
+        auto *catalog = window.findChild<Catalog *>();
+        auto *menu = window.findChild<QMenu *>("volumeMenu");
+        QVERIFY(view && catalog && menu);
+        QTRY_COMPARE(catalog->rowCount(), 1);
+        QCOMPARE(catalog->at(0).icon, "veracrypt");
+        const auto center = view->visualRect(catalog->find(file)).center();
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, center);
+        const auto actions = menu->actions();
+        for (const auto *label : {"Add to new encrypted volume…", "Add to existing encrypted volume…"}) {
+            const auto entry = std::find_if(actions.cbegin(), actions.cend(), [=](QAction *a) { return a->text() == label; });
+            QVERIFY(entry != actions.cend());
+            QTRY_VERIFY((*entry)->isEnabled());
+        }
+
+        // A successful helper exit alone is insufficient to open a folder.
+        bool checked = false;
+        QTimer observe;
+        connect(&observe, &QTimer::timeout, &window, [&] {
+            auto *panel = window.findChild<QDialog *>("veraCryptPanel");
+            if (!panel)
+                return;
+            for (auto *label : panel->findChildren<QLabel *>()) {
+                if (label->text() == "The requested volume is not mounted.") {
+                    observe.stop();
+                    checked = true;
+                    snapshot(panel, "veracrypt");
+                    panel->reject();
+                    break;
+                }
+            }
+        });
+        QTimer::singleShot(4000, &window, [&] {
+            if (auto *panel = window.findChild<QDialog *>("veraCryptPanel"))
+                panel->reject();
+        });
+        observe.start(30);
+        QTest::mouseDClick(view->viewport(), Qt::LeftButton, {}, center);
+        QVERIFY(checked);
+        QFile args(bin + "/veracrypt.args");
+        QVERIFY(args.open(QIODevice::ReadOnly));
+        QCOMPARE(args.readAll(), ("--load-preferences\n--mount\n" + file + "\n").toUtf8());
+        QVERIFY(catalog->find(file).isValid());
+    }
+
     void accounting() {
         const auto dir = sandbox.filePath("sizes");
         save(dir + "/.hidden/item", "abcdef");

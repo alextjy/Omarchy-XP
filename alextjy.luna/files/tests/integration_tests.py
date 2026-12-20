@@ -43,7 +43,8 @@ class SwitchingTests(unittest.TestCase):
         self.assertIn(f"Icon={script.parent}/art/computer.png", launcher)
         self.assertNotIn("NoDisplay=true", launcher)
         types = next(line for line in launcher if line.startswith("MimeType=")).split("=")[1].strip(";").split(";")
-        for mime in ("application/zip", "application/x-7z-compressed", "application/vnd.rar",
+        for mime in ("application/x-veracrypt-volume", "application/x-truecrypt-volume",
+                     "application/zip", "application/x-7z-compressed", "application/vnd.rar",
                      "application/x-tar", "application/x-compressed-tar", "application/x-bzip2-compressed-tar",
                      "application/x-xz-compressed-tar", "application/x-zstd-compressed-tar", "application/gzip"):
             self.assertIn(mime, types)

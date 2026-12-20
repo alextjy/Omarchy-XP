@@ -36,6 +36,8 @@ add_library(explorer STATIC
     src/documents.cpp
     src/pictures.cpp
     src/syncthing.cpp
+    src/veracrypt.cpp
+    src/veracrypt_panel.cpp
     src/mihomo.cpp
     src/mihomo_settings.cpp
     src/mihomo_activity.cpp

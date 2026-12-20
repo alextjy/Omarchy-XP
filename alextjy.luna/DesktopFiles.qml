@@ -11,6 +11,8 @@ DropArea {
     required property string explorer
     required property var archiveExtensions
     onArchiveExtensionsChanged: if (ready) read()
+    required property var volumeExtensions
+    onVolumeExtensionsChanged: if (ready) read()
     readonly property string directory: Quickshell.env("HOME") + "/Desktop"
     readonly property string helper: decodeURIComponent(Qt.resolvedUrl("desktop-files").toString().replace(/^(file|qs):\/\//, ""))
     property var items: []
@@ -54,6 +56,7 @@ DropArea {
         if (folder) return "folder"
         const lower = name.toLowerCase()
         if (archiveExtensions.some(extension => lower.endsWith(extension))) return "archive"
+        if (volumeExtensions.some(extension => lower.endsWith(extension))) return "veracrypt"
         const suffix = name.split(".").pop().toLowerCase()
         if (/^(png|jpe?g|bmp|gif|tiff?|ico|webp|svg|avif|heic|heif|jxl)$/.test(suffix)) return "image"
         if (/^(wav|mp3|m4a|flac|ogg|wma|aac|opus|mid)$/.test(suffix)) return "audio"

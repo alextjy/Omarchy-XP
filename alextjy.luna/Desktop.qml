@@ -117,6 +117,8 @@ PanelWindow {
         if (item.system) locations.open(item.system)
         else if (item.art === "archive" && item.path)
             Util.execArgv([locations.explorer, "--desktop-action", "archiveOpen", "--", item.path])
+        else if (item.art === "veracrypt" && item.path)
+            Util.execArgv([locations.explorer, "--", item.path])
         else if (item.path || item.link) Util.execArgv(["xdg-open", item.path || item.link])
         else launch(item.entry)
     }
@@ -269,6 +271,11 @@ PanelWindow {
             } else actions.push(row("moveHere", {bold: true, accelerator: "m"}))
             return actions.concat([separator, row("cancel")])
         }
+        if (kind === "volumes") {
+            const rows = [row("volumePanel", {art: "drive"})]
+            if (grid.chosen.length === 1 && target?.art !== "folder") rows.push(row("volumeOpen"))
+            return rows.concat([separator, row("volumeCreate"), row("volumeAdd")])
+        }
         if (kind === "icons") {
             if (target?.key === "trash") {
                 return [
@@ -299,6 +306,7 @@ PanelWindow {
                         rows.push(archive("archiveExtractTo"), archive("archiveExtractHere"),
                             archive("archiveExtract"), archive("archiveTest"))
                     rows.push(archive("archiveCreate"), archive("archiveZip"), archive("archive7z"))
+                    rows.push({label: "VeraCrypt", art: "drive", submenu: "volumes", disabled: files.busy})
                 }
                 rows.push(separator, row("cut"), row("copy"))
                 if (target.art === "folder" && grid.chosen.length === 1)
@@ -317,7 +325,7 @@ PanelWindow {
                 row("alignToGrid", {check: preferences.alignToGrid}),
                 separator, row("show", {check: preferences.showIcons})])
         }
-        if (kind === "new") return [row("add", {art: "shortcut"})]
+        if (kind === "new") return [row("add", {art: "shortcut"}), row("volumeNew", {art: "drive"})]
 
         const canPaste = availableShortcuts(files.clipboard.shortcuts).length > 0
         const canLink = unlinkedFiles(files.clipboard.desktopCopies).length > 0
@@ -371,6 +379,13 @@ PanelWindow {
             for (const item of grid.chosen) activate(item)
             break
         case "openFolder": Util.execArgv(["xdg-open", files.directory]); break
+        case "volumePanel": Util.execArgv([locations.explorer, "--veracrypt"]); break
+        case "volumeNew": Util.execArgv([locations.explorer, "--desktop-action", action]); break
+        case "volumeOpen":
+        case "volumeCreate":
+        case "volumeAdd":
+            if (fileAction) Util.execArgv([locations.explorer, "--desktop-action", action, "--"].concat(paths))
+            break
         case "archiveCreate":
         case "archiveZip":
         case "archive7z":
@@ -476,6 +491,7 @@ PanelWindow {
         strings: desktop.strings
         explorer: desktop.locations.explorer
         archiveExtensions: desktop.locations.archiveExtensions
+        volumeExtensions: desktop.locations.volumeExtensions
         onPasteShortcuts: (data, position) => {
             if (data.shortcuts.length) desktop.editShortcuts(desktop.availableShortcuts(data.shortcuts), [], position)
             else desktop.linkFiles(data.desktopCopies, position)

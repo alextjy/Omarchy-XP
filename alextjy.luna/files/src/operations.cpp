@@ -15,6 +15,26 @@
 #include <unistd.h>
 
 namespace Files {
+CopyDirectory::CopyDirectory(const QString &path)
+    : descriptor(::open(QFile::encodeName(path), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)) {}
+
+CopyDirectory::~CopyDirectory() {
+    if (descriptor >= 0)
+        ::close(descriptor);
+}
+
+QString CopyDirectory::path() const {
+    return descriptor < 0 ? QString() : QString("/proc/self/fd/%1").arg(descriptor);
+}
+
+bool CopyDirectory::matches(const QString &folder) const {
+    // The name can stay the same while a mount is replaced or detached.
+    struct stat pinned, current;
+    return descriptor >= 0 && ::fstat(descriptor, &pinned) == 0
+        && ::lstat(QFile::encodeName(folder), &current) == 0
+        && pinned.st_dev == current.st_dev && pinned.st_ino == current.st_ino;
+}
+
 bool exists(const QString &path) {
     const QFileInfo info(path);
     return info.exists() || info.isSymLink();
@@ -53,8 +73,10 @@ QByteArray identity(const QString &path) {
 }
 
 static QString runProcess(const QString &program, const QStringList &arguments, const std::atomic_bool *stop,
-                          const std::function<void()> &poll = {}) {
+                          const std::function<void()> &poll = {}, const QString &workingDirectory = {}) {
     QProcess process;
+    if (!workingDirectory.isEmpty())
+        process.setWorkingDirectory(workingDirectory);
     process.start(program, arguments);
     if (!process.waitForStarted())
         return process.errorString();
@@ -307,7 +329,13 @@ static QString execute(const Change &change, Result &result, const std::atomic_b
                        const Progress &copied) {
     const auto action = change.action;
     const auto &from = change.from;
-    const auto &to = change.to;
+    auto to = change.to;
+    if (change.directory) {
+        if (action != Action::Copy || !change.replace.isEmpty()
+            || !change.directory->matches(QFileInfo(to).absolutePath()))
+            return QObject::tr("Invalid destination.");
+        to = QDir(change.directory->path()).filePath(QFileInfo(to).fileName());
+    }
     const auto &expected = change.expected;
     const auto &previous = change.previous;
     const auto &replace = change.replace;
@@ -315,7 +343,7 @@ static QString execute(const Change &change, Result &result, const std::atomic_b
     if (!from.isEmpty()) {
         if (!QDir::isAbsolutePath(from) || !validName(QFileInfo(from).fileName()) || !exists(from))
             return QObject::tr("The source no longer exists.");
-        if (action == Action::Move || action == Action::Trash || !expected.isEmpty())
+        if (action == Action::Move || action == Action::Trash || change.directory || !expected.isEmpty())
             sourceStamp = identity(from);
         if (!expected.isEmpty() && sourceStamp != expected)
             return QObject::tr("This item has changed since the operation.");
@@ -352,12 +380,17 @@ static QString execute(const Change &change, Result &result, const std::atomic_b
         source = staging->filePath("item");
         const QFileInfo original(from);
         const auto total = !original.isSymLink() && original.isFile() ? original.size() : 0;
-        const auto error = runProcess("cp", {"-a", "--", from, source}, stop, [&] {
+        // chdir happens before exec closes the directory descriptor.
+        const auto workingDirectory = change.directory ? staging->path() : QString();
+        const auto error = runProcess("cp", {"-a", "--", from, change.directory ? "item" : source}, stop, [&] {
             if (copied && total > 0)
                 copied(QFileInfo(source).size(), total, ArchivePhase::Processing, {});
-        });
+        }, workingDirectory);
         if (!error.isEmpty() || (stop && stop->load()))
             return error;
+        if (change.directory && (identity(from) != sourceStamp
+                                 || !change.directory->matches(QFileInfo(change.to).absolutePath())))
+            return QObject::tr("This item has changed since the operation.");
     }
 
     if (!replace.isEmpty()) {
@@ -386,6 +419,7 @@ static QString execute(const Change &change, Result &result, const std::atomic_b
     }
     case Action::Copy:
         error = move(source, to);
+        destination = change.to;
         break;
     case Action::Compress:
     case Action::Extract:
@@ -433,9 +467,9 @@ static QString execute(const Change &change, Result &result, const std::atomic_b
                                      && trashFolders().contains(QFileInfo(from).path())))
         QFile::remove(trashInfo(from));
     if (!to.isEmpty())
-        result.created.append(to);
+        result.created.append(change.to);
     if (!destination.isEmpty()) {
-        const QByteArray stamp = identity(destination);
+        const QByteArray stamp = identity(change.directory ? to : destination);
         if (!stamp.isEmpty()) {
             if (!previous.isEmpty() && !to.isEmpty())
                 result.restored.insert(previous, stamp);

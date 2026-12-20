@@ -5,6 +5,7 @@
 #include <QPromise>
 #include <QString>
 #include <atomic>
+#include <memory>
 
 namespace Files {
 enum class Action { NewFolder, NewFile, Copy, Move, Link, Trash, Erase, Restore, Compress, Extract, ExtractHere,
@@ -36,6 +37,20 @@ struct ArchiveOptions {
     QString renameTo;
 };
 
+// Keep the selected filesystem open through conflict prompts, staging and
+// publication. A detached mount must never redirect a copy to its parent disk.
+class CopyDirectory {
+public:
+    explicit CopyDirectory(const QString &path);
+    ~CopyDirectory();
+    Q_DISABLE_COPY(CopyDirectory)
+    QString path() const;
+    bool matches(const QString &folder) const;
+
+private:
+    const int descriptor;
+};
+
 struct Change {
     Action action;
     QString from;
@@ -50,6 +65,7 @@ struct Change {
     QByteArray passphrase = {};
     int compressionLevel = -1; // Use the format's default unless the user chose a level.
     ArchiveOptions archive = {};
+    std::shared_ptr<CopyDirectory> directory = {};
 
     bool isArchive() const {
         return action == Action::Compress || action == Action::Extract || action == Action::ExtractHere

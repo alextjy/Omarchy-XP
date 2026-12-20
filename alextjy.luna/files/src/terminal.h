@@ -17,6 +17,7 @@ public:
     explicit UpdateTerminal(QWidget *parent = nullptr);
     ~UpdateTerminal() override;
     void run(const QString &program, const QStringList &arguments);
+    void interrupt() { send("\x03", 1); }
 
 signals:
     void output(const QByteArray &bytes);

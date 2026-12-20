@@ -16,6 +16,7 @@ QString componentName(Component component) {
     case Component::ClamAV: return "ClamAV";
     case Component::Syncthing: return "Syncthing";
     case Component::Mole: return "Mole";
+    case Component::VeraCrypt: return "VeraCrypt";
     }
     Q_UNREACHABLE();
 }

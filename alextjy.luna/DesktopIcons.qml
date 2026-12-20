@@ -89,6 +89,7 @@ Item {
     signal command(string action)
 
     function artwork(item) {
+        if (item.art === "veracrypt") return "files/art/drive.png"
         if (item.system || item.art === "archive") return "files/art/" + item.art + ".png"
         if (item.art === "folder") return locations.folderArtwork(item.path || item.link)
         return item.art ? "art/" + item.art + ".png" : ""

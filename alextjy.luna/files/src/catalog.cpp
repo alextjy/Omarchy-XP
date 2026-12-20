@@ -1,5 +1,6 @@
 #include "catalog.h"
 #include "archives.h"
+#include "veracrypt.h"
 #include "skin.h"
 
 #include <QCollator>
@@ -281,7 +282,9 @@ static void describe(Entry &entry, const QMimeDatabase &database, const QJsonObj
     const auto type = mime.name();
     const auto extension = QFileInfo(entry.name).suffix().toUpper();
     entry.icon = "file";
-    if (type.startsWith("image/"))
+    if (VeraCrypt::isContainer(entry.name))
+        entry.icon = "veracrypt";
+    else if (type.startsWith("image/"))
         entry.icon = "image";
     else if (type.startsWith("audio/"))
         entry.icon = "audio";
@@ -304,6 +307,8 @@ static void describe(Entry &entry, const QMimeDatabase &database, const QJsonObj
         entry.type = QObject::tr("Text Document");
     else if (entry.icon == "archive")
         entry.type = QObject::tr("%1 Archive").arg(Archives::suffix(entry.name).mid(1).toUpper());
+    else if (entry.icon == "veracrypt")
+        entry.type = QObject::tr("VeraCrypt volume");
     else if (entry.icon == "app")
         entry.type = QObject::tr("Application");
     else if (entry.icon == "image")

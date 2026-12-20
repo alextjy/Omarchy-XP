@@ -1,4 +1,4 @@
-"""Install the directory and archive handlers for the duration of a Luna session."""
+"""Install the directory, archive and encrypted volume handlers for a Luna session."""
 import json
 import os
 from pathlib import Path
@@ -169,7 +169,7 @@ def associations(active, types, previous):
                 write(target, update(content, False, managed))
             record.unlink()
             return
-        # Upgrades can introduce new archive types. Reapply only the new
+        # Upgrades can introduce new file types. Reapply only the new
         # associations, even when a user has replaced an earlier default.
         if saved.get("applied"):
             known = set(mime_types(previous)) | set(managed)

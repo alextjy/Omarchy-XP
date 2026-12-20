@@ -38,6 +38,16 @@ struct Entry {
     bool operator==(const Entry &) const = default;
 };
 
+struct FileTotals {
+    qint64 bytes = 0;
+    qint64 largestFile = 0;
+    qint64 allocated = 0;
+    qint64 files = 0;
+    qint64 folders = 0;
+    QSize dimensions;
+};
+
+void measureFiles(QPromise<FileTotals> &job, const QList<Entry> &entries);
 QString prettySize(qint64 bytes);
 QString locationName(const QString &path);
 QJsonObject folderIcons();

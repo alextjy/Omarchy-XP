@@ -139,7 +139,9 @@ Explorer::Explorer(const QString &start, QWidget *parent)
     }
     navigate({path}, -1, selected);
     view()->setFocus();
-    if (!selected.isEmpty() && opensAsArchive(selected))
+    if (VeraCrypt::isContainer(selected) && QFileInfo(selected).isFile())
+        QTimer::singleShot(0, this, [this, selected] { manageVolumes(VeraCrypt::Action::Open, {selected}); });
+    else if (!selected.isEmpty() && opensAsArchive(selected))
         QTimer::singleShot(0, this, [this, selected] { showArchive(selected); });
 }
 
@@ -642,6 +644,8 @@ void Explorer::open(const QString &path) {
     }
     if (QFileInfo(path).isDir())
         navigate({path});
+    else if (VeraCrypt::isContainer(path) && QFileInfo(path).isFile())
+        manageVolumes(VeraCrypt::Action::Open, {path});
     else if (opensAsArchive(path))
         showArchive(path);
     else if (QFileInfo(path).isFile() && QMimeDatabase().mimeTypeForFile(path, QMimeDatabase::MatchExtension)
@@ -740,6 +744,12 @@ void Explorer::updateSelection() {
     archives->setEnabled(!busy);
     archives->setToolTip(change ? tr("Create Archive…") : tr("Archive Manager"));
     createArchiveAction->setEnabled(change);
+    veraCrypt->setEnabled(!busy);
+    volumeMenu->setEnabled(!busy);
+    addNewVolume->setEnabled(change);
+    addExistingVolume->setEnabled(change);
+    openVolume->setEnabled(!busy && !trash && entries.size() == 1
+                           && (entries.first().file.isFile() || entries.first().disk()));
     const bool canExtract = change && std::all_of(entries.begin(), entries.end(), [](const Entry &entry) {
         return entry.icon == "archive" && entry.file.isFile();
     });

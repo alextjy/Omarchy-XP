@@ -488,6 +488,7 @@ void Explorer::updatePlaces() {
     if (current.path == computer) {
         auto *disk = section(actions, tr("Disk Tasks"), collapsed);
         placeLink(disk, tr("Open this drive"), "drive", [this] { openSelected(); });
+        placeLink(disk, tr("VeraCrypt Control Panel"), "veracrypt", [this] { veraCrypt->trigger(); });
         placeLink(disk, tr("Analyze disk usage with DiskTree"), "drive", [this] { showDiskTree(analysisPath()); });
         placeLink(disk, tr("View drive properties"), "properties", [this] { properties(); });
     } else if (current.path == recycleBin) {

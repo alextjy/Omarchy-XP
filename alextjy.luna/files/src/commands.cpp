@@ -126,6 +126,10 @@ void Explorer::buildMenus() {
     newFolder->setToolTip(tr("New Folder") + " (Ctrl+Shift+N)");
     newMenu->addAction(newFolder);
     newMenu->addAction(command(tr("&Text Document"), "text", {}, [this] { create(false); }));
+    auto *newVolume = command(tr("VeraCrypt volume…"), "veracrypt", {}, [this] {
+        manageVolumes(VeraCrypt::Action::Create);
+    });
+    newMenu->addAction(newVolume);
     file->addAction(command(tr("New &Window"), "computer", QKeySequence::New, [this] { newWindow(current.path); }));
     file->addSeparator();
     file->addActions({openAction, quickView, restoreAction, emptyBinAction, shortcutAction, deleteAction, renameAction, propertyAction});
@@ -235,6 +239,28 @@ void Explorer::buildMenus() {
     connect(bookmarks, &QMenu::aboutToShow, this, [this, bookmarks] { favorites(bookmarks); });
     tools->addAction(search);
     tools->addActions({archives, createArchiveAction, extractHereAction, extractAction});
+    veraCrypt = command("VeraCrypt", "veracrypt", {}, [this] {
+        const auto items = selected();
+        const bool volume = current.folder() && items.size() == 1 && items.first().icon == "veracrypt";
+        manageVolumes(VeraCrypt::Action::Panel, volume ? selectedPaths() : QStringList());
+    });
+    veraCrypt->setToolTip(tr("VeraCrypt Control Panel"));
+    volumeMenu = tools->addMenu(art("veracrypt"), "VeraCrypt");
+    volumeMenu->setObjectName("volumeMenu");
+    volumeMenu->addAction(art("veracrypt"), tr("VeraCrypt Control Panel"), veraCrypt, &QAction::trigger);
+    volumeMenu->addAction(newVolume);
+    openVolume = command(tr("Mount and open with VeraCrypt…"), "opened", {}, [this] {
+        manageVolumes(VeraCrypt::Action::Open, selectedPaths());
+    });
+    volumeMenu->addAction(openVolume);
+    volumeMenu->addSeparator();
+    addNewVolume = command(tr("Add to new encrypted volume…"), "add", {}, [this] {
+        manageVolumes(VeraCrypt::Action::Create, selectedPaths());
+    });
+    addExistingVolume = command(tr("Add to existing encrypted volume…"), "copyto", {}, [this] {
+        manageVolumes(VeraCrypt::Action::Add, selectedPaths());
+    });
+    volumeMenu->addActions({addNewVolume, addExistingVolume});
     tools->addAction(compressAction);
     sendFiles = command("LocalSend", "networkdrive", {}, [this] {
         const auto paths = current.folder() ? selectedPaths() : QStringList{};
@@ -560,6 +586,8 @@ void Explorer::contextMenu(QAbstractItemView *source, const QPoint &point) {
                 menu.addAction(tr("Open &With…"), this, [this, entry] { openWith(entry.path()); });
             if ((entry.disk() || entry.file.isDir()) && selected().size() == 1)
                 menu.addActions({diskTree, moleMenuEntry()});
+            if (current.folder() || entry.disk())
+                menu.addMenu(volumeMenu);
             if (current.searching())
                 menu.addAction(tr("Open Containing Folder"), this, [this, entry] {
                     navigate({entry.file.path()}, -1, entry.path());
@@ -620,6 +648,8 @@ void Explorer::contextMenu(QAbstractItemView *source, const QPoint &point) {
         menu.addSeparator();
         if (trash)
             menu.addAction(emptyBinAction);
+        else
+            menu.addMenu(volumeMenu);
         if (current.folder()) {
             menu.addActions({diskTree, moleMenuEntry()});
             menu.addSeparator();
@@ -733,15 +763,51 @@ void Explorer::copyTo(bool moving) {
         transfer(selectedPaths(), input->text(), moving ? Action::Move : Action::Copy);
 }
 
-void Explorer::transfer(const QStringList &paths, const QString &target, Action action) {
+int Explorer::runVeraCrypt(VeraCrypt::Action action, const QString &folder, const QStringList &paths) {
+    auto target = VeraCrypt::show(nullptr, action, folder, paths);
+    if (target.folder.isEmpty())
+        return 0;
+    auto *window = new Explorer(target.folder);
+    window->setAttribute(Qt::WA_DeleteOnClose);
+    window->show();
+    window->useVolume(target);
+    target.directory.reset();
+    return QApplication::exec();
+}
+
+void Explorer::manageVolumes(VeraCrypt::Action action, const QStringList &paths) {
+    if (busy)
+        return;
+    const auto folder = current.folder() ? current.path : QDir::homePath();
+    useVolume(VeraCrypt::show(this, action, folder, paths));
+    updateDrives();
+}
+
+void Explorer::useVolume(const VeraCrypt::Destination &target) {
+    if (target.folder.isEmpty())
+        return;
+    if (current.path != target.folder || current.searching())
+        navigate({target.folder});
+    if (!target.sources.isEmpty())
+        transfer(target.sources, target.folder, Action::Copy, &target);
+}
+
+void Explorer::transfer(const QStringList &paths, const QString &target, Action action,
+                        const VeraCrypt::Destination *volume) {
     if (!QFileInfo(target).isDir()) {
         warning(tr("Invalid destination."));
         return;
     }
     QList<Change> changes;
     QStringList reserved;
-    for (const auto &path : paths) {
+    for (qsizetype index = 0; index < paths.size(); ++index) {
+        const auto &path = paths.at(index);
         const QFileInfo source(path);
+        const auto expected = volume ? volume->identities.at(index) : QByteArray();
+        if (volume && (expected.isEmpty() || expected != Files::identity(path))) {
+            warning(tr("This item has changed since the operation."));
+            return;
+        }
         QByteArray replacement;
         QString dest = QDir(target).filePath(source.fileName());
         if (action == Action::Link)
@@ -756,7 +822,7 @@ void Explorer::transfer(const QStringList &paths, const QString &target, Action 
             auto *skip = box.addButton(tr("Skip"), QMessageBox::ActionRole);
             QPushButton *replace = nullptr;
             const auto original = Files::identity(dest);
-            if (!original.isEmpty() && !reserved.contains(dest) && !QFileInfo(dest).isDir() && !source.isDir()
+            if (!volume && !original.isEmpty() && !reserved.contains(dest) && !QFileInfo(dest).isDir() && !source.isDir()
                 && original != Files::identity(path))
                 replace = box.addButton(tr("Replace"), QMessageBox::DestructiveRole);
             box.setDefaultButton(both);
@@ -774,7 +840,9 @@ void Explorer::transfer(const QStringList &paths, const QString &target, Action 
             dest = Files::availableName(dest, reserved);
         }
         reserved.append(dest);
-        changes.append({action, path, dest, {}, replacement});
+        changes.append({action, path, dest, expected, replacement});
+        if (volume)
+            changes.last().directory = volume->directory;
     }
     perform(changes);
 }
@@ -955,15 +1023,6 @@ void Explorer::properties() {
     showFileProperties(this, entries);
 }
 
-namespace {
-struct FileTotals {
-    qint64 bytes = 0;
-    qint64 allocated = 0;
-    qint64 files = 0;
-    qint64 folders = 0;
-    QSize dimensions;
-};
-
 void measureFiles(QPromise<FileTotals> &job, const QList<Entry> &entries) {
     FileTotals totals;
     QSet<QPair<quint64, quint64>> links;
@@ -981,6 +1040,7 @@ void measureFiles(QPromise<FileTotals> &job, const QList<Entry> &entries) {
         if (!S_ISREG(info.st_mode) && !S_ISLNK(info.st_mode))
             return;
         totals.bytes += info.st_size;
+        totals.largestFile = std::max<qint64>(totals.largestFile, info.st_size);
         // Each hard link is a separate name, but shares its disk blocks.
         if (info.st_nlink > 1) {
             const QPair<quint64, quint64> key{info.st_dev, info.st_ino};
@@ -1018,12 +1078,11 @@ void measureFiles(QPromise<FileTotals> &job, const QList<Entry> &entries) {
     job.addResult(totals);
 }
 
-QString exactSize(qint64 bytes) {
+static QString exactSize(qint64 bytes) {
     if (bytes < 1024)
         return prettySize(bytes);
     const auto text = bytes == 1 ? QObject::tr("%1 (%2 byte)") : QObject::tr("%1 (%2 bytes)");
     return text.arg(prettySize(bytes), QLocale().toString(bytes));
-}
 }
 
 void showFileProperties(QWidget *parent, const QList<Entry> &entries) {

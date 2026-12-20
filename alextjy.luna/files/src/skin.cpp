@@ -338,6 +338,8 @@ QWidget *scrollPage(QWidget *content) {
 }
 
 QIcon art(const QString &name) {
+    if (name == "veracrypt")
+        return QIcon::fromTheme("veracrypt", art("drive"));
     static QHash<QString, QIcon> icons;
     if (!icons.contains(name)) {
         QIcon icon(":/art/" + name + ".png");

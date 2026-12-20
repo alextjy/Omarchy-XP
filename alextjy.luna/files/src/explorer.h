@@ -4,6 +4,7 @@
 #include "addressedit.h"
 #include "scanjob.h"
 #include "skin.h"
+#include "veracrypt.h"
 #include <QActionGroup>
 #include <QCheckBox>
 #include <QComboBox>
@@ -46,6 +47,7 @@ public:
     ~Explorer() override;
     void showFolders() { setPane(Folders); }
     void reveal(const QStringList &paths, bool showProperties);
+    static int runVeraCrypt(VeraCrypt::Action action, const QString &folder, const QStringList &paths = {});
 
 protected:
     bool eventFilter(QObject *object, QEvent *event) override;
@@ -113,6 +115,8 @@ private:
     void applyScan(QList<Entry> rows, bool navigating, Catalog::Order order);
     void select(const QStringList &paths, const QString &focus = {});
     void open(const QString &path);
+    void manageVolumes(VeraCrypt::Action action, const QStringList &paths = {});
+    void useVolume(const VeraCrypt::Destination &target);
     void showArchive(const QString &path);
     void createArchive(const QString &quickFormat = {});
     void extractArchives(bool here);
@@ -141,7 +145,8 @@ private:
     void copy(bool cut);
     void paste(bool link = false);
     void copyTo(bool moving);
-    void transfer(const QStringList &paths, const QString &target, Files::Action action);
+    void transfer(const QStringList &paths, const QString &target, Files::Action action,
+                  const VeraCrypt::Destination *volume = nullptr);
     void perform(const QList<Files::Change> &changes, bool undoing = false,
                  std::function<void()> finished = {});
     void undo();
@@ -225,6 +230,11 @@ private:
     QAction *quickView;
     QAction *sendFiles;
     QAction *manageSync;
+    QAction *veraCrypt;
+    QMenu *volumeMenu;
+    QAction *addNewVolume;
+    QAction *addExistingVolume;
+    QAction *openVolume;
     QAction *diskTree;
     QAction *mole;
     QMenu *moleMenu;

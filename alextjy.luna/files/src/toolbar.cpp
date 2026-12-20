@@ -186,7 +186,7 @@ void Explorer::buildToolbar(QVBoxLayout *layout) {
     tools->addLayout(commands);
     const QList<QPair<QString, QAction *>> actions{
         {"archives", archives}, {"localSend", sendFiles}, {"syncthing", manageSync},
-        {"diskTree", diskTree}, {"mole", mole}};
+        {"diskTree", diskTree}, {"mole", mole}, {"veracrypt", veraCrypt}};
     auto order = settings.value("toolOrder").toStringList();
     QMap<QString, QAction *> available;
     for (const auto &[id, action] : actions) {
@@ -221,7 +221,7 @@ void Explorer::fitToolbar() {
             if (actions.contains(button->defaultAction()))
                 button->setToolButtonStyle(value);
     };
-    const QList<QAction *> extras{archives, sendFiles, manageSync, diskTree, mole};
+    const QList<QAction *> extras{archives, sendFiles, manageSync, diskTree, mole, veraCrypt};
     const QList<QAction *> navigation{folders, search, viewMenu->menuAction()};
     style(extras, Qt::ToolButtonTextBesideIcon);
     style(navigation, Qt::ToolButtonTextBesideIcon);

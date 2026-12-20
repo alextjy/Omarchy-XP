@@ -73,6 +73,7 @@
 | `reorderbuttons.cpp`、`commands.cpp` | 按下 → 越阈值 → 插入预览 → 重排或取消。保存收藏前核对外部列表，避免覆盖另一窗口的调整。 |
 | `scanjob.h`、`explorer.cpp`、`catalog.cpp` | 浏览或搜索 → 增量进度 → 结果、取消或替换。新的扫描接管界面，旧回调失效。编辑和文件操作期间推迟刷新。筛选、排序和各视图共享选择。 |
 | `commands.cpp`、`operations.cpp`、`fileprogress.cpp` | 剪贴板、拖放或命令 → 核对目标 → 处理冲突 → 运行、暂停、取消或完成。部分完成也记录撤销项。位置版本和文件身份约束异步回写、替换、回收和撤销。 |
+| `veracrypt_panel.cpp`、`veracrypt.cpp` | 桌面、资源管理器与 `--veracrypt` 共用控制面板。查询挂载列表（8 秒超时）→ 选择已有卷或在同目录暂存新卷 → VeraCrypt 交互 → 重新查询。新卷按大小核验后独占发布，失败或取消清理暂存。核对挂载点、设备与写权限后打开或复制，复制期间持有目录描述符并复查源文件身份。 |
 | `app_properties.cpp`、`desktop.cpp` | 解析启动器、包和位置，目录属性异步累计。回收站支持恢复和永久删除，清空前确认并复核对象。 |
 | `archive_dialog.cpp`、`archives.cpp`、`seven.cpp` | 配置与校验 → 列表或密码重试 → 树加载 → 创建、编辑、解压或测试 → 校验、发布或回滚。冲突、取消、分卷和源文件变化各有退出路径。 |
 | `preview.cpp`、`pictures.cpp`、`documents.cpp`、`skin.cpp` | 缩略图、快速查看和图片解码按当前选择发布，过期结果丢弃。播放、暂停、定位、幻灯片、缩放和旋转随目标变化复位。 |

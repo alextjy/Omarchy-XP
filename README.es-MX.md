@@ -48,6 +48,13 @@ Haz doble clic en **Mi PC** para ver tus favoritos y unidades. Abre una pestaña
 
 ![Mi PC con dos pestañas, un filtro de archivos WebP y una tira de imágenes](alextjy.luna/files/preview.png)
 
+## Funciones en desarrollo
+
+- En **Actualizaciones de Omarchy XP** podrás buscar nuevas versiones del tema. Solo se instalarán automáticamente si activas esa opción.
+- En **Mi PC** podrás ver hasta cuatro carpetas a la vez en paneles separados, conectarte a servidores FTP, SFTP y WebDAV y acceder a S3 mediante `rclone`.
+- Con **Esquinas activas** podrás ejecutar una acción al dejar el puntero un momento en una esquina de la pantalla.
+- El **Calendario** te permitirá consultar las fechas del calendario lunar chino y suscribirte a los días festivos de una o varias regiones desde Google Calendar o con un enlace de iCalendar.
+
 ## Actualizar, volver a la versión anterior o desinstalar
 
 | Acción | Comando |

@@ -34,6 +34,12 @@ O Luna usa a tradução brasileira para `pt-BR` e a de Portugal para as demais v
 
 ![Configurações do tema em inglês com opções de papel de parede, organização dos ícones e idioma](docs/media/settings-en.png)
 
+## Prévia dos gestos
+
+Em **Ações de toque**, selecione **Adicionar regra** para ver a sequência de teclas ou o gesto no mouse ou touchpad. Clique em **Repetir** para assistir de novo. Cada gesto da barra de título e da barra de tarefas também tem uma animação. [Ver a demonstração](docs/media/gestures-en.webp)
+
+![Deslizar três dedos para a direita para ir para a próxima aba](docs/media/touch-pt-BR.png)
+
 Mantenha **Super** pressionada e pressione **Tab** para visualizar as janelas. Solte **Super** para ativar a janela escolhida. Para dividir a tela, arraste uma janela pela barra de título até a borda e solte quando a área sombreada tiver o tamanho desejado. [Janelas e gestos](docs/guide.en.md#windows-and-gestures)
 
 ## Monitorar recursos

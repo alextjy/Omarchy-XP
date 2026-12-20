@@ -38,6 +38,12 @@ Bahasa tampilan mengikuti Omarchy. Pilih **Ganti bahasaâ€¦** (**Change languageâ
 
 ![Halaman Desktop dengan pilihan latar belakang, pengaturan ikon, dan tombol untuk mengganti bahasa](docs/media/settings-en.png)
 
+## Pratinjau gestur
+
+Di **Tindakan sentuh**, pilih **Tambah aturan** untuk melihat urutan tombol keyboard, cara menggunakan mouse, atau gerakan jari pada touchpad. Pilih **Putar ulang** untuk melihatnya lagi. Setiap gestur pada bilah judul dan bilah tugas juga memiliki animasi. [Lihat demo](docs/media/gestures-en.webp)
+
+![Usap ke kanan dengan tiga jari untuk membuka tab berikutnya](docs/media/touch-id.png)
+
 ## Penampil Sumber Daya
 
 **Klik sekali** pada angka penggunaan sumber daya di sisi kanan bilah tugas untuk membuka **Penampil Sumber Daya**. Pilih **CPU**, **Memori**, atau **Jaringan** untuk melihat grafik selama 1, 5, atau 15 menit terakhir. Tekan **Ctrl+F** untuk mencari proses berdasarkan nama, PID, atau pengguna. Klik kanan angka di bilah tugas untuk memilih data yang ditampilkan. [Panduan pemantauan sumber daya](docs/guide.en.md#resource-monitor)

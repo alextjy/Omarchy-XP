@@ -40,6 +40,12 @@ Faites un clic droit sur le bureau et choisissez **Paramètres du thème Omarchy
 
 ![Paramètres du thème avec les fonds d’écran, les options d’animation sur batterie et la disposition des icônes](docs/media/settings-en.png)
 
+## Aperçu des gestes
+
+Dans **Actions tactiles**, sélectionnez **Ajouter une règle** pour voir les touches à presser ou le mouvement à faire avec la souris ou le pavé tactile. Cliquez sur **Rejouer** pour revoir le geste. Une animation accompagne aussi chaque geste de la barre de titre et de la barre des tâches. [Voir la démonstration](docs/media/gestures-en.webp)
+
+![Glisser trois doigts vers la droite pour passer à l’onglet suivant](docs/media/touch-fr.png)
+
 ## Fichiers et aperçus
 
 Double-cliquez sur **Poste de travail** pour accéder à vos lecteurs et favoris. Ouvrez un onglet avec **Ctrl+T** et filtrez les fichiers par nom avec **Ctrl+K**. Sélectionnez une image, un PDF ou une vidéo et appuyez sur **Space** pour afficher ou fermer l’aperçu.

@@ -38,6 +38,12 @@ El escritorio, la pantalla de bloqueo, el administrador de archivos y los comand
 
 ![Opciones de fondo de pantalla e iconos en la configuración del tema](docs/media/settings-en.png)
 
+## Vista previa de gestos
+
+En **Acciones táctiles**, elige **Agregar regla** para ver cómo se activa con el teclado, el mouse o el panel táctil. Selecciona **Repetir** para verla otra vez. Cada gesto de la barra de título y de la barra de tareas tiene su propia animación. [Ver la demostración](docs/media/gestures-en.webp)
+
+![Deslizar tres dedos a la derecha para pasar a la pestaña siguiente](docs/media/touch-es-MX.png)
+
 ## Visor de recursos
 
 Haz **un clic** en los indicadores junto al reloj para abrir el **Visor de recursos**. Selecciona un dispositivo para revisar su actividad o presiona **Ctrl+F** para buscar un proceso por nombre, PID o usuario. Puedes pausar las gráficas con **F5** mientras la barra de tareas sigue mostrando datos en vivo. [Monitor de recursos](docs/guide.en.md#resource-monitor)

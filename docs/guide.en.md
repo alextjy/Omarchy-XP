@@ -19,7 +19,7 @@ Use an unlocked Omarchy 4.x session with Omarchy Shell. The [desktop preview](me
 
 ## Install options
 
-The download script needs curl and Python 3.11 or later. For the default install, follow the [one-line instructions](../README.en.md#install). To inspect the installer before running it or select specific options, download the script in a terminal as your regular user.
+The download script needs curl and Python 3.11 or later. To use a published release, expand **Install a published build from GitHub Releases** under [Install](../README.en.md#install). To inspect the installer before running it or select specific options, download the script in a terminal as your regular user.
 
 ```bash
 curl -fsSLo install.sh https://raw.githubusercontent.com/alextjy/Omarchy-XP/main/install.sh
@@ -131,7 +131,7 @@ Right-click the title bar and press P, then select a position using the number p
 
 Slide back to the starting point, pause for 800 ms or press Esc to cancel. Under **Title bar gestures** and **Taskbar gestures**, hover over a gesture, focus its drop-down or tap its diagram to replay the motion.
 
-For custom gestures, open **Touch and input → Touch actions** and add or select a rule. The preview shows you which keys to hold and how to press the main key, use the mouse or move your fingers. Choose **Replay** to watch again. Swipe labels and arrows follow the physical direction of movement, including when **Reverse swipe direction** is on. Turning off system animations leaves a still diagram. Optionally specify an app and save the rule. App-specific rules take priority. Ctrl+Z restores the last deleted rule.
+For custom gestures, open **Touch and input → Touch actions** and add or select a rule. The preview shows you which keys to hold and how to press the main key, use the mouse or move your fingers. Choose **Replay** to watch again. Swipe labels and arrows follow the physical direction of movement, including when **Reverse swipe direction** is on. Turning off system animations leaves a still diagram. Optionally specify an app and save the rule. App-specific rules take priority. Ctrl+Z restores the last deleted rule. [Watch the rule, title bar and taskbar previews](media/gestures-en.webp)
 
 ## Files and archives
 

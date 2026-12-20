@@ -28,7 +28,7 @@ Loader {
     // Keep the native long-entry behaviour with the smaller XP field.
     FontMetrics {
         id: dots
-        font.family: Qt.fontFamilies().includes("Arial") ? "Arial" : "Liberation Sans"
+        font.family: skin.item?.fonts.family ?? Style.font.family
         font.pixelSize: skin.px(20)
         font.letterSpacing: skin.px(1)
     }

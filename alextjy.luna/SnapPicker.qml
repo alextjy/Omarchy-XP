@@ -1,0 +1,107 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import qs.Commons
+
+Rectangle {
+    id: picker
+    required property var rows
+    required property string caption
+    required property bool showShortcuts
+    property int current: -1
+    readonly property bool hovered: hover.hovered
+    signal picked(string action)
+
+    color: "white"
+    border.color: "#aca899"
+    Accessible.role: Accessible.PopupMenu
+    Accessible.name: caption
+
+    function choose(index) {
+        const row = rows[index]
+        if (row && !row.disabled) picked(row.id)
+    }
+
+    function handleKey(event) {
+        const key = event.key
+        const digit = rows.findIndex(row => row.accelerator === event.text)
+        if (digit >= 0) choose(digit)
+        else if ([Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space].includes(key)) choose(current)
+        else if (key === Qt.Key_Home) current = 0
+        else if (key === Qt.Key_End) current = rows.length - 1
+        else {
+            const step = ({
+                [Qt.Key_Left]: -1, [Qt.Key_Right]: 1, [Qt.Key_Up]: -3, [Qt.Key_Down]: 3,
+                [Qt.Key_Tab]: 1, [Qt.Key_Backtab]: -1
+            })[key]
+            if (!step) return false
+            current = current < 0 ? (step > 0 ? 0 : rows.length - 1) : (current + step + rows.length) % rows.length
+        }
+        return true
+    }
+
+    HoverHandler { id: hover; blocking: false }
+    MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons }
+    Grid {
+        id: cells
+        x: Style.space(4)
+        y: x
+        columns: 3
+        Repeater {
+            model: picker.rows
+            delegate: Rectangle {
+                id: cell
+                required property int index
+                required property var modelData
+                readonly property bool active: picker.current === index
+                width: Math.floor((picker.width - 2 * cells.x) / 3)
+                height: Math.floor((picker.height - 2 * cells.y - label.height) / 3)
+                color: button.pressed ? "#164b94" : active ? "#316ac5" : "white"
+                enabled: !modelData.disabled
+                Accessible.role: Accessible.MenuItem
+                Accessible.name: modelData.label
+                Accessible.focused: picker.showShortcuts && active
+                Accessible.onPressAction: picker.choose(index)
+                Row {
+                    anchors.centerIn: parent
+                    spacing: Style.space(4)
+                    Image {
+                        source: "frame/gesture-buttons.png"
+                        sourceClipRect: Qt.rect(cell.modelData.snapIcon * 21, 0, 21, 21)
+                        width: Math.max(1, Math.min(Style.space(21), cell.height - 2, cell.width - hint.width - parent.spacing))
+                        height: width
+                    }
+                    Text {
+                        id: hint
+                        anchors.verticalCenter: parent.verticalCenter
+                        color: cell.active ? "white" : "#555555"
+                        text: picker.showShortcuts ? cell.modelData.hint : ""
+                        font.family: Style.font.family
+                        font.pixelSize: Style.font.body
+                    }
+                }
+                MouseArea {
+                    id: button
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    onEntered: picker.current = cell.index
+                    onPositionChanged: if (containsMouse) picker.current = cell.index
+                    onExited: if (cell.active) picker.current = -1
+                    onClicked: picker.choose(cell.index)
+                }
+            }
+        }
+    }
+    Text {
+        id: label
+        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: cells.x }
+        height: Style.space(23)
+        horizontalAlignment: Text.AlignHCenter
+        verticalAlignment: Text.AlignVCenter
+        text: picker.rows[picker.current]?.label ?? picker.caption
+        textFormat: Text.PlainText
+        font.family: Style.font.family
+        font.pixelSize: Style.font.body
+        elide: Text.ElideRight
+        color: "black"
+    }
+}

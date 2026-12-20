@@ -6,6 +6,8 @@ var intervals = [500, 1000, 2000, 5000]
 var memoryModes = ["percent", "used", "available"]
 var graphs = ["none", "bars", "plot"]
 var historyLength = 60
+var amber = "#955000"
+var red = "#af221a"
 var symbols = {
     upload: "↑", download: "↓", cpu: "CPU", temperature: "CPU",
     disk: "I/O", gpu: "GPU", gpuTemperature: "GPU"
@@ -51,6 +53,56 @@ function percentage(id) {
     return ["cpu", "memory", "swap", "disk", "gpu", "battery", "user", "system", "pressure"].includes(id)
 }
 
+// Percent scales describe utilization, never battery charge or a transfer rate.
+function loadColor(id, value) {
+    if (!Number.isFinite(value)) return ""
+    if (id === "temperature" || id === "gpuTemperature")
+        return value >= 90 ? red : value >= 80 ? amber : ""
+    if (!["cpu", "memory", "swap", "disk", "gpu"].includes(id)) return ""
+    return value >= 90 ? red : value >= 70 ? amber : ""
+}
+
+// A busy thread can be only a few percent of a many-core machine. Color
+// by core equivalents while keeping the displayed percentage system-wide.
+function processColor(id, value, cores, memoryTotal) {
+    if (!Number.isFinite(value)) return ""
+    if (id === "cpu") {
+        const core = value * Math.max(1, cores)
+        return core >= 90 ? red : core >= 50 ? amber : ""
+    }
+    if (id === "memory" && memoryTotal > 0) {
+        const share = value / memoryTotal
+        return share >= 0.15 ? red : share >= 0.05 ? amber : ""
+    }
+    if (id === "read" || id === "write")
+        return value >= 100 * 1024 * 1024 ? red : value >= 10 * 1024 * 1024 ? amber : ""
+    return ""
+}
+
+function summary(values) {
+    let count = 0
+    let total = 0
+    let peak = 0
+    for (const value of values) {
+        if (!Number.isFinite(value)) continue
+        total += value
+        count++
+        peak = Math.max(peak, value)
+    }
+    return count ? {average: total / count, peak} : {}
+}
+
+function sampleAt(samples, time, interval) {
+    let left = 0, right = samples.length
+    while (left < right) {
+        const middle = Math.floor((left + right) / 2)
+        if (samples[middle].time < time) left = middle + 1
+        else right = middle
+    }
+    if (left && (!samples[left] || time - samples[left - 1].time < samples[left].time - time)) --left
+    return samples[left] && Math.abs(samples[left].time - time) <= interval * 1.25 ? left : -1
+}
+
 function graphValue(id, sample, memoryMode) {
     if (id === "memory" && memoryMode === "available" && Number.isFinite(sample.memory))
         return 100 - sample.memory
@@ -58,7 +110,7 @@ function graphValue(id, sample, memoryMode) {
 }
 
 function series(id, history, adapter, memoryMode) {
-    if (id === "upload" || id === "download") return history.map(sample => sample.links[adapter]?.[id])
+    if (id === "upload" || id === "download") return history.map(sample => sample.links?.[adapter]?.[id])
     return history.map(sample => graphValue(id, sample, memoryMode))
 }
 
@@ -93,10 +145,39 @@ function processId(row) {
     return row.members ? row.user + "/" + row.name : row.pid + ":" + row.start
 }
 
-function processRows(processes, query, grouped, column, descending) {
+// Resolve both from one snapshot. Looking up the old row index in a newly
+// sorted table can briefly switch the inspector to an unrelated process.
+function processSelection(rows, identity) {
+    const index = identity ? rows.findIndex(row => processId(row) === identity) : -1
+    return {index, row: rows[index] ?? null}
+}
+
+var processWidths = {pid: 62, count: 62, cpu: 67, memory: 85, threads: 70, user: 86, read: 89, write: 89, seconds: 92}
+
+// Preserve the sorted column when opening the inspector takes space away.
+function processColumns(width, disk, grouped, sorted) {
+    const order = ["cpu", "memory", "threads", "seconds", "user", "read", "write"]
+    const priority = disk ? ["read", "write", "cpu", "memory", "threads", "user", "seconds"]
+        : ["cpu", "memory", "threads", "user", "read", "write", "seconds"]
+    const chosen = new Set()
+    let remaining = width - 114 - processWidths.pid
+    for (const key of [sorted, ...priority]) {
+        if (!order.includes(key) || chosen.has(key) || processWidths[key] > remaining) continue
+        chosen.add(key)
+        remaining -= processWidths[key]
+    }
+    return ["name", grouped ? "count" : "pid", ...order.filter(key => chosen.has(key))]
+}
+
+function processRows(processes, query, grouped, column, descending, scope = "all") {
     const search = query.trim().toLowerCase()
-    let rows = processes.filter(row => !search || String(row.pid).includes(search)
-        || row.name.toLowerCase().includes(search) || row.user.toLowerCase().includes(search))
+    let rows = processes.filter(row => {
+        if (scope === "mine" && !row.mine) return false
+        if (scope === "others" && row.mine) return false
+        if (scope === "active" && !(row.cpu > 0 || row.read > 0 || row.write > 0)) return false
+        return !search || String(row.pid).includes(search)
+            || row.name.toLowerCase().includes(search) || row.user.toLowerCase().includes(search)
+    })
     if (grouped) {
         const groups = new Map()
         for (const row of rows) {
@@ -107,7 +188,7 @@ function processRows(processes, query, grouped, column, descending) {
                 groups.set(key, group)
             }
             group.members.push(row)
-            for (const field of ["threads", "cpu", "memory", "read", "write"]) {
+            for (const field of ["threads", "cpu", "seconds", "memory", "virtual", "read", "write", "readBytes", "writeBytes"]) {
                 if (Number.isFinite(row[field])) group[field] = (group[field] ?? 0) + row[field]
             }
             group.count = group.members.length

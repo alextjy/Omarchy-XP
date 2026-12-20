@@ -9,6 +9,7 @@
 #include <QDialog>
 #include <QDropEvent>
 #include <QFile>
+#include <QFontDatabase>
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QMimeData>
@@ -16,7 +17,9 @@
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QSaveFile>
+#include <QSplitter>
 #include <QTemporaryDir>
+#include <QTextLayout>
 #include <QToolButton>
 #include <QtTest>
 
@@ -318,6 +321,312 @@ private slots:
         QTest::keyClick(icons, Qt::Key_Z, Qt::ControlModifier);
         QTRY_VERIFY(!QFile::exists(other + "/sample.txt"));
         QVERIFY(QFileInfo::exists(root + "/sample.txt"));
+    }
+
+    void paneLayouts() {
+        const auto root = sandbox.filePath("panes");
+        const auto child = root + "/Design & art";
+        QVERIFY(QDir().mkpath(child));
+        save(root + "/first.txt", "first");
+        save(child + "/second.txt", "second");
+        Explorer window(root);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        auto *address = window.findChild<AddressEdit *>();
+        auto *filter = window.findChild<QLineEdit *>("filter");
+        auto *button = window.findChild<QToolButton *>("layoutButton");
+        QVERIFY(button && button->isVisible());
+        const auto choose = [button](QSize grid) {
+            for (auto *action : button->defaultAction()->menu()->actions()) {
+                if (action->data().toSize() == grid) {
+                    action->trigger();
+                    return;
+                }
+            }
+            QFAIL("Layout is missing");
+        };
+        auto *first = window.findChild<IconView *>();
+        QTRY_COMPARE(first->model()->rowCount(), 2);
+        choose({2, 1});
+        auto panes = window.findChildren<IconView *>();
+        QCOMPARE(panes.size(), 2);
+        panes.removeOne(first);
+        auto *second = panes.first();
+        QVERIFY(first != second && first->model() != second->model());
+        QTRY_COMPARE(second->model()->rowCount(), 2);
+        filter->setText("first");
+        first->setCurrentIndex(first->model()->index(0, 0));
+        QTest::keyClick(first, Qt::Key_F6);
+        QTRY_VERIFY(second->hasFocus());
+        QVERIFY(filter->text().isEmpty());
+        auto *right = qobject_cast<Catalog *>(second->model());
+        second->setCurrentIndex(right->find(child));
+        QTest::keyClick(second, Qt::Key_Return);
+        QTRY_COMPARE(address->text(), child);
+        QTRY_COMPARE(right->rowCount(), 1);
+        QCOMPARE(first->currentIndex().data().toString(), "first.txt");
+        QTest::mouseMove(first->viewport(), {10, 10});
+        QCOMPARE(address->text(), child);
+        QTest::mouseClick(first->viewport(), Qt::LeftButton, {}, {10, 10});
+        QCOMPARE(address->text(), root);
+        QCOMPARE(filter->text(), "first");
+        QTest::keyClick(first, Qt::Key_F6, Qt::ShiftModifier);
+        QCOMPARE(address->text(), child);
+        for (auto *action : window.findChildren<QAction *>())
+            if (action->text() == "&Details")
+                action->trigger();
+        QVERIFY(first->isVisible() && !second->isVisible());
+        choose({2, 2});
+        QCOMPARE(window.findChildren<Catalog *>().size(), 4);
+        snapshot(window, "panes");
+        const auto rowSplitter = [&window]() -> QSplitter * {
+            for (auto *split : window.findChildren<QSplitter *>())
+                if (split->orientation() == Qt::Vertical)
+                    return split;
+            return nullptr;
+        };
+        QVERIFY(rowSplitter());
+        rowSplitter()->setSizes({180, 320});
+        QTest::keyClick(window.focusWidget(), Qt::Key_T, Qt::ControlModifier);
+        QTRY_COMPARE(window.findChildren<Catalog *>().size(), 1);
+        QCOMPARE(address->text(), child);
+        QTest::keyClick(window.focusWidget(), Qt::Key_W, Qt::ControlModifier);
+        QTRY_COMPARE(window.findChildren<Catalog *>().size(), 4);
+        QVERIFY(rowSplitter());
+        QTRY_VERIFY(rowSplitter()->sizes().first() < rowSplitter()->sizes().last());
+        QCOMPARE(address->text(), child);
+        QVERIFY(qobject_cast<QTreeView *>(window.focusWidget()));
+        QTest::keyClick(window.focusWidget(), Qt::Key_Left, Qt::AltModifier);
+        QCOMPARE(address->text(), root);
+        QTest::keyClick(window.focusWidget(), Qt::Key_Right, Qt::AltModifier);
+        QCOMPARE(address->text(), child);
+        QTest::keyClick(window.focusWidget(), Qt::Key_F6, Qt::ShiftModifier);
+        QCOMPARE(filter->text(), "first");
+        QTRY_COMPARE(first->currentIndex().data().toString(), "first.txt");
+        QTest::keyClick(first, Qt::Key_F6);
+        for (QSize grid : {QSize(1, 4), QSize(1, 3), QSize(1, 2), QSize(3, 1), QSize(4, 1), QSize(1, 1)}) {
+            choose(grid);
+            const auto areas = window.findChildren<QWidget *>("fileArea");
+            QCOMPARE(areas.size(), grid.width() * grid.height());
+            QTRY_VERIFY(areas.last()->isVisible());
+            QSet<int> columns;
+            QSet<int> rows;
+            for (auto *area : areas) {
+                columns.insert(area->x());
+                rows.insert(area->y());
+            }
+            QCOMPARE(columns.size(), grid.width());
+            QCOMPARE(rows.size(), grid.height());
+            QCOMPARE(address->text(), child);
+        }
+        window.resize(480, 300);
+        choose({2, 2});
+        QTRY_VERIFY(window.rect().contains(button->mapTo(&window, button->rect().bottomRight())));
+        for (auto *area : window.findChildren<QWidget *>("fileArea")) {
+            QVERIFY(area->width() > 0);
+            QVERIFY(area->height() > 0);
+        }
+        snapshot(window, "panes-small");
+    }
+
+    void moveBetweenPanes() {
+        const auto root = sandbox.filePath("pane-drop");
+        const auto target = root + "/target";
+        QVERIFY(QDir().mkpath(target));
+        save(root + "/move.txt", "move");
+        Explorer window(root);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        auto *button = window.findChild<QToolButton *>("layoutButton");
+        for (auto *action : button->defaultAction()->menu()->actions())
+            if (action->data().toSize() == QSize(1, 2))
+                action->trigger();
+        auto views = window.findChildren<IconView *>();
+        QCOMPARE(views.size(), 2);
+        if (!views.first()->hasFocus())
+            views.swapItemsAt(0, 1);
+        QVERIFY(views.first()->hasFocus());
+        auto *from = qobject_cast<Catalog *>(views.first()->model());
+        auto *to = qobject_cast<Catalog *>(views.last()->model());
+        QTRY_COMPARE(from->rowCount(), 2);
+        QTRY_COMPARE(to->rowCount(), 2);
+        QTest::keyClick(views.first(), Qt::Key_F6);
+        views.last()->setCurrentIndex(to->find(target));
+        QTest::keyClick(views.last(), Qt::Key_Return);
+        QTRY_COMPARE(to->rowCount(), 0);
+        QTest::keyClick(views.last(), Qt::Key_F6);
+        views.first()->setCurrentIndex(from->find(root + "/move.txt"));
+        std::unique_ptr<QMimeData> data(from->mimeData(views.first()->selectionModel()->selectedIndexes()));
+        auto *area = views.last()->viewport();
+        const auto point = area->rect().center();
+        const auto actions = Qt::MoveAction | Qt::CopyAction;
+#if QT_VERSION >= QT_VERSION_CHECK(6, 12, 0)
+        QDragEnterEvent enter(QPointF(point), actions, data.get(), Qt::LeftButton, Qt::ShiftModifier);
+#else
+        QDragEnterEvent enter(point, actions, data.get(), Qt::LeftButton, Qt::ShiftModifier);
+#endif
+        QApplication::sendEvent(area, &enter);
+        QVERIFY(enter.isAccepted());
+        QDropEvent release(point, actions, data.get(), Qt::LeftButton, Qt::ShiftModifier);
+        QApplication::sendEvent(area, &release);
+        QVERIFY(release.isAccepted());
+        QCOMPARE(release.dropAction(), Qt::MoveAction);
+        QTRY_VERIFY(to->find(target + "/move.txt").isValid());
+        QTRY_VERIFY(!from->find(root + "/move.txt").isValid());
+        QVERIFY(!QFile::exists(root + "/move.txt"));
+        QCOMPARE(window.findChild<AddressEdit *>()->text(), root);
+        QTest::keyClick(views.first(), Qt::Key_F6);
+        QTest::keyClick(views.last(), Qt::Key_Z, Qt::ControlModifier);
+        QTRY_VERIFY(from->find(root + "/move.txt").isValid());
+        QTRY_COMPARE(to->rowCount(), 0);
+        QVERIFY(QFile::exists(root + "/move.txt"));
+    }
+
+    void remoteAddresses() {
+        QCOMPARE(RemoteDrives::serverUrl("sftp", "user@example.org:2222/files"),
+                 QUrl("sftp://user@example.org:2222/files"));
+        QCOMPARE(RemoteDrives::serverUrl("ftp", "ftp://[::1]/a b").path(), "/a b");
+        QCOMPARE(RemoteDrives::serverUrl("davs", "https://example.org/docs").scheme(), "davs");
+        QCOMPARE(RemoteDrives::serverUrl("dav", "http://example.org/docs").scheme(), "dav");
+        for (const auto &address : {"", "sftp://", "user:pass@example.org", "ftp://example.org",
+                                    "host/?query", "host/#fragment", "host/%00", "host:65536"})
+            QVERIFY(!RemoteDrives::serverUrl("sftp", address).isValid());
+        QVERIFY(!RemoteDrives::serverUrl("dav", "https://example.org").isValid());
+        QVERIFY(!RemoteDrives::serverUrl("file", "file:///tmp").isValid());
+    }
+
+    void rcloneOwnership() {
+        const auto runtime = QString("/run/user/123");
+        const auto mount = QByteArray("85 35 0:69 / /run/user/123/luna-rclone-abc123 rw shared:5 - fuse.rclone ");
+        const auto device = QByteArray("luna-rclone-abc123:team%20S3%3Abucket%2Fdocs rw\n");
+        const auto owned = mount + device;
+        const auto drives = RemoteDrives::rcloneDrives(owned, runtime);
+        QCOMPARE(drives.size(), 1);
+        QCOMPARE(drives.first().name, "team S3:bucket/docs");
+        QCOMPARE(drives.first().rcloneMountId, 85);
+        QVERIFY(RemoteDrives::rcloneDrives(mount + "user:bucket rw\n", runtime).isEmpty());
+        QVERIFY(RemoteDrives::rcloneDrives(mount + "luna-rclone-def456:other rw\n", runtime).isEmpty());
+        QVERIFY(RemoteDrives::rcloneDrives(owned, "/run/user/456").isEmpty());
+        const auto replacement = RemoteDrives::rcloneDrives("96" + owned.mid(2), runtime);
+        QCOMPARE(replacement.size(), 1);
+        QVERIFY(replacement.first() != drives.first());
+        const auto overlay = QByteArray("96 85 0:70 / /run/user/123/luna-rclone-abc123 rw - tmpfs tmpfs rw\n");
+        QVERIFY(RemoteDrives::rcloneDrives(owned + overlay, runtime).isEmpty());
+        QVERIFY(RemoteDrives::rcloneDrives(overlay + owned, runtime).isEmpty());
+    }
+
+    void networkDrives() {
+        const auto previous = qgetenv("XDG_RUNTIME_DIR");
+        const auto originalPath = qgetenv("PATH");
+        const auto restore = qScopeGuard([&] {
+            qputenv("PATH", originalPath);
+            if (previous.isNull())
+                qunsetenv("XDG_RUNTIME_DIR");
+            else
+                qputenv("XDG_RUNTIME_DIR", previous);
+        });
+        QTemporaryDir runtime;
+        QVERIFY(runtime.isValid());
+        qputenv("XDG_RUNTIME_DIR", runtime.path().toUtf8());
+        qputenv("PATH", runtime.path().toUtf8());
+        const auto folder = runtime.filePath("gvfs/sftp:host=example.org,user=alice");
+        QVERIFY(QDir().mkpath(folder));
+        save(folder + "/file.txt", "remote");
+        Explorer window(computer);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        auto find = [&window](const char *key, const QVariant &value) -> QToolButton * {
+            for (auto *button : window.findChildren<QToolButton *>())
+                if (button->property(key) == value)
+                    return button;
+            return nullptr;
+        };
+        QTRY_VERIFY(find("locationPath", folder));
+        auto *mounted = find("locationPath", folder);
+        QVERIFY(mounted->acceptDrops());
+        QCOMPARE(mounted->text(), "SFTP · alice@example.org");
+        mounted->click();
+        QTRY_COMPARE(window.findChild<AddressEdit *>()->text(), folder);
+        QCOMPARE(window.windowTitle(), "SFTP · alice@example.org");
+        QTRY_COMPARE(window.findChild<Catalog *>()->rowCount(), 1);
+        auto *button = find("text", "Connect to Server…");
+        QVERIFY(button && button->isVisible());
+        QTimer::singleShot(0, &window, [&] {
+            auto *dialog = window.findChild<QDialog *>("connectServer");
+            QVERIFY(dialog);
+            const auto close = qScopeGuard([dialog] { dialog->reject(); });
+            auto *protocol = dialog->findChild<QComboBox *>("protocol");
+            auto *address = dialog->findChild<QLineEdit *>("serverAddress");
+            auto *remote = dialog->findChild<QComboBox *>("remote");
+            auto *status = dialog->findChild<QLabel *>("connectionStatus");
+            auto *submit = dialog->findChild<QPushButton *>("connectButton");
+            address->setText(QString("sftp://alice:%1@example.org").arg("private"));
+            submit->click();
+            QVERIFY(status->text().contains("Check the server address"));
+            QVERIFY(!status->text().contains("private"));
+            protocol->setCurrentIndex(protocol->findData("rclone"));
+            QVERIFY(!submit->isEnabled());
+            QVERIFY(status->text().contains("Install rclone"));
+
+            const auto executable = runtime.filePath("rclone");
+            save(executable, R"(#!/bin/sh
+if [ "$1" = listremotes ]; then
+    echo "team S3:"
+    exit 0
+fi
+printf '%s\n' "$@" > "$XDG_RUNTIME_DIR/args"
+echo "mount failed" >&2
+exit 1
+)");
+            QVERIFY(QFile::setPermissions(executable, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+            protocol->setCurrentIndex(protocol->findData("ftp"));
+            protocol->setCurrentIndex(protocol->findData("rclone"));
+            QTRY_COMPARE(remote->currentText(), "team S3");
+            address->setText("bucket/工作 folder");
+            submit->click();
+            QTRY_COMPARE(status->text(), "mount failed");
+            QVERIFY(submit->isEnabled());
+            QFile args(runtime.filePath("args"));
+            QVERIFY(args.open(QIODevice::ReadOnly));
+            const auto lines = QString::fromUtf8(args.readAll()).trimmed().split('\n');
+            QCOMPARE(lines.first(), "mount");
+            QCOMPARE(lines.at(lines.size() - 2), "team S3:bucket/工作 folder");
+            QVERIFY(lines.last().startsWith(runtime.path() + "/luna-rclone-"));
+            const auto device = QFileInfo(lines.last()).fileName() + ":" + QUrl::toPercentEncoding(lines.at(lines.size() - 2));
+            QCOMPARE(lines.at(lines.indexOf("--devname") + 1), device);
+            QCOMPARE(lines.at(lines.indexOf("--vfs-write-back") + 1), "0s");
+            QVERIFY(!QFileInfo::exists(lines.last()));
+            save(executable, R"(#!/bin/sh
+printf '%s\n' "$@" > "$XDG_RUNTIME_DIR/pending"
+exec /usr/bin/sleep 15
+)");
+            submit->click();
+            QTRY_VERIFY(QFileInfo(runtime.filePath("pending")).size() > 0);
+            QVERIFY(!submit->isEnabled());
+        });
+        button->click();
+        QCOMPARE(window.findChild<AddressEdit *>()->text(), folder);
+        QVERIFY(QDir(runtime.path()).entryList({"luna-rclone-*"}, QDir::Dirs).isEmpty());
+        QVERIFY(QDir(runtime.path()).entryList({"luna-connect-*.lock"}, QDir::Files).isEmpty());
+
+        const auto foreign = runtime.filePath("luna-rclone-foreign");
+        QVERIFY(QDir().mkdir(foreign));
+        const auto unmountHelper = runtime.filePath("fusermount3");
+        save(unmountHelper, "#!/bin/sh\necho called > \"$XDG_RUNTIME_DIR/detached\"\n");
+        QVERIFY(QFile::setPermissions(unmountHelper, QFile::ReadOwner | QFile::ExeOwner));
+        QVERIFY(!RemoteDrives::disconnectDrive(&window, {foreign, "team S3:", 85}));
+        QVERIFY(!QFile::exists(runtime.filePath("detached")));
+        QVERIFY(QFileInfo(foreign).isDir());
+
+        const auto gio = runtime.filePath("gio");
+        save(gio, R"(#!/bin/sh
+printf '%s\n' "$@" > "$XDG_RUNTIME_DIR/unmount"
+)");
+        QVERIFY(QFile::setPermissions(gio, QFile::ReadOwner | QFile::ExeOwner));
+        QVERIFY(RemoteDrives::disconnectDrive(&window, RemoteDrives::mounted().first()));
+        QFile unmount(runtime.filePath("unmount"));
+        QVERIFY(unmount.open(QIODevice::ReadOnly));
+        QCOMPARE(QString::fromUtf8(unmount.readAll()), "mount\n-u\n" + folder + "\n");
     }
 
     void partialCutPaste() {
@@ -948,6 +1257,44 @@ private slots:
         QTRY_VERIFY(icons->visualRect(catalog->index(0, 0)).top() < 30);
     }
 
+    void scriptFonts() {
+        const auto locale = QLocale();
+        const auto restore = qScopeGuard([&] { QLocale::setDefault(locale); });
+        const struct {
+            QString code, family, text;
+        } samples[] = {
+            {"en", "Adwaita Sans", "My Computer"},
+            {"zh-CN", "Noto Sans CJK SC", "我的电脑"},
+            {"zh-TW", "Noto Sans CJK TC", "我的電腦"},
+            {"ar", "Noto Sans Arabic UI", "الإعدادات"},
+            {"ur", "Noto Sans Arabic UI", "میرا کمپیوٹر"},
+            {"bn", "Noto Sans Bengali UI", "আমার কম্পিউটার"},
+            {"hi", "Noto Sans Devanagari UI", "मेरा कंप्यूटर"},
+        };
+        for (const auto &sample : samples) {
+            QLocale::setDefault(QLocale(sample.code));
+            auto font = lunaFont(14);
+            QCOMPARE(font.pixelSize(), 14);
+            QCOMPARE(font.families().last(), QString("sans-serif"));
+            // Minimal CI images may have only DejaVu. Check actual shaping
+            // wherever the script's system fonts are available.
+            if (!QFontDatabase::hasFamily(sample.family))
+                continue;
+            QVERIFY2(font.families().contains(sample.family), qPrintable(sample.code));
+            for (bool bold : {false, true}) {
+                font.setBold(bold);
+                QTextLayout layout(sample.text + " 123", font);
+                layout.beginLayout();
+                layout.createLine();
+                layout.endLayout();
+                const auto runs = layout.glyphRuns();
+                QVERIFY(!runs.isEmpty());
+                for (const auto &run : runs)
+                    QVERIFY2(!run.glyphIndexes().contains(0), qPrintable(sample.code));
+            }
+        }
+    }
+
     void languageChangesBetweenWindows() {
         const auto path = sandbox.filePath("config/omarchy/language");
         QVERIFY(QDir().mkpath(QFileInfo(path).absolutePath()));
@@ -987,7 +1334,9 @@ private slots:
             }
             QTRY_COMPARE(locationName(computer), QString("我的電腦"));
             QCOMPARE(QLocale().territory(), QLocale::Taiwan);
-            QVERIFY(qApp->styleSheet().contains("Noto Sans CJK TC"));
+            QVERIFY(qApp->styleSheet().contains(qApp->font().family()));
+            if (QFontDatabase::hasFamily("Noto Sans CJK TC"))
+                QVERIFY(qApp->styleSheet().contains("Noto Sans CJK TC"));
             QCOMPARE(fileCount(2), QString("2 個檔案"));
             {
                 Explorer window(sandbox.path());
@@ -998,11 +1347,21 @@ private slots:
             }
             QVERIFY(QFile::remove(path));
             QTRY_COMPARE(locationName(computer), QString("My Computer"));
-            QCOMPARE(qApp->font().pixelSize(), 11);
+            QCOMPARE(qApp->font().pixelSize(), 13);
             QCOMPARE(fileCount(1), QString("1 file"));
             QCOMPARE(fileCount(0), QString("0 files"));
+            save(path, "pt-AO\n");
+            QTRY_COMPARE(locationName(computer), QString("O meu computador"));
+            save(path, "pt_BR.UTF-8\n");
+            QTRY_COMPARE(locationName(computer), QString("Meu computador"));
+            QCOMPARE(QLocale().territory(), QLocale::Brazil);
+            save(path, "es-419\n");
+            QTRY_COMPARE(locationName(computer), QString("Mi PC"));
+            save(path, "es_Latn_ES.UTF-8\n");
+            QTRY_COMPARE(QLocale().territory(), QLocale::Spain);
+            QCOMPARE(locationName(computer), QString("Mi PC"));
             save(path, "unknown\n");
-            QCOMPARE(locationName(computer), QString("My Computer"));
+            QTRY_COMPARE(locationName(computer), QString("My Computer"));
         }
         const auto overridePath = sandbox.filePath("override");
         save(overridePath, "zh-TW\n");

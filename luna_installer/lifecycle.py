@@ -7,6 +7,7 @@ from .boot import install_boot, plan_boot, uninstall_boot
 from .components import Components
 from .diagnostics import preflight
 from .legacy import adopt
+from .releases import verify_update
 
 
 def revert(desktop, journal, info):
@@ -44,6 +45,7 @@ def recover(desktop, installed, upgrade, *, desktop_only=False):
 
 
 def install(desktop, installed, upgrade, info, args):
+    verify_update(desktop, info)
     print(tr("Checking dependencies and storage…"), flush=True)
     preflight(desktop)
     paths = desktop.paths()
@@ -62,6 +64,7 @@ def install(desktop, installed, upgrade, info, args):
         desktop.preflight(paths, info)
         if run("omarchy-shell", "lock", "isLocked", capture=True).strip() != "false":
             raise RuntimeError(tr("Unlock the session before activating Luna."))
+        verify_update(desktop, info)
         print(tr("Activating and checking the desktop…"), flush=True)
         attempt = desktop.remember_desktop(journal, paths, info)
         desktop.activate(journal, attempt)

@@ -2,11 +2,15 @@ import QtQml
 import Quickshell.Io
 import qs.Commons
 import "WindowOptions.js" as WindowOptions
+import "HotCornerOptions.js" as HotCorners
 import "TouchOptions.js" as TouchOptions
 import "InputOptions.js" as InputOptions
+import "CalendarOptions.js" as CalendarOptions
+import "TouchpadOptions.js" as TouchpadOptions
 import "ResourceStats.js" as Resources
 
 FileView {
+    id: lunaSettings
     required property var strings
     property var values: ({})
     property bool ready: false
@@ -27,18 +31,26 @@ FileView {
     readonly property bool cableEdge: values.cableEdge === true
     readonly property bool hoverMenus: values.hoverMenus !== false
     readonly property bool autoHideTray: values.autoHideTray !== false
+    readonly property CalendarSubscription calendarSubscription: CalendarSubscription { primary: !!lunaSettings.path }
+    readonly property var calendar: CalendarOptions.normalize(values.calendar, calendarSubscription.url)
     readonly property var resourceOptions: Resources.normalize(values.resources)
     property var resourceSample: ({})
     readonly property string resourceAdapter: resourceOptions.adapter || resourceSample.adapter || ""
     readonly property var resourceData: Object.assign({}, resourceSample, resourceSample.links?.[resourceAdapter])
     readonly property var updateIntervals: [0, 15, 30, 60, 180, 360, 720, 1440]
     readonly property int updateInterval: updateIntervals.includes(values.updateInterval) ? values.updateInterval : 60
+    property QtObject themeUpdater
+    readonly property int themeUpdateMinutes: Number.isInteger(values.themeUpdateMinutes)
+        && values.themeUpdateMinutes >= 15 && values.themeUpdateMinutes <= 10080 ? values.themeUpdateMinutes : 0
+    readonly property bool themeAutoInstall: themeUpdateMinutes > 0 && values.themeAutoInstall === true
     readonly property string sortMode: values.sortMode ?? (values.sortByName ? "sort" : "")
     readonly property bool descending: values.descending === true
     readonly property var order: Array.isArray(values.order) ? values.order : []
     readonly property var positions: values.positions ?? {}
     readonly property var windows: WindowOptions.normalize(values.windows)
     readonly property string windowConfig: WindowOptions.luaTable(windows)
+    readonly property var hotCorners: HotCorners.normalize(values.hotCorners)
+    readonly property string hotCornerConfig: HotCorners.luaTable(hotCorners)
     readonly property bool touchEnabled: values.touchEnabled === true
     readonly property bool touchPreview: values.touchPreview !== false
     readonly property var touchRules: TouchOptions.normalize(values.touchRules)
@@ -60,6 +72,9 @@ FileView {
     readonly property bool inputConfiguring: !!inputEditor
     readonly property var inputSource: inputStatus.sources.find(source => source.value === inputStatus.current) ?? null
     readonly property string inputConfig: InputOptions.luaTable(inputOptions, inputStatus.sources)
+    property var touchpadStatus: null
+    readonly property var touchpad: TouchpadOptions.normalize(values.touchpad, touchpadStatus)
+    readonly property string touchpadConfig: TouchpadOptions.luaTable(touchpad)
 
     signal showCables()
     signal showResourceViewer()
@@ -78,6 +93,15 @@ FileView {
 
     function setInputOptions(changes) {
         return update({inputSources: Object.assign({}, values.inputSources, changes)})
+    }
+
+    function setCalendar(key, value) {
+        if (key === "url") return calendarSubscription.store(value)
+        return update({calendar: Object.assign({}, values.calendar, {[key]: value})})
+    }
+
+    function setTouchpad(key, value) {
+        return update({touchpad: TouchpadOptions.change(values.touchpad, key, value)})
     }
 
     function animateWallpaper(onBattery, charge) {

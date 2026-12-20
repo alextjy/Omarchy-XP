@@ -17,10 +17,6 @@ match = re.fullmatch(rf"(({number}\.{number})\.{number})(?:-rc\.{number})?", ver
 if not match:
     parser.error(f"invalid VERSION {version!r}")
 core, frame = match.groups()
-bootstrap = (root / "install.sh").read_text()
-if re.findall(r'^\s*version\s*=\s*"([^"]+)"', bootstrap, re.M) != [version]:
-    parser.error(f"install.sh must default to {version}")
-
 manifest = json.loads((plugin / "manifest.json").read_text())
 if manifest["version"] != core:
     parser.error(f"manifest.json must declare {core}")

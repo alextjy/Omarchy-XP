@@ -49,7 +49,7 @@ LunaFrame {
             color: title.captionColor
             text: title.text
             textFormat: Text.PlainText
-            font.family: Qt.fontFamilies().includes("Trebuchet MS") ? "Trebuchet MS" : Style.font.family
+            font.family: Style.font.family
             font.pixelSize: Style.font.title
             font.bold: true
             style: title.captionStyle

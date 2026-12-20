@@ -8,18 +8,20 @@ Item {
     required property var preferences
     property bool viewing: false
     property bool paused: false
+    property bool previewing: false
     readonly property bool detailed: viewing && !paused
-    readonly property bool gpu: preferences.resourceOptions.items.some(id => id === "gpu" || id === "gpuTemperature")
+    readonly property bool gpu: previewing || preferences.resourceOptions.items.some(id => id === "gpu" || id === "gpuTemperature")
+    readonly property string mode: detailed ? "viewer" : gpu ? "gpu" : "sample"
     property var history: []
     readonly property int interval: preferences.resourceOptions.interval
     onIntervalChanged: history = []
-    onDetailedChanged: if (detailed) Qt.callLater(sample)
-    property bool pending: false
+    onModeChanged: if (mode !== "sample") Qt.callLater(sample)
+    property string pendingMode: ""
 
     function sample() {
-        if (!worker.running || pending) return
-        pending = true
-        worker.write(detailed ? "viewer\n" : gpu ? "gpu\n" : "sample\n")
+        if (!worker.running || pendingMode) return
+        pendingMode = mode
+        worker.write(pendingMode + "\n")
     }
 
     function publish(reading) {
@@ -28,7 +30,6 @@ Item {
         if (detailed) reading.timeline = history.slice()
         else delete reading.details
         preferences.resourceSample = reading
-        if (detailed && !reading.details) Qt.callLater(sample)
     }
 
     Process {
@@ -39,13 +40,16 @@ Item {
         onStarted: sampler.sample()
         stdout: SplitParser {
             onRead: line => {
-                sampler.pending = false
+                const requested = sampler.pendingMode
+                sampler.pendingMode = ""
                 if (!Helper.readLine(line, "Luna resource monitor", sampler.publish))
                     sampler.preferences.resourceSample = {}
+                // A request already in flight can predate the hover or viewer opening.
+                if (requested !== sampler.mode && sampler.mode !== "sample") Qt.callLater(sampler.sample)
             }
         }
         onExited: {
-            sampler.pending = false
+            sampler.pendingMode = ""
             sampler.history = []
             sampler.preferences.resourceSample = {}
             retry.restart()

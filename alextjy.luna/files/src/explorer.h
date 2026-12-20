@@ -2,6 +2,7 @@
 
 #include "operations.h"
 #include "addressedit.h"
+#include "remotedrives.h"
 #include "scanjob.h"
 #include "skin.h"
 #include <QActionGroup>
@@ -23,6 +24,8 @@
 #include <optional>
 
 class Language;
+class QSplitter;
+class QToolButton;
 
 void playSound(const QString &name);
 bool emptyRecycleBin(QWidget *parent = nullptr);
@@ -43,7 +46,6 @@ class Explorer : public QWidget {
     Q_OBJECT
 public:
     explicit Explorer(const QString &start, QWidget *parent = nullptr);
-    ~Explorer() override;
     void showFolders() { setPane(Folders); }
     void reveal(const QStringList &paths, bool showProperties);
 
@@ -62,30 +64,98 @@ private:
         Catalog::Order order = {};
         std::optional<View> mode = {};
     };
-    struct Tab {
+    struct Page {
         QList<History> history;
         int position = -1;
         Pane pane = Tasks;
         Location searchForm;
         History &place() { return history[position]; }
     };
+    struct Tab {
+        QSize grid{1, 1};
+        int active = 0;
+        QList<Page> pages{Page{}};
+        QList<QByteArray> splitters;
+        Page &page() { return pages[active]; }
+    };
+    // Only visible panes own models, scans and watches. Inactive tabs retain
+    // their navigation state in Page, just like a collapsed split.
+    struct FilePane final : QWidget {
+        FilePane(Explorer *owner, int index);
+        ~FilePane() override;
+        bool eventFilter(QObject *object, QEvent *event) override;
+        Page &page() const { return owner->tab().pages[index]; }
+        const Location &location() const { return page().place().location; }
+        void savePosition();
+        void load(const QString &selectPath = {});
+        QString restore();
+        QString displayName() const;
+        void updateHeader();
+        void refresh(bool navigating = false);
+        void applyScan(QList<Entry> rows, bool navigating, Catalog::Order order);
+        void fitNameColumn();
+        void setView(View value);
+        QString viewKey() const;
+        void selectFirstPicture();
+        void updateFilmstrip();
+        void updateResults(const QStringList &selection, const QString &focus = {});
+        void updateStatus(int selected = 0);
+        QAbstractItemView *view() const;
+        QList<Entry> selected() const;
+        QStringList selectedPaths() const;
+        int lastSelectionColumn() const { return mode == View::Details ? catalog->columnCount() - 1 : Catalog::Name; }
+        void select(const QStringList &paths, const QString &focus = {});
+
+        Explorer *owner;
+        int index;
+        QToolButton *header;
+        Catalog *catalog = new Catalog(this);
+        IconView *icons = new IconView(catalog);
+        QTreeView *details = new QTreeView;
+        int automaticNameWidth = 215;
+        QStackedWidget *views = new QStackedWidget;
+        View mode = View::Tiles;
+        QLabel *filmstrip = new QLabel;
+        QWidget *preview = new QWidget;
+        QLabel *emptyState = new QLabel;
+        bool hasPictures = false;
+        bool searchStopped = false;
+        ScanJob scanner;
+        QFutureWatcher<QImage> *previewJob = nullptr;
+        QFileSystemWatcher monitor;
+        QTimer reload;
+        QTimer selectionDelay;
+        QTimer previewDelay;
+        QStringList pendingSelection;
+        QString pendingEdit;
+        bool pendingProperties = false;
+    };
     Tab &tab() { return tabs[activeTab]; }
+    Page &page() { return tab().page(); }
+    void buildLayoutMenu(QMenu *menu);
+    void setGrid(QSize grid);
+    void arrangePanes(bool switching);
+    void activatePane(FilePane *pane);
+    void displayActive();
+    void updateTitle();
+    void saveForm();
+    void refreshComputers();
     void openTab(const QString &path);
     void saveTab();
     void closeTab(int index);
     void switchTab(int index);
-    void savePosition();
-    void showLocation(const QString &selectPath = {});
     void buildMenus();
     void buildToolbar(QVBoxLayout *layout);
     void fitToolbar();
     void buildViews(QVBoxLayout *layout);
-    void fitNameColumn();
     void buildSidebar();
-    void setPane(Pane pane);
+    void setPane(Pane pane, bool focus = true);
     void updatePlaces();
     void updateTasks(const QList<Entry> &entries);
     void updateDrives();
+    void updateNetwork();
+    void connectServer();
+    void disconnectDrive(const RemoteDrives::Drive &drive);
     QString mountPoint(const Entry &drive);
     void openDrive(const Entry &drive);
     QString analysisPath();
@@ -96,22 +166,14 @@ private:
     void updateSelection();
     void updateAddress();
     void filterChanged(const QString &text);
-    void updateResults(const QStringList &selection, const QString &focus = {});
-    void updateStatus(int selected = 0);
-    QString viewKey() const;
-    void setView(View mode);
-    void selectFirstPicture();
-    void updateFilmstrip();
     void slideShow();
     void navigate(Location location, int position = -1, const QString &select = {});
     void travel(int step);
     void up();
     QString resolvePath(QString path) const;
     void addressEntered();
-    void refresh(bool navigating = false);
+    void refresh() { active->refresh(); }
     bool cancelSearch();
-    void applyScan(QList<Entry> rows, bool navigating, Catalog::Order order);
-    void select(const QStringList &paths, const QString &focus = {});
     void open(const QString &path);
     void showArchive(const QString &path);
     void createArchive(const QString &quickFormat = {});
@@ -121,15 +183,14 @@ private:
     void previewSelected();
     void newWindow(const QString &path);
     void warning(const QString &text);
-    QAbstractItemView *view() const;
-    QList<Entry> selected() const;
-    QStringList selectedPaths() const;
-    int lastSelectionColumn() const { return mode == View::Details ? catalog->columnCount() - 1 : Catalog::Name; }
+    QAbstractItemView *view() const { return active->view(); }
+    QList<Entry> selected() const { return active->selected(); }
+    QStringList selectedPaths() const { return active->selectedPaths(); }
 
     QAction *command(const QString &label, const QString &icon, const QKeySequence &key,
                      std::function<void()> handler);
     void contextMenu(QAbstractItemView *source, const QPoint &point);
-    bool fileDrop(QWidget *area, QDropEvent *event);
+    bool fileDrop(QWidget *area, QDropEvent *event, FilePane *pane = nullptr);
     void properties();
     void options();
     void favorites(QMenu *menu);
@@ -155,28 +216,18 @@ private:
     QList<Tab> closedTabs;
     int activeTab = 0;
     quint64 locationRevision = 0;
-    QStringList pendingSelection;
-    QString pendingEdit;
-    bool pendingProperties = false;
+    QVBoxLayout *paneLayout = nullptr;
+    QMenu *layoutMenu = nullptr;
+    QList<FilePane *> panes;
+    FilePane *active = nullptr;
+    bool arranging = false;
     QList<QList<Files::Change>> undoStack;
     bool busy = false;
-    bool hasPictures = false;
-    bool searchStopped = false;
-    ScanJob scanner;
-    QFutureWatcher<QImage> *previewJob = nullptr;
-    QFileSystemWatcher monitor;
-    QTimer reload;
-    QTimer selectionDelay;
-    QTimer previewDelay;
     QList<Entry> disks;
     QFutureWatcher<QList<Entry>> diskJob;
+    QList<RemoteDrives::Drive> networkDrives;
+    ScanJob networkScan;
 
-    Catalog *catalog = new Catalog(this);
-    IconView *icons = new IconView(catalog);
-    QTreeView *details = new QTreeView;
-    int automaticNameWidth = 215;
-    QStackedWidget *views = new QStackedWidget;
-    View mode = View::Tiles;
     QStackedWidget *sidebar = new QStackedWidget;
     QScrollArea *tasks = nullptr;
     QWidget *contextTasks = nullptr;
@@ -188,11 +239,8 @@ private:
     QLineEdit *lookIn = nullptr;
     QCheckBox *recursive = nullptr;
     QPushButton *stop = nullptr;
-    QLabel *filmstrip = new QLabel;
-    QWidget *preview = new QWidget;
     QLabel *count = new QLabel;
     QLabel *total = new QLabel;
-    QLabel *emptyState = new QLabel;
     QWidget *status = new QWidget;
     QMenuBar *menuBar = new QMenuBar;
     QComboBox *address = new QComboBox;

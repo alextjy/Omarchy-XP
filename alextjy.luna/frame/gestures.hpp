@@ -226,6 +226,26 @@ static bool inputBlocked() {
 
 static bool forwarding = false;
 
+// Match Tasks.qml's pointer policy for the duration of one dispatch.
+// Restoring a minimized window can also switch workspaces or outputs.
+static void withoutPointerWarp(const auto& dispatch) {
+    static const CConfigValue<Config::BOOL> noWarps("cursor:no_warps");
+    static const CConfigValue<Config::INTEGER> workspaceWarp("cursor:warp_on_change_workspace");
+    static const CConfigValue<Config::INTEGER> monitorWarp("cursor:warp_on_monitor_change");
+    const Hyprutils::Utils::CScopeGuard restore{[disabled = *noWarps, workspaceMode = *workspaceWarp,
+                                                 monitorMode = *monitorWarp, follow = options.movePointer] {
+        *noWarps.ptr() = disabled;
+        *workspaceWarp.ptr() = workspaceMode;
+        *monitorWarp.ptr() = monitorMode;
+        options.movePointer = follow;
+    }};
+    *noWarps.ptr() = true;
+    *workspaceWarp.ptr() = 0;
+    *monitorWarp.ptr() = 0;
+    options.movePointer = false;
+    dispatch();
+}
+
 struct Gesture {
     enum class Source { Idle, Fingers, Wheel, Pinch, Keyboard };
     Source source = Source::Idle;
@@ -380,23 +400,7 @@ struct Gesture {
             return;
         }
 
-        // Match Tasks.qml's click policy for the duration of this dispatch.
-        // Restoring a minimized window can also switch workspaces or outputs.
-        static const CConfigValue<Config::BOOL> noWarps("cursor:no_warps");
-        static const CConfigValue<Config::INTEGER> workspaceWarp("cursor:warp_on_change_workspace");
-        static const CConfigValue<Config::INTEGER> monitorWarp("cursor:warp_on_monitor_change");
-        const Hyprutils::Utils::CScopeGuard restore{[disabled = *noWarps, workspaceMode = *workspaceWarp,
-                                                     monitorMode = *monitorWarp, follow = options.movePointer] {
-            *noWarps.ptr() = disabled;
-            *workspaceWarp.ptr() = workspaceMode;
-            *monitorWarp.ptr() = monitorMode;
-            options.movePointer = follow;
-        }};
-        *noWarps.ptr() = true;
-        *workspaceWarp.ptr() = 0;
-        *monitorWarp.ptr() = 0;
-        options.movePointer = false;
-        taskGesture(frame, output, result.action);
+        withoutPointerWarp([&] { taskGesture(frame, output, result.action); });
     }
 
     void axis(IPointer::SAxisEvent event, Event::SCallbackInfo& info) {
@@ -506,6 +510,91 @@ struct Gesture {
 static Gesture gesture;
 static bool defaultBindings = false;
 
+struct HotCorners {
+    SP<CEventLoopTimer> timer;
+    PHLMONITORREF monitor;
+    PHLWORKSPACEREF workspace;
+    Direction corner = Neutral;
+
+    void cancel() {
+        // Keep the visit latched even after a click or a completed action.
+        // Showing the desktop can itself generate another pointer motion.
+        if (timer && timer->armed())
+            timer->updateTimeout(std::nullopt);
+    }
+
+    static bool available(PHLMONITOR output) {
+        const auto layer = Touch::focusedLayer();
+        return output && output->m_dpmsStatus && output->m_activeWorkspace && !output->m_activeSpecialWorkspace
+            && !Fullscreen::controller()->hasFullscreen(output) && !inputBlocked() && !pointer.grab.active()
+            && pointer.contacts.empty() && !g_pInputManager->m_lastInputTouch && !g_pInputManager->hasHeldButtons()
+            && !g_pInputManager->isConstrained() && g_pInputManager->m_exclusiveKeyboardLSes.empty()
+            && !g_layoutManager->dragController()->target()
+            && gesture.source == Gesture::Source::Idle && (!layer || layer->m_namespace == "luna-desktop");
+    }
+
+    void move(Vector2D point) {
+        if (!timer)
+            return;
+        const auto output = State::monitorState()->query().vec(point).run();
+        const auto next = output ? hotCornerAt(output->logicalBox(), point) : Neutral;
+        if (next == corner && (next == Neutral || monitor == output))
+            return;
+        cancel();
+        corner = next;
+        monitor = output;
+        if (corner == Neutral || options.hotCorners[corner - TopLeft] == CornerAction::Off || !available(output))
+            return;
+        workspace = output->m_activeWorkspace;
+        timer->updateTimeout(std::chrono::milliseconds(options.hotCornerDelay));
+    }
+
+    void trigger() const {
+        const auto output = monitor.lock();
+        if (corner == Neutral || !available(output) || output->m_activeWorkspace != workspace ||
+            hotCornerAt(output->logicalBox(), g_pInputManager->getMouseCoordsInternal()) != corner)
+            return;
+        const auto action = options.hotCorners[corner - TopLeft];
+        if (action == CornerAction::Expose)
+            expose(output);
+        else if (action == CornerAction::Start)
+            (void)Config::Actions::event("luna-start," + output->m_name);
+        else if (action == CornerAction::ShowDesktop || action == CornerAction::RestoreDesktop) {
+            withoutPointerWarp([&] {
+                taskGesture(nullptr, output, action == CornerAction::ShowDesktop ? Action::Minimize : Action::Restore);
+            });
+        } else if (action == CornerAction::Previous || action == CornerAction::Next) {
+            withoutPointerWarp([&] {
+                if (output != Desktop::focusState()->monitor() && !Config::Actions::focusMonitor(output))
+                    return;
+                (void)Config::Actions::changeWorkspace(action == CornerAction::Previous ? "r-1" : "r+1");
+            });
+        }
+    }
+
+    void stop() {
+        if (timer)
+            g_pEventLoopManager->removeTimer(timer);
+        *this = {};
+    }
+
+    void configure() {
+        if (std::ranges::all_of(options.hotCorners, [](auto action) { return action == CornerAction::Off; })) {
+            stop();
+            return;
+        }
+        if (timer) {
+            // Changes must not rearm a corner until the pointer leaves.
+            cancel();
+            return;
+        }
+        timer = makeShared<CEventLoopTimer>(std::nullopt, [this](auto, void*) { trigger(); }, nullptr);
+        g_pEventLoopManager->addTimer(timer);
+    }
+};
+
+static HotCorners hotCorners;
+
 // A global close dispatcher also targets the client behind an exclusive
 // settings dialog. Only close the window that owns keyboard focus.
 static bool closeFocusedWindow() {
@@ -565,13 +654,24 @@ static void start() {
     listeners.push_back(events.workspace.active.listen([](auto) {
         if (gesture.monitor && gesture.monitor->m_activeWorkspace != gesture.workspace)
             gesture.cancel();
+        if (hotCorners.monitor && hotCorners.monitor->m_activeWorkspace != hotCorners.workspace)
+            hotCorners.cancel();
     }));
     listeners.push_back(events.render.stage.listen([](const auto& event) { preview.render(event); }));
-    listeners.push_back(events.input.mouse.move.listen([](Vector2D point, Event::SCallbackInfo&) {
+    listeners.push_back(events.input.mouse.move.listen([](Vector2D point, Event::SCallbackInfo& info) {
+        if (!info.cancelled)
+            hotCorners.move(point);
         if (preview.icon != Action::None)
             preview.indicate(preview.icon, point);
     }));
+    auto interrupt = [](const auto&, auto&) { hotCorners.cancel(); };
+    listeners.push_back(events.input.mouse.button.listen(interrupt));
+    listeners.push_back(events.input.mouse.axis.listen(interrupt));
+    listeners.push_back(events.input.keyboard.key.listen(interrupt));
+    listeners.push_back(events.input.touch.down.listen(interrupt));
+    listeners.push_back(events.gesture.swipe.begin.listen(interrupt));
     listeners.push_back(events.gesture.pinch.begin.listen([](auto event, auto& info) {
+        hotCorners.cancel();
         if (!forwarding && !info.cancelled && event.fingers == 2) {
             if (gesture.source != Gesture::Source::Idle)
                 gesture.reset();
@@ -593,6 +693,7 @@ static void start() {
         }
     }));
     auto cancelInteractions = [] {
+        hotCorners.cancel();
         gesture.cancel();
         if (drag.frame)
             drag.cancel();
@@ -614,6 +715,7 @@ static int configure(lua_State* lua) {
         defaultBindings = lua_toboolean(lua, 2);
         options = {};
         options.load(lua);
+        hotCorners.configure();
         gesture.cancel();
         if (drag.frame && options.edgeSnap)
             drag.update();
@@ -625,6 +727,7 @@ static int configure(lua_State* lua) {
 
 static void stop() {
     listeners.clear();
+    hotCorners.stop();
     gesture.reset();
     if (gesture.timer) {
         g_pEventLoopManager->removeTimer(gesture.timer);

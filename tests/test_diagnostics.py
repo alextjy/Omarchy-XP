@@ -22,7 +22,7 @@ class DiagnosticsTests(unittest.TestCase):
         self.enterContext(patch("luna_i18n.messages", {}))
         self.desktop = Desktop(self.home / "checkout", self.home)
         self.journal = Journal(self.home)
-        self.write(self.desktop.source / "VERSION", "1.6.0-rc.1")
+        self.write(self.desktop.source / "VERSION", "1.7.0-rc.1")
         self.enterContext(patch.object(diagnostics.boot, "boot_files", (self.home / "boot.png",)))
         self.enterContext(patch.object(diagnostics.boot, "boot_rebuild", self.home / "rebuild"))
         self.enterContext(patch.object(
@@ -31,7 +31,7 @@ class DiagnosticsTests(unittest.TestCase):
             ("omarchy-version",): "4.6.1-1",
             ("qs", "--version", "-v"): "Quickshell: 0.3.2 (secret)\nQt: 6.12.1 (built against 6.12.1)\nsecret",
             ("hyprctl", "-j", "version"): '{"version":"0.57.2","branch":"secret"}',
-            ("hyprctl", "-j", "plugin", "list"): '[{"name":"luna-frame","version":"1.6"}]',
+            ("hyprctl", "-j", "plugin", "list"): '[{"name":"luna-frame","version":"1.7"}]',
             ("omarchy-shell", "shell", "ping"): "ok",
             ("omarchy-shell", "shell", "listPlugins"): '[{"id":"alextjy.luna-lock","enabled":true}]',
             ("omarchy-shell", "lock", "status"): "secret",
@@ -90,7 +90,7 @@ class DiagnosticsTests(unittest.TestCase):
 
     def test_offline_clean_home_plain_text_matches_json(self):
         text = self.report()
-        self.assertIn("1.6.0-rc.1", text)
+        self.assertIn("1.7.0-rc.1", text)
         self.assertIn("Offline", text)
         self.assertIn("No managed Luna installation.", text)
         output = io.StringIO()

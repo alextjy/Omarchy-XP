@@ -93,6 +93,7 @@
   "Unexpected desktop entry at {0}": "发现意外的桌面条目：{0}",
   "Missing executable at {0}": "找不到可执行文件：{0}",
   "My Computer FileManager1: {0}": "我的电脑 FileManager1：{0}",
+  "File chooser registration already in use at {0}": "文件选择器注册路径已被占用：{0}",
   "My Computer: {0}": "我的电脑：{0}",
   "Expected a local file": "请选择本地文件",
   "Invalid source": "来源无效",
@@ -189,5 +190,9 @@
   "Window plugin": "窗口插件",
   "{0} MiB available": "可用空间 {0} MiB",
   "{0} · Check compatibility with Omarchy 4.x.": "{0} · 请检查与 Omarchy 4.x 的兼容性。",
-  "Hyprland build mismatch. Restart Hyprland and run ./luna install.": "Hyprland 构建版本不匹配。请重启 Hyprland 并运行 ./luna install。"
+  "Hyprland build mismatch. Restart Hyprland and run ./luna install.": "Hyprland 构建版本不匹配。请重启 Hyprland 并运行 ./luna install。",
+  "Check for a newer theme release": "检测主题新版本",
+  "Theme or update preferences changed. Check again.": "主题或更新设置已更改，请重新检测。",
+  "Could not check for theme updates.": "无法检测主题更新。",
+  "Theme update available: {0}": "发现主题更新 {0}"
 }

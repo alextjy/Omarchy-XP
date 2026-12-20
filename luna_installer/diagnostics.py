@@ -365,7 +365,7 @@ def _frame(desktop, active, live, headers):
         return True
     plugins = _hyprctl("plugin", "list")
     return isinstance(plugins, list) and any(isinstance(item, dict) and item.get("name") == "luna-frame"
-                                             and item.get("version") == "1.6" for item in plugins)
+                                             and item.get("version") == "1.7" for item in plugins)
 
 
 def _desktop(report, desktop, info, live, headers):

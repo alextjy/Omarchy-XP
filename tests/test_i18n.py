@@ -12,6 +12,13 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 PLUGIN = ROOT / "alextjy.luna"
 CHINESE = ("zh-CN", "zh-TW")
+LANGUAGES = (*CHINESE, "hi", "es-MX", "ar", "fr", "bn", "pt", "pt-BR", "id", "ur")
+PLURALS = {
+    "ar": {"zero", "one", "two", "few", "many", "other"},
+    "es-MX": {"one", "many", "other"}, "fr": {"one", "many", "other"},
+    "pt": {"one", "many", "other"}, "pt-BR": {"one", "many", "other"},
+    "id": {"other"},
+}
 
 
 def catalog(directory, language):
@@ -37,17 +44,27 @@ class TranslationTests(unittest.TestCase):
             folder = PLUGIN / directory
             english = catalog(folder, "en") if (folder / "en.json").exists() else None
             source = english or {key: key for key in catalog(folder, "zh-CN")}
-            for language in CHINESE:
+            for language in LANGUAGES:
                 translated = catalog(folder, language)
-                self.assertEqual(translated.keys(), source.keys(), str(folder))
+                self.assertFalse(set(translated) ^ set(source), (directory, language, set(translated) ^ set(source)))
                 for key, value in translated.items():
                     original = source[key]
                     if isinstance(original, dict):
                         self.assertEqual(set(original), {"one", "other"}, key)
                         self.assertTrue(original["one"].strip(), key)
+                        if language not in CHINESE:
+                            self.assertIsInstance(value, dict, (language, key))
+                            self.assertEqual(set(value), PLURALS.get(language, {"one", "other"}), (language, key))
                         original = original["other"]
-                    self.assertTrue(value.strip() and original.strip(), key)
-                    self.assertEqual(placeholders(original), placeholders(value), (language, key))
+                    else:
+                        self.assertIsInstance(value, str, (language, key))
+                    forms = value if isinstance(value, dict) else {"other": value}
+                    for form, text in forms.items():
+                        self.assertTrue(text.strip() and original.strip(), key)
+                        expected = placeholders(original)
+                        if key in ("updateHours", "updateMinutes") and form == "one" and "%1" not in text:
+                            expected = []
+                        self.assertEqual(expected, placeholders(text), (language, key, form))
 
     def test_shell_and_lock_labels(self):
         for base in (PLUGIN, PLUGIN / "lock"):
@@ -116,7 +133,7 @@ class TranslationTests(unittest.TestCase):
             setting.write_text("en")
             self.assertEqual(render(bar), bar)
             english_lock = render(lock)
-            for language in CHINESE:
+            for language in LANGUAGES:
                 setting.write_text(language)
                 labels = catalog(PLUGIN / "i18n/cli", language)
                 widget = dict(bar["barWidget"], description=labels[bar["barWidget"]["description"]])
@@ -149,6 +166,12 @@ class TranslationTests(unittest.TestCase):
             self.assertIn("外掛程式", run("python3", "-B", PLUGIN / "luna_i18n.py", "Plugins"))
             self.assertIn("資料夾 {0}", run("python3", "-B", PLUGIN / "luna_i18n.py",
                                       "Kept user change at {0}", "資料夾 {0}"))
-            for raw in (b"da", b"../zh-CN", b"\xff", b""):
+            for variant, locale in (("es", "es-MX"), ("es-AR", "es-MX"), ("es-419", "es-MX"),
+                                    ("es_Latn_ES.UTF-8", "es-MX"), ("pt-AO", "pt"), ("pt_PT.UTF-8", "pt"),
+                                    ("pt-Latn-BR", "pt-BR"), ("pt_BR.utf8", "pt-BR"), ("fr-CA", "fr")):
+                override.write_text(variant)
+                expected = catalog(PLUGIN / "i18n/cli", locale)["Plugins"]
+                self.assertEqual(expected, run("python3", "-B", PLUGIN / "luna_i18n.py", "Plugins").strip())
+            for raw in (b"da", b"../zh-CN", b"pt/../pt-BR", b"es-419.json", b"\xff", b""):
                 override.write_bytes(raw)
                 self.assertIn("Install or update", run(ROOT / "luna", "--help"))

@@ -1,12 +1,13 @@
 # 模块与状态流转
 
-表中记录跨事件、进程或重启保留的状态，以及决定下一步的条件。安装入口和 `luna_installer/` 位于仓库根目录，桌面和窗口模块位于 `alextjy.luna/`，资源管理器位于 `alextjy.luna/files/src/`。
+表中记录跨事件、进程或重启保留的状态，以及决定下一步的条件。安装入口和 `luna_installer/` 位于仓库根目录，桌面和窗口模块位于 `alextjy.luna/`，「我的电脑」位于 `alextjy.luna/files/src/`。
 
 ## 安装、切换和卸载
 
 | 入口与状态持有者 | 事件和恢复条件 |
 | --- | --- |
-| `install.sh`、`luna update` | 指定版本或查询稳定版 → 获取压缩包与 SHA-256 → 检查目录和版本 → 运行包内安装器。下载和解包在临时目录完成，只有包内入口获取会话锁。离线安装直接运行 `./luna install`。 |
+| `install.sh`、`luna update` | 指定版本或查询 GitHub 最新稳定版，首次稳定版前按数字选最高候选版 → 获取压缩包与 SHA-256 → 检查目录和版本 → 运行包内安装器。下载和解包在临时目录完成，只有包内入口获取会话锁。离线安装直接运行 `./luna install`。 |
+| `ThemeUpdates.qml`、`luna_installer/releases.py` | 主任务栏解锁且启用后按报告时间调度。检查和安装共享更新锁，在会话运行目录原子更新状态。手动安装重查版本，定时安装复核自动安装开关。获取安装锁及构建后再次核对原版本、主题和用户设置。切出清理报告。 |
 | `diagnostics.py`、`AboutSettings.qml` | 依赖检查与安装预检共用探测逻辑。诊断只输出已知标签、状态、数字和版本。设置页按可见性和语言取消旧请求，读取 JSON 结果，允许复制脱敏文本。 |
 | `luna`、`luna_installer/lifecycle.py` | 会话锁串行执行安装、卸载和可选组件操作。无记录 → 准备文件 → 应用 → 已安装 → 撤销 → 无记录。构建结束再查锁屏。准备阶段失败只清理暂存区。应用阶段失败按写入前的清单恢复。旧记录按 `ready` 读取。 |
 | `Journal.begin/commit_upgrade` | 首次备份保留到卸载。升级在 `luna-install/upgrade` 单独记录本次起点。提交时合并新增目标，原子写主清单。重启时两个事务 ID 相同表示已提交，可清理升级目录。不同则撤销未完成的升级。 |
@@ -24,6 +25,8 @@
 | 入口与状态持有者 | 事件和恢复条件 |
 | --- | --- |
 | `ThemeSettings.qml`、`Desktop.qml`、`files/src/language.cpp`、`luna_i18n.py` | 经草稿确认进入 Omarchy 语言选择器。Shell 监听 `OMARCHY_LANGUAGE_FILE` 或用户配置目录的 `omarchy/language`，界面绑定随语言重算。原生常驻进程在没有可见窗口时重载词典与字体，文件替换或删除后重新监听。脚本启动时读一次，卸载后仍可输出结果。 |
+| `LunaTranslations.qml`、`LunaFonts.qml`、`fonts/families.json` | 显示语言变更后重选语言目录与系统字体。桌面和锁屏共用地区回退逻辑和匹配顺序。原生窗口和命令行识别 POSIX 语言别名，回退到基础语言，再回退到英文。 |
+| `OmarchySettings.qml`、`OmarchyPlugins.qml`、`OmarchyControl.qml`、`omarchy_control.py` | 进入页面请求本机能力与快照，按设置和插件来源选择动作。确认后在锁内重查目标，调用 Omarchy 命令并回读，视图切换使旧请求失效。 |
 | `DesktopShortcuts.js`、`DesktopDrop.js`、`StartNavigation.js` | 分别计算快捷方式次序与撤销、拖放目标与操作、开始菜单键盘移动与激活。对应 QML 入口负责焦点、文件操作和持久化。 |
 | `SettingsNavigation.qml`、`SettingsSection.qml`、`ResourceSettings.qml` | 导航维护分类与搜索，分区组件管理页面可见性，资源页绑定预览和选择。主设置页统一提交偏好。 |
 | `BarWidget.qml`、`Desktop.qml` | 同一任务栏左侧和托盘实例共享主实例。主实例负责设置、IPC 和采样，输出变化重新选主。桌面在普通、上下文菜单、设置、选择器之间切换。锁屏隐藏表面并保护未完成的编辑。 |
@@ -39,6 +42,7 @@
 | `LunaPreferences.qml`、`*Options.js` | 文件缺失采用默认值，成功读取后规范化旧配置。写入失败重新加载，损坏文件阻止覆盖。规则变化更新触控修订号，过期事件失效。 |
 | `LunaDialog.qml`、`LunaScrollBar.qml`、`LunaButton.qml` | 对话框按下标题栏记住起点，拖动时限制偏移。滚动条区分点击翻页、拖动和按住箭头连发，松开或到边界停止。按钮区分默认操作和当前键盘焦点。 |
 | `PanelStyle.qml`、`SelectorStyle.qml`、`CalendarStyle.qml`、`NotificationStyle.qml` | 面板出现时发现原生控件，跟随悬停、按下、焦点、展开和选择。列表重建后同步高亮，长通知滚动并在删除后重定位。日历随可用高度收紧。 |
+| `CalendarSettings.qml`、`CalendarStyle.qml`、`LunarCalendar.js`、`CalendarRequest.qml`、`luna_calendar.py`、`holiday_feeds.py` | 离线计算农历。订阅按地区代码持久化，独立保存私有 URL 并通过标准输入传输。打开日历先读缓存，过期后异步刷新，失败保留旧结果并退避。关闭、锁屏或请求变化时取消，取消订阅清理缓存。 |
 | `TrayButton.qml`、`TipWindow.qml`、`SelectionFade.qml`、`SystemSounds.qml` | 托盘展开、延迟提示、淡出随移入移出及锁屏取消。窗口、通知和电池事件触发声音，受主实例、静音和事件开关约束。 |
 
 ## 运行中的服务与设备
@@ -48,8 +52,9 @@
 | `PythonHelper.js`、`InputSources.qml`、`input_sources.py`、`input_context.py` | 辅助进程按行传 JSON，退出后延迟重启。输入源在停用、编辑、监听间切换。焦点稳定后按应用、网站、输入框及记忆选源，重试前复核活动窗口。 |
 | `OpenLogi.qml`、`openlogi.py` | 读取 → 可用、扫描或离线 → 编辑 → 身份和原值校验 → 写入 → 回读。编辑期间暂停刷新，报告冲突或部分失败。 |
 | `CablePeek.qml`、`CableInfo.js`、`cablepeek.py` | 初始探测 → 热插拔、充电协商 → 隐藏、临时显示或常驻。悬停和弹出设备时延后关闭，拔出时清理选择，执行前再检查挂载。 |
-| `ResourceSampler.qml`、`resource_monitor.py`、`ResourceStats.js` | 按需启动 → 基础、GPU 或详细采样 → 发布。一次只等待一个响应。计数器回绕或设备更换重建基线，采样间隔改变清空历史。 |
-| `ResourceViewer.qml`、`ResourceProcesses.qml`、`ResourceInspector.qml` | 实时 ↔ 冻结，任务栏继续基础采样。页面、分组、排序和进程标识决定选择与详情，失效目标解除选择。 |
+| `ResourceSampler.qml`、`resource_monitor.py`、`ResourceStats.js` | 按需启动 → 基础、GPU 或详细采样 → 发布。一次只等待一个响应。计数器回绕或设备更换重建基线，采样间隔改变清空历史。Intel 引擎按设备和 DRM 客户端去重，退出详细或 GPU 模式后释放采样状态。 |
+| `ResourceMonitor.qml`、`ResourcePreview.qml` | 悬停半秒显示只读分区预览。任一屏幕显示预览时向主任务栏请求 GPU 读数，移出、按下或锁屏时关闭。单击执行已保存的应用动作，连续双击只执行一次。 |
+| `ResourceViewer.qml`、`ResourceProcesses.qml`、`ResourceInspector.qml` | 实时 ↔ 冻结，任务栏继续基础采样。每次排序后从同一份数据按进程标识解析行号与详情，排名变化保留历史，失效目标解除选择。`ResourceProcessActions.qml` 按 PID 和启动时刻请求命令行或确认退出，采样脚本在固定进程句柄上核对身份和权限。 |
 | `UpdateStatus.qml`、`updates.py`、`packages.py` | 读取本次会话的报告 → 校验来源 → 计算下轮时间。间隔为零停用定时检查，损坏报告清空计数，各渠道独立报告错误。 |
 | `Wallpaper.qml`、`wallpaper/identify`、`wallpaper/Scene.qml` | 切图 → 匹配名称和摘要 → 加载 → 动画、暂停或退回静帧。仅处理最新选择。电源、图形能力、减少动画、遮挡、全屏与输出休眠共同控制时钟。离线素材生成在 `tools/wallpaper/`。 |
 
@@ -61,6 +66,8 @@
 | `frame/frame.cpp`、`frame/decoration.hpp`、`frame/animation.hpp` | 装饰根据映射、浮动、客户端协商和全屏状态显示。正常、最大化、最小化间切换，动画遮罩随抵达、取消和销毁清理。菜单关闭等待 Shell 和图层确认，再恢复焦点。 |
 | `frame/pointer.hpp` | 命中 → 按下 → 拖动或按钮触发。菜单移动或缩放可撤销，恢复几何和相邻分隔线。触屏首指确定接收方，多指取消按钮，长按打开菜单，设备移除清空接触序列。 |
 | `FrameControls.qml`、`MenuBackdrop.qml` | 接收窗口或任务按钮事件后，按输出、窗口地址和操作能力生成菜单。标题图标首击显示菜单，双击关闭窗口。键盘触发移动和缩放等待松键，目标销毁或锁屏清空待执行操作。 |
+| `HotCornerSettings.qml`、`TouchpadSettings.qml`、`luna.lua`、`frame/pointer.hpp` | 角落命中计时，移出取消，触发后等待移出。触摸板只下发显式覆盖值，按设备能力校验，设备热插拔和设置重置后重新应用。 |
+| `FrameControls.qml`、`SnapPicker.qml`、`frame/pointer.hpp`、`frame/touch.hpp` | 最大化按钮悬停、右键或长按打开九宫格，指针、触控与数字键使用同一套分屏动作。取消、目标销毁和锁屏清理选区及待触发计时。 |
 | `frame/gestures.hpp`、`frame/snap.hpp`、`frame/windowActions.hpp` | 边缘候选 → 预览 → 松开提交或取消。保存原位置及平铺状态。分隔线调整受相邻窗口尺寸上限和下限约束。 |
 | `frame/input.hpp`、`frame/touch.hpp`、`TouchOperations.qml` | 按设备、应用、修饰键和焦点匹配 → 捕获或转发 → 预览 → 执行或取消。轻点、双击、长按独立计时，取消已捕获的手势后等待抬指。 |
 
@@ -70,6 +77,9 @@
 | --- | --- |
 | `main.cpp`、`desktop.cpp`、`localsend.cpp` | 命令分派窗口、工具、桌面监听或驻留服务。FileManager1 按本地路径分组，注册文件消失时释放服务。接收器随受管桌面入口启停。 |
 | `toolbar.cpp`、`navigation.cpp`、`addressedit.cpp`、`sidebar.cpp` | 标签页打开、切换、关闭、恢复。各页保存历史、选择、滚动、筛选和视图。面包屑和可编辑路径互换。侧栏切换收藏、目录树和搜索。 |
+| `filepane.cpp`、`explorer.cpp` | 在一至四个窗格之间切换，按活动窗格绑定导航与文件命令。跨窗格拖动复用文件操作、冲突处理及撤销。 |
+| `remotedrives.cpp`、`sidebar.cpp` | 选择协议 → 校验地址 → 异步挂载或取消 → 核验本地路径 → 刷新侧栏。GVfs 管理连接，S3 复用已配置的 rclone 远端。断开前重新核验挂载身份。 |
+| `files/integration.py`、`fileportal.cpp`、`filechooser.cpp` | 按原配置登记 XDG FileChooser 后端并重载门户。每个请求独立解析选择、过滤及保存参数，完成、取消或调用者离开时释放。退出主题按所有权恢复服务、描述文件及门户首选项。 |
 | `reorderbuttons.cpp`、`commands.cpp` | 按下 → 越阈值 → 插入预览 → 重排或取消。保存收藏前核对外部列表，避免覆盖另一窗口的调整。 |
 | `scanjob.h`、`explorer.cpp`、`catalog.cpp` | 浏览或搜索 → 增量进度 → 结果、取消或替换。新的扫描接管界面，旧回调失效。编辑和文件操作期间推迟刷新。筛选、排序和各视图共享选择。 |
 | `commands.cpp`、`operations.cpp`、`fileprogress.cpp` | 剪贴板、拖放或命令 → 核对目标 → 处理冲突 → 运行、暂停、取消或完成。部分完成也记录撤销项。位置版本和文件身份约束异步回写、替换、回收和撤销。 |
@@ -81,12 +91,13 @@
 | `package_browser.cpp`、`updates.cpp` | 已安装、更新和发现各自保存列表。查询须匹配渠道和关键字。检查在空闲、运行、被新操作取代和失败间转换，被取代后等待操作结束再查。 |
 | `clamav*.cpp`、`virustotal.cpp` | 服务探测与刷新合并，扫描可中止。检测项按身份执行隔离、忽略、删除或恢复。外部检测先生成文件快照，经确认查询或上传，再轮询、恢复待处理任务或取消。 |
 | `mihomo*.cpp` | 连接 → 读取 → 编辑与校验 → 应用 → 回读。请求串行，验证失败断开。选择代理、测延迟、连接和规则列表分别核对目标。 |
-| `tailscale*.cpp`、`syncthing.cpp` | 登录可超时或取消，前台命令与状态轮询协调，写入前核对设备和账户。同步清单按设备与文件夹加载，待处理请求结束再刷新。 |
+| `tailscale*.cpp` | 登录可超时或取消，前台命令与状态轮询协调，写入前核对设备和账户。 |
+| `syncthing.cpp` | 读取本地配置 → 核验回环服务及证书 → 载入服务提供的官方 GUI。按需启动用户服务，切换目标时销毁独立 WebEngine 会话，浏览器可接管显示。 |
 | `send.cpp`、`receive.cpp` | 发现 → 选择 → 邀请 → PIN 或同意 → 传输 → 核对 → 发布。检查对端、令牌、目标和长度。拒绝、断开、超时或取消释放未完成项。 |
 
 ## 并行验证
 
-桌面和锁屏分别使用 `alextjy.luna/i18n/` 和 `alextjy.luna/lock/i18n/`，按稳定键维护三语词典。原生工具和脚本在 `alextjy.luna/files/i18n/` 和 `alextjy.luna/i18n/cli/` 按英文原文查找简繁译文。面向用户的标签在显示时翻译，保存和传输使用原有标识。新增动态键时补充 `tests/test_i18n.py` 的覆盖范围。
+桌面和锁屏分别使用 `alextjy.luna/i18n/` 和 `alextjy.luna/lock/i18n/`，按稳定键维护全部语言词典。原生工具和脚本在 `alextjy.luna/files/i18n/` 和 `alextjy.luna/i18n/cli/` 按英文原文查找各语言译文。面向用户的标签在显示时翻译，保存和传输使用原有标识。新增动态键时补充 `tests/test_i18n.py` 的覆盖范围。
 
 运行 `./tools/check`。需要本机的 Omarchy、Bubblewrap、Qt 6 测试工具和 README 所列编译依赖。每次运行独占仓库内的临时目录，外部文件系统只读，隔离网络和会话。覆盖安装记录、组件、输入设备、QML、吸附、原生构建和资源管理器 CTest。
 

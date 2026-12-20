@@ -1,0 +1,9 @@
+{
+  "password": "Ketik kata sandi untuk membuka kunci",
+  "unlock": "Buka kunci",
+  "help": "Petunjuk kata sandi",
+  "hint": "Gunakan kata sandi Omarchy Anda. Tekan Enter atau klik panah hijau untuk membuka kunci.",
+  "power": "Matikan komputer",
+  "powerHint": "Buka kunci terlebih dahulu, lalu pilih Sistem → Matikan di menu Omarchy.",
+  "clear": "Esc  Hapus"
+}

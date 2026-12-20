@@ -17,16 +17,15 @@
 #include <QClipboard>
 #include <QComboBox>
 #include <QCryptographicHash>
+#include <QDesktopServices>
 #include <QDialog>
 #include <QDialogButtonBox>
-#include <QFormLayout>
 #include <QFutureWatcher>
 #include <QTreeWidget>
 #include <QProcess>
 #include <QJsonDocument>
 #include <QLabel>
 #include <QLineEdit>
-#include <QListWidget>
 #include <QInputDialog>
 #include <QMessageBox>
 #include <QMediaPlayer>
@@ -51,6 +50,16 @@
 #include <QUrlQuery>
 #include <QtTest>
 #include <QScreen>
+#ifdef QT_WEBENGINEWIDGETS_LIB
+#include <QWebEngineProfile>
+#include <QWebEngineView>
+#endif
+
+class BrowserReceiver final : public QObject {
+    Q_OBJECT
+signals:
+    void opened(const QUrl &url);
+};
 
 class VirusTotalReply final : public QNetworkReply {
 public:
@@ -2076,11 +2085,82 @@ printf 'stderr-tail' >&2
         QVERIFY(!tabs->isTabEnabled(0));
     }
 
+    void synchronizationUnavailable() {
+        const auto home = root.filePath("local-gui");
+        const auto config = home + "/config.xml";
+        const auto env = QProcessEnvironment::systemEnvironment();
+        const auto restore = qScopeGuard([&] {
+            for (const auto *key : {"PATH", "STCONFDIR", "STGUIADDRESS", "QTWEBENGINEPROCESS_PATH"}) {
+                if (env.contains(key))
+                    qputenv(key, env.value(key).toUtf8());
+                else
+                    qunsetenv(key);
+            }
+            QDesktopServices::unsetUrlHandler("http");
+        });
+        write(home + "/syncthing", "#!/bin/sh\nexit 1\n");
+        write(home + "/systemctl", "#!/bin/sh\necho \"$@\" > \"$STCONFDIR/call\"\nexit 1\n");
+        for (const auto *name : {"/syncthing", "/systemctl"})
+            QVERIFY(QFile::setPermissions(home + name, QFile::ReadOwner | QFile::ExeOwner));
+        qputenv("PATH", home.toUtf8());
+        qputenv("STCONFDIR", home.toUtf8());
+        qputenv("QTWEBENGINEPROCESS_PATH", (home + "/missing").toUtf8());
+        qunsetenv("STGUIADDRESS");
+        QWidget parent;
+        showSyncthing(&parent, root.path());
+        auto *manager = dialog("Syncthing Manager");
+        QVERIFY(manager);
+        auto *start = button(manager, "Start Syncthing");
+        QVERIFY(start && start->isEnabled());
+        start->click();
+        QVERIFY(!start->isEnabled());
+        QTRY_VERIFY(start->isVisible() && start->isEnabled());
+        QCOMPARE(read(home + "/call").trimmed(), "--user start syncthing.service");
+
+        auto *refresh = button(manager, "&Refresh");
+        auto *browser = button(manager, "Open in browser");
+        QVERIFY(refresh && browser);
+        for (const auto *address : {"192.0.2.1:8384", "user:pass@127.0.0.1:8384", "/tmp/syncthing.sock"}) {
+            write(config, QByteArray("<configuration><gui><address>") + address +
+                          "</address></gui></configuration>");
+            refresh->click();
+            QVERIFY(refresh->isEnabled() && !browser->isEnabled() && !start->isVisible());
+        }
+        QTcpServer server;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        const auto port = QByteArray::number(server.serverPort());
+        write(config, "<configuration><gui><address>0.0.0.0:" + port +
+                      "</address><apikey>private-key</apikey></gui></configuration>");
+        auto respond = [&](const QByteArray &response) {
+            refresh->click();
+            QTRY_VERIFY(server.hasPendingConnections());
+            auto *socket = server.nextPendingConnection();
+            QTRY_VERIFY(socket->canReadLine());
+            const auto request = socket->readAll();
+            QVERIFY(request.startsWith("GET /rest/noauth/health "));
+            QVERIFY(!request.contains("private-key"));
+            socket->write("HTTP/1.1 " + response);
+            socket->disconnectFromHost();
+            QTRY_VERIFY(refresh->isEnabled());
+        };
+        respond("302 Found\r\nLocation: http://127.0.0.1:" + port + "/next\r\nContent-Length: 0\r\n\r\n");
+        QVERIFY(!browser->isEnabled() && !server.hasPendingConnections());
+        respond("200 OK\r\nX-Syncthing-Version: v2\r\nContent-Length: 15\r\n\r\n{\"status\":\"OK\"}");
+        QVERIFY(browser->isEnabled());
+        BrowserReceiver receiver;
+        QSignalSpy urls(&receiver, &BrowserReceiver::opened);
+        QDesktopServices::setUrlHandler("http", &receiver, "opened");
+        browser->click();
+        QCOMPARE(urls.size(), 1);
+        QCOMPARE(urls.first().first().toUrl(), QUrl("http://127.0.0.1:" + port + "/"));
+        manager->close();
+    }
+
     void synchronization() {
         if (!qEnvironmentVariableIsSet("LUNA_TEST_SYNCTHING"))
             QSKIP("Run with a private network namespace and LUNA_TEST_SYNCTHING=1");
         const auto home = root.filePath("syncthing");
-        const auto shared = root.filePath("Shared");
+        const auto shared = root.filePath("Shared 中文 \"'%1");
         const auto remote = root.filePath("remote");
         QProcess generator;
         generator.start("syncthing", {"generate", "--home", remote});
@@ -2091,73 +2171,143 @@ printf 'stderr-tail' >&2
         const auto id = QString::fromUtf8(generator.readAllStandardOutput()).trimmed();
         QCOMPARE(id.size(), 63);
         QVERIFY(QDir().mkpath(shared));
+        generator.start("syncthing", {"generate", "--home", home, "--gui-user=test", "--gui-password=example"});
+        QVERIFY(generator.waitForFinished());
+        QCOMPARE(generator.exitCode(), 0);
+        const auto config = home + "/config.xml";
+        write(config, read(config).replace("tls=\"false\"", "tls=\"true\"")
+                      .replace("<urAccepted>0", "<urAccepted>-1"));
+        const auto oldHome = qgetenv("STHOMEDIR");
+        const auto locale = QLocale();
+        const auto restore = qScopeGuard([&] {
+            QLocale::setDefault(locale);
+            if (oldHome.isNull())
+                qunsetenv("STHOMEDIR");
+            else
+                qputenv("STHOMEDIR", oldHome);
+        });
+        QLocale::setDefault(QLocale("zh-TW"));
         qputenv("STHOMEDIR", home.toUtf8());
         QProcess engine;
         engine.start("syncthing", {"serve", "--no-browser", "--no-restart", "--no-upgrade"});
         QVERIFY(engine.waitForStarted());
-        QTRY_VERIFY(QFile::exists(home + "/config.xml"));
-        QTest::qWait(900);
-        QWidget parent;
-        showSyncthing(&parent, shared);
+        const auto stop = qScopeGuard([&] {
+            if (engine.state() != QProcess::NotRunning) {
+                engine.terminate();
+                engine.waitForFinished(5000);
+            }
+        });
+
+        Explorer window(root.path());
+        window.show();
+        auto *icons = window.findChild<IconView *>("icons");
+        auto *catalog = window.findChild<Catalog *>();
+        QTRY_VERIFY(catalog->find(shared).isValid());
+        icons->setCurrentIndex(catalog->find(shared));
+        icons->selectionModel()->select(catalog->find(shared), QItemSelectionModel::ClearAndSelect);
+        QTest::mouseClick(window.findChild<QToolButton *>("syncthing"), Qt::LeftButton);
         auto *manager = dialog("Syncthing Manager");
         QVERIFY(manager);
-        auto *add = button(manager, "Add folder…");
-        QVERIFY(add);
-        QTRY_VERIFY_WITH_TIMEOUT(add->isEnabled(), 15000);
-        auto *tabs = manager->findChild<QTabWidget *>();
-        tabs->setCurrentIndex(1);
-        auto *devices = qobject_cast<QTreeWidget *>(tabs->currentWidget());
-        QTimer::singleShot(100, manager, [id] {
-            if (auto *form = dialog("Add device…")) {
-                auto *inputs = form->findChild<QFormLayout *>();
-                auto *field = inputs->itemAt(0, QFormLayout::FieldRole)->widget();
-                qobject_cast<QLineEdit *>(field)->setText(id);
-                form->accept();
-            }
-        });
-        add->click();
-        QTRY_VERIFY(!devices->findItems(id, Qt::MatchExactly, 2).isEmpty());
-        tabs->setCurrentIndex(0);
-        QTRY_VERIFY(add->isEnabled());
-        auto *folders = tabs->currentWidget();
-        auto *list = qobject_cast<QTreeWidget *>(folders);
-        QVERIFY(list);
-        QTimer::singleShot(100, manager, [] {
-            if (auto *form = dialog("Add folder…"))
-                form->accept();
-        });
-        add->click();
-        QTRY_VERIFY_WITH_TIMEOUT(!list->findItems(shared, Qt::MatchExactly, 2).isEmpty(), 5000);
-        list->setCurrentItem(list->findItems(shared, Qt::MatchExactly, 2).first());
-        auto *pause = button(manager, "Pause");
-        QVERIFY(pause && pause->isEnabled());
-        pause->click();
-        QTRY_VERIFY(button(manager, "Resume") && button(manager, "Resume")->isEnabled());
-        QCOMPARE(list->currentItem()->text(1), "Paused");
-        button(manager, "Resume")->click();
-        QTRY_VERIFY(button(manager, "Rescan")->isEnabled());
-        button(manager, "Rescan")->click();
-        QTRY_VERIFY(button(manager, "Rescan")->isEnabled());
-        auto *sharing = button(manager, "Sharing…");
-        QVERIFY(sharing);
-        QTimer::singleShot(100, manager, [] {
-            if (auto *form = dialog("Sharing…")) {
-                auto *items = form->findChild<QListWidget *>();
-                if (items->count() > 0)
-                    items->item(0)->setCheckState(Qt::Checked);
-                form->accept();
-            }
-        });
-        sharing->click();
-        QTRY_VERIFY(sharing->isEnabled());
-        const auto entry = list->currentItem()->data(0, Qt::UserRole).toJsonObject();
-        const auto peers = entry["devices"].toArray();
-        QVERIFY(std::any_of(peers.cbegin(), peers.cend(), [id](const auto &value) {
-            return value.toObject()["deviceID"].toString() == id;
-        }));
-        manager->close();
+        auto *copy = button(manager, "Copy path");
+        auto *browser = button(manager, "Open in browser");
+        QVERIFY(copy && browser);
+        copy->click();
+        QCOMPARE(QApplication::clipboard()->text(), shared);
+        QTRY_VERIFY_WITH_TIMEOUT(browser->isEnabled(), 15000);
+#ifdef QT_WEBENGINEWIDGETS_LIB
+        auto *view = manager->findChild<QWebEngineView *>();
+        QVERIFY(view);
+        auto *page = view->page();
+        QVERIFY(page->profile()->isOffTheRecord());
+        auto run = [page](const QString &script) {
+            auto result = std::make_shared<std::optional<QVariant>>();
+            page->runJavaScript(script, [result](const QVariant &value) { *result = value; });
+            if (!QTest::qWaitFor([result] { return result->has_value(); }))
+                return QVariant{};
+            return result->value();
+        };
+        auto click = [&run](const QString &selector) {
+            return QTest::qWaitFor([&] {
+                return run(QStringLiteral(R"JS((() => {
+                    const target = document.querySelector('%1');
+                    if (!target || target.disabled) return false;
+                    target.click();
+                    return true;
+                })())JS").arg(selector)).toBool();
+            });
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(run("document.querySelector('#submit') != null").toBool(), 15000);
+        QCOMPARE(page->url().scheme(), "https");
+        QVERIFY(page->url().userInfo().isEmpty() && !page->url().hasQuery());
+        QTRY_COMPARE(run("document.documentElement.lang").toString(), "zh-TW");
+        run(R"JS(
+            const fill = (selector, value) => {
+                const input = document.querySelector(selector);
+                input.value = value;
+                input.dispatchEvent(new Event('input', {bubbles: true}));
+            };
+            fill('#user', 'test');
+            fill('#password', 'example');
+        )JS");
+        QVERIFY(click("#submit"));
+        QTRY_VERIFY_WITH_TIMEOUT(run(R"JS(
+            !!document.querySelector('#device-this') && !!document.querySelector('#settings.modal')
+                && !!document.querySelector('.action-menu [ng-click="logout()"]')
+        )JS").toBool(), 15000);
+        QVERIFY(click(".action-menu [ng-click=\"showSettings()\"]"));
+        QTRY_VERIFY(run("!!document.querySelector('#settings.in #settings-gui #StartBrowser')").toBool());
+        QTRY_VERIFY(run("document.activeElement.id == 'settings'").toBool());
+        QTest::keyClick(view->focusProxy(), Qt::Key_Escape);
+        QTRY_VERIFY(run("!document.querySelector('#settings.in')").toBool());
+        QVERIFY(manager->isVisible());
+        QVERIFY(click(".action-menu [ng-click=\"advanced()\"]"));
+        QTRY_VERIFY(run("!!document.querySelector('#advanced.in #advancedDefaults')").toBool());
+        QVERIFY(click("#advanced .modal-footer [data-dismiss]"));
+
+        QVERIFY(click("button[ng-click=\"addDevice()\"]"));
+        QTRY_VERIFY(run("!!document.querySelector('#editDevice.in input#deviceID')").toBool());
+        run(QStringLiteral(R"JS(
+            const device = document.querySelector('input#deviceID');
+            device.value = '%1';
+            device.dispatchEvent(new Event('input', {bubbles: true}));
+        )JS").arg(id));
+        QVERIFY(click("#editDevice.in [ng-click=\"saveDevice()\"]"));
+        QTRY_VERIFY(read(config).contains(id.toUtf8()));
+
+        QTRY_VERIFY(run("!document.querySelector('.modal-backdrop')").toBool());
+        const auto point = run(R"JS((() => {
+            const add = document.querySelector('button[ng-click="addFolder()"]');
+            add.scrollIntoView({block: 'center'});
+            const rect = add.getBoundingClientRect();
+            return [rect.x + rect.width / 2, rect.y + rect.height / 2];
+        })())JS").toList();
+        QCOMPARE(point.size(), 2);
+        QTest::mouseClick(view->focusProxy(), Qt::LeftButton, {}, {point[0].toInt(), point[1].toInt()});
+        QTRY_COMPARE(run("document.querySelector('#folderPath')?.value").toString(), shared);
+        QCOMPARE(run("document.querySelector('#folderLabel').value").toString(), QFileInfo(shared).fileName());
+        QVERIFY(click("#folder-sharing [ng-click=\"selectAllUnrelatedDevices(true)\"]"));
+        QVERIFY(click("#editFolder.in [ng-click=\"saveFolder()\"]"));
+        QTRY_VERIFY(read(config).count(id.toUtf8()) >= 2);
+        QVERIFY(click("[data-target^=\"#folder-\"]"));
+        QVERIFY(click("[ng-click=\"setFolderPause(folder.id, true)\"]"));
+        QTRY_VERIFY(read(config).contains("<paused>true</paused>"));
+        QVERIFY(click("[ng-click=\"setFolderPause(folder.id, false)\"]"));
+        QTRY_VERIFY(!read(config).contains("<paused>true</paused>"));
+        QVERIFY(click("[ng-click=\"rescanFolder(folder.id)\"]"));
+
+        QTcpServer other;
+        QVERIFY(other.listen(QHostAddress::LocalHost));
+        run(QString("fetch('https://127.0.0.1:%1/').catch(() => window.blocked = true)").arg(other.serverPort()));
+        QTRY_VERIFY(run("!!window.blocked").toBool());
+        QVERIFY(!other.hasPendingConnections());
+        QVERIFY(click(".action-menu [ng-click=\"logout()\"]"));
+        QTRY_VERIFY(run("!!document.querySelector('#submit')").toBool());
+#endif
         engine.terminate();
         QVERIFY(engine.waitForFinished(5000));
+        button(manager, "&Refresh")->click();
+        QTRY_VERIFY(button(manager, "Start Syncthing"));
+        manager->close();
     }
 
     void transfer() {

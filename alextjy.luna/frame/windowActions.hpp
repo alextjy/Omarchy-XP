@@ -2,6 +2,8 @@
 
 namespace Luna::Snap {
 
+enum class CornerAction { Off, Start, Expose, ShowDesktop, RestoreDesktop, Previous, Next };
+
 struct Options {
     bool edgeSnap = true, dragRestore = true, resizeAdjacent = true;
     bool focusAfterSnap = false, movePointer = false;
@@ -16,6 +18,8 @@ struct Options {
     Input::ModifierMask spaces = Input::HL_MODIFIER_CTRL;
     Input::ModifierMask thirds = Input::HL_MODIFIER_SHIFT;
     std::array<Action, 8> edges = defaultEdges;
+    std::array<CornerAction, 4> hotCorners{};
+    int hotCornerDelay = 350;
     std::array<Action, 8> swipes = {Action::LeftHalf, Action::RightHalf, Action::Maximize, Action::Minimize,
                                    Action::TopLeft, Action::TopRight, Action::BottomLeft, Action::BottomRight};
     Action inward = Action::Close, outward = Action::Fullscreen, middle = Action::Center;
@@ -30,14 +34,14 @@ struct Options {
                 value = lua_toboolean(lua, -1);
             lua_pop(lua, 1);
         };
-        auto number = [&](const char* key, int& value, int low, int high) {
-            lua_getfield(lua, 1, key);
+        auto number = [&](const char* key, int& value, int low, int high, int table = 1) {
+            lua_getfield(lua, table, key);
             if (lua_isinteger(lua, -1))
                 value = std::clamp<lua_Integer>(lua_tointeger(lua, -1), low, high);
             lua_pop(lua, 1);
         };
-        auto choice = [&](const std::string& key, const auto& names, auto& value) {
-            if (lua_getfield(lua, 1, key.c_str()) == LUA_TSTRING) {
+        auto choice = [&](const std::string& key, const auto& names, auto& value, int table = 1) {
+            if (lua_getfield(lua, table, key.c_str()) == LUA_TSTRING) {
                 const auto found = std::ranges::find(names, std::string_view(lua_tostring(lua, -1)));
                 if (found != names.end())
                     value = static_cast<std::remove_reference_t<decltype(value)>>(found - names.begin());
@@ -103,6 +107,12 @@ struct Options {
         choice("buttonOut", actionNames, buttonOut);
         choice("barIn", actionNames, barIn);
         choice("barOut", actionNames, barOut);
+        if (lua_istable(lua, 3)) {
+            constexpr std::array actions{"disabled", "openStart", "expose", "showDesktop", "restoreDesktop", "switchPrev", "switchNext"};
+            number("delay", hotCornerDelay, 150, 1500, 3);
+            for (size_t i = 0; i < hotCorners.size(); ++i)
+                choice(std::string("edge") + directions[TopLeft + i], actions, hotCorners[i], 3);
+        }
     }
 };
 

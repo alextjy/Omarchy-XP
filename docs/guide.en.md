@@ -33,7 +33,7 @@ bash install.sh --version 1.6.0-rc.2 --desktop-only
 
 | Option | Effect |
 | --- | --- |
-| `--version 1.6.0-rc.2` | Select a release by version, omitting the leading v. The default is pinned to this RC until the first stable release. |
+| `--version 1.6.0-rc.2` | Select a release by version, omitting the leading v. By default the installer selects the latest stable release, or the highest published RC until the first stable release. |
 | `--desktop-only` | Install the desktop components without updating the boot image. |
 | `--non-interactive` | Check sudo access for boot changes without prompting. The check fails if authorization is required and unavailable. |
 
@@ -54,6 +54,7 @@ Open **Omarchy XP Theme Settings → About and diagnostics** to see the version 
 | --- | --- |
 | `omarchy-xp doctor` | Check the installed components and session. |
 | `omarchy-xp doctor --json` | Read the results from a script. |
+| `omarchy-xp update --check` | Print the available upgrade or the installed version when up to date. |
 | `omarchy-xp update` | Update to the default release. |
 | `omarchy-xp update --version 1.6.0-rc.2` | Select a specific release. |
 | `omarchy-xp rollback` | Return to the previous version when available. |
@@ -82,13 +83,39 @@ To uninstall from settings, press Ctrl+F, search for **uninstall** and confirm i
 
 Right-click the desktop and open **Omarchy XP Theme Settings**. Search with Ctrl+F, select a result with the arrow keys and press Enter. Ctrl+Tab and Ctrl+Shift+Tab move between pages. Most changes take effect immediately. A star marks an unsaved rule. Press Ctrl+S to save the current rule, or use Apply for Logitech changes.
 
-- **Language**. Search for “language” and choose **Change language…** to change the entire Omarchy session. Luna supports English, Simplified Chinese and Traditional Chinese, with English as the fallback. Reopen My Computer and its tools to refresh translations. Folder names follow the filesystem.
+- **Language**. Search for “language” and choose **Change language…** to change the entire Omarchy session. Luna supports English, Chinese (Simplified and Traditional), Hindi, Spanish, Arabic, French, Bengali, Portuguese, Indonesian and Urdu. Spanish locales share the Mexican Spanish translation. Brazilian Portuguese has a dedicated translation and other Portuguese locales use European Portuguese. Omarchy determines which regions appear in the picker. Missing strings fall back to English. Reopen My Computer and its tools to refresh translations. Folder names follow the filesystem.
 - **Wallpaper**. Select a thumbnail on the desktop page or press Super+Ctrl+W for Omarchy's picker. Toggle **Animate the wallpaper** to control motion. On battery, the default switches to a still image at 30% or below. Adjust the threshold or select a fixed battery mode. Locking the screen or covering the workspace with tiled, maximized or full-screen windows pauses rendering.
 - **Icons**. Set rows, columns, size and sort order. Grid snapping allows gaps. Auto-arrange fills them. Shift-click a range or Ctrl-click individual icons, then drag the group. Esc cancels the drag.
 - **Sound and appearance**. Preview desktop event sounds in settings. Volume follows the system. Switching themes restores the previous cursor and icon settings. See the [terminal palette](../alextjy.luna/terminal/preview.png) and [cursor set](../alextjy.luna/Omarchy-XP/preview.png).
 - **Input**. In **Touch and input**, enable automatic switching to associate input sources with applications. Super+I cycles sources. Click the taskbar language button to move forward or right-click to go back. Fcitx5 users can also use the [Smart ABC skin](../alextjy.luna/fcitx5/preview.png).
 
+### Theme releases
+
+Under **Updates and cables**, select **Check now**. When a newer release appears, choose **Install update**. The installer checks that the offer is still current. Updates restart Omarchy Shell and preserve the installed desktop or full scope. Stable installations stay on the stable channel.
+
+Scheduled checks and automatic installation are off by default. Set the interval between 15 minutes and 7 days to check GitHub Releases while XP is active and unlocked. You can opt into automatic installation separately. If the update requires a password, start it manually. The software package check below has its own schedule.
+
+### Calendar subscriptions
+
+Click the clock to see lunar dates for 1900–2100, including leap months. Switch them off under **Calendar**. Search by name or region code to subscribe to Google holiday calendars for multiple countries and regions. The picker lists 250 regions. The panel identifies empty calendars from the provider.
+
+Add one public `https://` or `webcal://` iCalendar feed from Apple Calendar, Google Calendar or another provider. Luna reads all-day events, multi-day events and common yearly recurrence rules. Hover over or tap a marked date for details. Opening the calendar refreshes stale feeds once a day. A failed refresh keeps cached events and allows another attempt after 15 minutes. Removing a custom subscription deletes its cache and its private URL file at `~/.config/omarchy/luna-calendar.url`.
+
+### Omarchy settings and plugins
+
+Change workspace layout, gaps, corners, transparency, animations, night light, text size, icons, bar, clock, dock, notifications, power and default apps. The available settings depend on the installed Omarchy commands and hardware. Open native menus from this page for fonts, keyboard, region, network and security. These changes apply to your Omarchy session.
+
+Under **Omarchy plugins**, search by name, inspect sources and install from a Git HTTPS address. Enable, disable, update or remove a plugin after reviewing the prompt. Luna protects built-in components and its own plugins and checks local changes and repository ownership before updates and removal. Reloading plugins may close Settings.
+
+### Fonts
+
+Luna uses a 13 px base size and picks installed fonts for each script. The Latin preferences include SF Pro, Inter and Adwaita Sans. Chinese uses available Microsoft YaHei, JhengHei, PingFang, Noto Sans CJK or Source Han Sans fonts. The package ships the [family preferences](../alextjy.luna/fonts/families.json). Commercial fonts come from your system.
+
 ## Windows and gestures
+
+Hover over the Luna maximize or restore button for half a second, right-click it or touch and hold to open the snap grid. Click a position or press a number on the keypad. Esc cancels. Under **Hot corners**, assign each corner an action such as opening Start, showing the desktop or switching workspaces. Set a dwell time between 150 and 1500 ms. All four actions start disabled.
+
+Use **Touchpad** to set tracking and scrolling speeds, natural scrolling, tap to click, two-finger right-click, disable while typing, tap dragging and drag lock. On supported hardware, select three- or four-finger dragging. Reset the page to restore the system settings.
 
 Hold Super and press Tab to open Exposé. Press Tab again to advance, use Left or Right to preview another workspace and release Super to switch. Esc cancels. Page Up and Page Down move through crowded pages.
 
@@ -119,24 +146,40 @@ Double-click **My Computer** for favorites and drives, or press Super+Shift+F fo
 
 Add a favorite and drag it in the sidebar to reorder it in Start. Each folder remembers its view. Right-click images to create compressed JPEG, WebP or PNG copies. Animated images use the first frame.
 
+### Network drives and file chooser
+
+Choose **Layout** for one pane, two to four columns or rows, or a 2 × 2 grid. Click a pane or use F6 and Shift+F6 to change focus. Drag between panes to move files or hold Ctrl to copy. Ctrl+Z undoes recoverable operations.
+
+Under **Network Drives**, choose **Connect to Server…** and select FTP, SFTP or WebDAV over HTTP or HTTPS. Enter the address and path, then supply credentials when prompted. Install the appropriate GVfs backend and the GVfs FUSE service. SFTP uses OpenSSH. On Arch Linux, `gvfs-dnssd` provides the WebDAV backend.
+
+For S3, create a remote with `rclone config`, select **S3 / rclone**, then choose the remote and enter the bucket path. Mounting requires FUSE.
+
+Apps using the XDG Desktop Portal file chooser can open and save files, select folders, filter by type and select multiple items through Luna. Each app determines the available actions. Apps using their own dialogs or direct toolkit file pickers control their own interface. Switching themes or uninstalling restores the previous portal configuration.
+
 ### Archives and file tools
 
 - Select files and right-click to create a ZIP, 7z or TAR archive. ZIP and 7z support AES-256. For split 7z archives, keep all parts together and open `.7z.001`. Double-click an archive to browse, test or extract it. Drag files into supported single-volume archives to add them.
 - **DiskTree** maps disk usage. Double-click to descend, Backspace to go up and Space to mark items. Press C to review marked files before removal.
 - **LocalSend** sends selected files to nearby devices or a manually entered IP and port. Review incoming files and the destination before accepting. XP can receive with all file windows closed. Discovery and transfers default to UDP and TCP port 53317.
-- **Syncthing** manages folders and devices through the local user service. **Mole** shows cleanup previews and history. Its own configuration controls cleanup scope. When an optional component is missing, review the installation prompt or decline to return to your files.
+- **Syncthing** opens the official panel served by the local user service. Use its own controls for devices, shares, versioning, connections, logs and advanced options. Starting from a folder can prefill its path. Enable the GUI on a loopback address. The embedded view requires Qt WebEngine Widgets at build time. You can also open the panel in a browser. **Mole** shows cleanup previews and history. Its own configuration controls cleanup scope. When an optional component is missing, review the installation prompt or decline to return to your files.
 
 ## Resource monitor
 
-Hover over the readings at the right end of the taskbar for details. Right-click to choose metrics or change the double-click action. To restore hidden readings, search settings for `btop`. Missing sensor data appears as `--`.
+Hover over the readings at the right end of the taskbar for half a second to see CPU, memory, network totals and disk rates. Right-click to choose metrics or change the single-click action. To restore hidden readings, search settings for `btop`. Missing sensor data appears as `--`.
 
-Double-click the readings to open **Resource Viewer** by default. Choose a device or a 1, 5 or 15 minute history. The viewer and taskbar share the selected network interface and sampling interval. Press Ctrl+F to find a process by name, PID or user. F5 or Pause freezes the viewer while the taskbar continues updating. Locking the screen stops sampling.
+![Taskbar preview with sample readings](media/resource-preview-en.png)
+
+Click the readings once to open **Resource Viewer** by default. Choose a device or a 1, 5 or 15 minute history. The viewer and taskbar share the selected network interface and sampling interval. Press Ctrl+F to find a process by name, PID or user. F5 or Pause freezes the viewer while the taskbar continues updating. Locking the screen stops sampling.
+
+The graphs show averages and peaks. Hover to inspect individual samples. Utilization turns orange at 70% and red at 90%. Temperature thresholds are 80°C and 90°C. Process CPU figures are system-wide. Cell colors start at 50% and 90% of one core, 5% and 15% of physical memory or 10 and 100 MiB/s for disk I/O. Filter by owner or activity, inspect parent and child processes, or copy a command line. Terminating a process requires confirmation and permission.
+
+Luna reads GPU counters when the taskbar shows a GPU metric, the hover preview is open or the viewer is updating. On Intel Xe and i915, it estimates the busiest engine from accessible DRM clients and discovers new clients every ten seconds. On NVIDIA hardware it can query the local `nvidia-smi` tool.
 
 ## Networks and devices
 
 - **My Network Places** uses local Tailscale services. Press Ctrl+F to find a device, Ctrl+C to copy its address and F5 to refresh local status. Names follow the admin console once changes reach this client. Disconnect for a temporary break. Logging out invalidates the device key.
 - **Broadband Connection** connects to a local Mihomo controller at `127.0.0.1:9090` by default. Match the loopback address and port to `external-controller` and enter the API secret if configured. The window keeps the secret for the current session. Double-click a node to switch new connections.
-- Search settings for **Logitech** to check battery levels and change supported device settings through OpenLogi. [See the Logitech panel with sample device data](media/openlogi-en.png). Under **Updates and cables**, inspect current connections or configure cable notifications.
+- Search settings for **Logitech** to check battery levels and change supported device settings through OpenLogi. [See the Logitech panel with sample device data](media/openlogi-en.png). Under **Updates and cables**, inspect current connections or configure cable notifications. Inspect USB 2/3/4, Thunderbolt, HDMI, DisplayPort, Ethernet and audio connections. Electronic markings, USB PD contracts, charger limits and link rates appear separately. A missing cable rating stays unknown when the hardware or kernel omits it.
 
 ## Packages and ClamAV
 

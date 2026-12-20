@@ -1,0 +1,85 @@
+"""Fontconfig matching and ClassicUI upgrades in a private user directory."""
+import json
+import os
+from pathlib import Path
+import runpy
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+PLUGIN = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(PLUGIN))
+
+
+class FontTests(unittest.TestCase):
+    def setUp(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.language = root / "language"
+        self.enterContext(patch.dict(os.environ, HOME=str(root), XDG_CONFIG_HOME=str(root / "config"),
+                                     XDG_DATA_HOME=str(root / "data"), OMARCHY_LANGUAGE_FILE=str(self.language)))
+
+    @unittest.skipUnless(shutil.which("fc-pattern"), "requires Fontconfig")
+    def test_app_fonts_follow_shell_order_and_preserve_monospace(self):
+        def match(family, code, config):
+            return subprocess.check_output(
+                ["fc-pattern", "-c", "-f", "%{family}", f":family={family}:lang={code}"],
+                env=dict(os.environ, FONTCONFIG_FILE=str(config)), text=True).split(",")
+
+        styles = json.loads((PLUGIN / "fonts/families.json").read_text())
+        config = PLUGIN / "fonts.conf"
+        for code in ("en", "zh-CN", "zh-TW", "ar", "ur", "bn", "hi"):
+            with self.subTest(code=code):
+                expected = styles.get(code, []) + styles["default"]
+                self.assertEqual(match("sans-serif", code, config)[:len(expected)], expected)
+                self.assertEqual(match("monospace", code, config),
+                                 match("monospace", code, "/etc/fonts/fonts.conf"))
+
+    def test_classicui_upgrade_preserves_edits_and_first_backup(self):
+        abc = runpy.run_path(str(PLUGIN / "abc.py"))
+        switch, config, state = abc["switch"], abc["config"], abc["state"]
+        config.parent.mkdir(parents=True)
+        original = 'Font="Original 12"\r\nMenuFont="Menu 9"\r\n[Other]\r\nFont=Other\r\n'
+        config.write_bytes(original.encode())
+        self.enterContext(patch("subprocess.run"))
+        self.language.write_text("zh-CN")
+        switch(True)
+        current = config.read_bytes().decode()
+        self.assertIn("Microsoft YaHei UI", current)
+        self.assertIn("Noto Sans CJK SC", current)
+        menu = next(line for line in current.splitlines() if line.startswith("MenuFont="))
+        config.write_bytes(current.replace(menu, "MenuFont=Custom").encode())
+        self.language.write_text("zh-TW")
+        switch(True)
+        updated = config.read_bytes()
+        self.assertIn(b"Noto Sans CJK TC", updated)
+        self.assertIn(b"MenuFont=Custom", updated)
+        self.assertEqual(json.loads(state.read_text())["original"], original)
+        switch(True)
+        self.assertEqual(config.read_bytes(), updated)
+        switch(False)
+        self.assertEqual(config.read_bytes(), original.replace('"Menu 9"', 'Custom').encode())
+        self.assertFalse(state.exists())
+
+    def test_classicui_recovery_after_font_replacement(self):
+        abc = runpy.run_path(str(PLUGIN / "abc.py"))
+        switch, config, state = abc["switch"], abc["config"], abc["state"]
+        config.parent.mkdir(parents=True)
+        self.enterContext(patch("subprocess.run"))
+        switch(True)
+        self.language.write_text("zh-TW")
+        replace = os.replace
+
+        def interrupt(source, target):
+            replace(source, target)
+            if target == config:
+                raise OSError("interrupted")
+
+        with patch("os.replace", interrupt), self.assertRaises(OSError):
+            switch(True)
+        self.assertIn("Noto Sans CJK TC", config.read_text())
+        switch(False)
+        self.assertFalse(config.exists())
+        self.assertFalse(state.exists())

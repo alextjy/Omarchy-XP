@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
+import Quickshell
 import qs.Commons
 import "ResourceStats.js" as Stats
 
@@ -22,10 +23,20 @@ Rectangle {
         event.accepted = true
     }
     property var trace: []
+    Connections {
+        target: inspector.monitor
+        function onIntervalChanged() { inspector.trace = [] }
+    }
+    readonly property int pad: Style.space(10)
+    readonly property bool wide: width > Style.space(410)
+    readonly property var elapsed: monitor.details.ticksPerSecond && entry?.start != null
+        ? Math.max(0, monitor.details.uptime - entry.start / monitor.details.ticksPerSecond) : null
     readonly property var relatives: {
         if (!entry) return []
         if (entry.members) return entry.members
-        return monitor.processes.filter(row => row.pid === entry.parent || row.parent === entry.pid)
+        const parent = monitor.processes.find(row => row.pid === entry.parent)
+        const children = monitor.processes.filter(row => row.parent === entry.pid)
+        return parent ? [parent, ...children] : children
     }
     onEntryChanged: {
         const key = entry ? Stats.processId(entry) : ""
@@ -33,6 +44,7 @@ Rectangle {
         if (previous?.key !== key) {
             trace = []
             scroll.contentY = 0
+            copied.stop()
         }
         if (!entry || (previous?.key === key && previous.time === monitor.reading.time)) return
         const point = {key, time: monitor.reading.time, cpu: entry.cpu, memoryUsed: entry.memory}
@@ -41,19 +53,40 @@ Rectangle {
 
     color: "#f5f8ff"
     border.color: "#b3c6df"
+    AppIcon {
+        id: icon
+        x: inspector.pad
+        width: Style.space(30)
+        anchors.verticalCenter: title.verticalCenter
+        appLibrary: inspector.monitor.appLibrary
+        appId: /^[a-zA-Z0-9_.-]+$/.test(title.text) ? title.text : ""
+        entry: inspector.entry ? DesktopEntries.heuristicLookup(title.text) : null
+    }
     ResourceLabel {
         id: title
-        height: Style.space(31)
-        leftPadding: Style.space(9)
-        width: close.x
+        height: Style.space(49)
+        x: icon.x + icon.width + inspector.pad
+        width: Math.max(0, close.x - x)
+        bottomPadding: Style.space(15)
         font.bold: true
+        font.pixelSize: Style.font.title
         color: "#153f91"
         text: inspector.entry?.name ?? inspector.monitor.t("exited")
+        HoverHandler { id: nameHover }
+        LunaTip { visible: nameHover.hovered && title.truncated; text: title.text }
+    }
+    ResourceLabel {
+        x: title.x
+        y: Style.space(24)
+        width: title.width
+        color: "#476181"
+        text: !inspector.entry ? "" : (inspector.entry.members ? inspector.monitor.countText("members", inspector.entry.count)
+            : "PID " + inspector.entry.pid) + "   ·   " + inspector.entry.user
     }
     AbstractButton {
         id: close
         anchors { right: parent.right; verticalCenter: title.verticalCenter }
-        width: title.height
+        width: Style.space(32)
         height: width
         hoverEnabled: true
         Accessible.name: inspector.monitor.strings.t("close")
@@ -69,15 +102,35 @@ Rectangle {
     component ValueRow: Item {
         required property string caption
         required property string value
-        width: parent.width
-        height: Style.space(23)
-        ResourceLabel { width: parent.width * 0.48; height: parent.height; text: parent.caption; color: "#4c637d" }
+        property string alert: ""
+        property bool strong: false
+        width: parent?.width ?? 0
+        height: Style.space(24)
         ResourceLabel {
+            width: parent.width - field.width - Style.space(5)
+            height: parent.height
+            text: parent.caption
+            color: "#4c637d"
+        }
+        ResourceLabel {
+            id: field
             anchors.right: parent.right
-            width: parent.width * 0.52
+            width: Math.min(implicitWidth, parent.width * 0.64)
             height: parent.height
             text: parent.value
             horizontalAlignment: Text.AlignRight
+            color: parent.alert || "#172e4e"
+            font.bold: parent.strong || !!parent.alert
+        }
+    }
+    Timer { id: copied; interval: 1800 }
+    Connections {
+        target: inspector.Window.window
+        function onActiveFocusItemChanged() {
+            const item = inspector.Window.activeFocusItem
+            for (let owner = item?.parent; owner; owner = owner.parent) {
+                if (owner === fields) return inspector.monitor.reveal(scroll, item)
+            }
         }
     }
     Flickable {
@@ -90,39 +143,48 @@ Rectangle {
         ScrollBar.vertical: LunaScrollBar { id: bar }
         Column {
             id: fields
-            x: Style.space(8)
+            x: inspector.pad
             width: scroll.width - 2 * x - (bar.visible ? bar.width : 0)
             readonly property var row: inspector.entry ?? {}
             readonly property var host: inspector.monitor
-            ResourceLabel {
-                width: parent.width
-                text: (fields.row.members ? fields.host.countText("members", fields.row.count)
-                    : "PID " + fields.row.pid) + "   ·   " + fields.row.user
+            ResourceProcessActions {
+                id: actions
+                width: fields.width
+                monitor: fields.host
+                entry: inspector.entry
             }
-            Repeater {
-                model: ["cpu", "memoryUsed"]
-                delegate: Column {
-                    id: series
-                    required property string modelData
-                    width: fields.width
-                    topPadding: Style.space(6)
-                    bottomPadding: Style.space(4)
-                    ValueRow {
-                        caption: series.modelData === "cpu" ? "CPU" : fields.host.t("memory")
-                        value: series.modelData === "cpu" ? fields.host.value("cpu", fields.row)
-                            : Stats.size(fields.row.memory, I18n)
-                    }
-                    ResourceChart {
-                        width: parent.width
-                        height: Style.space(50)
-                        viewer: fields.host
-                        samples: inspector.trace.filter(sample => fields.host.reading.time - sample.time <= span)
-                        metric: series.modelData
-                        ink: metric === "cpu" ? fields.host.inks.cpu : fields.host.inks.memory
-                        interactive: true
+            Grid {
+                id: charts
+                columns: inspector.wide ? 2 : 1
+                width: fields.width
+                columnSpacing: inspector.pad
+                topPadding: Style.space(5)
+                bottomPadding: Style.space(7)
+                Repeater {
+                    model: inspector.visible ? ["cpu", "memory"] : []
+                    delegate: Column {
+                        id: series
+                        required property string modelData
+                        width: Math.floor((charts.width + charts.columnSpacing) / charts.columns - charts.columnSpacing)
+                        ValueRow {
+                            caption: fields.host.metricName(series.modelData)
+                            value: series.modelData === "cpu" ? fields.host.value("cpu", fields.row)
+                                : Stats.size(fields.row.memory, I18n)
+                            strong: true
+                            alert: fields.host.processColor(series.modelData, fields.row)
+                        }
+                        ResourceChart {
+                            width: parent.width
+                            height: Style.space(53)
+                            viewer: fields.host
+                            samples: inspector.trace.filter(sample => fields.host.reading.time - sample.time <= span)
+                            metric: series.modelData === "cpu" ? "cpu" : "memoryUsed"
+                            ink: fields.host.inks[series.modelData]
+                        }
                     }
                 }
             }
+            Rectangle { width: fields.width; height: 1; color: "#c0d1e5" }
             ValueRow {
                 visible: !fields.row.members
                 caption: fields.host.t("state")
@@ -132,11 +194,63 @@ Rectangle {
             ValueRow { caption: fields.host.t("threads"); value: fields.row.threads == null ? "--" : I18n.formatNumber(fields.row.threads) }
             ValueRow {
                 visible: !fields.row.members
-                caption: fields.host.t("cpuTime")
-                value: Stats.duration(fields.row.seconds)
+                caption: fields.host.t("elapsed")
+                value: Stats.duration(inspector.elapsed)
             }
-            ValueRow { caption: fields.host.t("read"); value: fields.host.value("read", fields.row) }
-            ValueRow { caption: fields.host.t("write"); value: fields.host.value("write", fields.row) }
+            ValueRow { caption: fields.host.t("cpuTime"); value: Stats.duration(fields.row.seconds) }
+            ValueRow { caption: fields.host.t("virtual"); value: Stats.size(fields.row.virtual, I18n) }
+            Repeater {
+                model: ["read", "write"]
+                delegate: ValueRow {
+                    required property string modelData
+                    caption: fields.host.t(modelData) + " / " + fields.host.t("total")
+                    alert: fields.host.processColor(modelData, fields.row)
+                    value: fields.host.value(modelData, fields.row) + " / " + Stats.size(fields.row[modelData + "Bytes"], I18n)
+                }
+            }
+            Column {
+                visible: !!actions.commandLine
+                topPadding: Style.space(6)
+                width: fields.width
+                Item {
+                    width: fields.width
+                    height: Style.space(29)
+                    ResourceLabel {
+                        width: copy.x
+                        height: parent.height
+                        text: fields.host.t("command")
+                        font.bold: true
+                        color: "#153f91"
+                    }
+                    LunaButton {
+                        id: copy
+                        anchors.right: parent.right
+                        visible: !actions.truncated
+                        text: copied.running ? fields.host.t("copied") : fields.host.strings.t("copy")
+                        Accessible.description: fields.host.t("command")
+                        onClicked: {
+                            Quickshell.clipboardText = actions.commandLine
+                            copied.restart()
+                        }
+                    }
+                }
+                Rectangle {
+                    color: "#ffffff"
+                    border.color: "#c0d1e5"
+                    width: fields.width
+                    height: command.implicitHeight + Style.space(12)
+                    ResourceLabel {
+                        id: command
+                        anchors.centerIn: parent
+                        width: parent.width - Style.space(12)
+                        text: actions.commandLine + (actions.truncated ? "…" : "")
+                        wrapMode: Text.Wrap
+                        elide: Text.ElideNone
+                        font.family: "monospace"
+                        font.pixelSize: Style.font.bodySmall
+                    }
+                }
+            }
             ResourceLabel {
                 visible: inspector.relatives.length > 0
                 height: Style.space(30)
@@ -150,17 +264,31 @@ Rectangle {
                     id: relation
                     required property int index
                     readonly property var row: inspector.relatives[index]
+                    property var pressedRow: null
                     width: fields.width
                     height: Style.space(24)
                     hoverEnabled: true
                     text: (fields.row.members ? "" : fields.host.t(row?.pid === fields.row.parent ? "parent" : "child")
-                        + "   ") + (row?.pid ?? "") + "   " + (row?.name ?? "")
-                    contentItem: ResourceLabel {
-                        text: relation.text
-                        color: "#154da5"
-                        font.underline: relation.hovered || relation.visualFocus
+                        + "   ") + (row?.name ?? "")
+                    Accessible.description: "PID " + (row?.pid ?? "")
+                    contentItem: Item {
+                        ResourceLabel {
+                            width: parent.width - pid.width - Style.space(4)
+                            height: parent.height
+                            text: relation.text
+                            color: "#154da5"
+                            font.underline: relation.hovered || relation.visualFocus
+                        }
+                        ResourceLabel {
+                            id: pid
+                            anchors.right: parent.right
+                            height: parent.height
+                            text: relation.Accessible.description
+                            color: "#4c637d"
+                        }
                     }
-                    onClicked: if (row) inspector.inspect(row)
+                    onPressed: pressedRow = row
+                    onClicked: if (pressedRow ?? row) inspector.inspect(pressedRow ?? row)
                 }
             }
         }

@@ -10,35 +10,36 @@ Item {
     required property var monitor
     readonly property bool full: monitor.inspecting
     readonly property bool inspecting: full && !!selection
-    readonly property bool side: width >= Style.space(710)
-    readonly property bool detailOnly: inspecting && !side && height < Style.space(240)
-    readonly property int rowHeight: Style.space(25)
+    readonly property bool side: width >= Style.space(700)
+    readonly property bool detailOnly: inspecting && !side && height < Style.space(410)
+    readonly property int rowHeight: Style.space(full ? 27 : 26)
     readonly property int gap: Style.space(9)
     property string column: "cpu"
+    property string scope: "allUsers"
     property bool descending: true
     property string selection: ""
     readonly property bool grouped: full && group.checked
+    readonly property bool filtered: full && (scope !== "allUsers" || search.text.trim().length > 0)
     readonly property var rows: visible ? Stats.processRows(monitor.processes, full ? search.text : "",
-        grouped, column, descending) : []
-    readonly property int selectedIndex: selection ? rows.findIndex(row => Stats.processId(row) === selection) : -1
-    readonly property var selected: rows[selectedIndex] ?? null
-    readonly property var columns: {
-        const width = area.width
-        const disk = monitor.page === "disk"
-        const keys = ["name", grouped ? "count" : "pid"]
-        if (!disk || width >= Style.space(565)) keys.push("cpu", "memory")
-        if (disk) keys.push("read", "write")
-        if (disk && width < Style.space(705)) return keys
-        if (width >= Style.space(465)) keys.push("threads")
-        if (width >= Style.space(570)) keys.push("user")
-        if (!disk && width >= Style.space(705)) keys.push("read", "write")
-        return keys
-    }
-    implicitHeight: tools.height + headings.height + 5 * rowHeight + 2
+        grouped, column, descending, full ? scope : "allUsers") : []
+    readonly property int matchedCount: grouped ? rows.reduce((count, row) => count + row.count, 0) : rows.length
+    readonly property var match: Stats.processSelection(rows, selection)
+    readonly property int selectedIndex: match.index
+    readonly property var selected: match.row
+    readonly property real rowWidth: area.width - 2 - (scrollbar.visible ? scrollbar.width : 0)
+    readonly property var columns: Stats.processColumns(Math.floor(rowWidth * 100 / Style.space(100)),
+        monitor.page === "disk", grouped, column)
+    implicitHeight: tools.height + headings.height + 4 * rowHeight + 2
     onFullChanged: if (!full) {
         selection = ""
         group.checked = false
+        scope = "allUsers"
         search.clear()
+    }
+    onSelectedIndexChanged: if (selection && selectedIndex < 0) Qt.callLater(clearExpired)
+    onSelectionChanged: if (selection) Qt.callLater(clearExpired)
+    function clearExpired() {
+        if (selection && !selected) back()
     }
     Connections {
         target: table.monitor
@@ -85,6 +86,7 @@ Item {
     function related(row) {
         search.clear()
         group.checked = false
+        scope = "allUsers"
         inspect(row)
     }
 
@@ -97,16 +99,15 @@ Item {
         if (row?.[key] == null) return "--"
         if (key === "cpu") return I18n.formatNumber(row.cpu, 1) + "%"
         if (key === "memory") return Stats.size(row.memory, I18n)
+        if (key === "seconds") return Stats.duration(row.seconds)
         if (key === "read" || key === "write") return monitor.value(key, row)
         if (key === "threads" || key === "count") return I18n.formatNumber(row[key])
         return String(row[key])
     }
 
     function columnWidth(key) {
-        const widths = {pid: 65, count: 65, cpu: 70, memory: 87, threads: 69, user: 90, read: 87, write: 87}
-        if (key !== "name") return Style.space(widths[key])
-        return Math.max(0, area.width - 2 - (scrollbar.visible ? scrollbar.width : 0)
-            - columns.slice(1).reduce((sum, id) => sum + Style.space(widths[id]), 0))
+        if (key !== "name") return Style.space(Stats.processWidths[key])
+        return Math.max(0, rowWidth - columns.slice(1).reduce((sum, id) => sum + Style.space(Stats.processWidths[id]), 0))
     }
 
     Item {
@@ -116,6 +117,7 @@ Item {
         height: Style.space(table.full ? 37 : 32)
         ResourceLabel {
             visible: !table.full
+            width: Math.max(0, showAll.x - table.gap)
             height: parent.height
             font.bold: true
             font.pixelSize: Style.font.subtitle
@@ -140,7 +142,7 @@ Item {
             id: search
             visible: table.full
             strings: table.monitor.strings
-            width: Math.min(Style.space(335), group.x - table.gap)
+            width: Math.min(Style.space(335), Math.max(1, filter.x - table.gap))
             placeholderText: table.monitor.t("search")
             onClearRequested: {
                 clear()
@@ -153,11 +155,26 @@ Item {
             onAccepted: table.inspect(table.rows[0])
             Keys.onDownPressed: table.move(1)
         }
+        InputPicker {
+            id: filter
+            visible: table.full
+            anchors { right: group.left; rightMargin: table.gap; verticalCenter: search.verticalCenter }
+            width: Math.min(Style.space(150), parent.width * 0.31)
+            selection: table.scope
+            options: ["allUsers", "mine", "others", "active"].map(id => ({value: id, label: table.monitor.t(id)}))
+            Accessible.name: table.monitor.t("scope")
+            onChanged: value => {
+                table.selection = ""
+                table.scope = value
+                list.positionViewAtBeginning()
+            }
+        }
         LunaCheck {
             id: group
             visible: table.full
             anchors { right: parent.right; verticalCenter: search.verticalCenter }
             text: table.monitor.t("group")
+            width: Math.min(Style.space(135), parent.width * 0.33)
             onPicked: next => checked = next
             onCheckedChanged: {
                 table.selection = ""
@@ -188,7 +205,18 @@ Item {
                     width: table.columnWidth(modelData)
                     height: headings.height
                     hoverEnabled: true
-                    text: modelData === "cpu" || modelData === "pid" ? modelData.toUpperCase() : table.monitor.t(modelData)
+                    text: {
+                        switch (modelData) {
+                        case "cpu": case "pid": return modelData.toUpperCase()
+                        case "read": return table.monitor.t("readColumn")
+                        case "write": return table.monitor.t("writeColumn")
+                        case "seconds": return table.monitor.t("cpuTime")
+                        default: return table.monitor.t(modelData)
+                        }
+                    }
+                    ToolTip.visible: (hovered || visualFocus) && contentItem.truncated
+                    ToolTip.text: text
+                    ToolTip.delay: 500
                     onClicked: {
                         table.descending = sorted ? !table.descending : !["name", "user", "pid"].includes(modelData)
                         table.column = modelData
@@ -203,6 +231,8 @@ Item {
                         text: heading.text + (heading.sorted ? (table.descending ? " ▼" : " ▲") : "")
                         leftPadding: Style.space(6)
                         rightPadding: Style.space(5)
+                        fontSizeMode: Text.HorizontalFit
+                        minimumPixelSize: Style.font.bodySmall
                         horizontalAlignment: ["name", "user"].includes(heading.modelData) ? Text.AlignLeft : Text.AlignRight
                         color: "#1c2631"
                     }
@@ -211,7 +241,7 @@ Item {
         }
         ListView {
             id: list
-            anchors { top: headings.bottom; left: parent.left; right: parent.right; bottom: parent.bottom; margins: 1 }
+            anchors { top: headings.bottom; left: parent.left; right: parent.right; bottom: parent.bottom; margins: 1; topMargin: 0 }
             clip: true
             model: table.full ? table.rows.length : Math.min(table.rows.length, Math.floor(height / table.rowHeight))
             interactive: table.full
@@ -246,6 +276,7 @@ Item {
                 hoverEnabled: true
                 text: entry?.name ?? ""
                 Accessible.selected: selected
+                Accessible.description: table.columns.slice(1).map(key => table.cell(entry, key)).join(", ")
                 onPressed: pressedEntry = entry
                 onClicked: table.inspect(pressedEntry ?? entry)
                 background: Rectangle {
@@ -254,15 +285,31 @@ Item {
                 contentItem: Row {
                     Repeater {
                         model: table.columns
-                        delegate: ResourceLabel {
+                        delegate: Rectangle {
+                            id: cell
                             required property string modelData
+                            readonly property string alert: table.monitor.processColor(modelData, line.entry)
                             width: table.columnWidth(modelData)
                             height: line.height
-                            text: table.cell(line.entry, modelData)
-                            leftPadding: Style.space(modelData === "name" ? 29 : 6)
-                            rightPadding: Style.space(6)
-                            color: line.selected ? "white" : modelData === table.column ? "#134a96" : "#14263c"
-                            horizontalAlignment: ["name", "user"].includes(modelData) ? Text.AlignLeft : Text.AlignRight
+                            color: line.selected || !alert ? "transparent" : alert === Stats.red ? "#ffe1d9" : "#fff1c7"
+                            ResourceLabel {
+                                id: label
+                                anchors.fill: parent
+                                text: table.cell(line.entry, cell.modelData)
+                                leftPadding: Style.space(cell.modelData === "name" ? 29 : 6)
+                                rightPadding: Style.space(6)
+                                font.bold: !!cell.alert
+                                color: line.selected ? "white" : cell.alert || (cell.modelData === table.column ? "#134a96" : "#14263c")
+                                horizontalAlignment: ["name", "user"].includes(cell.modelData) ? Text.AlignLeft : Text.AlignRight
+                            }
+                            Loader {
+                                anchors.fill: parent
+                                active: label.truncated && line.hovered
+                                sourceComponent: Item {
+                                    HoverHandler { id: hover }
+                                    LunaTip { visible: hover.hovered; text: label.text }
+                                }
+                            }
                             Loader {
                                 active: parent.modelData === "name"
                                 anchors.verticalCenter: parent.verticalCenter
@@ -290,9 +337,9 @@ Item {
         visible: table.inspecting
         monitor: table.monitor
         entry: table.selected
-        width: table.side ? Style.space(240) : table.width
+        width: table.side ? Math.min(Style.space(330), Math.max(Style.space(285), table.width * 0.38)) : table.width
         height: table.detailOnly ? table.height : table.side ? area.height
-            : Math.min(Style.space(226), (table.height - tools.height) * 0.48)
+            : Math.min(Style.space(320), (table.height - tools.height) * 0.57)
         anchors { right: parent.right; bottom: parent.bottom }
         onInspect: row => table.related(row)
         onDismiss: table.back()

@@ -182,6 +182,26 @@ LunaDialog {
         onPicked: value => dialog.preferences.setInputOptions({[option]: option === "duration" ? Number(value) : value})
     }
 
+    component UpdateFrequency: PreferenceChoice {
+        property bool theme: false
+        readonly property var intervals: dialog.preferences.updateIntervals
+        caption: dialog.strings.t("updateInterval")
+        selection: String(theme ? dialog.preferences.themeUpdateMinutes : dialog.preferences.updateInterval)
+        choices: (theme ? intervals.concat([2880, 10080]) : intervals).map(minutes => {
+            const count = minutes < 60 ? minutes : minutes / 60
+            const key = minutes < 60 ? "updateMinutes" : "updateHours"
+            return {value: String(minutes), label: minutes === 0 ? dialog.strings.t("updateManual")
+                : dialog.strings.tn(key, count).replace("%1", I18n.formatNumber(count))}
+        })
+        onPicked: value => {
+            if (theme) {
+                const options = {themeUpdateMinutes: Number(value)}
+                if (!options.themeUpdateMinutes) options.themeAutoInstall = false
+                dialog.preferences.update(options)
+            } else dialog.preferences.update({updateInterval: Number(value)})
+        }
+    }
+
     component Choice: Item {
         id: row
         required property string key
@@ -522,6 +542,11 @@ LunaDialog {
                     }
                 }
             }
+            Loader {
+                width: sections.width
+                active: dialog.page === "calendarSettings"
+                sourceComponent: CalendarSettings { host: dialog.preferences }
+            }
             Section {
                 visible: dialog.page === "desktop"
                 title: dialog.strings.t("desktopIcons")
@@ -682,22 +707,56 @@ LunaDialog {
                 }
             }
             Section {
+                id: releaseSettings
+                visible: dialog.page === "settingsSystem"
+                title: dialog.strings.t("themeUpdates")
+                art: "omarchy"
+                readonly property var updater: dialog.preferences.themeUpdater
+                contentItem: Column {
+                    spacing: Style.space(6)
+                    LabelText {
+                        width: parent.width
+                        wrapMode: Text.Wrap
+                        font.bold: true
+                        color: releaseSettings.updater.state === "failed" ? "#993300" : "#164b94"
+                        text: {
+                            const service = releaseSettings.updater
+                            const status = dialog.strings.t("release." + service.state)
+                            return "Luna " + (service.version || "—") + " · "
+                                + (service.state === "available" ? status.arg(service.report.latest) : status)
+                        }
+                    }
+                    Flow {
+                        width: parent.width
+                        spacing: Style.space(6)
+                        LunaButton {
+                            text: dialog.strings.t("themeCheck")
+                            enabled: releaseSettings.updater.active && !releaseSettings.updater.busy
+                            onClicked: releaseSettings.updater.check(false)
+                        }
+                        LunaButton {
+                            visible: releaseSettings.updater.available
+                            enabled: !releaseSettings.updater.busy && !dialog.savingDevice
+                            text: dialog.strings.t("themeInstall")
+                            onClicked: prompt.request("installThemeUpdate")
+                        }
+                    }
+                    UpdateFrequency { theme: true }
+                    Option { key: "themeAutoInstall"; enabled: dialog.preferences.themeUpdateMinutes > 0 }
+                    LabelText {
+                        width: parent.width
+                        wrapMode: Text.Wrap
+                        text: dialog.strings.t("themeUpdateHint")
+                    }
+                }
+            }
+            Section {
                 visible: dialog.page === "settingsSystem"
                 title: dialog.strings.t("updatesTitle")
                 art: "updates"
                 contentItem: Column {
                     spacing: Style.space(8)
-                    PreferenceChoice {
-                        caption: dialog.strings.t("updateInterval")
-                        selection: String(dialog.preferences.updateInterval)
-                        choices: dialog.preferences.updateIntervals.map(minutes => {
-                            const count = minutes < 60 ? minutes : minutes / 60
-                            const key = minutes < 60 ? "updateMinutes" : "updateHours"
-                            return {value: String(minutes), label: minutes === 0 ? dialog.strings.t("updateManual")
-                                : dialog.strings.tn(key, count).replace("%1", I18n.formatNumber(count))}
-                        })
-                        onPicked: value => dialog.preferences.update({updateInterval: Number(value)})
-                    }
+                    UpdateFrequency {}
                     LunaButton {
                         text: dialog.strings.t("openUpdates")
                         onClicked: prompt.request("updates")
@@ -719,6 +778,19 @@ LunaDialog {
                         onClicked: prompt.request("cables")
                     }
                 }
+            }
+            OmarchySettings { host: dialog }
+            OmarchyPlugins { host: dialog }
+            HotCornerSettings {
+                visible: dialog.page === "hotCorners"
+                preferences: dialog.preferences
+                strings: dialog.strings
+            }
+            Loader {
+                width: sections.width
+                active: dialog.page === "touchpadTab"
+                visible: active
+                sourceComponent: TouchpadSettings { host: dialog.preferences }
             }
             Section {
                 visible: dialog.page === "settingsSnap"

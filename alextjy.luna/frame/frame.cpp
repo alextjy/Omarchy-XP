@@ -285,14 +285,18 @@ static void showPopup(const SP<Frame>& frame, std::string_view kind, Vector2D po
     const auto monitor = State::monitorState()->query().vec(point).run();
     if (!monitor)
         return;
+    const auto window = frame->window();
+    const bool snap = kind == "snap" || kind == "snapHover";
     if (kind == "icon") {
-        const auto window = frame->window();
         point = frame->bounds(window->presentation().renderPresentation()).pos() + Vector2D{border, caption};
+    } else if (snap) {
+        const auto box = frame->bounds(window->presentation().renderPresentation());
+        const Layout layout(box.w, frame->mode == Frame::Mode::Maximized);
+        point = {box.x + layout.buttons[1].second.middle().x, box.y + caption};
     }
     const bool task = kind == "task";
-    if (task || kind == "icon" || kind == "menu")
+    if (task || snap || kind == "icon" || kind == "menu")
         menuFrame = frame;
-    const auto window = frame->window();
     if (task) {
         const auto work = monitor->logicalBoxMinusReserved();
         point.y = work.y + work.h;
@@ -423,7 +427,7 @@ static void focusAtPress(Vector2D point, bool dismissedMenu) {
         const auto area = Snap::taskAreas.find(monitor->m_name);
         if (area != Snap::taskAreas.end() && (area->second.controls.containsPoint(point) || area->second.overGroup(point)))
             return;
-    } else if (layer && (dismissedMenu || layer->m_namespace == "luna-expose")) {
+    } else if (layer && (dismissedMenu || layer->m_namespace == "luna-expose" || layer->m_namespace == "luna-window-menu")) {
         return;
     } else if (!layer) {
         const auto target = query.windowAt(point, Desktop::View::ALLOW_FLOATING | Desktop::View::INPUT_EXTENTS | Desktop::View::RESERVED_EXTENTS);
@@ -888,7 +892,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE plugin) {
     });
     for (const auto& window : Desktop::windowState()->windows())
         attach(window);
-    return {"luna-frame", "Windows XP Luna window frames, gestures and snapping", "alextjy", "1.6"};
+    return {"luna-frame", "Windows XP Luna window frames, gestures and snapping", "alextjy", "1.7"};
 }
 
 APICALL EXPORT void PLUGIN_EXIT() {

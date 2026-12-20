@@ -59,6 +59,17 @@ inline Direction edgeAt(const CBox& screen, Vector2D point, int distance, int co
                      dy < reach && local.y < screen.h / 2, dy < reach && local.y >= screen.h / 2);
 }
 
+inline Direction hotCornerAt(const CBox& screen, Vector2D point) {
+    // Absolute devices can reach the exact far extent. Resolve the output
+    // first so a shared edge still belongs to just one monitor.
+    if (point.x == screen.x + screen.w)
+        --point.x;
+    if (point.y == screen.y + screen.h)
+        --point.y;
+    const auto edge = edgeAt(screen, point, 2, 2);
+    return edge >= TopLeft ? edge : Neutral;
+}
+
 inline Direction swipe(Vector2D delta, double threshold, bool cardinal = false, Direction previous = Neutral) {
     const double x = std::abs(delta.x), y = std::abs(delta.y);
     if (!std::isfinite(x) || !std::isfinite(y) || std::hypot(x, y) < threshold)

@@ -22,7 +22,7 @@ def verify_frame():
     instance = [] if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE") else ["--instance", "0"]
     for _ in range(20):
         loaded = json.loads(run("hyprctl", *instance, "-j", "plugin", "list", capture=True))
-        if any(item["name"] == "luna-frame" and item["version"] == "1.6" for item in loaded):
+        if any(item["name"] == "luna-frame" and item["version"] == "1.7" for item in loaded):
             return
         time.sleep(0.1)
     raise RuntimeError(tr("Hyprland did not load the Luna frame. Check hyprctl configerrors."))
@@ -49,6 +49,8 @@ class Desktop:
         self.source = source
         self.home = home
         self.state = home / ".local/state/omarchy"
+        state = Path(os.getenv("XDG_STATE_HOME") or home / ".local/state")
+        self.chooser_record = state / "omarchy/luna-file-chooser.json"
         config = home / ".config/omarchy"
         self.launcher = home / ".local/bin/omarchy-xp"
         self.shell = config / "shell.json"
@@ -88,7 +90,8 @@ class Desktop:
                              version=(self.source / "VERSION").read_text().strip(),
                              watched={self.reminder, last_background},
                              background=str(self.wallpaper.resolve()), lock=self.lock_enabled(),
-                             desktop=(self.home / "Desktop").exists(), upgrade=bool(previous))
+                             desktop=(self.home / "Desktop").exists(), upgrade=bool(previous),
+                             chooser_active=self.chooser_record.exists())
         # Omarchy records the outgoing theme's background just before staging.
         if self.wallpaper.is_file():
             name = journal.relative(last_background)
@@ -98,7 +101,9 @@ class Desktop:
         config = Path(os.environ.get("XDG_CONFIG_HOME") or self.home / ".config")
         data = Path(os.environ.get("XDG_DATA_HOME") or self.home / ".local/share")
         for directory in (config / "fcitx5/conf", data / "fcitx5/themes", data / "applications",
-                          data / "dbus-1/services", config / "glib-2.0/settings"):
+                          data / "dbus-1/services", config / "glib-2.0/settings",
+                          data / "xdg-desktop-portal/portals", config / "xdg-desktop-portal",
+                          self.chooser_record.parent):
             while directory.is_relative_to(self.home) and not directory.exists():
                 info["parents"].append(journal.relative(directory))
                 directory = directory.parent
@@ -217,6 +222,10 @@ class Desktop:
             run("bash", self.source / "luna-lock", "disable")
         if not old_layout and (self.plugin / "layout.py").exists():
             run("bash", self.source / "luna-bar", "disable", LUNA_KEEP_HOOK="1")
+        elif old_layout and not info.get("chooser_active") and self.chooser_record.exists():
+            # A rollback to a running, pre-FileChooser release skips disable.
+            # Retire the new backend while its registration helper still exists.
+            run("python3", "-B", self.plugin / "files/integration.py", "chooser-off")
         if active and restore and previous != self.theme.name:
             self.set_theme(previous)
         # Omarchy writes a wallpaper reminder when leaving XP. The hook

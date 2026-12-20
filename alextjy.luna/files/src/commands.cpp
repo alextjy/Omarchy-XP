@@ -104,7 +104,7 @@ void Explorer::buildMenus() {
     renameAction = command(tr("Rena&me"), "", QKeySequence("F2"), [this] {
         const auto entries = selected();
         if (entries.size() == 1)
-            view()->edit(catalog->find(entries.first().path()));
+            view()->edit(active->catalog->find(entries.first().path()));
     });
     undoAction = command(tr("&Undo"), "undo", QKeySequence::Undo, [this] { undo(); });
     propertyAction = command(tr("P&roperties"), "properties", QKeySequence("Alt+Return"), [this] { properties(); });
@@ -143,8 +143,9 @@ void Explorer::buildMenus() {
     edit->addSeparator();
     edit->addAction(command(tr("Select &All"), "", QKeySequence::SelectAll, [this] { view()->selectAll(); }));
     edit->addAction(tr("&Invert Selection"), this, [this] {
+        const auto *catalog = active->catalog;
         if (catalog->rowCount()) {
-            QItemSelection all(catalog->index(0, 0), catalog->index(catalog->rowCount() - 1, lastSelectionColumn()));
+            QItemSelection all(catalog->index(0, 0), catalog->index(catalog->rowCount() - 1, active->lastSelectionColumn()));
             view()->selectionModel()->select(all, QItemSelectionModel::Toggle);
         }
     });
@@ -182,14 +183,16 @@ void Explorer::buildMenus() {
     viewMenu->setIcon(art("views"));
     viewMenu->menuAction()->setIconText(tr("Views"));
     viewMenu->menuAction()->setToolTip(tr("Views"));
+    buildLayoutMenu(viewMenuBar);
     auto *modeGroup = new QActionGroup(this);
     const QStringList names{tr("Filmstri&p"), tr("T&humbnails"), tr("Tile&s"), tr("Ico&ns"), tr("&List"), tr("&Details")};
     for (int i = 0; i < names.size(); ++i) {
         auto *action = modeGroup->addAction(names[i]);
         action->setCheckable(true);
         connect(action, &QAction::triggered, this, [this, i] {
-            settings.setValue(viewKey(), i);
-            setView(View(i));
+            settings.setValue(active->viewKey(), i);
+            active->setView(View(i));
+            view()->setFocus();
             updateTasks(selected());
         });
         viewMenu->addAction(action);
@@ -205,17 +208,18 @@ void Explorer::buildMenus() {
         action->setCheckable(true);
         arrangeMenu->addAction(action);
         connect(action, &QAction::triggered, this, [this, i] {
-            const auto *header = details->header();
+            const auto *header = active->details->header();
             const bool descending = header->sortIndicatorSection() == i && header->sortIndicatorOrder() == Qt::AscendingOrder;
-            details->sortByColumn(i, descending ? Qt::DescendingOrder : Qt::AscendingOrder);
+            active->details->sortByColumn(i, descending ? Qt::DescendingOrder : Qt::AscendingOrder);
         });
     }
     connect(arrangeMenu, &QMenu::aboutToShow, this, [this, orderGroup] {
-        if (auto *action = orderGroup->actions().value(details->header()->sortIndicatorSection()))
+        if (auto *action = orderGroup->actions().value(active->details->header()->sortIndicatorSection()))
             action->setChecked(true);
     });
     viewMenu->addSeparator();
     viewMenu->addMenu(arrangeMenu);
+    viewMenu->addMenu(layoutMenu);
     auto *go = viewMenuBar->addMenu(tr("&Go To"));
     go->addActions({back, forward, parentFolder});
     go->addSeparator();
@@ -225,7 +229,8 @@ void Explorer::buildMenus() {
     showHidden = command(tr("Show &hidden files and folders"), "", QKeySequence("Ctrl+H"), [this] {
         settings.setValue("hidden", showHidden->isChecked());
         updateTree();
-        refresh();
+        for (auto *pane : std::as_const(panes))
+            pane->refresh();
     });
     showHidden->setCheckable(true);
     showHidden->setChecked(settings.value("hidden", false).toBool());
@@ -234,6 +239,7 @@ void Explorer::buildMenus() {
     viewMenuBar->addAction(command(tr("&Refresh"), "", QKeySequence("F5"), [this] { updateDrives(); refresh(); }));
     connect(bookmarks, &QMenu::aboutToShow, this, [this, bookmarks] { favorites(bookmarks); });
     tools->addAction(search);
+    tools->addAction(art("network-places"), tr("Connect to Server…"), this, &Explorer::connectServer);
     tools->addActions({archives, createArchiveAction, extractHereAction, extractAction});
     tools->addAction(compressAction);
     sendFiles = command("LocalSend", "networkdrive", {}, [this] {
@@ -331,8 +337,6 @@ static bool isCut(const QMimeData *mime) {
 bool Explorer::eventFilter(QObject *object, QEvent *event) {
     if (object == toolbar && event->type() == QEvent::Resize)
         fitToolbar();
-    if (object == details->viewport() && event->type() == QEvent::Resize)
-        fitNameColumn();
     if (object == addressBar && event->type() == QEvent::Resize) {
         const bool narrow = addressBar->width() < 640;
         addressBar->findChild<QToolButton *>("go")->setVisible(!narrow);
@@ -343,12 +347,6 @@ bool Explorer::eventFilter(QObject *object, QEvent *event) {
         auto *plus = menuBar->parentWidget()->findChild<QToolButton *>("newTab");
         plus->setText(width() < 560 ? "+" : "+  " + newTab->text());
     }
-    if (event->type() == QEvent::Resize && object == emptyState->parentWidget())
-        emptyState->setGeometry(emptyState->parentWidget()->rect());
-    if (object == views->parentWidget() && event->type() == QEvent::Resize && mode == View::Filmstrip)
-        views->setMaximumHeight(qMin(135 + 2 * fontMetrics().height(), views->parentWidget()->height() / 2));
-    if (object == filmstrip && event->type() == QEvent::Resize)
-        previewDelay.start(75);
     if (event->type() == QEvent::KeyPress) {
         const auto *key = static_cast<QKeyEvent *>(event);
         if (object == filter && key->modifiers() == Qt::NoModifier) {
@@ -358,9 +356,9 @@ bool Explorer::eventFilter(QObject *object, QEvent *event) {
                 return true;
             }
             if (key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter || key->key() == Qt::Key_Down) {
-                if (catalog->rowCount()) {
+                if (active->catalog->rowCount()) {
                     if (!view()->selectionModel()->hasSelection())
-                        view()->setCurrentIndex(catalog->index(0, 0));
+                        view()->setCurrentIndex(active->catalog->index(0, 0));
                     view()->setFocus();
                 }
                 return true;
@@ -434,8 +432,8 @@ bool Explorer::eventFilter(QObject *object, QEvent *event) {
             }
             if (object == view()->viewport() && current.path != recycleBin) {
                 const auto index = view()->indexAt(point);
-                if (index.isValid() && catalog->at(index.row()).file.isDir()) {
-                    openTab(catalog->at(index.row()).path());
+                if (index.isValid() && active->catalog->at(index.row()).file.isDir()) {
+                    openTab(active->catalog->at(index.row()).path());
                     return true;
                 }
             }
@@ -461,7 +459,7 @@ bool Explorer::eventFilter(QObject *object, QEvent *event) {
     return QWidget::eventFilter(object, event);
 }
 
-bool Explorer::fileDrop(QWidget *area, QDropEvent *drop) {
+bool Explorer::fileDrop(QWidget *area, QDropEvent *drop, FilePane *pane) {
     const bool dropping = drop->type() == QEvent::Drop;
     if (!drop->mimeData()->hasUrls() || busy) {
         dropIndicator->hide();
@@ -473,7 +471,7 @@ bool Explorer::fileDrop(QWidget *area, QDropEvent *drop) {
     if (area == tabBar) {
         const int index = tabBar->tabAt(point);
         if (index >= 0) {
-            const auto &location = tabs[index].place().location;
+            const auto &location = tabs[index].page().place().location;
             if (location.folder() && !location.searching()) {
                 target = location.path;
                 highlight = tabBar->tabRect(index);
@@ -485,20 +483,24 @@ bool Explorer::fileDrop(QWidget *area, QDropEvent *drop) {
             target = directories->filePath(index);
             highlight = tree->visualRect(index);
         }
-    } else if (area == view()->viewport()) {
-        const auto index = view()->indexAt(point);
-        if (index.isValid() && catalog->at(index.row()).file.isDir() && current.path != recycleBin) {
-            target = catalog->at(index.row()).path();
-            highlight = view()->visualRect(index);
-            if (mode == View::Details) {
+    } else if (pane) {
+        const auto &location = pane->location();
+        auto *dest = pane->view();
+        const auto index = area == dest->viewport() ? dest->indexAt(point) : QModelIndex();
+        if (index.isValid() && pane->catalog->at(index.row()).file.isDir() && location.path != recycleBin) {
+            target = pane->catalog->at(index.row()).path();
+            highlight = dest->visualRect(index);
+            if (pane->mode == View::Details) {
                 highlight.setLeft(0);
                 highlight.setWidth(area->width());
             }
-        } else if (current.folder() && !current.searching()) {
-            target = current.path;
+        } else if (location.folder() && !location.searching()) {
+            target = location.path;
+            if (panes.size() > 1)
+                highlight = area->rect();
         }
     } else {
-        target = area->property("favoritePath").toString();
+        target = area->property("locationPath").toString();
         highlight = area->rect();
     }
     if (dropping || target.isEmpty() || !highlight.isValid()) {
@@ -511,7 +513,7 @@ bool Explorer::fileDrop(QWidget *area, QDropEvent *drop) {
     }
     if (target.isEmpty()) {
         // Entering over a gap must still allow moving onto a folder or tab.
-        if (drop->type() == QEvent::DragEnter && (area == tabBar || area == tree->viewport() || area == view()->viewport())) {
+        if (drop->type() == QEvent::DragEnter && (area == tabBar || area == tree->viewport() || pane)) {
             drop->acceptProposedAction();
             return true;
         }
@@ -540,7 +542,7 @@ void Explorer::contextMenu(QAbstractItemView *source, const QPoint &point) {
     const bool trash = current.path == recycleBin;
     QMenu menu(this);
     if (index.isValid()) {
-        const auto entry = catalog->at(index.row());
+        const auto entry = active->catalog->at(index.row());
         if (!source->selectionModel()->isSelected(index.siblingAtColumn(0)))
             source->setCurrentIndex(index.siblingAtColumn(0));
         updateSelection();
@@ -654,8 +656,8 @@ void Explorer::create(bool folder) {
     if (!current.folder() || current.searching() || busy)
         return;
     const QString base = folder ? tr("New Folder") : tr("New Text Document.txt");
-    pendingEdit = Files::availableName(QDir(current.path).filePath(base));
-    perform({{folder ? Action::NewFolder : Action::NewFile, {}, pendingEdit}});
+    const auto path = Files::availableName(QDir(current.path).filePath(base));
+    perform({{folder ? Action::NewFolder : Action::NewFile, {}, path}});
 }
 
 void Explorer::rename(const QString &path, const QString &name) {
@@ -861,18 +863,20 @@ void Explorer::perform(const QList<Change> &changes, bool undoing, std::function
                     undoStack.removeFirst();
             }
             if (origin == locationRevision) {
-                pendingSelection = result.created;
+                active->pendingSelection = result.created;
+                if (result.error.isEmpty() && (changes.first().action == Action::NewFolder ||
+                                               changes.first().action == Action::NewFile))
+                    active->pendingEdit = changes.first().to;
                 // Keep the source selection and scroll position on a copy to
                 // another folder, including drops on an inactive tab.
                 if (!singleArchive && !current.searching())
-                    pendingSelection.removeIf([this](const QString &path) {
+                    active->pendingSelection.removeIf([this](const QString &path) {
                         return QFileInfo(path).absolutePath() != current.path;
                     });
             }
             if (clipboard)
                 removeMovedPaths(clipboard, changes, result.completed);
             if (!result.error.isEmpty()) {
-                pendingEdit.clear();
                 if (result.passwordRequired) {
                     auto retry = changes.mid(result.completed);
                     if (!retry.isEmpty() && ArchiveDialog::askPassword(this, retry.first())) {
@@ -883,13 +887,26 @@ void Explorer::perform(const QList<Change> &changes, bool undoing, std::function
                     warning(result.error);
             }
         }
-        // The user may have switched tabs before the progress dialog appeared.
+        // FUSE and network filesystems may not publish directory changes.
+        // Refresh both ends of a transfer, even after switching panes.
+        QSet<QString> touched;
+        for (const auto &change : changes) {
+            if (!change.from.isEmpty())
+                touched.insert(QFileInfo(change.from).absolutePath());
+            if (!change.to.isEmpty())
+                touched.insert(QFileInfo(change.to).absolutePath());
+        }
+        for (auto *pane : std::as_const(panes))
+            if ((pane != active || origin != locationRevision) && touched.contains(pane->location().path))
+                pane->reload.start();
+
         if (origin != locationRevision) {
             updateSelection();
-        } else if (singleArchive && !pendingSelection.isEmpty() && QFileInfo(pendingSelection.first()).absolutePath() != current.path) {
-            const auto created = pendingSelection;
+        } else if (singleArchive && !active->pendingSelection.isEmpty() &&
+                   QFileInfo(active->pendingSelection.first()).absolutePath() != current.path) {
+            const auto created = active->pendingSelection;
             navigate({QFileInfo(created.first()).absolutePath()}, -1, created.first());
-            pendingSelection = created;
+            active->pendingSelection = created;
         } else {
             refresh();
         }
@@ -1149,7 +1166,7 @@ void Explorer::options() {
         toggleSidebar->setChecked(side->isChecked());
         settings.setValue("rememberViews", remember->isChecked());
         if (!remember->isChecked() || apply->isChecked()) {
-            settings.setValue("view", int(mode));
+            settings.setValue("view", int(active->mode));
             settings.remove("folderViews");
         }
         setPane(Tasks);
@@ -1198,6 +1215,7 @@ void Explorer::shortcuts() {
         {tr("Properties"), "Alt+Enter"}
     });
     group(tr("Tabs and windows"), {
+        {tr("Next pane"), "F6"}, {tr("Previous pane"), "Shift+F6"},
         {tr("New Tab"), "Ctrl+T"}, {tr("Close tab"), "Ctrl+W"},
         {tr("Reopen Closed Tab"), "Ctrl+Shift+T"}, {tr("Next tab"), "Ctrl+Tab"},
         {tr("Previous tab"), "Ctrl+Shift+Tab"}, {tr("New window"), "Ctrl+N"},

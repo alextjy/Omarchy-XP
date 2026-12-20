@@ -166,7 +166,7 @@ NetworkPlaces::NetworkPlaces() {
         QLabel#key { color: #405b86; }
         QTreeView { border: 1px solid #91a9c5; }
         QTreeView::item { padding: 3px 2px; }
-    )").arg(QLocale().language() == QLocale::Chinese ? 12 : 11));
+    )").arg(QApplication::font().pixelSize()));
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);

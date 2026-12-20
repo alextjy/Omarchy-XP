@@ -30,8 +30,8 @@ Rectangle {
         lock.restorePasswordFocus()
     }
 
-    LunaFonts { id: xpFonts }
-    Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
+    readonly property LunaFonts fonts: LunaFonts {}
+    LunaTranslations { id: strings; directory: Qt.resolvedUrl("i18n") }
     Timer { id: tipTimeout; interval: 6000; onTriggered: page.tip = "" }
     Timer {
         id: clock
@@ -60,7 +60,7 @@ Rectangle {
     component Label: Text {
         textFormat: Text.PlainText
         color: "#ffffff"
-        font.family: xpFonts.welcome
+        font.family: page.fonts.family
         font.pixelSize: page.px(19)
         verticalAlignment: Text.AlignVCenter
     }
@@ -245,7 +245,6 @@ Rectangle {
             width: parent.width - x - page.px(12)
             height: page.px(17)
             text: page.lock.authenticatingPassword ? Commons.I18n.t("lock.checking") : strings.t("password")
-            font.family: xpFonts.family
             font.pixelSize: page.px(12)
             elide: Text.ElideRight
         }
@@ -320,7 +319,6 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             horizontalAlignment: Text.AlignRight
             text: strings.t("clear")
-            font.family: xpFonts.family
             font.pixelSize: page.px(14)
         }
     }
@@ -363,7 +361,6 @@ Rectangle {
             x: page.px(10)
             y: page.px(9)
             width: parent.width - 2 * x
-            font.family: xpFonts.family
             font.pixelSize: page.px(13)
             color: "#000000"
             wrapMode: Text.Wrap

@@ -128,7 +128,7 @@ restore_bar() {
   if jq -e 'has("alextjy.luna")' "$(source_file)" >/dev/null; then
     update_layout off
   fi
-  rm -f -- "$XDG_RUNTIME_DIR/alextjy.luna-updates.json"
+  rm -f -- "$XDG_RUNTIME_DIR/alextjy.luna-updates.json" "$XDG_RUNTIME_DIR/alextjy.luna-release.json"
 }
 
 prepare_bar() {

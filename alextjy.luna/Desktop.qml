@@ -426,6 +426,10 @@ PanelWindow {
         case "language": Util.execArgv(["omarchy-menu", "summon", "setup.region.language"]); break
         case "wallpaper": Util.execArgv(["omarchy-theme-bg-switcher"]); break
         case "updates": openUpdates(); break
+        case "installThemeUpdate":
+            Util.execArgv(["omarchy-launch-floating-terminal-with-presentation",
+                           '"$HOME/.config/omarchy/themes/omarchy-xp/luna" update --apply'])
+            break
         case "cables": preferences.showCables(); break
         case "sort":
         case "sortSize":

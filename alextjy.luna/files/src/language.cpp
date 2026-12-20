@@ -6,6 +6,7 @@
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QLibraryInfo>
+#include <QRegularExpression>
 #include <QStandardPaths>
 #include <QWindow>
 
@@ -20,8 +21,22 @@ Language::Language() {
 void Language::refresh() {
     QFile setting(path);
     QString code = setting.open(QIODevice::ReadOnly) ? QString::fromUtf8(setting.read(64)).trimmed() : QString();
-    if (code != "zh-CN" && code != "zh-TW")
-        code = "en";
+    static const QRegularExpression validCode(
+        R"(^([a-z]{2,3})(?:[-_]Latn)?(?:[-_]([a-z]{2}|[0-9]{3}))?(?:\.utf-?8)?$)",
+        QRegularExpression::CaseInsensitiveOption);
+    const auto match = validCode.match(code);
+    code = match.hasMatch() ? match.captured(1).toLower() : "en";
+    const bool useSpanish = code == "es";
+    if (match.hasCaptured(2))
+        code += "-" + match.captured(2).toUpper();
+    // Match Omarchy Translations.qml's regional fallback while keeping the
+    // regional locale for Qt controls, dates and numerical formatting.
+    QString catalogCode = code;
+    if (!QFile::exists(":/i18n/" + code + ".json")) {
+        catalogCode = useSpanish ? "es-MX" : code.section('-', 0, 0);
+        if (!QFile::exists(":/i18n/" + catalogCode + ".json"))
+            catalogCode = code = "en";
+    }
     if (code == current)
         return;
 
@@ -32,8 +47,9 @@ void Language::refresh() {
     }
     current = code;
     QLocale::setDefault(QLocale(code));
+    QApplication::setLayoutDirection(QLocale().textDirection());
     strings = {};
-    QFile catalog(":/i18n/" + code + ".json");
+    QFile catalog(":/i18n/" + catalogCode + ".json");
     if (catalog.open(QIODevice::ReadOnly))
         strings = QJsonDocument::fromJson(catalog.readAll()).object();
     if (controls.load(QLocale(), "qtbase", "_", QLibraryInfo::path(QLibraryInfo::TranslationsPath)))

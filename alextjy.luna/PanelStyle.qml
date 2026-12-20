@@ -10,6 +10,8 @@ import qs.Commons
 Instantiator {
     id: skin
     required property Item barContent
+    required property var preferences
+    required property bool locked
     required property bool opened
     required property var panelLoaders
 
@@ -98,6 +100,8 @@ Instantiator {
             property Loader calendar: Loader {
                 active: popup.panel?.owner?.moduleName === "omarchy.clock" && !!popup.panel.loadedContent
                 sourceComponent: CalendarStyle {
+                    preferences: skin.preferences
+                    active: popup.showing && !skin.locked
                     content: popup.panel.loadedContent
                     availableHeight: popup.panel.availableCardHeight - popup.panel.verticalContentInset
                 }

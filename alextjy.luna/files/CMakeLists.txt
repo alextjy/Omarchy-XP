@@ -15,6 +15,8 @@ pkg_check_modules(TSM REQUIRED IMPORTED_TARGET libtsm>=4.1)
 pkg_check_modules(GIO REQUIRED IMPORTED_TARGET gio-unix-2.0)
 add_library(explorer STATIC
     src/catalog.cpp
+    src/filechooser.cpp
+    src/fileportal.cpp
     src/app_properties.cpp
     src/desktop.cpp
     src/operations.cpp
@@ -25,6 +27,8 @@ add_library(explorer STATIC
     src/language.cpp
     src/skin.cpp
     src/explorer.cpp
+    src/filepane.cpp
+    src/remotedrives.cpp
     src/toolbar.cpp
     src/navigation.cpp
     src/addressedit.cpp
@@ -64,16 +68,31 @@ target_link_libraries(explorer PUBLIC Qt6::Widgets Qt6::Concurrent Qt6::DBus Qt6
     PkgConfig::TSM PRIVATE PkgConfig::GIO archive_static
     # The archive and codec registries are populated by static constructors.
     -Wl,--whole-archive seven -Wl,--no-whole-archive)
+
+# Syncthing can also open its local GUI in the system browser.
+find_package(Qt6 6.8 QUIET COMPONENTS WebEngineWidgets)
+if(TARGET Qt6::WebEngineWidgets)
+    target_link_libraries(explorer PUBLIC Qt6::WebEngineWidgets)
+endif()
+
 # Avoid interposing bundled codec symbols on Qt and its loadable plugins.
 target_link_options(explorer INTERFACE "LINKER:--exclude-libs,libarchive.a:libfilters.a:liblzma.a:libseven.a")
 
+# Import the requesting application's xdg-foreign parent when available.
+find_package(KF6WindowSystem QUIET)
+if(TARGET KF6::WindowSystem)
+    target_link_libraries(explorer PRIVATE KF6::WindowSystem)
+    target_compile_definitions(explorer PRIVATE LUNA_WINDOWSYSTEM)
+endif()
+
 file(GLOB artwork CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" art/*.png)
-qt_add_resources(explorer "luna" PREFIX "/" FILES ${artwork} i18n/zh-CN.json i18n/zh-TW.json)
+file(GLOB catalogs CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" i18n/*.json)
+qt_add_resources(explorer "luna" PREFIX "/" FILES ${artwork} ${catalogs})
 qt_add_resources(explorer "shared" PREFIX "/" BASE ".." FILES
     ../art/download.png ../art/app.png ../art/desktop.png ../art/button-normal.png ../art/button-down.png
     ../art/button-hot.png ../art/button-default.png ../art/button-disabled.png
     ../art/checkbox.png ../art/shortcut.png ../art/omarchy.png ../art/updates.png ../art/config.png
-    ../fonts/tahoma.ttf ../fonts/tahomabd.ttf)
+    ../fonts/families.json)
 add_executable(luna-files src/main.cpp)
 target_link_libraries(luna-files PRIVATE explorer)
 
@@ -85,6 +104,10 @@ if(BUILD_TESTING)
     add_executable(explorer_tests tests/explorer_tests.cpp)
     target_link_libraries(explorer_tests PRIVATE explorer Qt6::Test)
     add_test(NAME explorer_tests COMMAND explorer_tests)
+    add_executable(filechooser_tests tests/filechooser_tests.cpp)
+    target_link_libraries(filechooser_tests PRIVATE explorer Qt6::Test)
+    add_test(NAME filechooser_tests COMMAND dbus-run-session -- $<TARGET_FILE:filechooser_tests>)
+    set_tests_properties(filechooser_tests PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
     add_executable(tools_tests tests/tools_tests.cpp)
     target_link_libraries(tools_tests PRIVATE explorer Qt6::Test)
     add_test(NAME tools_tests COMMAND tools_tests)

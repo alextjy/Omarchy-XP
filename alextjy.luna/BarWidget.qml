@@ -550,7 +550,17 @@ BarWidget {
                 anchors.fill: parent
                 visible: !!parent && !parent.concealed && !root.bar?.sessionLocked
                 Accessible.role: parent?.pressable ? Accessible.Button : Accessible.StaticText
-                Accessible.name: parent?.tooltipText || parent?.labelText || parent?.text || ""
+                Accessible.name: {
+                    const module = parent?.parent?.moduleName
+                    if (module === "omarchy.audio") return translations.t("cableVolume")
+                    if (module === "omarchy.network") return translations.t("resource.network")
+                    if (module === "omarchy.monitor") return I18n.t("monitor.display")
+                    if (module === "omarchy.agents") return I18n.t("agents.title")
+                    if (!parent?.tooltipText && parent?.iconLabel && module) return module
+                    return parent?.tooltipText || parent?.labelText || parent?.text || ""
+                }
+                Accessible.description: parent?.tooltipText && parent.tooltipText !== Accessible.name
+                    ? parent.tooltipText : ""
                 Accessible.ignored: !visible || !parent?.interactive || !Accessible.name
                     || parent === drawer.item?.original
                 Accessible.onPressAction: {

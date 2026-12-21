@@ -23,6 +23,7 @@ Item {
     readonly property bool acceptsActions: visible && enabled && !!Window.window?.visible
         && !overlayKeyTarget && !surface.pressState
     Accessible.role: Accessible.List
+    Accessible.ignored: !!overlayKeyTarget
     Accessible.onPressAction: if (acceptsActions) surface.keyboardMenu()
     Accessible.onScrollLeftAction: if (acceptsActions) surface.scrollColumns(-1)
     Accessible.onScrollRightAction: if (acceptsActions) surface.scrollColumns(1)
@@ -214,6 +215,7 @@ Item {
             y: position?.y ?? 0
             z: current ? 2 : selected ? 1 : 0
             Accessible.role: Accessible.ListItem
+            Accessible.ignored: !!view.overlayKeyTarget
             Accessible.id: "desktop.icon." + modelData.key
             Accessible.name: modelData.name
             Accessible.description: tip.details(modelData)

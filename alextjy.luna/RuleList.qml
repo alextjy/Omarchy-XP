@@ -17,6 +17,8 @@ Column {
     component Cell: Text {
         height: parent.height
         Accessible.ignored: !parent.header
+        Accessible.role: Accessible.ColumnHeader
+        Accessible.name: text
         color: parent.ink
         font.family: Style.font.family
         font.pixelSize: Style.font.body

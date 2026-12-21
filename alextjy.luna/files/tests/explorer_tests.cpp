@@ -1686,6 +1686,29 @@ printf '%s\n' "$@" > "$XDG_RUNTIME_DIR/unmount"
         QCOMPARE(address->text(), root);
     }
 
+    void backgroundNavigationKeys() {
+        const auto folder = sandbox.filePath("background");
+        QVERIFY(QDir().mkdir(folder));
+        Explorer window(sandbox.path());
+        window.show();
+        QWidget foreground;
+        foreground.show();
+        QVERIFY(QTest::qWaitForWindowActive(&foreground));
+        auto *icons = window.findChild<IconView *>();
+        auto *address = window.findChild<AddressEdit *>();
+        auto *filter = window.findChild<QLineEdit *>("filter");
+        QTest::keyClick(icons, Qt::Key_L, Qt::ControlModifier);
+        QCOMPARE(address->selectedText(), sandbox.path());
+        QTest::keyClicks(address, folder);
+        QTest::keyClick(address, Qt::Key_Return);
+        QTRY_COMPARE(window.findChild<QComboBox *>("address")->currentData().toString(), folder);
+        QTest::keyClick(icons, Qt::Key_Left, Qt::AltModifier);
+        QTRY_COMPARE(address->text(), sandbox.path());
+        QTest::keyClick(icons, Qt::Key_K, Qt::ControlModifier);
+        QCOMPARE(window.focusWidget(), filter);
+        QVERIFY(foreground.isActiveWindow());
+    }
+
     void accessibleWindows() {
         Explorer window(computer);
         window.show();

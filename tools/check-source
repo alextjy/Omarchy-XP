@@ -13,7 +13,7 @@ executables = {
     "install.sh", "luna", "luna-bar", "luna-lock",
     "alextjy.luna/boot/bin/omarchy-launch-shell",
     "alextjy.luna/terminal/omarchy-theme-color",
-    "tools/check", "tools/check-i18n", "tools/check-source", "tools/check-version",
+    "tools/check", "tools/check-atspi", "tools/check-i18n", "tools/check-source", "tools/check-version",
     "tools/ci", "tools/ci-deps", "tools/package",
 }
 for name in sorted(executables):

@@ -10,9 +10,9 @@ import tempfile
 from . import digest, tr
 
 
-SOURCE = "cua-hyprland-plugin-0.73.7-fb3fb6b9a05ac64c9a3775e226814aab2718a0c9"
-SOURCE_URL = f"https://github.com/trycua/cua/releases/download/cua-driver-rs-v0.73.7/{SOURCE}.tar.gz"
-SOURCE_SHA256 = "19081c561650d38862fa10b7a11259f6423b720909970e0c2641b09a5a1c2446"
+SOURCE = "cua-hyprland-plugin-0.82.1-9daf84643781286443a1fcb949c0e76abfa9bd75"
+SOURCE_URL = f"https://github.com/trycua/cua/releases/download/cua-driver-rs-v0.82.1/{SOURCE}.tar.gz"
+SOURCE_SHA256 = "051961f80e3dd7213df7036b93adcd37eb795fda23fed9c152794c3ce9734008"
 LOADER = Path("/usr/bin/cua-hyprland-plugin-load")
 COMPOSITOR = Path("/usr/bin/Hyprland")
 

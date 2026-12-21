@@ -69,6 +69,8 @@ XP 的每个内置功能和设置都需要对应的 CLI 与 MCP 调用。新增�
 | `OmarchySettings.qml`、`OmarchyPlugins.qml`、`OmarchyControl.qml`、`omarchy_control.py` | 无 `job` 时允许读取或确认写入。进入 `reading` 或 `running`，隐藏时转 `retiring`。取消读取，已确认的写入继续。过期回调只释放请求，重新显示后回读。后端在锁内复核目标。 |
 | `DesktopShortcuts.js`、`DesktopDrop.js`、`StartNavigation.js` | 分别计算快捷方式次序与撤销、拖放目标与操作、开始菜单键盘移动与激活。对应 QML 入口负责焦点、文件操作和持久化。 |
 | `SettingsNavigation.qml`、`SettingsSection.qml`、`ResourceSettings.qml` | 导航维护分类与搜索，分区组件管理页面可见性，资源页绑定预览和选择。主设置页统一提交偏好。 |
+| `BarWidget.qml`、`TrayButton.qml`、`CalendarStyle.qml`、`NotificationStyle.qml` | 通过 Qt 的 Accessible 接口复用当前按钮、菜单项、日期和通知动作。按键展开托盘后留出读取时间，子菜单变动时重建条目。锁屏、遮挡和通知脱敏状态约束可用动作。 |
+| `SettingsNavigation.qml`、`ThemeSettings.qml`、`SettingsSlider.qml` | 页签支持 Press 和 Show on Screen。隐藏页收起占位，滑块的 Increase、Decrease 和数值写入回到同一偏好。CLI 与内置 MCP 复用配置校验及保存入口。 |
 | `BarWidget.qml`、`Desktop.qml` | 同一任务栏左侧和托盘实例共享主实例。主实例负责设置、IPC 和采样，输出变化重新选主。桌面在普通、上下文菜单、设置、选择器之间切换。锁屏隐藏表面并保护未完成的编辑。 |
 | `luna widget`、`luna_installer/widgets.py`、`widget_packages.py` | 设置、桌面和 Agent 共用实例命令。取得用户锁 → 读版本化布局 → 校验与暂存包 → 隔离渲染 → 原子写入新布局 → 清理旧版本。失败时保留现有版本，回滚交换当前与上一版。技能安装写所有权记录，显式移除与主题卸载按摘要保护用户改动。 |
 | `WidgetService.qml`、`DesktopWidgets.qml`、`WidgetLayout.js`、`WidgetSettings.qml` | 主实例串行提交并监听外部变更，各输出按稳定实例键显示。先放手动位置，再查找空闲矩形。拖动松手提交，取消保留原值。断屏只临时回主屏。倒计时按绝对时间到期，通知前复核实例和截止时间。 |
@@ -115,8 +117,11 @@ XP 的每个内置功能和设置都需要对应的 CLI 与 MCP 调用。新增�
 | `Desktop.qml`、`Wallpaper.qml`、`wallpaper/identify`、`wallpaper/Scene.qml` | 切换进行中只排队最新选择。`probe.phase` 从 idle 经 queued、identifying 到 settling。同路径换图也让旧结果失效。恢复可见后再显示匹配的场景。电源、图形能力、减少动画、遮挡、全屏及输出休眠控制时钟。离线生成见 `tools/wallpaper/`。 |
 | `luna cua --print-config`、`luna_installer/cua.py` | 匹配唯一 Hyprland 会话并核对主题、锁屏、驱动清单 → 输出官方程序路径、`mcp --direct` 参数与进程级 Wayland 开关后退出。保留 mise 的 `latest/bin` 或 `global/bin` 入口。默认在支持时附加 `--legacy-mcp` 以列出独立工具。清单同时声明 `--legacy-mcp` 和 `--pid` 时，XP 的 `--live` 选项使用原生分组工具。客户端继承登录环境并直接持有 MCP 连接。 |
 | `luna cua --input on/auto/off`、`luna.lua` | 默认关闭。手动模式使用已加载的插件，自动模式按 Hyprland 会话签名授权。持安装锁检查 ABI、插件状态和现有配置，在安装记录目录写入 `cua-input.json`，重载并验证 v3 通道。停用时先写入关闭状态，确认后删除，失败可重试。切离 XP 撤销输入，插件负责锁屏拒绝与虚拟设备，模块随合成器退出。 |
+| `luna cua --qt-keys auto/xp/off`、`cua_qt.py`、`qt_keys.cpp` | 在 `xp-key-check` 工作区以临时名单验证真实 Cua 后台按键顺序与前台状态。保存驱动、合成器、辅助程序和 Qt 库的身份，变化后重测。窗口事件合并后在安装锁内复查。仅安装记录摘要匹配的文件管理器允许同时链接可选的 WebEngine。 |
+| `cua_apps.py`、`lifecycle.py` | 只维护应用名单中带本次标记的路径。原内容与待写路径先记入安装目录，原子替换后提交，保留用户编辑和删项。主题切换、升级、回滚、关闭输入与卸载撤销受管行。事务完成后按偏好复查，避免同步钩子重复获取安装锁。 |
 | `luna_installer/cua_plugin.py`、用户钩子 `zz-omarchy-xp-cua` | `post-update`、`post-boot` 和 `theme-set` 仅在 XP 启用时按首次安装记录补回丢失的 Lua 文件，保留用户编辑。更新后修复还要核对运行进程及其映射库，兼容时重载并复核本会话授权的 v3 输入。自动模式在更新后按需预编译。登录和切回 XP 时先尝试发行版加载器，缺少可用模块时以 SHA-256 校验的官方源码构建。缓存按软件包版本、Hyprland 可执行文件、版本头和源码区分。运行中的程序或库已被替换时推迟到新会话加载。保留先前构建和自动恢复偏好供失败后重试。卸载按安装记录撤销钩子，清理私有缓存。 |
 | `luna computer-use --print-config`、`--status`、`computer_use.py` | 按显式路径、mise 稳定入口、PATH 发现两端。状态报告分开显示清单版本、Live 支持和 v3 输入就绪状态。客户端直连官方程序。Cua 子进程启用 GTK、Qt 无障碍。Linux 端使用原生 Hyprland 后台选项和访客浏览器的 DevTools 路径。自动发现缺一端时报告原因并保留可用配置。 |
+| `--windows --cua-live` | 将 Cua 屏幕窗口列表按 PID 和窗口 ID 与 Hyprland 快照匹配，给出 `cua_live_candidate`。Qt 名单状态匹配时用 `xp_qt_listed` 标记对应进程。 |
 | `--print-config --cua-live` | 同一份驱动清单生成独立工具 `cua` 和分组工具 `cua-live`，显式请求的能力缺失则拒绝输出。已有浏览器授权仅按需传给 `cua`。Live 按可见 PID 选取窗口，单次 `view` 绑定动作，窗口变化或步骤中断后复核结果，`stop` 释放观察。会话、预览和动作由 Cua 管理。 |
 | `--app`、`--terminal`、`--browser` 和 `luna.lua` | 普通应用首窗用 Hyprland 启动规则，专用 Ghostty 和浏览器用独立应用 ID，默认静默放入 `xp-agent`。`--on-screen --app` 仅请求首窗浮动、禁止初始聚焦。每个终端拥有私有 tmux 套接字，退出时保留存活服务。访客浏览器独占运行目录和随机回环端口，进程结束后校验目录身份再清理。 |
 | `computer_windows.py` | 读取活动窗口、各显示器的逻辑工作区与指针。`on_active_workspace` 对比窗口工作区与所属显示器当前工作区，Live 的 `apps` 确认可见性。按 Hyprland 地址和 PID 唯一定位，校验浮动状态和边界，在合成器回调再次验证目标和焦点。执行单次移动或调整尺寸后限时回读。 |
@@ -143,6 +148,7 @@ XP 的每个内置功能和设置都需要对应的 CLI 与 MCP 调用。新增�
 | 入口与状态持有者 | 事件和恢复条件 |
 | --- | --- |
 | `DesktopLocations.qml`、`main.cpp`、`desktop.cpp`、`localsend.cpp` | FileManager1 按本地路径分组，注册文件消失时释放服务。主桌面监听进程独自使用离屏平台，登录时检查 LocalSend 会话总线名称，进程退出后延迟复查并启动图形接收进程。主题钩子和文件窗口共用同一服务。暂停时保留总线名称，撤销受管桌面入口后退出接收。 |
+| `commands.cpp`、`Explorer::keyPressEvent` | 后台文件视图在处理方向键前匹配本窗口已启用的动作。子控件未消费的快捷键交给当前窗口的绑定。编辑器、弹出层、模态窗口和前台仍由 Qt 分派。 |
 | `skin.cpp`、`navigation.cpp` | 启动时为使用 Qt 默认 QWidget 接口的独立主窗口提供 Window 角色。AT-SPI 读取当前窗口标题，Cua 据此匹配同一进程的 Hyprland 窗口。同进程重名时匹配仍有歧义。工厂随进程退出释放。 |
 | `toolbar.cpp`、`navigation.cpp`、`addressedit.cpp`、`sidebar.cpp` | 标签页打开、切换、关闭、恢复。各页保存历史、选择、滚动、筛选和视图。面包屑和可编辑路径互换。侧栏切换收藏、目录树和搜索。 |
 | `filepane.cpp`、`explorer.cpp` | 在一至四个窗格之间切换，按活动窗格绑定导航与文件命令。待选路径随标签页历史保存。属性请求在首轮扫描完成时仅处理命中的原路径。跨窗格操作和撤销按实际完成的项目刷新相关搜索，已停止的搜索保持停止。 |
@@ -191,6 +197,8 @@ XP 的每个内置功能和设置都需要对应的 CLI 与 MCP 调用。新增�
 ## 并行验证
 
 桌面和锁屏分别使用 `alextjy.luna/i18n/` 和 `alextjy.luna/lock/i18n/`，按稳定键维护全部语言词典。原生工具和脚本在 `alextjy.luna/files/i18n/` 和 `alextjy.luna/i18n/cli/` 按英文原文查找各语言译文。面向用户的标签在显示时翻译，保存和传输使用原有标识。新增动态键时补充 `tests/test_i18n.py` 的覆盖范围。
+
+运行 `./tools/check-atspi`，用仓库内隔离的 Sway、Quickshell 和 AT-SPI 总线检查边缘面板、开始菜单、三语设置页、下拉框及滑块动作和数值绑定。需要 Sway、PyGObject 和 Atspi 2.0。改动双 MCP 适配时，另在隔离的 Hyprland 桌面用最新官方发行版核验真实输入、读回、跨工作区焦点、主题切换与卸载，版本选择见 [开发约定](AGENTS.md)。
 
 运行 `./tools/check`。需要本机的 Omarchy、Bubblewrap、Qt 6 测试工具和 README 所列编译依赖。每次运行独占仓库内的临时目录，外部文件系统只读，隔离网络和会话。覆盖安装记录、组件、输入设备、QML、吸附、原生构建和资源管理器 CTest。安装 Xvfb 和 Qt 6 的 `qml` 工具后，另用 `tests/logitech/` 的单实例测试客户端验证内嵌视图的点击、剪贴板、子窗口和重载。
 

@@ -133,7 +133,7 @@ Column {
                 Accessible.passwordEdit: true
                 echoMode: TextInput.Password
                 Accessible.name: panel.strings.t("calendar.url")
-                Accessible.description: panel.strings.t("calendar.url")
+                Accessible.description: panel.strings.t("calendar.urlHint")
                 inputMethodHints: Qt.ImhUrlCharactersOnly | Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
                 font.family: Style.font.family
                 font.pixelSize: Style.font.body

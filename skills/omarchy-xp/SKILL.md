@@ -7,6 +7,8 @@ description: "Discover, inspect and automate Omarchy XP (Luna) settings and buil
 
 已安装时使用 `omarchy-xp`。在源码目录开发时使用 `./luna`。两个入口和 MCP 共享操作名、参数、校验和错误码。按本次安装实际返回的能力工作。
 
+适配或验收 Cua 和 computer-use-linux 前，核对 trycua/cua 最新的 `cua-driver-rs-vX.Y.Z` 和 agent-sh/computer-use-linux 最新正式版。Cua 仓库将三段数字的正式版也标为 Pre-release。校验官方 Linux 包的 SHA-256，显式指定 `--driver` 和 `--linux`，核实实际路径、`--status`、MCP 初始化版本与工具清单。旧版仅用于兼容回归。
+
 ## 发现和选择入口
 
 1. 先用 `omarchy-xp status` 或 MCP `get_status` 查看版本、桌面连接和原生文件工具。用 `capabilities` 或 `list_capabilities` 查看当前授权。一次任务选一个入口写入。

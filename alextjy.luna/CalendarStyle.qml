@@ -217,6 +217,16 @@ Item {
 
     readonly property Item today: days.find(day => day.modelData.today) ?? null
     Instantiator {
+        model: skin.active && !skin.annotated ? skin.days : []
+        delegate: Item {
+            required property var modelData
+            parent: modelData
+            anchors.fill: parent
+            Accessible.role: Accessible.StaticText
+            Accessible.name: skin.describe(modelData?.modelData)
+        }
+    }
+    Instantiator {
         model: ScriptModel {
             readonly property var dates: skin.annotated ? skin.days : []
             function sync() { values = dates }

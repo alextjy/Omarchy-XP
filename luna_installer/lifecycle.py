@@ -1,15 +1,35 @@
 """Coordinate desktop and boot transactions under the CLI session lock."""
 import shutil
+import subprocess
 import sys
 
 from . import run, tr
 from .boot import install_boot, plan_boot, uninstall_boot
 from .components import Components
 from .diagnostics import preflight
+from .cua_apps import AppList
 from .journal import Phase, UpgradeState, upgrade_state
 from .legacy import adopt
 from .releases import verify_update
 from . import widgets
+
+
+def resume_input(desktop, installed):
+    # Theme hooks inside an installation cannot take the lock. Reconcile
+    # once the new (or restored) executable and its manifest are both live.
+    qt = (installed.directory / "cua-qt.json").exists()
+    if not qt and not (installed.directory / "cua-input.json").exists():
+        return
+    try:
+        if qt and not (desktop.state / "luna-files/luna-qt-keys").is_file():
+            AppList(installed).suspend(remove=True)
+            return
+        from . import cua, cua_qt
+        cua.set_input(desktop, None, "theme-set")
+        if qt:
+            cua_qt.configure(desktop)
+    except (RuntimeError, ValueError, OSError, subprocess.SubprocessError) as error:
+        print(error, file=sys.stderr)
 
 
 def revert(desktop, journal, info, previous=None):
@@ -18,6 +38,7 @@ def revert(desktop, journal, info, previous=None):
         return
     desktop.check_integrations(info)
     journal.verify_backups(info, previous)
+    AppList(journal).suspend()
     # Legacy journals lack a write plan. Keep files whose owner is uncertain.
     info.pop("pending", None)
     info["phase"] = Phase.REMOVING
@@ -48,6 +69,7 @@ def recover(desktop, installed, upgrade, *, desktop_only=False, rollback_request
                 record.discard()
     if state is UpgradeState.COMMITTED:
         upgrade.discard()
+        resume_input(desktop, installed)
         pending = {}
     for journal, attempt in ((upgrade, pending), (installed, info)):
         if not attempt or attempt["phase"] == Phase.INSTALLED:
@@ -55,6 +77,8 @@ def recover(desktop, installed, upgrade, *, desktop_only=False, rollback_request
         if desktop_only and (attempt.get("boot") or attempt.get("boot_pending")):
             raise RuntimeError(tr("Run ./luna install to recover interrupted boot changes."))
         revert(desktop, journal, attempt, info if journal is upgrade else None)
+        if journal is upgrade and info.get("phase") == Phase.INSTALLED:
+            resume_input(desktop, installed)
     current = info if info.get("phase") == Phase.INSTALLED else {}
     if rollback_requested:
         return rollback(desktop, installed, current)
@@ -89,6 +113,8 @@ def install(desktop, installed, upgrade, info, args):
         print(tr("Activating and checking the desktop…"), flush=True)
         attempt = desktop.remember_desktop(journal, paths, info)
         Components(journal).ensure_packages(attempt, "fcitx5-rime", "rime-luna-pinyin", "python-yaml")
+        if info:
+            AppList(installed).suspend()
         desktop.activate(journal, attempt)
         journal.verify(attempt)
         install_boot(journal, attempt, changes, desktop.theme, info)
@@ -102,6 +128,7 @@ def install(desktop, installed, upgrade, info, args):
         recover(desktop, installed, upgrade)
         print(tr("Run ./luna doctor before retrying."), file=sys.stderr)
         raise
+    resume_input(desktop, installed)
     print(tr("Omarchy XP installed."))
 
 
@@ -113,6 +140,7 @@ def rollback(desktop, installed, info):
         record.verify(attempt)
         info["phase"] = Phase.ROLLING_BACK
         installed.save(info)
+    AppList(installed).suspend()
     desktop.restore_input()
     Components(record).uninstall(attempt)
     uninstall_boot(record, attempt)
@@ -124,5 +152,6 @@ def rollback(desktop, installed, info):
         previous["packages"].pop(name, None)
     installed.save(previous)
     record.discard()
+    resume_input(desktop, installed)
     print(tr("Restored the previous version."))
     return previous

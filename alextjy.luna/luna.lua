@@ -116,16 +116,34 @@ if scroll then
   append("QT_QPA_GENERIC_PLUGINS", ",", "luna-scroll")
 end
 
+local cuaState = os.getenv("HOME") .. "/.local/state/omarchy/luna-install/"
 -- Automatic input is authorized per compositor after the loader checks the
 -- running session. An old login's preference alone cannot activate a new one.
 if hl.get_config("plugin.cua.enabled") ~= nil then
-  local preference = io.open(os.getenv("HOME") .. "/.local/state/omarchy/luna-install/cua-input.json", "r")
+  local preference = io.open(cuaState .. "cua-input.json", "r")
   if preference then
     local saved = preference:read("*l")
     preference:close()
     local session = os.getenv("HYPRLAND_INSTANCE_SIGNATURE")
     if saved == "true" or (session and saved == '"auto:' .. session .. '"') then
       hl.config({ plugin = { cua = { enabled = true } } })
+      -- Reconcile the executable list once after a burst of window changes.
+      -- Run all process inspection outside the compositor.
+      local pending = false
+      local function refreshQt(window)
+        if pending or (window and window.class == "org.omarchy.XP.KeyCheck") then return end
+        local enabled = io.open(cuaState .. "cua-qt.json", "r")
+        if not enabled then return end
+        enabled:close()
+        pending = true
+        hl.timer(function()
+          pending = false
+          hl.exec_cmd(o.shell_quote(os.getenv("HOME") .. "/.local/bin/omarchy-xp") .. " cua --restore-input qt-windows")
+        end, { type = "oneshot", timeout = 250 })
+      end
+      hl.on("window.open", refreshQt)
+      hl.on("window.destroy", refreshQt)
+      hl.on("config.reloaded", function() refreshQt() end)
     end
   end
 end
@@ -194,6 +212,11 @@ o.window({ class = "^org.quickshell$", title = "^(Resource Manager|资源管理�
 
 -- These application IDs belong only to the opt-in computer-use launchers.
 -- Put new tasks on their own workspace without taking the user's focus.
+o.window("^org[.]omarchy[.]XP[.]KeyCheck$", {
+  workspace = "name:xp-key-check silent",
+  float = true,
+  no_initial_focus = true,
+})
 o.window("^(org[.]omarchy[.]XP[.]Ghostty|omarchy-xp-browser)$", {
   workspace = "name:xp-agent silent",
   float = true,

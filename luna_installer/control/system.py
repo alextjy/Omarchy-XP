@@ -61,7 +61,7 @@ def omarchy(context, *args, predicate=False):
         require(result.returncode in (0, 1) and not result.stderr.strip() and not result.stdout.strip(), "version")
         return result.returncode == 0
     if args[:2] == ("theme", "set"):
-        return run(["omarchy", *args], env=dict(context.env, OMARCHY_THEME_WAIT="1"), seconds=120)
+        return run(["omarchy", *args], env=dict(context.env, OMARCHY_THEME_WAIT="1", LUNA_THEME_TRANSACTION="1"), seconds=120)
     return run(["omarchy", *args], env=context.env, seconds=20)
 
 
@@ -153,11 +153,12 @@ def system(context, action, args):
         omarchy(context, *SYSTEM[key].command.split(), *options)
         current = read_system(context, key)["current"]
         require(current == value, "save")
-        if key == "theme" and value == context.desktop.theme.name and context.desktop.cua_hooks["theme-set"].is_file():
+        if key == "theme" and context.desktop.cua_hooks["theme-set"].is_file():
             # The regular hook skips calls made under the installer lock.
             # We hold it for this transaction, so run its checks here.
-            from ..cua import set_input
-            set_input(context.desktop, None, "theme-set")
+            from .. import cua, cua_qt
+            cua.set_input(context.desktop, None, "theme-set")
+            cua_qt.configure(context.desktop, event="theme-set")
     return {"key": key, "previous": previous, "current": value, "preview": args.get("preview", False)}
 
 

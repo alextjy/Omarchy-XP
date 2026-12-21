@@ -1,0 +1,58 @@
+#!/bin/bash
+# Run a real layer surface on a private accessibility bus and headless compositor.
+set -euo pipefail
+cd -- "$(dirname -- "$(realpath "${BASH_SOURCE[0]}")")/.."
+[[ ! -L .work ]] || exit 1
+mkdir -p .work
+scratch=$(mktemp -d "$PWD/.work/atspi.XXXXXXXX")
+trap 'rm -rf -- "$scratch"' EXIT
+mkdir -m700 "$scratch"/{home,run,cache,tmp}
+bwrap --die-with-parent --unshare-all --ro-bind / / --proc /proc --dev /dev \
+  --tmpfs /run --bind "$scratch" /tmp --clearenv \
+  --setenv PATH /usr/bin:/usr/share/omarchy/bin --setenv LANG C.UTF-8 \
+  --setenv HOME /tmp/home --setenv XDG_RUNTIME_DIR /tmp/run \
+  --setenv TMPDIR /tmp/tmp --setenv XDG_CACHE_HOME /tmp/cache \
+  --setenv OMARCHY_PATH /usr/share/omarchy --setenv PYTHONDONTWRITEBYTECODE 1 \
+  -- dbus-run-session -- bash -euo pipefail <<'CHECKS'
+export QT_QUICK_BACKEND=software QT_QPA_PLATFORM=wayland
+export XDG_SESSION_TYPE=wayland WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1
+mkdir -p /tmp/shell/plugins "$HOME/.config/omarchy"
+cp -r "$OMARCHY_PATH"/shell/{Commons,Ui} /tmp/shell/
+cp -r "$OMARCHY_PATH"/shell/plugins/menu /tmp/shell/plugins/
+cp -r alextjy.luna /tmp/shell/Luna
+cat > /tmp/shell/shell.qml <<'QML'
+import Quickshell
+import QtQuick
+import "Luna" as Luna
+
+PanelWindow {
+    anchors { left: true; bottom: true; right: true }
+    implicitHeight: 32
+    Luna.BarWidget {
+        id: widget
+        height: 32
+        settings: ({taskbar: true})
+        bar: QtObject {
+            property bool vertical: false
+            property int barSize: 32
+            property string position: "bottom"
+            property bool sessionLocked: false
+            function moduleWidgets(name) { return [widget] }
+        }
+    }
+}
+QML
+echo 'output HEADLESS-1 resolution 1440x900' >/tmp/sway.conf
+sway -c /tmp/sway.conf >/tmp/sway.log 2>&1 &
+export WAYLAND_DISPLAY=wayland-1
+timeout 5 bash -c 'until [[ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]]; do sleep .05; done' || {
+    cat /tmp/sway.log >&2
+    exit 1
+}
+busctl --user set-property org.a11y.Bus /org/a11y/bus org.a11y.Status IsEnabled b true
+qs -p /tmp/shell >/tmp/bar.log 2>&1 &
+python3 tests/atspi.py || {
+    tail -30 /tmp/bar.log >&2
+    exit 1
+}
+CHECKS

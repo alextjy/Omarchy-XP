@@ -165,7 +165,22 @@ Item {
                 Accessible.name: toast.heading?.text || toast.body?.text || ""
                 Accessible.description: toast.heading?.text ? toast.body?.text ?? "" : ""
                 Accessible.selected: !!toast.modelData?.selected
-                Accessible.onPressAction: if (visible && enabled) toast.modelData.activated()
+                Accessible.onPressAction: if (visible && enabled && !toast.modelData.redacted) toast.modelData.activated()
+            }
+            property Instantiator actions: Instantiator {
+                readonly property var area: skin.find(toast.modelData, item => "segmentHeight" in item && "shown" in item)
+                readonly property var row: area?.children.find(child => child.children.some(item => "deed" in item))
+                model: row?.children.filter(item => "deed" in item) ?? []
+                delegate: Item {
+                    required property var modelData
+                    parent: modelData
+                    anchors.fill: parent
+                    visible: toast.activation.visible && !toast.modelData.redacted && !!toast.actions.area?.shown
+                    Accessible.role: Accessible.Button
+                    Accessible.name: visible ? modelData.deed.label : ""
+                    Accessible.ignored: !visible
+                    Accessible.onPressAction: if (visible && enabled) toast.modelData.doDeed(modelData.deed)
+                }
             }
             Component.onCompleted: {
                 heading = skin.find(modelData, item => item instanceof Text && item.font.bold && item.elide === Text.ElideRight)

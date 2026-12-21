@@ -48,8 +48,8 @@ Item {
     Accessible.name: tip
     Accessible.expandable: true
     Accessible.expanded: button.expanded
-    Accessible.onPressAction: if (visible && enabled && !locked) toggle()
-    Accessible.onToggleAction: if (visible && enabled && !locked) toggle()
+    Accessible.onPressAction: if (visible && enabled && !locked) toggle(true)
+    Accessible.onToggleAction: if (visible && enabled && !locked) toggle(true)
 
     // The shell owns both the pinned and the collapsible tray delegates.
     function icons(item, result) {
@@ -80,11 +80,59 @@ Item {
             Accessible.role: Accessible.Button
             Accessible.name: app?.tooltipTitle || app?.title || app?.id || ""
             Accessible.ignored: !visible
+            Accessible.expandable: !!app?.hasMenu
+            Accessible.expanded: !!button.tray?.trayMenuOpen && button.tray.activeTrayItem === app
+            Accessible.onToggleAction: {
+                if (!visible || !enabled || !app) return
+                if (Accessible.expanded) button.tray.close()
+                else if (app.hasMenu) modelData.displayMenu(Qt.point(width / 2, height / 2))
+                else app.activate()
+            }
             Accessible.onPressAction: {
                 if (!visible || !enabled || !app) return
                 if (app.onlyMenu) modelData.displayMenu(Qt.point(width / 2, height / 2))
                 else app.activate()
             }
+        }
+    }
+
+    // Omarchy replaces all rows when entering or leaving a submenu. Invoke
+    // the original mouse handler so it also resets scroll and closes the menu.
+    property var menu: null
+    function menuInputs(item, result) {
+        if (!item) return
+        if (item instanceof MouseArea) {
+            if ("rowText" in item.parent || item.parent?.parent?.parent === menu.contentItem[0])
+                result.push(item)
+            return
+        }
+        for (const child of item.children) menuInputs(child, result)
+    }
+    Instantiator {
+        model: ScriptModel {
+            readonly property var inputs: {
+                const result = []
+                if (button.menu?.open && !button.locked)
+                    button.menuInputs(button.menu.contentItem[0], result)
+                return result
+            }
+            function sync() { values = inputs }
+            onInputsChanged: Qt.callLater(sync)
+        }
+        delegate: Item {
+            required property var modelData
+            readonly property var row: modelData?.parent
+            readonly property var entry: row?.modelData
+            parent: modelData
+            anchors.fill: parent
+            visible: !!row && !entry?.isSeparator && !button.locked && !!button.menu?.open
+            Accessible.role: Accessible.MenuItem
+            Accessible.name: row?.rowText ?? button.strings.t("back")
+            Accessible.ignored: !visible
+            Accessible.expandable: !!entry?.hasChildren
+            Accessible.checkable: !!entry && entry.buttonType !== QsMenuButtonType.None
+            Accessible.checked: entry?.checkState === Qt.Checked
+            Accessible.onPressAction: if (visible && enabled) modelData.clicked(null)
         }
     }
 
@@ -120,15 +168,19 @@ Item {
     }
     Binding { target: button.reveal; property: "easing.type"; value: Easing.Linear }
 
-    function toggle() {
+    property bool openedByAction: false
+    onExpandedChanged: if (!expanded) openedByAction = false
+    function toggle(accessible = false) {
         if (!tray) return
         tooltip.dismiss(button)
         const open = !expanded
+        openedByAction = open && accessible
         if (tray.managePopupOpen || tray.trayMenuOpen) tray.close()
         tray.expanded = open
     }
     onLockedChanged: if (locked && tray) tray.expanded = false
     onTrayChanged: {
+        menu = tray?.data.find(item => item instanceof PopupCard && "menuHeaderHeight" in item) ?? null
         if (tray) tray.expanded = false
         findAnimation()
     }
@@ -139,9 +191,12 @@ Item {
     HoverHandler {
         id: overDrawer
         parent: button.area
+        onHoveredChanged: if (hovered) button.openedByAction = false
     }
     Timer {
-        interval: 1000
+        // AT-SPI clients need time to inspect the newly revealed icons
+        // without moving the pointer into the drawer.
+        interval: button.openedByAction ? 15000 : 1000
         running: button.autoHide && !!button.tray?.expanded && !button.tray?.holdOpen
             && !overDrawer.hovered && !mouse.containsMouse
         onTriggered: if (button.tray) button.tray.expanded = false

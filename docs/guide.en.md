@@ -287,22 +287,25 @@ Notification content requires `desktop` and `notifications`. Activation also req
 
 ### Using both MCP servers
 
-Install Cua Driver and computer-use-linux with their usual package managers. From the checkout, the first command below optionally registers the [agent skill](../skills/omarchy-xp-computer-use/SKILL.md) in `~/.agents/skills`, including on existing installs. The second enables the optional background pointer. Run the commands from an unlocked XP session.
+Install Cua Driver and computer-use-linux with their usual package managers. From the checkout, the first command below optionally registers the [agent skill](../skills/omarchy-xp-computer-use/SKILL.md) in `~/.agents/skills`, including on existing installs. The second enables background input. The third opts into automatic Qt Widgets support. Run the commands from an unlocked XP session.
 
 ```bash
 ./luna install --desktop-only --agent-skill
 omarchy-xp cua --input auto
+omarchy-xp cua --qt-keys auto
 omarchy-xp computer-use --status
 omarchy-xp computer-use --print-config
 ```
 
 Merge the printed `mcpServers` entries into a trusted client. Each stdio connection launches its own upstream executable. Pass through the desktop's PATH, Wayland, Hyprland, XDG runtime directory and D-Bus environment. Reload skills and invoke `$omarchy-xp-computer-use`. Other clients can import `skills/omarchy-xp-computer-use/` from the checkout or installed theme.
 
+For compatibility work and acceptance tests, use the newest plain `cua-driver-rs-vX.Y.Z` from [Cua releases](https://github.com/trycua/cua/releases) and the latest [computer-use-linux release](https://github.com/agent-sh/computer-use-linux/releases/latest). Cua marks stable three-part versions as pre-releases to manage its shared repository. Verify the Linux checksums, specify both executable paths, then check the versions and tool lists using `--status` and the MCP handshake.
+
 Discovery prefers stable mise aliases for `pipx:cua-driver`, `npm:@avifen/computer-use-linux` and the older `npm:@agent-sh/computer-use-linux`, then PATH. Use `--driver PATH` or `--linux PATH` to select a program. If discovery finds only one usable entry it prints that entry and reports the other on stderr. Reconnect and check tools after upgrades. Regenerate the configuration after a package rename, path change or change to startup flags.
 
 | Task | How to use it |
 | --- | --- |
-| Existing apps | Run `list_windows` on both connections. Match the PID, title and workspace. Use computer-use-linux for semantic actions and background keys. Use Cua's own window image and `delivery_mode: "background"` for pointer actions. Read back the result. |
+| Existing apps | Run `list_windows` and match the PID, title and workspace. Prefer Cua element tokens. For pointer actions use the latest Cua window image and `delivery_mode: "background"`. Use computer-use-linux for additional semantic actions, background keys and independent verification. |
 | New apps | `omarchy-xp computer-use --app PROGRAM ARG` enables GTK and Qt accessibility for a new process and asks Hyprland to place its first window on `xp-agent`. Single-instance apps can hand off to an existing window. |
 | Terminals | `omarchy-xp computer-use --terminal report7 --cwd "$PWD"` starts a private Ghostty and tmux session. Send Unicode by window or TTY with `delivery: "background"`. Check the tmux route and terminal contents. Choose a distinct short name per task. Exiting the shell frees its directory. Detached sessions stay alive. |
 | Web pages | `omarchy-xp computer-use --browser https://example.org/` starts a temporary guest browser, preferring Brave, then Chromium and Google Chrome. It opens a random loopback DevTools port. Use `browser_tab` on computer-use-linux to type in the focused field of a uniquely identified tab. Closing the browser cleans up its temporary profile. |
@@ -310,7 +313,41 @@ Discovery prefers stable mise aliases for `pipx:cua-driver`, `npm:@avifen/comput
 
 Cua can start XP commands with `launch_app`, for example `{"name":"omarchy-xp","additional_arguments":["computer-use","--terminal","report7"]}`. A short command can finish before Cua identifies the window, yielding `launch_handoff_timeout`. Check the resulting windows before retrying. Use Cua for background pointer actions on Hyprland. After the one-time `background.retry_to_continue` notice, computer-use-linux may use foreground input for subsequent unsupported requests. Stop using routes with that fallback for background-only work.
 
-**Browser permissions.** Local programs can access the debugging port while the guest browser runs. To authorize Cua to attach to existing browser profiles, use `omarchy-xp computer-use --print-config --grant-existing-profile`. This optional grant applies to existing profiles accessible to that Cua runtime, including personal profiles. Follow Cua's `browser_prepare` instructions after connecting.
+**Browser permissions.** Local programs can access the debugging port while the guest browser runs. Cua 0.82.1 may request permission to attach to a Brave guest window opened by XP. With explicit permission, use `omarchy-xp computer-use --print-config --grant-existing-profile`. This optional grant applies to existing profiles accessible to that Cua runtime, including personal profiles. Follow Cua's `browser_prepare` instructions after connecting and bind the window again to get its tabs.
+
+### Taskbar and desktop layers
+
+Find the target monitor’s `omarchy-bar` PID with `hyprctl -j layers`. Pass it to computer-use-linux’s `get_app_state`. For large trees use `get_tree_page` with the same `snapshot_id`. Match the name, role, parent and `showing` state. Send only the current `snapshot_id`, `element_index` and advertised `action` to `perform_action` to avoid a window focus request for a layer. Use `Toggle` for Start or a tray menu and `Press` for menu items and settings tabs. Sliders accept `Increase`, `Decrease` and `set_value`. Read a fresh tree after opening a popup, switching pages or changing a value.
+
+With the settings window focused, Cua can cycle pages with `Ctrl+Tab`. When the full Logitech view hides the sidebar, use **Quick settings** to bring it back.
+
+### Qt Widgets background keys
+
+This feature defaults to off. Run `omarchy-xp cua --qt-keys auto` to open a temporary Qt window on the inactive `xp-key-check` workspace. XP uses the selected Cua driver's `run_steps` to send F6, Ctrl+K and Left to that exact window with a private test configuration. The test app must receive the sequence in order. XP checks the active window, workspaces and pointer position before and after the test. For a custom driver pass the same `--driver PATH` to the test, status and configuration commands.
+
+| Mode | Scope |
+| --- | --- |
+| `--qt-keys auto` | On window open, close and configuration reload, match programs using the same system Qt 6 Widgets libraries, Wayland client and platform plugin. |
+| `--qt-keys xp` | Limit matching to the XP file manager executable and its standalone tools. |
+| `--qt-keys off` | Remove XP's additions and clear the preference. |
+
+In `--status`, `cua_qt_keys.status` equals `ready` when the XP test window passed the background key check. `paths` lists the executables XP added. The `xp_qt_listed` field in `--windows` identifies their windows. XP matches third-party apps by their loaded libraries. Verify the result of each action in the actual app. In an isolated session, Cua's individual tools edited text and moved the caret in a hidden FeatherPad 1.6.4 window. On a visible window, computer-use-linux read back the same text after a Cua Live batch.
+
+In My Computer, use `Ctrl+L` for the address, `Ctrl+K` for the filter and `Alt+Left`, `Alt+Right` or `Alt+Up` to go back, forward or up in the background. Third-party programs may accept ordinary keystrokes while skipping window shortcuts. Check the intended field before entering text.
+
+Cua applies exceptions to entire executables across connections sharing the configuration. XP verifies the installed file manager against its journal before allowing its optional Syncthing WebEngine dependency. Automatic matching skips third-party Qt Quick and WebEngine apps, XWayland, common shared interpreters, processes with multiple mapped windows and instances whose runtime XP cannot verify. Launch new programs after enabling input. Internal focus, dialogs and custom controls can affect key delivery.
+
+XP maintains a marked block in `$XDG_CONFIG_HOME/cua-driver/hyprland-apps.txt` (default `~/.config/cua-driver/hyprland-apps.txt`) and saves the initial text in its private installation record. It preserves existing entries, comments, line endings and later edits. Removing a managed path manually excludes it until you turn the feature off. Cua limits this file to 64 KiB. XP reports conflicts and keeps the file intact when links or damaged markers obscure ownership.
+
+Leaving XP, disabling input, upgrading or uninstalling withdraws managed entries. Returning to XP or re-enabling input restores the saved mode. Omarchy updates, session changes and window events trigger checks. A changed driver, plugin session, test program or Qt library requires another test. `paused` means suspended, `failed` means a check failed, and `stale` means the current state differs from the record. Verify the unlocked session, driver version and v3 input, then retry the chosen mode.
+
+### Background tasks by application
+
+On Hyprland, Cua can handle clicks across workspaces, Chinese text in accessible form fields and authorized browser pages on its own. Choose the input method for each target.
+
+- **Qt 6** — Request `tree_format: "elements"` in `get_window_state`. Use the current `element_token` with `set_value` to replace text. After toggling a checkbox, omit `since` and read `selected` again. Prefer Cua's background `press_key` or `hotkey`. On `client_drops_background_keys`, try a semantic action first. If a key is essential, the Linux server's Hyprland `press_key` route requires a US keyboard layout.
+- **Ghostty** — Cua can send ASCII and Enter in the background. For Chinese text or selection by TTY, terminal process or working directory, use computer-use-linux and verify tmux delivery.
+- **Brave** — Use Cua `browser_type` for Chinese text and check `value_readback`. For arrow keys handled by the page, use the Linux server's `press_key` with `browser_tab`. Verify the `devtools-tab` route and the page response.
 
 Upgrades retain skill registration. Uninstall removes managed files and preserves later edits. Existing unrelated skill directories are protected. Changing themes deactivates the XP launch rules. The client owns its MCP connections and open apps have their usual lifetimes. Omarchy update and login hooks restore missing managed rules. After kernel or desktop updates check `--status`, Cua's `health_report` and the Linux server's `doctor`. Input compatibility checks are described below.
 
@@ -318,7 +355,7 @@ Upgrades retain skill registration. Uninstall removes managed files and preserve
 
 `omarchy-xp computer-use --status` reports the selected driver version (`cua_version`), advertised Live support (`cua_live_supported`) and current input plugin readiness (`cua_input_v3`). Check the actual tool list after connecting.
 
-**Regenerate the configuration and reconnect when upgrading from 0.73.7 to 0.79.3 or 0.81.1.** The old `mcp --direct` arguments now list grouped tools by default. XP adds `--legacy-mcp` to `cua` so clients can discover `list_windows` across workspaces, `launch_app` with arguments and the other individual tools.
+**Regenerate the configuration and reconnect when upgrading from 0.73.7 to a version that lists grouped tools by default.** XP checks the driver manifest and adds `--legacy-mcp` to `cua` so clients can discover `list_windows` across workspaces, `launch_app` with arguments and the other individual tools.
 
 If `cua_live_supported` is true, you can also enable Live alongside the individual tools.
 
@@ -329,7 +366,8 @@ omarchy-xp computer-use --print-config --cua-live
 Merge the entries into your client. Alongside `cua` and `computer-use-linux`, the client starts `cua-live` as a second direct connection to the same official driver. Each Cua process owns its sessions and tokens. Only `cua` receives the optional `--grant-existing-profile` permission. For a standalone Live entry use `omarchy-xp cua --print-config --live` with an optional `--driver PATH`. Disconnect and remove the `cua-live` entry in your client to disable it.
 
 - **Visible windows** can use Live. List and select a PID with `apps`, then observe with `computer`. Submit up to 12 actions per single-use `view`. Use `expect` for text or `wait_for` for a visual or window change. Check which actions ran after any interruption. Finish with `computer({"stop":true})`. Clients supporting resource subscriptions can display `cua://live/preview`. Take input coordinates from the current action view.
-- **Other workspaces** use `cua` and `computer-use-linux`. On 0.81.1, `apps` selects only visible windows and Live reports `sampled` capture on Hyprland. Check `on_active_workspace` in `--windows`, then confirm visibility with `apps`. To show a new app on the current workspace use `omarchy-xp computer-use --on-screen --app PROGRAM ARG`. XP requests a floating first window without initial focus. Check focus after launch. Plain `--app` defaults to `xp-agent`.
+- **Check exact windows** with `omarchy-xp computer-use --windows --cua-live`. XP matches Cua's on-screen list against Hyprland by both PID and window ID. Check `cua_live_candidate`, then confirm the selection with `apps` and `computer` in your connection. When clients expose `_meta["ai.cua/live"]`, check `completed`, `unattempted` and `missing_receipt` against the actual result in the app.
+- **Other workspaces** use the individual `cua` tools first. In 0.81.1 and 0.82.1 both `apps` and `--pid` require visible windows. Live reported `sampled` capture on Hyprland. To show a new app on the current workspace use `omarchy-xp computer-use --on-screen --app PROGRAM ARG`. XP requests a floating first window without initial focus. Check focus after launch. Plain `--app` defaults to `xp-agent`.
 
 ### Connect directly to Cua MCP
 
@@ -347,7 +385,7 @@ The driver needs native Wayland and `mcp --direct` support. The configuration se
 
 Background pointer input needs the optional `cua-hyprland-plugin` module built for the running compositor and its libraries. XP defaults to input off. Choose a mode before starting the target apps.
 
-- Run `omarchy-xp cua --input auto` for **automatic recovery**. XP prefers a loaded module or the distribution loader. If neither provides a module, XP downloads Cua's official 0.73.7 plugin source, verifies SHA-256 and builds it as your user. Sources and builds stay in `~/.local/state/omarchy/luna-install/cua-plugin/`. The first build needs network access, curl, GCC with C++26 support, CMake, Ninja or Make, and development files for the installed Hyprland.
+- Run `omarchy-xp cua --input auto` for **automatic recovery**. XP prefers a loaded module or the distribution loader. If neither provides a module, XP downloads Cua's official 0.82.1 plugin source, verifies SHA-256 and builds it as your user. Sources and builds stay in `~/.local/state/omarchy/luna-install/cua-plugin/`. The first build needs network access, curl, GCC with C++26 support, CMake, Ninja or Make, and development files for the installed Hyprland.
 - For **manual loading**, run the Omarchy package's `cua-hyprland-plugin-load` in each graphical session where you need it. Run `omarchy-xp cua --input on` once to enable input.
 
 Automatic mode prepares a local rebuild after Omarchy updates when the installed packages, Hyprland executable or version header change. If an update replaced the running compositor or its libraries, sign out and back in. On login and on returning to XP, the hooks check the session, lock state, ABI and v3 input channel. Inspect the result with `hyprctl -j cua:status`. If the new API is incompatible with the source, retry `omarchy-xp cua --input auto` after a compatible package or XP release arrives.
@@ -366,7 +404,7 @@ The client can see the entire desktop and interact with third-party apps in this
 
 Find a window with `list_windows` and pass its `pid` and `window_id` to `get_window_state`. Try `tree_format="elements"` and `timeout_ms=6000`. AT-SPI controls such as **New Tab** in **My Computer** support background activation with an `element_token`. If two windows in one process share a title, navigate one to a different folder and read again.
 
-With v3 enabled, `bring_to_front` can activate a window across workspaces. To move a visible floating window use desktop `drag` on the title bar. Drag the lower right corner when border resizing is enabled. For background pointer actions, read the window screenshot first and use window coordinates with `delivery_mode="background"`. Background keys require the app to bind the plugin's virtual input devices. A newly launched Ghostty received English text and Return in testing. Use foreground input for Chinese. Try element actions if you see `client_not_bound` or `client_drops_background_keys`. Hidden window screenshots can lag behind changes, so verify control values or app output.
+With v3 enabled, `bring_to_front` can activate a window across workspaces. To move a visible floating window use desktop `drag` on the title bar. Drag the lower right corner when border resizing is enabled. For background pointer actions, read the window screenshot first and use window coordinates with `delivery_mode="background"`. Background keys require the app to bind the plugin's virtual input devices. Try element actions if you see `client_not_bound` or `client_drops_background_keys`. Hidden window screenshots can lag behind changes, so verify control values or app output.
 
 ## Files and archives
 

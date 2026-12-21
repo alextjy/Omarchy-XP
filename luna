@@ -51,7 +51,9 @@ def argument_parser():
                       help=tr("Print a direct Cua MCP client configuration and exit"))
     mode.add_argument("--input", choices=("on", "auto", "off"),
                       help=tr("Use a loaded Cua plugin (on), load or build it after updates (auto), or disable input (off)"))
-    mode.add_argument("--restore-input", choices=("post-update", "post-boot", "theme-set"),
+    mode.add_argument("--qt-keys", choices=("auto", "xp", "off"),
+                      help=tr("Check background keys for matching Qt Widgets apps (auto), XP only (xp), or disable (off)"))
+    mode.add_argument("--restore-input", choices=("post-update", "post-boot", "theme-set", "qt-windows"),
                       help=argparse.SUPPRESS)
     from luna_installer.computer_use import add_arguments
     add_arguments(commands)

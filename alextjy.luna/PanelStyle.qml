@@ -20,10 +20,16 @@ Instantiator {
     }
 
     function caption(item) {
-        const tip = item?.data.find(child => child instanceof PanelToolTip)
-        if (tip?.text) return tip.text
         const label = item?.parent?.children.find(child => child instanceof Text && child.visible && child.text)
         return label?.text ?? ""
+    }
+
+    // Audio sliders sit just below a separate heading and percentage row.
+    function sliderCaption(item) {
+        const row = item?.parent
+        const siblings = row?.parent?.children
+        const heading = siblings?.[siblings.indexOf(row) - 1]
+        return caption(item) || heading?.children.find(child => child.visible && child.text)?.text || ""
     }
 
     function controls(item, result) {
@@ -153,30 +159,44 @@ Instantiator {
             control: modelData
             Item {
                 anchors.fill: parent
-                readonly property var target: selector.control
+                readonly property var target: selector.slider ? null : selector.control
                 visible: !!target && !skin.locked
-                Accessible.role: selector.slider ? Accessible.Slider : Accessible.ComboBox
+                Accessible.ignored: !visible
+                Accessible.role: Accessible.ComboBox
                 Accessible.name: target?.label || skin.caption(target) || selector.label?.text || ""
                 Accessible.description: selector.label?.text ?? ""
-                Accessible.expandable: !selector.slider
+                Accessible.expandable: true
                 Accessible.expanded: !!selector.popup?.visible
                 Accessible.onPressAction: {
-                    if (visible && enabled && !selector.slider) {
+                    if (visible && enabled) {
                         selector.trigger?.forceActiveFocus()
                         target.toggle()
                     }
                 }
+            }
+            Item {
+                anchors.fill: parent
+                readonly property var target: selector.slider ? selector.control : null
+                visible: !!target && !skin.locked
+                Accessible.ignored: !visible
+                Accessible.role: Accessible.Slider
+                Accessible.name: skin.sliderCaption(target)
                 readonly property real minimumValue: target?.minimum ?? 0
                 readonly property real maximumValue: target?.maximum ?? 1
                 readonly property real stepSize: target?.step ?? 0
-                readonly property real value: selector.slider ? target?.liveValue ?? 0 : 0
-                Accessible.onIncreaseAction: adjust(stepSize)
-                Accessible.onDecreaseAction: adjust(-stepSize)
-                function adjust(delta) {
-                    if (!visible || !enabled || !selector.slider || target.dragging) return
-                    const next = Math.max(minimumValue, Math.min(maximumValue, value + delta))
-                    if (next === value) return
-                    target.liveValue = next
+                property real value: target?.liveValue ?? 0
+                onValueChanged: {
+                    if (!target || value === target.liveValue) return
+                    const requested = value
+                    value = Qt.binding(() => target?.liveValue ?? 0)
+                    adjust(requested)
+                }
+                Accessible.onIncreaseAction: adjust(value + stepSize)
+                Accessible.onDecreaseAction: adjust(value - stepSize)
+                function adjust(requested) {
+                    if (!visible || !enabled || target.dragging || !Number.isFinite(requested)) return
+                    const next = Math.max(minimumValue, Math.min(maximumValue, requested))
+                    if (next === target.liveValue) return
                     target.moved(next)
                     target.released(next)
                 }
@@ -232,8 +252,11 @@ Instantiator {
         readonly property var owner: toggle && !modelData?.interactive && modelData?.parent?.parent instanceof Toggle
             ? modelData.parent.parent : modelData
         Accessible.role: toggle ? Accessible.CheckBox : Accessible.Button
-        Accessible.name: owner?.label || owner?.tooltipText || owner?.text || skin.caption(owner)
+        property var tip: null
+        onOwnerChanged: tip = owner?.data.find(child => child instanceof PanelToolTip) ?? null
+        Accessible.name: owner?.label || owner?.tooltipText || tip?.text || owner?.text || skin.caption(owner)
         Accessible.ignored: skin.locked || !visible || !Accessible.name
+            || (owner instanceof ToggleSwitch && !owner.interactive)
         Accessible.checkable: toggle
         Accessible.checked: toggle && !!modelData?.checked
         Accessible.onPressAction: activate()

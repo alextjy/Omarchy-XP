@@ -127,7 +127,9 @@ RuleEditor {
                 compactKeys: preview.width < Style.space(514)
                 keyLabel: page.keyboard ? page.triggerName(page.draft) : ""
                 holdTime: page.preferences.windows.holdTime
-                Accessible.role: Accessible.Graphic
+                Accessible.role: Accessible.Button
+                Accessible.ignored: !canPlay
+                Accessible.onPressAction: play()
                 Accessible.name: Touch.chord(modifiers, preview.caption) + (holding ? " · " + preview.timing : "")
             }
             Column {

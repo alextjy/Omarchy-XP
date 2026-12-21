@@ -618,6 +618,7 @@ LunaDialog {
             Loader {
                 width: sections.width
                 active: dialog.page === "clipTab"
+                visible: active
                 sourceComponent: SelectionSettings { host: dialog.preferences }
             }
             Loader {
@@ -865,7 +866,8 @@ LunaDialog {
             OmarchyPlugins { host: dialog }
             Loader {
                 width: sections.width
-                active: dialog.page === "nearbyTab" && visible
+                visible: dialog.page === "nearbyTab"
+                active: visible
                 sourceComponent: NearbySettings { host: dialog.preferences }
             }
             HotCornerSettings {

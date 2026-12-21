@@ -12,7 +12,7 @@ import subprocess
 import sys
 from urllib.parse import urlsplit
 
-from . import cua, tr
+from . import cua, cua_qt, tr
 
 
 ACCESSIBILITY = {"GTK_A11Y": "atspi", "QT_LINUX_ACCESSIBILITY_ALWAYS_ON": "1"}
@@ -38,7 +38,7 @@ def add_arguments(commands):
     parser.add_argument("--driver", metavar="PATH", help=tr("Path to cua-driver"))
     parser.add_argument("--linux", metavar="PATH", help=tr("Path to computer-use-linux"))
     parser.add_argument("--cua-live", action="store_true",
-                        help=tr("Include a separate cua-live connection for visible windows in --print-config"))
+                        help=tr("Add cua-live to --print-config or check Live candidates in --windows"))
     parser.add_argument("--on-screen", action="store_true",
                         help=tr("Place the new window on the current workspace (use before --app)"))
     parser.add_argument("--grant-existing-profile", action="store_true",
@@ -98,6 +98,21 @@ def connections(args, env):
     else:
         errors["computer-use-linux"] = tr("computer-use-linux was not found. Specify its path with --linux.")
     return servers, errors, driver
+
+
+def live_candidates(windows, path, env):
+    driver = cua.probe_driver(path, env)
+    if not driver.live_supported:
+        raise RuntimeError(tr("This Cua Driver does not advertise live MCP support."))
+    # Use Cua's own on-screen flag. Even on the current workspace a window
+    # may be hidden. Live's apps tool selects a process, not a window.
+    data = cua.check_tool(driver, env, "list_windows", {"on_screen_only": True})
+    if not isinstance(data, dict) or not isinstance(data.get("windows"), list):
+        raise RuntimeError(tr("Could not read visible windows from Cua."))
+    visible = {(w.get("pid"), w.get("window_id")) for w in data["windows"]
+               if isinstance(w, dict) and w.get("is_on_screen") is True}
+    for window in windows:
+        window["cua_live_candidate"] = (window["pid"], window["id"]) in visible
 
 
 def launch_app(argv, env, *, on_screen):
@@ -200,8 +215,8 @@ def run_computer_use(desktop, args):
         raise RuntimeError(tr("Use --cwd with --terminal."))
     if args.grant_existing_profile and not args.print_config:
         raise RuntimeError(tr("Use --grant-existing-profile with --print-config."))
-    if args.cua_live and not args.print_config:
-        raise RuntimeError(tr("Use --cua-live with --print-config."))
+    if args.cua_live and not (args.print_config or args.windows):
+        raise RuntimeError(tr("Use --cua-live with --print-config or --windows."))
     if args.on_screen and args.app is None:
         raise RuntimeError(tr("Use --on-screen before --app."))
     env = cua.session_environment()
@@ -223,6 +238,7 @@ def run_computer_use(desktop, args):
                 "cua_version": driver.version if driver else None,
                 "cua_live_supported": driver is not None and driver.live_supported,
                 "cua_input_v3": cua.input_ready(cua.plugin_status(env)),
+                "cua_qt_keys": cua_qt.status(desktop, env, driver=driver),
                 "grim": shutil.which("grim"),
                 "terminal": all(shutil.which(tool) for tool in ("ghostty", "tmux")),
                 "browser": browser_executable(),
@@ -238,4 +254,9 @@ def run_computer_use(desktop, args):
     else:
         from .computer_windows import window_command
         result = window_command(args, env)
+        if args.windows:
+            cua_qt.mark_windows(desktop, result["windows"])
+            if args.cua_live:
+                path = executable(args.driver, "cua-driver", "pipx-cua-driver")
+                live_candidates(result["windows"], path, env)
     print(json.dumps(result, indent=2, ensure_ascii=False))

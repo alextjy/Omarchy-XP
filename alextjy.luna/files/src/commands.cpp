@@ -342,6 +342,28 @@ static bool isCut(const QMimeData *mime) {
            mime->data("x-special/gnome-copied-files").startsWith("cut\n");
 }
 
+// A Wayland background seat delivers keys to the last focused child,
+// but Qt skips WindowShortcut dispatch without an active window.
+static bool backgroundKey(const QWidget *window, const QKeyEvent *event) {
+    return !window->isActiveWindow() && !event->isAutoRepeat()
+           && !QApplication::activePopupWidget() && !QApplication::activeModalWidget();
+}
+
+void Explorer::keyPressEvent(QKeyEvent *event) {
+    // Use this window's bindings only for keys its children let bubble up.
+    if (backgroundKey(this, event)) {
+        const QKeySequence key(event->keyCombination());
+        for (auto *shortcut : findChildren<QShortcut *>(Qt::FindDirectChildrenOnly)) {
+            if (shortcut->isEnabled() && shortcut->context() == Qt::WindowShortcut
+                    && shortcut->keys().contains(key)) {
+                shortcut->activated();
+                return;
+            }
+        }
+    }
+    QWidget::keyPressEvent(event);
+}
+
 bool Explorer::eventFilter(QObject *object, QEvent *event) {
     if (object == toolbar && event->type() == QEvent::Resize)
         fitToolbar();
@@ -374,11 +396,23 @@ bool Explorer::eventFilter(QObject *object, QEvent *event) {
         }
         // Return commits an inline rename on the next event-loop turn.
         // Do not open the old path while the editor is still submitting.
-        if (object == view() && qobject_cast<QLineEdit *>(QApplication::focusWidget()))
+        if (object == view() && qobject_cast<QLineEdit *>(focusWidget()) && view()->isAncestorOf(focusWidget()))
             return QWidget::eventFilter(object, event);
         // Item views take priority over window clipboard shortcuts.
         // Keep plain text editing local to the address and rename fields.
         if (object == view()) {
+            // Item views consume arrows even with Alt held. Resolve enabled
+            // file actions here, before the view handles them as selection.
+            if (backgroundKey(this, key)) {
+                const QKeySequence sequence(key->keyCombination());
+                for (auto *action : actions()) {
+                    if (action->isEnabled() && action->isVisible() && action->shortcutContext() == Qt::WindowShortcut
+                            && action->shortcuts().contains(sequence)) {
+                        action->trigger();
+                        return true;
+                    }
+                }
+            }
             if (key->matches(QKeySequence::Copy) || key->matches(QKeySequence::Cut)) {
                 copy(key->matches(QKeySequence::Cut));
                 return true;

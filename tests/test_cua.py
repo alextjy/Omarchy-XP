@@ -264,6 +264,40 @@ echo '{json.dumps(self.manifest)}'""")
             self.assertFalse(result.stdout)
             self.assertIn("live MCP", str(result.stderr))
 
+    def test_live_candidates_match_exact_cua_windows_and_ignore_notifications(self):
+        window = dict(address="0xbc", pid=34, title="Editor", at=[1, 1], size=[20, 20],
+                      workspace={"name": "1"}, mapped=True, monitor=1, xwayland=False, hidden=False,
+                      pinned=False, fullscreen=0, floating=True)
+        window["class"] = "editor"
+        (self.home / "clients").write_text(json.dumps([window, dict(window, address="0xbd")]))
+        (self.home / "monitors").write_text("[]")
+        (self.home / "cursorpos").write_text("{}")
+        (self.home / "activewindow").write_text("{}")
+        self.manifest["subcommands"][0]["args"].extend([{"name": "--legacy-mcp"}, {"name": "--pid"}])
+        self.script("cua-driver", f"echo '{json.dumps(self.manifest)}'")
+        self.script("native", """test "$*" = "mcp --direct --legacy-mcp"
+read -r init
+echo '{"id":1,"result":{"protocolVersion":"2025-06-18"}}'
+read -r initialized
+read -r tool
+echo "$tool" > "$HOME/last-tool"
+echo '{"method":"notifications/progress"}'
+echo '{"id":2,"result":{"structuredContent":{"windows":[
+{"pid":34,"window_id":188,"is_on_screen":true},
+{"pid":35,"window_id":189,"is_on_screen":true},
+{"pid":34,"window_id":189,"is_on_screen":false}]}}}' | tr -d '\\n'
+echo""")
+        result = self.computer_use("--windows", "--cua-live")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        windows = json.loads(result.stdout)["windows"]
+        self.assertEqual([w["cua_live_candidate"] for w in windows], [True, False])
+        self.assertFalse(any(w["xp_qt_listed"] for w in windows))
+        tool = json.loads((self.home / "last-tool").read_text())
+        self.assertEqual(tool["params"], {"name": "list_windows", "arguments": {"on_screen_only": True}})
+        self.script("native", "exit 1")
+        self.assertNotEqual(self.computer_use("--windows", "--cua-live").returncode, 0)
+        self.assertEqual(self.computer_use("--windows").returncode, 0)
+
     def test_mise_configuration_follows_driver_and_python_upgrades(self):
         package = self.home / "pipx-cua-driver"
         latest = package / "latest"

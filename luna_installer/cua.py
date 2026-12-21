@@ -147,6 +147,54 @@ def probe_driver(driver, env, *, direct_config=False):
     raise RuntimeError(tr("Select a Cua Driver with native Wayland and direct MCP support."))
 
 
+def check_tool(driver, env, name, arguments):
+    """One short-lived check, independent of the agent's own MCP sessions."""
+    deadline = time.monotonic() + 5
+    with subprocess.Popen([driver.command, *driver.mcp_args()], env=env, stdin=subprocess.PIPE,
+                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as child:
+        def send(method, params, request_id=None):
+            message = dict(jsonrpc="2.0", method=method, params=params)
+            if request_id is not None:
+                message["id"] = request_id
+            child.stdin.write((json.dumps(message) + "\n").encode())
+            child.stdin.flush()
+
+        def receive(request_id):
+            buffer = b""
+            while time.monotonic() < deadline:
+                if not select.select([child.stdout], [], [], max(0, deadline - time.monotonic()))[0]:
+                    break
+                chunk = os.read(child.stdout.fileno(), 65536)
+                if not chunk:
+                    break
+                buffer += chunk
+                while b"\n" in buffer:
+                    line, _, buffer = buffer.partition(b"\n")
+                    reply = json.loads(line)
+                    if isinstance(reply, dict) and reply.get("id") == request_id:
+                        result = reply.get("result")
+                        if isinstance(result, dict) and not result.get("isError"):
+                            return result
+                        return None
+            return None
+
+        try:
+            send("initialize", dict(protocolVersion="2025-06-18", capabilities={},
+                 clientInfo={"name": "omarchy-xp", "version": "1"}), 1)
+            if not receive(1):
+                return None
+            send("notifications/initialized", {})
+            send("tools/call", dict(name=name, arguments=arguments), 2)
+            result = receive(2)
+            return result.get("structuredContent") if result else None
+        finally:
+            child.stdin.close()
+            try:
+                child.wait(timeout=0.5)
+            except subprocess.TimeoutExpired:
+                child.kill()
+
+
 def plugin_status(env):
     status = query(env, "hyprctl", "-j", "cua:status")
     if isinstance(status, dict) and status.get("name") == "cua-hyprland-plugin":
@@ -387,17 +435,34 @@ def relay(child, desktop, env):
 
 
 def run_cua(desktop, args):
-    if args.input or args.restore_input:
+    if args.input or args.restore_input or args.qt_keys:
+        from . import cua_qt
+        from .cua_apps import AppList
+
         if args.live:
             raise RuntimeError(tr("Use --live with a Cua MCP connection or --print-config."))
+        # This synchronous hook runs inside install/rollback. The installer
+        # reconciles the final state after committing the manifest.
+        if args.restore_input == "theme-set" and os.environ.get("LUNA_THEME_TRANSACTION") == "1":
+            return
         runtime = Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}")
         with (runtime / "omarchy-luna-install.lock").open("a") as guard:
-            # A theme hook also runs inside install and rollback.
-            try:
-                fcntl.flock(guard, fcntl.LOCK_EX | (fcntl.LOCK_NB if args.restore_input else 0))
-            except BlockingIOError:
+            # Wait for an in-flight check, then read the latest window/theme
+            # state. Dropping the final close event would leave a stale entry.
+            fcntl.flock(guard, fcntl.LOCK_EX)
+            if args.qt_keys:
+                driver = None if args.driver == "cua-driver" else args.driver
+                cua_qt.configure(desktop, mode=args.qt_keys, driver=driver)
+                print(json.dumps(cua_qt.status(desktop), ensure_ascii=False))
                 return
-            return set_input(desktop, args.input, args.restore_input)
+            if args.restore_input == "qt-windows":
+                return cua_qt.configure(desktop, event=args.restore_input)
+            if args.input == "off" or args.restore_input:
+                AppList(Journal(desktop.home)).suspend()
+            set_input(desktop, args.input, args.restore_input)
+            if args.input != "off":
+                cua_qt.configure(desktop, event=args.restore_input)
+            return
     env = session_environment()
     check_desktop(desktop, env, check_shell=True)
     driver = probe_driver(args.driver, env, direct_config=args.print_config)

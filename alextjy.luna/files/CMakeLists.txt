@@ -107,6 +107,9 @@ qt_add_resources(explorer "shared" PREFIX "/" BASE ".." FILES
     ../art/button-hot.png ../art/button-default.png ../art/button-disabled.png
     ../art/checkbox.png ../art/shortcut.png ../art/omarchy.png ../art/updates.png ../art/config.png
     ../fonts/families.json)
+add_executable(luna-qt-keys src/qt_keys.cpp)
+target_link_libraries(luna-qt-keys PRIVATE Qt6::Widgets)
+
 add_executable(luna-files src/main.cpp)
 target_link_libraries(luna-files PRIVATE explorer)
 

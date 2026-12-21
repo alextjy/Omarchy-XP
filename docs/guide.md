@@ -492,22 +492,25 @@ MCP 使用标准输入输出，默认只读公开偏好与能力。按任务重�
 
 ### 双 MCP 协作
 
-在已解锁的 XP 桌面上，分别安装原版 Cua Driver 和 computer-use-linux，继续用原包管理器维护。需要让支持 `~/.agents/skills` 的 Agent 自动发现[操作技能](../skills/omarchy-xp-computer-use/SKILL.md)时，从源码目录执行第一条命令。已安装 XP 也能用它追加注册。第二条命令启用可选后台鼠标。
+在已解锁的 XP 桌面上，分别安装原版 Cua Driver 和 computer-use-linux，继续用原包管理器维护。需要让支持 `~/.agents/skills` 的 Agent 自动发现[操作技能](../skills/omarchy-xp-computer-use/SKILL.md)时，从源码目录执行第一条命令。已安装 XP 也能用它追加注册。第二条命令启用后台输入，第三条启用可选的 Qt Widgets 自动适配。
 
 ```bash
 ./luna install --desktop-only --agent-skill
 omarchy-xp cua --input auto
+omarchy-xp cua --qt-keys auto
 omarchy-xp computer-use --status
 omarchy-xp computer-use --print-config
 ```
 
 把最后一条命令输出的 `mcpServers` 条目合并到可信客户端。两条 stdio 连接分别启动官方程序，客户端需继承当前桌面的 PATH、Wayland、Hyprland、XDG 运行目录和 D-Bus 环境。重新加载技能后，可用 `$omarchy-xp-computer-use` 指定这套操作流程。源码和已安装主题的 `skills/omarchy-xp-computer-use/` 也可供其他客户端导入。
 
+适配和验收时，从 [Cua 官方发行页](https://github.com/trycua/cua/releases) 选最新的 `cua-driver-rs-vX.Y.Z`，从 [computer-use-linux 发行页](https://github.com/agent-sh/computer-use-linux/releases/latest) 选最新正式版。Cua 仓库为多款产品共用，纯数字三段版本即使标为 Pre-release 也是正式版。核对 Linux 发行包的 SHA-256，显式指定两个可执行文件，用 `--status` 和 MCP 初始化结果核对版本与工具清单。
+
 生成器优先找 mise 的 `pipx:cua-driver`、`npm:@avifen/computer-use-linux` 和旧包 `npm:@agent-sh/computer-use-linux` 的稳定入口，再查 PATH。用 `--driver PATH` 或 `--linux PATH` 指定程序。自动发现时缺少一端，输出仍可用的条目，诊断写到标准错误。软件更新后重新连接并检查工具清单，变更包名、路径或启动参数时重新生成配置。
 
 | 用途 | 操作 |
 | --- | --- |
-| 现有应用 | 两端各自 `list_windows`，核对 PID、标题和工作区。Linux 端读控件树、执行语义动作或后台按键。Cua 读目标窗口截图并用 `delivery_mode: "background"` 操作鼠标。写入后读回实际结果。 |
+| 现有应用 | 用 `list_windows` 核对 PID、标题和工作区。Cua 优先用控件令牌操作，按图操作时用目标窗口的最新截图和 `delivery_mode: "background"`。Linux 端可补充语义操作、后台按键和独立核验。 |
 | 新应用 | `omarchy-xp computer-use --app 程序 参数` 为新进程指定 GTK 和 Qt 无障碍环境，首个窗口交给 Hyprland 放到 `xp-agent` 工作区。单实例应用可能转交已有窗口。 |
 | 终端 | `omarchy-xp computer-use --terminal report7 --cwd "$PWD"` 打开独立 Ghostty 和 tmux。Linux 端按窗口或 TTY 用 `delivery: "background"` 输入中文，检查返回的 tmux 通道和终端内容。用不同短名并行工作。退出 Shell 后释放目录，脱离的 tmux 会话继续运行。 |
 | 网页 | `omarchy-xp computer-use --browser https://example.org/` 启动独立访客窗口，按 Brave、Chromium、Google Chrome 顺序查找。在本机回环地址使用随机调试端口，Linux 端可用 `browser_tab` 指向唯一页面，在已聚焦的字段中输入。关闭浏览器后清理临时配置。 |
@@ -515,7 +518,41 @@ omarchy-xp computer-use --print-config
 
 Cua 的 `launch_app` 可用 `{"name":"omarchy-xp","additional_arguments":["computer-use","--terminal","report7"]}` 发起上述启动操作。短命令交给 Hyprland 后，Cua 可能返回 `launch_handoff_timeout`。先复查窗口，避免重复操作。在 Hyprland 上让 Cua 处理后台指针。Linux 端的 `background.retry_to_continue` 在一次连接中可能只提示一次，后续无路由请求可能转到前台。严格后台任务遇到提示时停止使用有回退风险的投递方式。
 
-**浏览器授权。** 调试端口在访客窗口运行期间可由本机程序访问。Cua 也要绑定已有浏览器时，明确授权后用 `omarchy-xp computer-use --print-config --grant-existing-profile`。这项原生授权覆盖该 Cua 运行时可附加的已有浏览器配置，包括个人配置。连接后再按 Cua 的提示调用 `browser_prepare`。默认配置保留原有授权边界。
+**浏览器授权。** 调试端口在访客窗口运行期间可由本机程序访问。Cua 0.82.1 也可能要求先授权才能连接 XP 启动的 Brave 访客窗口。明确授权后用 `omarchy-xp computer-use --print-config --grant-existing-profile`。这项原生授权覆盖该 Cua 运行时可附加的已有浏览器配置，包括个人配置。连接后按提示调用 `browser_prepare`，重新绑定窗口再获取标签页。
+
+### 任务栏与桌面图层
+
+在 Hyprland 上用 `hyprctl -j layers` 找到目标显示器的 `omarchy-bar`，用该层 PID 调用 computer-use-linux 的 `get_app_state`。大树用同一 `snapshot_id` 调用 `get_tree_page`，按名称、角色、`showing` 状态和父级定位。调用 `perform_action` 时只传当前 `snapshot_id`、`element_index` 和控件列出的 `action`，避免按 PID 聚焦图层。开始按钮用 `Toggle`，菜单项和设置页签用 `Press`，托盘图标用 `Toggle` 打开菜单。滑块支持 `Increase`、`Decrease` 和 `set_value`。弹出、翻页和写入后重新读树核实结果。
+
+设置窗口有焦点时，Cua 可用 `Ctrl+Tab` 逐页切换。罗技完整视图收起侧栏时，按「快捷设置」可重新显示页签。
+
+### Qt Widgets 后台按键
+
+默认关闭。启用 `omarchy-xp cua --qt-keys auto` 后，XP 在未显示的 `xp-key-check` 工作区创建临时 Qt 窗口，用所选原版 Cua 的 `run_steps` 定向发送 F6、Ctrl+K 和左方向键。测试程序必须按顺序收到这些按键，前台窗口、工作区和指针位置也要通过检查。仅测试进程使用临时配置。自定义驱动时，给自检、状态和生成配置命令传相同的 `--driver PATH`。
+
+| 模式 | 范围 |
+| --- | --- |
+| `--qt-keys auto` | 根据 Hyprland 窗口开关和重载事件，选择使用同一套系统 Qt 6 Widgets、Wayland 客户端和平台插件的程序。 |
+| `--qt-keys xp` | 限定为 XP 文件管理器可执行文件及其独立工具窗口。 |
+| `--qt-keys off` | 撤销 XP 添加的名单项，清除自动适配偏好。 |
+
+`--status` 中 `cua_qt_keys.status` 为 `ready` 表示当前环境通过了 XP 测试窗口的按键检查。`paths` 是 XP 添加的可执行文件路径，`--windows` 的 `xp_qt_listed` 标出对应窗口。第三方程序按实际加载库匹配，动作后仍要读取目标应用的结果。在隔离桌面上，FeatherPad 1.6.4 的隐藏窗口通过 Cua 独立工具完成了输入和光标移动，可见窗口通过 Live 批量编辑后由 computer-use-linux 读回了相同文本。
+
+XP「我的电脑」支持后台 `Ctrl+L` 编辑地址、`Ctrl+K` 筛选、`Alt+Left` 后退、`Alt+Right` 前进和 `Alt+Up` 返回上一级。第三方应用可能接收普通按键却跳过窗口级快捷键。先核实目标字段，再发送文字。
+
+Cua 的例外名单按可执行文件生效，使用相同配置的其他 Cua 连接也会读取。XP 文件管理器为 Syncthing 链接了 WebEngine，程序摘要与安装记录相符时可纳入后台按键名单。自动模式跳过第三方 Qt Quick 和 WebEngine 程序、XWayland、常见共享解释器、同一进程有多个已映射窗口的程序及无法确认运行库的实例。新程序要在输入插件启用后启动。程序内部焦点、对话框和自定义控件仍会影响按键结果。
+
+XP 在 `$XDG_CONFIG_HOME/cua-driver/hyprland-apps.txt`（默认 `~/.config/cua-driver/hyprland-apps.txt`）管理一个标记区块，在安装记录中保存首次原文。保留原有条目、注释、换行及后续编辑。手动删除的受管路径会在本次启用期间排除。名单上限为 64 KiB。遇到链接、受损标记等归属不明的情况，XP 会提示并保留文件。
+
+切离 XP、关闭输入、升级和卸载时撤销受管条目。切回或重新启用输入时按偏好恢复。Omarchy 更新、会话变化及窗口事件会触发检查，驱动、插件会话、测试程序或 Qt 库变化时重新测试。`paused` 表示暂停，`failed` 表示检查失败，`stale` 表示当前状态与记录不符。确认桌面已解锁、驱动版本和 v3 通道正常，再以原模式重试。
+
+### 按应用选择后台操作
+
+在 Hyprland 上，Cua 可以独立处理跨工作区点击、支持无障碍编辑的中文表单和已授权的浏览器页面。以下场景仍需按目标选用工具。
+
+- **Qt 6** 在 `get_window_state` 中指定 `tree_format: "elements"`，用 `element_token` 和 `set_value` 替换文本。复选框操作后省略 `since` 重读 `selected`。优先用 Cua 的后台 `press_key` 或 `hotkey`。遇到 `client_drops_background_keys` 时，先找语义动作，仍需按键时可用 Linux 端的 `press_key`，Hyprland 通道要求 US 键位。
+- **Ghostty** 可接收 Cua 的后台 ASCII 文本和 Enter。需要输入中文，或按 TTY、终端进程、工作目录区分多个会话时，用 Linux 端定位并核对 tmux 投递结果。
+- **Brave** 的中文输入可用 Cua `browser_type`，通过 `value_readback` 核对字段。页面要收到方向键事件时，用 Linux 端的 `press_key` 指定 `browser_tab`，核对 `devtools-tab` 和页面变化。
 
 XP 只在用户目录记录本次安装和可选技能。升级继承注册，卸载撤销受管副本，已有同名目录或后续修改会得到保护。切离 XP 会停用专属启动规则。独立应用和原版 MCP 的连接由使用者管理。Omarchy 更新和新登录会按安装记录补回缺失的启动规则，输入插件的兼容性检查见下文。新内核或桌面升级后可用 `--status`、Cua 的 `health_report` 和 Linux 端的 `doctor` 复核实际能力。
 
@@ -523,7 +560,7 @@ XP 只在用户目录记录本次安装和可选技能。升级继承注册，�
 
 `omarchy-xp computer-use --status` 显示所选驱动版本（`cua_version`）、驱动是否声明 Live 支持（`cua_live_supported`）和当前输入插件状态（`cua_input_v3`）。连接后以实际工具列表为准。
 
-**从 0.73.7 升级到 0.79.3 或 0.81.1 时，请重新生成配置并重连。** 旧配置中的 `mcp --direct` 在这些版本上默认只列出分组工具。XP 会给 `cua` 加上 `--legacy-mcp`，保留跨工作区的 `list_windows`、带参数的 `launch_app` 和其他独立工具。
+**从 0.73.7 升级到默认列出分组工具的版本时，请重新生成配置并重连。** XP 会按清单给 `cua` 加上 `--legacy-mcp`，保留跨工作区的 `list_windows`、带参数的 `launch_app` 和其他独立工具。
 
 如果 `cua_live_supported` 为真，还可以同时使用 Live。
 
@@ -534,7 +571,8 @@ omarchy-xp computer-use --print-config --cua-live
 将输出的条目合并到客户端。除了 `cua` 和 `computer-use-linux`，客户端会用同一个官方驱动另开一条 `cua-live` 直连。两条 Cua 连接各自管理会话和令牌，`--grant-existing-profile` 仅授权 `cua`。仅需 Live 配置时可用 `omarchy-xp cua --print-config --live`，配合 `--driver PATH` 选择程序。要停用 Live，在客户端断开并移除 `cua-live` 条目。
 
 - **当前可见窗口**用 Live 的 `apps` 列出并选择 PID，`computer` 观察窗口。每个 `view` 可提交一次，最多 12 步。用 `expect` 等待文字，用 `wait_for` 等待画面或窗口变化。中断后检查已完成的步骤。任务结束调用 `computer({"stop":true})`。支持资源订阅的客户端可查看 `cua://live/preview`，输入坐标始终取自本次操作视图。
-- **其他工作区**用 `cua` 和 `computer-use-linux`。0.81.1 的 `apps` 只选择可见窗口，Hyprland 上的 Live 画面来源为 `sampled`。用 `--windows` 查看 `on_active_workspace`，再由 `apps` 确认可见性。需要让新应用在当前工作区显示时用 `omarchy-xp computer-use --on-screen --app 程序 参数`。XP 请求首窗浮动并禁止初始聚焦，启动后核实焦点。普通 `--app` 默认使用 `xp-agent`。
+- **匹配可见窗口**用 `omarchy-xp computer-use --windows --cua-live`，按 PID 和窗口 ID 将 Cua 的屏幕窗口清单与 Hyprland 配对。先看 `cua_live_candidate`，再用当前连接的 `apps` 和 `computer` 核实。若客户端显示 `_meta["ai.cua/live"]`，核对 `completed`、`unattempted` 和 `missing_receipt`，以应用读回为准。
+- **其他工作区**优先用 `cua` 独立工具。0.81.1 和 0.82.1 的 `apps` 和 `--pid` 都要求可见窗口，实测 Hyprland 上的 Live 画面来源为 `sampled`。需要让新应用在当前工作区显示时用 `omarchy-xp computer-use --on-screen --app 程序 参数`。XP 请求首窗浮动并禁止初始聚焦，启动后核实焦点。普通 `--app` 默认使用 `xp-agent`。
 
 ### 直连原生 MCP
 
@@ -552,7 +590,7 @@ omarchy-xp cua --print-config --driver "$HOME/.local/share/mise/installs/pipx-cu
 
 后台鼠标需要与当前 Hyprland 及依赖库匹配的可选 `cua-hyprland-plugin` 输入模块。XP 默认关闭此选项。选择一种方式启用后再启动目标应用。
 
-- 运行 `omarchy-xp cua --input auto` 开启**自动恢复**。XP 优先使用已加载的模块或发行版加载器。缺少可用模块时，XP 从 Cua 官方发行页下载 0.73.7 插件源码，校验 SHA-256，以普通用户身份编译。源码和构建结果保存在 `~/.local/state/omarchy/luna-install/cua-plugin/`。首次构建需要网络、curl、支持 C++26 的 GCC、CMake、Ninja 或 Make，以及当前 Hyprland 的开发文件。
+- 运行 `omarchy-xp cua --input auto` 开启**自动恢复**。XP 优先使用已加载的模块或发行版加载器。缺少可用模块时，XP 从 Cua 官方发行页下载 0.82.1 插件源码，校验 SHA-256，以普通用户身份编译。源码和构建结果保存在 `~/.local/state/omarchy/luna-install/cua-plugin/`。首次构建需要网络、curl、支持 C++26 的 GCC、CMake、Ninja 或 Make，以及当前 Hyprland 的开发文件。
 - 如需**手动加载**，在每次需要插件的图形会话中用 Omarchy 插件包提供的 `cua-hyprland-plugin-load` 加载，首次运行 `omarchy-xp cua --input on` 启用输入。
 
 自动模式在 Omarchy 更新后根据本机软件包、Hyprland 和头文件的变化准备本地构建。更新替换了正在运行的 Hyprland 或依赖库时，注销后再登录。登录和切回 XP 时会重新检查当前会话、锁屏、ABI 和 v3 输入通道。用 `hyprctl -j cua:status` 查看状态。若新版接口与插件源码不兼容，待兼容的插件包或 XP 版本发布后再运行 `omarchy-xp cua --input auto`。
@@ -571,7 +609,7 @@ omarchy-xp cua --print-config --driver "$HOME/.local/share/mise/installs/pipx-cu
 
 用 `list_windows` 找到窗口，把 `pid` 和 `window_id` 传给 `get_window_state`，可加 `tree_format="elements"` 和 `timeout_ms=6000`。支持 AT-SPI 的按钮可以用 `element_token` 在后台操作，如「我的电脑」的「新建标签页」。同进程有同名窗口时，先让其中一个切换目录再读。
 
-启用 v3 后，`bring_to_front` 可以跨工作区激活目标。移动可见浮窗时用桌面 `drag` 拖动标题栏，允许拖边缩放时可拖右下角。后台坐标操作先读目标窗口截图，再传入窗口坐标和 `delivery_mode="background"`。后台按键要求应用绑定插件的虚拟输入设备。实测新开的 Ghostty 可收英文和回车，中文用前台输入。收到 `client_not_bound` 或 `client_drops_background_keys` 时，可改用控件操作。有些隐藏窗口截图会滞后，优先核对控件值或应用输出。
+启用 v3 后，`bring_to_front` 可以跨工作区激活目标。移动可见浮窗时用桌面 `drag` 拖动标题栏，允许拖边缩放时可拖右下角。后台坐标操作先读目标窗口截图，再传入窗口坐标和 `delivery_mode="background"`。后台按键要求应用绑定插件的虚拟输入设备。收到 `client_not_bound` 或 `client_drops_background_keys` 时，可改用控件操作。有些隐藏窗口截图会滞后，优先核对控件值或应用输出。
 
 ## 触控操作
 

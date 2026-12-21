@@ -545,6 +545,19 @@ BarWidget {
             required property var modelData
             readonly property var clock: modelData?.parent?.moduleName === "omarchy.clock"
                 ? modelData.parent : null
+            property Item action: Item {
+                parent: barInk.modelData
+                anchors.fill: parent
+                visible: !!parent && !parent.concealed && !root.bar?.sessionLocked
+                Accessible.role: parent?.pressable ? Accessible.Button : Accessible.StaticText
+                Accessible.name: parent?.tooltipText || parent?.labelText || parent?.text || ""
+                Accessible.ignored: !visible || !parent?.interactive || !Accessible.name
+                    || parent === drawer.item?.original
+                Accessible.onPressAction: {
+                    if (visible && enabled && !Accessible.ignored && parent.pressable)
+                        parent.triggerPress(Qt.LeftButton)
+                }
+            }
             property Binding dateTip: Binding {
                 target: barInk.clock ? barInk.modelData : null
                 property: "tooltipText"
@@ -567,13 +580,16 @@ BarWidget {
     }
 
     Loader {
+        id: drawer
         parent: root.barWindow?.contentItem ?? root
         active: root.fullBar && !!root.barWindow
         width: parent.width
         height: root.height
         z: 2
         sourceComponent: Item {
+            readonly property alias original: trayButton.original
             TrayButton {
+                id: trayButton
                 tooltip: taskbarTip
                 tray: root.systemTray
                 autoHide: root.options.autoHideTray
@@ -606,6 +622,7 @@ BarWidget {
     }
 
     NotificationStyle {
+        strings: translations
         barWindow: root.barWindow
         cableHeight: cablePopup.item?.visible && !cablePopup.item.left ? cablePopup.item.height : 0
         service: root.fullBar && root.bar?.position === "bottom"
@@ -658,6 +675,7 @@ BarWidget {
 
         Text {
             id: label
+            Accessible.ignored: true
             visible: !root.vertical
             anchors.verticalCenter: parent.verticalCenter
             x: Style.space(36)
@@ -679,11 +697,19 @@ BarWidget {
             acceptedButtons: Qt.LeftButton | Qt.RightButton
             Accessible.role: Accessible.Button
             Accessible.name: label.text
-            Accessible.onPressAction: root.menuOpen = !root.menuOpen
+            Accessible.expandable: true
+            Accessible.expanded: root.menuOpen
+            Accessible.onToggleAction: activate()
+            Accessible.onPressAction: activate()
+            function activate() {
+                if (!visible || !enabled || root.bar?.sessionLocked) return
+                taskbarTip.dismiss(start)
+                root.menuOpen = !root.menuOpen
+            }
             onEntered: if (!root.menuOpen && !pressed) taskbarTip.showButton(start, translations.t("startTip"))
             onExited: taskbarTip.dismiss(start)
             onPressed: taskbarTip.dismiss(start)
-            onClicked: root.menuOpen = !root.menuOpen
+            onClicked: activate()
         }
     }
 
@@ -730,10 +756,18 @@ BarWidget {
         color: switchInput.pressed ? "#001f72" : switchInput.containsMouse ? "#1859bf" : "#003399"
         border.color: switchInput.containsMouse ? "#bad8ff" : "#6b9bdf"
         Accessible.role: Accessible.Button
-        Accessible.name: root.options.inputSource?.label ?? ""
-        Accessible.onPressAction: root.options.inputCommand("next")
+        Accessible.name: root.options.inputSource?.label || languageCode.text
+        Accessible.description: translations.t("input.next")
+        Accessible.onPressAction: if (visible && enabled) changeSource("next")
+        Accessible.onIncreaseAction: if (visible && enabled) changeSource("next")
+        Accessible.onDecreaseAction: if (visible && enabled) changeSource("previous")
+        function changeSource(direction) {
+            taskbarTip.dismiss(language)
+            root.options.inputCommand(direction)
+        }
         Text {
             id: languageCode
+            Accessible.ignored: true
             anchors.centerIn: parent
             textFormat: Text.PlainText
             text: root.options.inputSource?.short ?? ""
@@ -750,7 +784,7 @@ BarWidget {
             onEntered: taskbarTip.showButton(language, root.options.inputSource?.label ?? "")
             onExited: taskbarTip.dismiss(language)
             onPressed: taskbarTip.dismiss(language)
-            onClicked: event => root.options.inputCommand(event.button === Qt.RightButton ? "previous" : "next")
+            onClicked: event => language.changeSource(event.button === Qt.RightButton ? "previous" : "next")
         }
     }
 
@@ -767,6 +801,8 @@ BarWidget {
         height: root.height
         sourceComponent: Tasks {
             primaryTasks: root.firstBar?.localTasks ?? null
+            strings: translations
+            enabled: !root.bar?.sessionLocked
             appLibrary: root.appLibrary
             languageWidth: language.visible ? language.width : 0
             previewsEnabled: !root.bar?.sessionLocked && !root.bar?.activePopout

@@ -83,6 +83,7 @@ void askAgent(QWidget *parent, const QJsonObject &report) {
     body->addWidget(label);
     const auto prompt = agentPrompt(report);
     auto *preview = new QPlainTextEdit(prompt);
+    preview->setAccessibleName(label->text());
     preview->setReadOnly(true);
     body->addWidget(preview);
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Cancel);

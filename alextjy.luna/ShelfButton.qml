@@ -30,6 +30,7 @@ AbstractButton {
             mipmap: true
         }
         Text {
+            Accessible.ignored: true
             anchors.centerIn: parent
             anchors.verticalCenterOffset: tool.down ? 1 : 0
             text: tool.glyph

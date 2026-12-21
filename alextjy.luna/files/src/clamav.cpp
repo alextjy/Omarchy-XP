@@ -338,6 +338,7 @@ public:
         const int threatsPage = tabs->addTab(scrollPage(threats), tr("Threats"));
         const int virusTotalPage = tabs->addTab(scrollPage(virusTotal), "VirusTotal");
         tabs->addTab(journal, tr("Service log"));
+        journal->setAccessibleName(tr("Service log"));
         tabs->setFocus();
         journal->setReadOnly(true);
         journal->setPlaceholderText(tr("No service log entries available."));
@@ -454,6 +455,7 @@ private:
         auto *groups = new QHBoxLayout;
         body->addLayout(groups, 1);
         auto *locations = new QGroupBox(tr("Monitored folders"));
+        paths->setAccessibleName(locations->title());
         groups->addWidget(locations, 1);
         auto *folders = new QVBoxLayout(locations);
         folders->addWidget(paths, 1);

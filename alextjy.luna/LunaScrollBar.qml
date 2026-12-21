@@ -14,6 +14,13 @@ T.ScrollBar {
     horizontalPadding: 1
     minimumSize: Math.min(1, Style.space(12) / Math.max(1, availableHeight))
     stepSize: lineHeight * size / Math.max(1, height)
+    Accessible.onPreviousPageAction: page(-1)
+    Accessible.onNextPageAction: page(1)
+
+    function page(direction) {
+        if (visible && enabled && interactive)
+            position = Math.max(0, Math.min(1 - size, position + direction * size))
+    }
 
     LunaScrollInput { viewport: bar.parent }
 
@@ -76,8 +83,8 @@ T.ScrollBar {
         height: bar.availableHeight
         onPressed: event => {
             const y = event.y + bar.topPadding
-            if (y < grip.y) bar.position = Math.max(0, bar.position - bar.size)
-            else if (y > grip.y + grip.height) bar.position = Math.min(1 - bar.size, bar.position + bar.size)
+            if (y < grip.y) bar.page(-1)
+            else if (y > grip.y + grip.height) bar.page(1)
             else event.accepted = false
         }
     }

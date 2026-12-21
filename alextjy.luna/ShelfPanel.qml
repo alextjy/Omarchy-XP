@@ -16,6 +16,8 @@ Item {
     readonly property bool pending: panes.children.some(child => child.item?.pending)
     readonly property bool editing: panes.children.some(child => child.item?.editing)
     readonly property int headerHeight: Math.max(30, Style.space(32))
+    Accessible.role: Accessible.Pane
+    Accessible.name: heading.text
 
     function kindAt(x, y) {
         if (compact) {
@@ -91,6 +93,8 @@ Item {
                 mipmap: true
             }
             Text {
+                id: heading
+                Accessible.ignored: true
                 anchors { left: logo.right; leftMargin: panel.gap; right: actions.left; rightMargin: panel.gap }
                 height: panel.headerHeight
                 text: panel.strings.t("shelfTab")
@@ -116,10 +120,11 @@ Item {
                     width: Math.min(label.implicitWidth + Style.space(16), panel.width * 0.35)
                     text: panel.strings.t("shelf.keep")
                     hoverEnabled: true
-                    Accessible.checkable: true
-                    Accessible.checked: panel.host.pinned
+                    Accessible.name: text
+                    checkable: true
+                    checked: panel.host.pinned
                     Keys.onReturnPressed: click()
-                    onClicked: panel.host.pinned = !panel.host.pinned
+                    onClicked: panel.host.pinned = checked
                     background: Rectangle {
                         radius: 3
                         border.color: stay.visualFocus || stay.hovered ? "#ffffff" : "#85baff"
@@ -127,6 +132,7 @@ Item {
                     }
                     contentItem: Text {
                         id: label
+                        Accessible.ignored: true
                         text: stay.text
                         textFormat: Text.PlainText
                         font.family: Style.font.family
@@ -166,6 +172,8 @@ Item {
             }
             Row {
                 id: tabRow
+                Accessible.role: Accessible.PageTabList
+                Accessible.name: panel.strings.t("shelf.items")
                 visible: panel.compact
                 x: panel.gap
                 y: panel.gap
@@ -181,6 +189,10 @@ Item {
                         width: Math.floor((tabRow.width + tabRow.spacing) / tabs.count) - tabRow.spacing
                         height: tabRow.height
                         primary: panel.current === kind
+                        Accessible.role: Accessible.PageTab
+                        Accessible.selectable: true
+                        Accessible.selected: primary
+                        Accessible.onPressAction: if (visible && enabled) click()
                         text: panel.strings.t("shelf." + kind)
                         onClicked: panel.current = kind
                     }

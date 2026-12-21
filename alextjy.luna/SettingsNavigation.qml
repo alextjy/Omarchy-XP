@@ -169,8 +169,8 @@ Rectangle {
         Qt.callLater(reveal)
     }
 
-    function reveal() {
-        const row = entries.itemAt(selected)
+    function reveal(index = selected) {
+        const row = entries.itemAt(index)
         if (!row) return
         if (row.y < list.contentY) list.contentY = row.y
         else if (row.y + row.height > list.contentY + list.height)
@@ -238,13 +238,18 @@ Rectangle {
         contentHeight: links.height + Style.space(10)
         boundsBehavior: Flickable.StopAtBounds
         clip: true
-        ScrollBar.vertical: LunaScrollBar { id: bar; lineHeight: Style.space(30) }
+        ScrollBar.vertical: LunaScrollBar {
+            id: bar
+            lineHeight: Style.space(30)
+            Accessible.name: links.Accessible.name
+        }
         Column {
             id: links
             x: Style.space(10)
             width: list.width - 2 * x - (bar.visible ? bar.width : 0)
             activeFocusOnTab: true
             Accessible.role: Accessible.PageTabList
+            Accessible.name: nav.strings.t("settingsAll")
             Keys.onUpPressed: nav.moveBy(-1)
             Keys.onDownPressed: nav.moveBy(1)
             Keys.onLeftPressed: nav.moveBy(-1)
@@ -282,6 +287,8 @@ Rectangle {
                             anchors { left: parent.left; right: parent.right; margins: Style.space(10); verticalCenter: parent.verticalCenter }
                             elide: Text.ElideRight
                             text: nav.strings.t(row.modelData.section)
+                            Accessible.role: Accessible.Heading
+                            Accessible.name: text
                             textFormat: Text.PlainText
                             color: row.special ? "white" : "#16499e"
                             font.family: Style.font.family
@@ -310,7 +317,11 @@ Rectangle {
                         focusPolicy: Qt.NoFocus
                         hoverEnabled: true
                         Accessible.role: Accessible.PageTab
+                        Accessible.name: text
+                        Accessible.selectable: true
+                        Accessible.onPressAction: if (visible && enabled) click()
                         Accessible.selected: row.selected
+                        Accessible.onShowOnScreenAction: nav.reveal(row.index)
                         Accessible.description: detail.text
                         text: nav.strings.t(row.modelData.id) + (nav.modifiedTabs.includes(row.modelData.id) ? " *" : "")
                         onClicked: nav.choose(row.index)
@@ -338,6 +349,7 @@ Rectangle {
                                 width: parent.width - x - Style.space(4)
                                 Text {
                                     id: label
+                                    Accessible.ignored: true
                                     width: parent.width
                                     text: link.text
                                     textFormat: Text.PlainText
@@ -349,6 +361,7 @@ Rectangle {
                                 }
                                 Text {
                                     id: detail
+                                    Accessible.ignored: true
                                     visible: !!text
                                     width: parent.width
                                     text: row.modelData.match && row.modelData.match !== row.modelData.id

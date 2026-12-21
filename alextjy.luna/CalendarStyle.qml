@@ -232,7 +232,9 @@ Item {
             anchors.fill: parent
             Accessible.role: Accessible.Button
             Accessible.name: skin.describe(day)
-            Accessible.onPressAction: skin.selectDay(day.key)
+            Accessible.selectable: true
+            Accessible.selected: !!day && skin.selected === day.key
+            Accessible.onPressAction: if (skin.active && visible && enabled && day) skin.selectDay(day.key)
 
             Binding {
                 target: cell.modelData?.children.find(child => child instanceof Text) ?? null

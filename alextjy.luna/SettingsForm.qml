@@ -9,8 +9,20 @@ Flickable {
     readonly property real formWidth: width - (scrollbar.visible ? scrollbar.width + Style.space(6) : Style.space(12))
     contentHeight: form.height
     clip: true
+    Accessible.role: Accessible.PropertyPage
+    Accessible.onScrollUpAction: scrollBy(-height)
+    Accessible.onScrollDownAction: scrollBy(height)
+
+    function scrollBy(delta) {
+        if (!visible || !enabled) return
+        contentY = Math.max(0, Math.min(contentHeight - height, contentY + delta))
+    }
+
     boundsBehavior: Flickable.StopAtBounds
-    ScrollBar.vertical: LunaScrollBar { id: scrollbar }
+    ScrollBar.vertical: LunaScrollBar {
+        id: scrollbar
+        Accessible.name: scroll.Accessible.name
+    }
 
     function reset() {
         contentY = 0

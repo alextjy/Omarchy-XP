@@ -218,6 +218,7 @@ void Explorer::slideShow() {
     QFutureWatcher<QImage> loader;
     connect(&loader, &QFutureWatcherBase::finished, picture, [&] {
         const auto image = loader.result();
+        picture->setAccessibleName(QFileInfo(pictures.at(index)).fileName());
         picture->setPixmap(image.isNull() ? art("image").pixmap(48) : QPixmap::fromImage(image));
     });
     auto step = [&](int direction) {

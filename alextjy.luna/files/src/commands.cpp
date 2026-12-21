@@ -747,9 +747,17 @@ void Explorer::copyTo(bool moving) {
     picker->setCurrentIndex(directories->index(current.path));
     layout->addWidget(picker);
     auto *input = new QLineEdit(current.path);
-    connect(picker, &QTreeView::clicked, &dialog, [this, input](const QModelIndex &index) {
-        input->setText(directories->filePath(index));
-    });
+    input->setAccessibleName(tr("Destination"));
+    const auto chooseFolder = [this, input](const QModelIndex &index) {
+        if (index.isValid())
+            input->setText(directories->filePath(index));
+    };
+    connect(picker->selectionModel(), &QItemSelectionModel::selectionChanged, &dialog,
+            [chooseFolder](const QItemSelection &selected) {
+                if (!selected.isEmpty())
+                    chooseFolder(selected.first().topLeft());
+            });
+    connect(picker, &QTreeView::clicked, &dialog, chooseFolder);
     layout->addWidget(input);
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
     connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
@@ -1146,6 +1154,7 @@ void showFileProperties(QWidget *parent, const QList<Entry> &entries) {
         return field;
     };
     auto *name = new QLineEdit(entries.size() == 1 ? entry.name : objectCount(entries.size()));
+    name->setAccessibleName(QObject::tr("Name"));
     name->setReadOnly(true);
     form->addRow(icon, name);
     const bool drive = entries.size() == 1 && entry.disk();

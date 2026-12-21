@@ -579,6 +579,7 @@ PanelWindow {
 
     DesktopIcons {
         id: grid
+        Accessible.name: desktop.strings.t("desktop")
         shelf: desktop.shelf
         onEscapePressed: desktop.widgets.editing = false
         overlayKeyTarget: desktop.mode ? outside : null

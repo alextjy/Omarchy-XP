@@ -115,6 +115,8 @@ Column {
         title: panel.strings.t("aboutVersion")
         art: "omarchy"
         contentItem: Text {
+            Accessible.role: Accessible.StaticText
+            Accessible.name: text
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
             font.family: Style.font.family
@@ -162,6 +164,7 @@ Column {
                 text: panel.strings.t(copied.running ? "reportCopied" : panel.status)
                 color: copied.running || request.active || panel.status === "reportOk" ? "#153f91" : "#923300"
                 Accessible.role: Accessible.StaticText
+                Accessible.name: text
             }
             Label {
                 visible: !!panel.report

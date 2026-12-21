@@ -46,7 +46,7 @@ public:
             return {};
         const auto id = items.at(index.row());
         const auto &node = tree->nodes[id];
-        if (role == Qt::ToolTipRole)
+        if (role == Qt::ToolTipRole || (role == Qt::AccessibleDescriptionRole && index.column() == 0))
             return tree->path(id);
         if (role == Qt::ForegroundRole && tree->markedAncestor(id, marks) >= 0)
             return QColor("#bb2412");
@@ -103,6 +103,7 @@ public:
         connect(forward, &QToolButton::clicked, this, [this] { travel(1); });
         connect(up, &QToolButton::clicked, this, &DiskTreeWindow::ascend);
         address->setObjectName("diskTreeAddress");
+        address->setAccessibleName(tr("Address"));
         navigation->addWidget(address, 1);
         connect(address, &QLineEdit::returnPressed, this, [this] {
             const auto path = QDir(tree ? tree->path(folder) : QDir::homePath()).absoluteFilePath(address->text());
@@ -126,6 +127,7 @@ public:
 
         auto *options = new QHBoxLayout;
         mode->setObjectName("diskMetric");
+        mode->setAccessibleName(tr("View"));
         mode->addItems({tr("Size"), tr("Files"), tr("Age")});
         options->addWidget(mode);
         hidden->setChecked(true);
@@ -134,11 +136,13 @@ public:
         candidates->setToolTip(tr("Find caches, sync history and project build folders"));
         options->addWidget(candidates);
         options->addWidget(new QLabel(tr("Depth")));
+        depth->setAccessibleName(tr("Depth"));
         depth->setRange(1, 12);
         depth->setValue(4);
         options->addWidget(depth);
         filter->setObjectName("diskFilter");
         filter->setPlaceholderText(tr("Filter by name (/)"));
+        filter->setAccessibleName(filter->placeholderText());
         filter->setClearButtonEnabled(true);
         options->addWidget(filter, 1);
         layout->addLayout(options);
@@ -190,6 +194,7 @@ public:
         connect(reveal, &QPushButton::clicked, this, [this] { showItem(selection); });
 
         list->setObjectName("diskItems");
+        list->setAccessibleName(tr("Files and folders"));
         list->installEventFilter(this);
         list->setModel(model);
         list->setRootIsDecorated(false);
@@ -210,6 +215,7 @@ public:
         side->addWidget(list, 1);
         side->addWidget(space);
         meter->setTextVisible(false);
+        meter->setAccessibleName(tr("Disk usage"));
         meter->setFixedHeight(13);
         meter->setStyleSheet("QProgressBar { border: 1px solid #7f9db9; background: white; padding: 1px; }"
                             "QProgressBar::chunk { background: #69b745; width: 7px; margin-right: 1px; }");
@@ -444,7 +450,9 @@ private:
         const QString title = !id && root != "/" ? QFileInfo(root).fileName() : node.name;
         name->setText(name->fontMetrics().elidedText(title, Qt::ElideMiddle, list->width() - 16));
         name->setToolTip(tree->path(id));
+        name->setAccessibleName(title);
         size->setText(prettySize(node.bytes(model->logical)));
+        map->setAccessibleDescription(tree->path(id) + "\n" + size->text());
         const auto total = tree->nodes[folder].bytes(model->logical);
         const auto percent = total ? 100.0 * node.bytes(model->logical) / total : 0.0;
         info->setText(tr("%1% of folder · %2").arg(QLocale().toString(percent, 'f', 1), fileCount(node.files)) + "\n" + tr("Date Modified") + "  "
@@ -488,6 +496,7 @@ private:
         resizeForScreen(&dialog, {610, 340});
         auto *layout = new QVBoxLayout(&dialog);
         auto *rows = new QTreeWidget;
+        rows->setAccessibleName(dialog.windowTitle());
         rows->setHeaderLabels({tr("Location"), tr("Size")});
         rows->setRootIsDecorated(false);
         rows->header()->setStretchLastSection(false);

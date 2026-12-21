@@ -81,6 +81,7 @@ Column {
                 width: Math.floor((parent.width - parent.spacing) / 2)
                 enabled: actions.available
                 text: actions.monitor.t(modelData)
+                Accessible.description: actions.entry ? actions.entry.name + " · PID " + actions.entry.pid : ""
                 onClicked: {
                     prompt.request = {target: actions.identity, action: modelData}
                     prompt.open()
@@ -93,6 +94,8 @@ Column {
         width: parent.width
         color: actions.feedback === "sent" ? "#176232" : Stats.red
         text: visible ? actions.monitor.t(actions.feedback) : ""
+        Accessible.role: Accessible.StatusBar
+        Accessible.name: text
     }
     Popup {
         id: prompt
@@ -108,6 +111,12 @@ Column {
         onClosed: request = null
         background: Rectangle { color: "#ece9d8"; border.color: "#164696"; border.width: 2 }
         contentItem: Column {
+            // The popup's visual item already exposes the dialog role.
+            Binding {
+                target: prompt.contentItem.parent
+                property: "Accessible.name"
+                value: question.text
+            }
             spacing: Style.space(16)
             ResourceLabel {
                 id: question

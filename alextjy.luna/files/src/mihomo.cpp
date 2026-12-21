@@ -255,6 +255,7 @@ QWidget *MihomoWindow::groupsPage() {
     group->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     form->addRow(tr("Proxy group"), group);
     nodeSearch = new QLineEdit;
+    nodeSearch->setAccessibleName(tr("Find a node"));
     nodeSearch->setPlaceholderText(tr("Find a node"));
     nodeSearch->setClearButtonEnabled(true);
     auto *filters = new QHBoxLayout;

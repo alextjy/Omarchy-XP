@@ -229,6 +229,7 @@ PanelWindow {
         y: menu.origin.y + height <= parent.height ? Math.max(0, menu.origin.y)
             : Math.max(0, menu.origin.y - height - 29)
         sourceComponent: SnapPicker {
+            Accessible.name: menu.strings.t("snap")
             rows: menu.rows("snap")
             showShortcuts: !menu.hoverSnap
             caption: menu.strings.t(menu.hoverSnap ? (menu.maximized ? "restore" : "maximize") : "snap")

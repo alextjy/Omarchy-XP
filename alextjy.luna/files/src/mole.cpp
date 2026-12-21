@@ -18,6 +18,7 @@ void report(QWidget *parent, const QString &program, const QStringList &argument
     resizeForScreen(window, {660, 460});
     auto *layout = new QVBoxLayout(window);
     auto *output = new QPlainTextEdit;
+    output->setAccessibleName(window->windowTitle());
     output->setReadOnly(true);
     output->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
     output->setMaximumBlockCount(20000);

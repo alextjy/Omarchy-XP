@@ -58,7 +58,11 @@ Rectangle {
                 color: button.pressed ? "#164b94" : active ? "#316ac5" : "white"
                 enabled: !modelData.disabled
                 Accessible.role: Accessible.MenuItem
+                Accessible.id: "snap." + modelData.id
                 Accessible.name: modelData.label
+                Accessible.description: hint.text
+                Accessible.selectable: true
+                Accessible.selected: active
                 Accessible.focused: picker.showShortcuts && active
                 Accessible.onPressAction: picker.choose(index)
                 Row {
@@ -72,6 +76,7 @@ Rectangle {
                     }
                     Text {
                         id: hint
+                        Accessible.ignored: true
                         anchors.verticalCenter: parent.verticalCenter
                         color: cell.active ? "white" : "#555555"
                         text: picker.showShortcuts ? cell.modelData.hint : ""
@@ -93,6 +98,7 @@ Rectangle {
     }
     Text {
         id: label
+        Accessible.ignored: true
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: cells.x }
         height: Style.space(23)
         horizontalAlignment: Text.AlignHCenter

@@ -105,7 +105,11 @@ SettingsSection {
                     }
                     event.accepted = true
                 }
-                ScrollBar.vertical: LunaScrollBar { id: bar; lineHeight: table.line }
+                ScrollBar.vertical: LunaScrollBar {
+                    id: bar
+                    lineHeight: table.line
+                    Accessible.name: panel.title
+                }
                 delegate: Rectangle {
                     id: row
                     required property var modelData
@@ -115,11 +119,19 @@ SettingsSection {
                     height: table.line
                     color: selected ? "#316ac5" : hit.containsMouse ? "#e0edff" : "white"
                     Accessible.role: Accessible.ListItem
+                    Accessible.selectable: true
                     Accessible.selected: selected
                     Accessible.name: name.text + " " + modelData.id + " " + status.text
-                    Accessible.onPressAction: panel.select(index)
+                    Accessible.onPressAction: activate()
+                    Accessible.onShowOnScreenAction: list.positionViewAtIndex(index, ListView.Contain)
+                    function activate() {
+                        if (!enabled || !visible || index < 0) return
+                        list.forceActiveFocus(Qt.MouseFocusReason)
+                        panel.select(index)
+                    }
                     Label {
                         id: name
+                        Accessible.ignored: true
                         anchors { left: parent.left; right: status.left; margins: Style.space(7) }
                         height: parent.height
                         wrapMode: Text.NoWrap
@@ -129,6 +141,7 @@ SettingsSection {
                     }
                     Label {
                         id: status
+                        Accessible.ignored: true
                         anchors { right: parent.right; rightMargin: Style.space(7) }
                         height: parent.height
                         text: panel.host.strings.t(row.modelData.enabled ? "omarchy.enabled" : "omarchy.disabled")
@@ -139,10 +152,7 @@ SettingsSection {
                         id: hit
                         anchors.fill: parent
                         hoverEnabled: true
-                        onClicked: {
-                            list.forceActiveFocus(Qt.MouseFocusReason)
-                            panel.select(row.index)
-                        }
+                        onClicked: row.activate()
                     }
                 }
             }

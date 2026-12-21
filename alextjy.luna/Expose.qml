@@ -174,6 +174,9 @@ PanelWindow {
         readonly property int cellWidth: Math.min(preferredWidth, available)
         signal step(int delta)
         width: parent.width
+        Accessible.role: Accessible.List
+        Accessible.onPreviousPageAction: turnPage(-1)
+        Accessible.onNextPageAction: turnPage(1)
 
         function turnPage(direction) {
             const next = direction < 0 ? first - 1 : first + capacity
@@ -246,6 +249,8 @@ PanelWindow {
 
     Strip {
         id: desktops
+        Accessible.name: spacesKey.text
+        Accessible.onPressAction: if (overview.visible && count) overview.accept(null)
         y: Math.round(overview.height * 0.04)
         readonly property int thumbHeight: Math.round(Math.min(overview.height * 0.165, Style.space(170)))
         preferredWidth: Math.max(Style.space(114),
@@ -263,6 +268,7 @@ PanelWindow {
             taskbar: overview.taskbar
             backdrop: wallpaper
             selected: overview.spaceIndex === position
+            Accessible.focused: selected && !programs.count && overview.visible
             label: overview.strings.t("exposeWorkspace").arg(space?.workspace?.name || String(space?.id ?? ""))
             onClicked: overview.chooseSpace(position)
             onDoubleClicked: overview.accept(null)
@@ -270,6 +276,7 @@ PanelWindow {
     }
     Strip {
         id: programs
+        Accessible.name: windowsKey.text
         anchors.top: desktops.bottom
         anchors.bottom: hint.top
         count: overview.windows.length
@@ -302,13 +309,19 @@ PanelWindow {
                 hoverEnabled: true
                 Accessible.role: Accessible.Button
                 Accessible.name: card.title
-                Accessible.onPressAction: overview.accept(program.task)
+                Accessible.selectable: true
+                Accessible.selected: card.selected
+                Accessible.focused: card.selected && overview.visible
+                Accessible.onPressAction: if (overview.visible && program.task) overview.accept(program.task)
                 onClicked: overview.accept(program.task)
             }
         }
     }
     Text {
         visible: !programs.count
+        Accessible.role: Accessible.StaticText
+        Accessible.name: text
+        Accessible.ignored: !visible
         anchors.centerIn: programs
         text: overview.strings.t("exposeEmpty")
         textFormat: Text.PlainText
@@ -317,6 +330,8 @@ PanelWindow {
         font.pixelSize: Style.font.heading
     }
     component Hint: Text {
+        Accessible.role: Accessible.StaticText
+        Accessible.name: text
         width: Math.min(implicitWidth, (hint.width - legend.columnSpacing) / 2)
         textFormat: Text.PlainText
         horizontalAlignment: Text.AlignHCenter
@@ -341,8 +356,8 @@ PanelWindow {
             rowSpacing: Style.space(6)
             columns: windowsKey.implicitWidth + spacesKey.implicitWidth + confirmKey.implicitWidth
                 + cancelKey.implicitWidth + 3 * columnSpacing <= hint.width ? 4 : 2
-            Hint { id: windowsKey; text: overview.strings.t("exposeWindows") }
-            Hint { id: spacesKey; text: overview.strings.t("exposeSpaces") }
+            Hint { id: windowsKey; text: overview.strings.t("exposeWindows"); Accessible.ignored: true }
+            Hint { id: spacesKey; text: overview.strings.t("exposeSpaces"); Accessible.ignored: true }
             Hint { id: confirmKey; text: overview.strings.t(overview.held ? "exposeHeld" : "exposeKeys") }
             Hint { id: cancelKey; text: overview.strings.t("exposeCancel") }
         }

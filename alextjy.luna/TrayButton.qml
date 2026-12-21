@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQml.Models
 import Quickshell
 import qs.Commons
 import qs.Ui
@@ -45,7 +46,47 @@ Item {
     y: Math.round((parent.height - height) / 2)
     Accessible.role: Accessible.Button
     Accessible.name: tip
-    Accessible.onPressAction: toggle()
+    Accessible.expandable: true
+    Accessible.expanded: button.expanded
+    Accessible.onPressAction: if (visible && enabled && !locked) toggle()
+    Accessible.onToggleAction: if (visible && enabled && !locked) toggle()
+
+    // The shell owns both the pinned and the collapsible tray delegates.
+    function icons(item, result) {
+        if (!item) return
+        if (typeof item.displayMenu === "function" && item.modelData) {
+            result.push(item)
+            return
+        }
+        for (const child of item.children) icons(child, result)
+    }
+
+    Instantiator {
+        model: ScriptModel {
+            readonly property var items: {
+                const result = []
+                if (!button.locked) button.icons(button.tray, result)
+                return result
+            }
+            function sync() { values = items }
+            onItemsChanged: Qt.callLater(sync)
+        }
+        delegate: Item {
+            required property var modelData
+            readonly property var app: modelData?.modelData
+            parent: modelData
+            anchors.fill: parent
+            visible: !!app && !button.locked && (button.expanded || !!button.tray?.pinnedItems?.includes(app))
+            Accessible.role: Accessible.Button
+            Accessible.name: app?.tooltipTitle || app?.title || app?.id || ""
+            Accessible.ignored: !visible
+            Accessible.onPressAction: {
+                if (!visible || !enabled || !app) return
+                if (app.onlyMenu) modelData.displayMenu(Qt.point(width / 2, height / 2))
+                else app.activate()
+            }
+        }
+    }
 
     Binding { target: button.hover; property: "enabled"; value: false }
     Binding { target: button.original; property: "visible"; value: false }

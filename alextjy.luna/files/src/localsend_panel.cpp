@@ -769,6 +769,7 @@ private:
             const auto label = text ? QString::fromUtf8(item.bytes.left(250)).simplified() : item.name;
             auto *row = new QListWidgetItem(art(text ? "text" : "file"), label + "  ·  " + prettySize(item.size), files);
             row->setToolTip(item.path.isEmpty() ? label : item.path);
+            row->setData(Qt::AccessibleDescriptionRole, row->toolTip());
             total += item.size;
         }
         summary->setText(items.isEmpty() ? tr("Drop files or folders here.") : fileCount(items.size()) + "  ·  " + prettySize(total));

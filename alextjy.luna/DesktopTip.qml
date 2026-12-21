@@ -26,13 +26,19 @@ LunaTip {
     }
 
     function describe(item) {
+        const detail = details(item)
+        if (item.system || item.link) return detail
+        return detail ? item.name + "\n" + detail : item.name
+    }
+
+    function details(item) {
         if (item.system) return strings.t("tip." + item.art)
         if (item.link) return strings.t("tipLocation").arg(item.link)
         if (item.entry) {
             const detail = item.entry.comment || item.entry.genericName
-            return detail && detail !== item.name ? item.name + "\n" + detail : item.name
+            return detail && detail !== item.name ? detail : ""
         }
-        const lines = [item.name]
+        const lines = []
         if (item.art === "folder") lines.push(strings.t("tipFolder"))
         else {
             const kind = item.type ? strings.t("tipExtension").arg(item.type.toUpperCase()) : strings.t("tipFile")

@@ -141,6 +141,8 @@ ShelfPane {
             image: "art/search.png"
             text: editor.strings.t("touchFind")
             selected: editor.browsing
+            Accessible.expandable: true
+            Accessible.expanded: selected
             enabled: !editor.loading
             onClicked: editor.browse()
         },
@@ -155,6 +157,9 @@ ShelfPane {
             text: editor.strings.t("shelf.trash")
             enabled: !!editor.fileName && !editor.io.busy && !editor.browsing && !editor.dirty
             selected: editor.confirming
+            Accessible.expandable: true
+            Accessible.expanded: selected
+            Accessible.description: editor.fileName
             onClicked: editor.confirming = !editor.confirming
         }
     ]
@@ -179,6 +184,8 @@ ShelfPane {
             anchors { top: title.bottom; left: parent.left; right: parent.right }
             height: visible ? Style.space(32) : Style.space(6)
             visible: editor.confirming
+            Accessible.role: Accessible.Grouping
+            Accessible.name: editor.strings.t("shelf.trash") + " " + editor.fileName
             color: "#fff4cf"
             Row {
                 anchors.centerIn: parent
@@ -211,7 +218,10 @@ ShelfPane {
             visible: !editor.tasks
             boundsBehavior: Flickable.StopAtBounds
             clip: true
-            ScrollBar.vertical: LunaScrollBar { id: noteBar }
+            ScrollBar.vertical: LunaScrollBar {
+                id: noteBar
+                Accessible.name: note.Accessible.name
+            }
             TextArea.flickable: TextArea {
                 id: note
                 textFormat: TextEdit.PlainText
@@ -227,6 +237,9 @@ ShelfPane {
                 placeholderTextColor: "#727457"
                 placeholderText: editor.strings.t("shelf.write")
                 Accessible.name: placeholderText
+                Accessible.role: Accessible.EditableText
+                Accessible.editable: !readOnly
+                Accessible.multiLine: true
                 background: Rectangle {
                     color: "#fffef0"
                     Rectangle { width: parent.width; height: 1; color: "#e4dec1" }
@@ -252,10 +265,15 @@ ShelfPane {
         }
         ListView {
             id: list
+            Accessible.role: Accessible.List
+            Accessible.name: editor.strings.t("shelf." + editor.kind)
             anchors { top: search.bottom; left: parent.left; right: parent.right; bottom: parent.bottom; margins: Style.space(4) }
             clip: true
             boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: LunaScrollBar { id: bar }
+            ScrollBar.vertical: LunaScrollBar {
+                id: bar
+                Accessible.name: list.Accessible.name
+            }
             model: editor.documents.filter(doc => doc.title.toLowerCase().includes(search.text.trim().toLowerCase()))
             delegate: LunaButton {
                 required property var modelData
@@ -263,6 +281,11 @@ ShelfPane {
                 height: Style.space(29)
                 text: modelData.title
                 primary: ListView.isCurrentItem
+                Accessible.role: Accessible.ListItem
+                Accessible.description: modelData.name
+                Accessible.selectable: true
+                Accessible.selected: primary
+                Accessible.onPressAction: if (visible && enabled) click()
                 enabled: !editor.io.busy
                 onClicked: editor.afterSave({action: "load", name: modelData.name})
                 LunaTip { text: parent.modelData.name; visible: parent.hovered }

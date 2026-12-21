@@ -77,7 +77,7 @@ Rectangle {
         cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
         Accessible.role: Accessible.Button
         Accessible.name: label
-        Accessible.onPressAction: if (enabled) clicked(null)
+        Accessible.onPressAction: if (visible && enabled) clicked(null)
 
         Rectangle {
             x: page.px(2)
@@ -211,6 +211,9 @@ Rectangle {
             anchors.fill: parent
             enabled: page.skin.entry.enabled
             cursorShape: Qt.PointingHandCursor
+            Accessible.role: Accessible.Button
+            Accessible.name: accountName.text
+            Accessible.onPressAction: if (visible && enabled) clicked(null)
             onClicked: {
                 page.tip = ""
                 page.lock.wakeRequested()
@@ -232,6 +235,7 @@ Rectangle {
             }
         }
         Label {
+            id: accountName
             x: page.px(78)
             y: page.px(6)
             width: parent.width - x - page.px(12)

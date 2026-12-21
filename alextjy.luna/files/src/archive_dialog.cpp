@@ -87,6 +87,7 @@ void addItem(QTreeWidget *tree, const Archives::Item &item, QHash<QString, QTree
             node->setData(0, PathRole, path);
             node->setData(0, PreviewRole, !directory && !item.link);
             node->setToolTip(0, path);
+            node->setData(0, Qt::AccessibleDescriptionRole, path);
             if (directory)
                 folders.insert(path, node);
         }
@@ -557,6 +558,8 @@ ArchiveManager::ArchiveManager(QWidget *parent, const QString &path)
     bar->addWidget(filter, 1);
     layout->addLayout(bar);
     tree->setMinimumSize(320, 76);
+    tree->setAccessibleName(tr("Files and folders"));
+    tree->setAccessibleDescription(path);
     tree->setHeaderLabels({tr("Name"), tr("Size"), tr("Packed"), tr("Date Modified"),
                            tr("Method"), "CRC32", tr("Encrypted")});
     tree->setUniformRowHeights(true);
@@ -581,6 +584,7 @@ ArchiveManager::ArchiveManager(QWidget *parent, const QString &path)
     folder = folderField(form, tr("Extract to"), extractFolder(path));
     form->addRow(tr("If names match"), conflict);
     password->setEchoMode(QLineEdit::Password);
+    password->setAccessibleName(tr("Password"));
     auto *security = new QHBoxLayout;
     auto *show = new QCheckBox(tr("Show password"));
     security->addWidget(password, 1);

@@ -5,8 +5,7 @@ import Quickshell
 import qs.Ui
 import qs.Commons
 
-// Keep the panel's original input handlers, accessibility and keyboard
-// cursor. Only the artwork is attached for the lifetime of an open panel.
+// Attach artwork and semantic actions only while a native panel is open.
 Instantiator {
     id: skin
     required property Item barContent
@@ -18,6 +17,13 @@ Instantiator {
     function selector(item) {
         return item instanceof Dropdown || item instanceof SearchableDropdown ||
             item instanceof MultiSelect || item instanceof PanelSlider
+    }
+
+    function caption(item) {
+        const tip = item?.data.find(child => child instanceof PanelToolTip)
+        if (tip?.text) return tip.text
+        const label = item?.parent?.children.find(child => child instanceof Text && child.visible && child.text)
+        return label?.text ?? ""
     }
 
     function controls(item, result) {
@@ -142,8 +148,39 @@ Instantiator {
             onCurrentChanged: Qt.callLater(sync)
         }
         delegate: SelectorStyle {
+            id: selector
             required property var modelData
             control: modelData
+            Item {
+                anchors.fill: parent
+                readonly property var target: selector.control
+                visible: !!target && !skin.locked
+                Accessible.role: selector.slider ? Accessible.Slider : Accessible.ComboBox
+                Accessible.name: target?.label || skin.caption(target) || selector.label?.text || ""
+                Accessible.description: selector.label?.text ?? ""
+                Accessible.expandable: !selector.slider
+                Accessible.expanded: !!selector.popup?.visible
+                Accessible.onPressAction: {
+                    if (visible && enabled && !selector.slider) {
+                        selector.trigger?.forceActiveFocus()
+                        target.toggle()
+                    }
+                }
+                readonly property real minimumValue: target?.minimum ?? 0
+                readonly property real maximumValue: target?.maximum ?? 1
+                readonly property real stepSize: target?.step ?? 0
+                readonly property real value: selector.slider ? target?.liveValue ?? 0 : 0
+                Accessible.onIncreaseAction: adjust(stepSize)
+                Accessible.onDecreaseAction: adjust(-stepSize)
+                function adjust(delta) {
+                    if (!visible || !enabled || !selector.slider || target.dragging) return
+                    const next = Math.max(minimumValue, Math.min(maximumValue, value + delta))
+                    if (next === value) return
+                    target.liveValue = next
+                    target.moved(next)
+                    target.released(next)
+                }
+            }
         }
     }
 
@@ -191,6 +228,25 @@ Instantiator {
         parent: modelData
         anchors.fill: parent
         z: toggle ? 1 : -1
+
+        readonly property var owner: toggle && !modelData?.interactive && modelData?.parent?.parent instanceof Toggle
+            ? modelData.parent.parent : modelData
+        Accessible.role: toggle ? Accessible.CheckBox : Accessible.Button
+        Accessible.name: owner?.label || owner?.tooltipText || owner?.text || skin.caption(owner)
+        Accessible.ignored: skin.locked || !visible || !Accessible.name
+        Accessible.checkable: toggle
+        Accessible.checked: toggle && !!modelData?.checked
+        Accessible.onPressAction: activate()
+        Accessible.onToggleAction: if (toggle) activate()
+        function activate() {
+            if (Accessible.ignored || !enabled || !owner || owner.busy) return
+            if (owner instanceof ToggleSwitch) {
+                if (owner.interactive) owner.toggled()
+            } else {
+                if (owner.focusable) owner.forceActiveFocus()
+                owner.clicked()
+            }
+        }
 
         Binding {
             target: decoration.toggle ? null : decoration.modelData

@@ -101,6 +101,7 @@ Explorer::FilePane::FilePane(Explorer *explorer, int slot)
     details->setColumnWidth(Catalog::Modified, qMax(164, QFontMetrics(lunaFont(14)).horizontalAdvance(sample) + 28));
     details->setColumnWidth(Catalog::Folder, 185);
     for (QAbstractItemView *area : {static_cast<QAbstractItemView *>(icons), static_cast<QAbstractItemView *>(details)}) {
+        area->setAccessibleName(tr("Files and folders"));
         area->setDragEnabled(true);
         area->viewport()->setAcceptDrops(true);
         area->setDefaultDropAction(Qt::MoveAction);
@@ -157,6 +158,7 @@ Explorer::FilePane::FilePane(Explorer *explorer, int slot)
     connect(icons->selectionModel(), &QItemSelectionModel::currentChanged, this, [this] {
         if (mode == View::Filmstrip) {
             filmstrip->clear();
+            filmstrip->setAccessibleName({});
             previewDelay.start(60);
         }
     });
@@ -177,19 +179,23 @@ QString Explorer::FilePane::displayName() const {
 }
 
 void Explorer::FilePane::updateHeader() {
-    if (header->isHidden())
-        return;
     const auto &place = page().place();
     const auto &where = place.location;
     const auto suffix = place.filter.isEmpty() ? QString() : " · " + place.filter;
     const auto title = displayName() + suffix;
     const auto path = where.folder() ? where.path + suffix : title;
+    const auto description = where.searching() ? title + " · " + where.path : path;
+    icons->setAccessibleDescription(description);
+    details->setAccessibleDescription(description);
+    if (header->isHidden())
+        return;
     const auto available = qMax(0, header->width() - 44);
     const auto metrics = header->fontMetrics();
     const auto text = !where.searching() && metrics.horizontalAdvance(path) <= available ?
                       path : metrics.elidedText(title, Qt::ElideMiddle, available);
     header->setChecked(owner->active == this);
     header->setAccessibleName(title);
+    header->setAccessibleDescription(path);
     header->setToolTip(Qt::convertFromPlainText(path));
     header->setText(QString(text).replace("&", "&&"));
 }
@@ -278,6 +284,7 @@ void Explorer::FilePane::selectFirstPicture() {
         return;
     if (!catalog->rowCount()) {
         filmstrip->clear();
+        filmstrip->setAccessibleName({});
         return;
     }
     int row = 0;
@@ -292,9 +299,11 @@ void Explorer::FilePane::updateFilmstrip() {
     const auto index = icons->currentIndex();
     if (mode != View::Filmstrip || !index.isValid()) {
         filmstrip->clear();
+        filmstrip->setAccessibleName({});
         return;
     }
     const auto &entry = catalog->at(index.row());
+    filmstrip->setAccessibleName(entry.name);
     if (entry.icon != "image") {
         filmstrip->setPixmap(fileIcon(entry).pixmap(48));
         return;

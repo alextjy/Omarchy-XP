@@ -218,6 +218,7 @@ Threats::Threats() {
     top->addWidget(agent);
     body->addLayout(top);
     table = new QTreeWidget;
+    table->setAccessibleName(tr("Threats"));
     table->setHeaderLabels({tr("Time"), tr("Threat"), tr("File"), tr("Status")});
     table->setRootIsDecorated(false);
     table->setUniformRowHeights(true);

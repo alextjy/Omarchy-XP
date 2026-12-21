@@ -10,6 +10,7 @@ import qs.Ui
 Item {
     id: skin
     required property var service
+    required property var strings
     required property var barWindow
     required property int cableHeight
     property var outputs: null
@@ -98,6 +99,10 @@ Item {
         height: skin.availableHeight
         z: 1
         visible: skin.scrolling
+        Accessible.role: Accessible.ScrollBar
+        Accessible.name: skin.strings.t("touchpad.scroll")
+        Accessible.onIncreaseAction: if (visible) skin.offset = Math.min(skin.overflow, skin.offset + Style.space(60))
+        Accessible.onDecreaseAction: if (visible) skin.offset = Math.max(0, skin.offset - Style.space(60))
         Shortcut {
             sequences: ["Up", "K", "Shift+Tab"]
             enabled: skin.scrolling && !!skin.surface?.takesKeyboard
@@ -152,6 +157,16 @@ Item {
             property var close: null
             property var heading: null
             property var body: null
+            property Item activation: Item {
+                parent: toast.modelData
+                anchors.fill: parent
+                visible: !!skin.surface?.showingNotifications && !toast.modelData?.place?.hidden
+                Accessible.role: Accessible.Button
+                Accessible.name: toast.heading?.text || toast.body?.text || ""
+                Accessible.description: toast.heading?.text ? toast.body?.text ?? "" : ""
+                Accessible.selected: !!toast.modelData?.selected
+                Accessible.onPressAction: if (visible && enabled) toast.modelData.activated()
+            }
             Component.onCompleted: {
                 heading = skin.find(modelData, item => item instanceof Text && item.font.bold && item.elide === Text.ElideRight)
                 body = skin.find(modelData, item => item instanceof Text && "restHeight" in item)
@@ -170,6 +185,11 @@ Item {
             }
             property BalloonClose button: BalloonClose {
                 parent: toast.close
+                Accessible.role: Accessible.Button
+                Accessible.name: skin.strings.t("close")
+                Accessible.description: toast.activation.Accessible.name
+                Accessible.ignored: !toast.activation.visible || !toast.close?.opacity
+                Accessible.onPressAction: if (enabled && visible && !Accessible.ignored) toast.modelData.dismissed()
                 anchors.centerIn: parent
                 hot: !!toast.close?.hot
                 down: !!toast.close?.children.find(child => child instanceof MouseArea)?.pressed && hot

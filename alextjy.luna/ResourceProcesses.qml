@@ -105,6 +105,16 @@ Item {
         return String(row[key])
     }
 
+    function columnName(key) {
+        switch (key) {
+        case "cpu": case "pid": return key.toUpperCase()
+        case "read": return monitor.t("readColumn")
+        case "write": return monitor.t("writeColumn")
+        case "seconds": return monitor.t("cpuTime")
+        default: return monitor.t(key)
+        }
+    }
+
     function columnWidth(key) {
         if (key !== "name") return Style.space(Stats.processWidths[key])
         return Math.max(0, rowWidth - columns.slice(1).reduce((sum, id) => sum + Style.space(Stats.processWidths[id]), 0))
@@ -205,15 +215,12 @@ Item {
                     width: table.columnWidth(modelData)
                     height: headings.height
                     hoverEnabled: true
-                    text: {
-                        switch (modelData) {
-                        case "cpu": case "pid": return modelData.toUpperCase()
-                        case "read": return table.monitor.t("readColumn")
-                        case "write": return table.monitor.t("writeColumn")
-                        case "seconds": return table.monitor.t("cpuTime")
-                        default: return table.monitor.t(modelData)
-                        }
-                    }
+                    text: table.columnName(modelData)
+                    Accessible.role: Accessible.ColumnHeader
+                    Accessible.name: text
+                    Accessible.selected: sorted
+                    Accessible.description: !sorted ? "" : table.descending ? table.monitor.strings.t("descending") : "▲"
+                    Accessible.onPressAction: if (visible && enabled) click()
                     ToolTip.visible: (hovered || visualFocus) && contentItem.truncated
                     ToolTip.text: text
                     ToolTip.delay: 500
@@ -241,6 +248,11 @@ Item {
         }
         ListView {
             id: list
+            Accessible.role: Accessible.List
+            Accessible.name: table.monitor.t(table.full ? "processes" : "top")
+            Accessible.description: count ? "" : emptyLabel.text
+            Accessible.onScrollUpAction: if (visible && enabled && interactive) scrollbar.decrease()
+            Accessible.onScrollDownAction: if (visible && enabled && interactive) scrollbar.increase()
             anchors { top: headings.bottom; left: parent.left; right: parent.right; bottom: parent.bottom; margins: 1; topMargin: 0 }
             clip: true
             model: table.full ? table.rows.length : Math.min(table.rows.length, Math.floor(height / table.rowHeight))
@@ -248,7 +260,11 @@ Item {
             activeFocusOnTab: true
             keyNavigationEnabled: false
             boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: LunaScrollBar { id: scrollbar; lineHeight: table.rowHeight }
+            ScrollBar.vertical: LunaScrollBar {
+                id: scrollbar
+                Accessible.name: list.Accessible.name
+                lineHeight: table.rowHeight
+            }
             Keys.onDownPressed: table.move(1)
             Keys.onUpPressed: table.move(-1)
             Keys.onPressed: event => {
@@ -275,8 +291,17 @@ Item {
                 focusPolicy: Qt.NoFocus
                 hoverEnabled: true
                 text: entry?.name ?? ""
+                Accessible.role: Accessible.ListItem
+                Accessible.id: entry ? "resource.process." + Stats.processId(entry) : ""
+                Accessible.name: !entry ? "" : text + (entry.members ? " · " + entry.user : " · PID " + entry.pid)
+                Accessible.selectable: true
                 Accessible.selected: selected
-                Accessible.description: table.columns.slice(1).map(key => table.cell(entry, key)).join(", ")
+                Accessible.focused: selected && list.activeFocus
+                Accessible.description: table.columns.slice(1)
+                    .filter(key => key !== "pid" && !(entry?.members && key === "user"))
+                    .map(key => table.columnName(key) + " " + table.cell(entry, key)).join(", ")
+                Accessible.onPressAction: if (visible && enabled) table.inspect(entry)
+                Accessible.onShowOnScreenAction: if (visible && index >= 0) list.positionViewAtIndex(index, ListView.Contain)
                 onPressed: pressedEntry = entry
                 onClicked: table.inspect(pressedEntry ?? entry)
                 background: Rectangle {
@@ -326,6 +351,7 @@ Item {
                 }
             }
             ResourceLabel {
+                id: emptyLabel
                 anchors.centerIn: parent
                 visible: !list.count
                 text: table.monitor.t(table.monitor.reading.details ? "empty" : "waiting")

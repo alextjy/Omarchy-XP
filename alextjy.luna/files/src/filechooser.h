@@ -65,5 +65,6 @@ private:
     QCheckBox *readOnly = nullptr;
     QComboBox *types = nullptr;
     QLineEdit *name;
+    bool syncingName = false;
     QLabel *status;
 };

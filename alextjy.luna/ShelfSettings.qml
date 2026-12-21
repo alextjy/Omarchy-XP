@@ -15,6 +15,8 @@ Column {
     spacing: Style.space(12)
 
     component Label: Text {
+        Accessible.role: Accessible.StaticText
+        Accessible.name: text
         width: parent.width
         textFormat: Text.PlainText
         wrapMode: Text.Wrap
@@ -97,6 +99,8 @@ Column {
                 spacing: Style.space(6)
                 LunaButton {
                     text: panel.strings.t("shelf.browse")
+                    Accessible.expandable: true
+                    Accessible.expanded: browser.active
                     enabled: !prepare.busy
                     onClicked: {
                         if (browser.active) browser.cancel()
@@ -122,7 +126,12 @@ Column {
                     if (reply && panel.host.setShelf({root: query.root})) browser.active = false
                 }
             }
-            Label { visible: prepare.failed; color: "#a22413"; text: panel.strings.t("shelf.error") }
+            Label {
+                visible: prepare.failed
+                Accessible.role: Accessible.AlertMessage
+                color: "#a22413"
+                text: panel.strings.t("shelf.error")
+            }
             Loader {
                 id: browser
                 active: false
@@ -136,6 +145,9 @@ Column {
                 width: parent.width
                 sourceComponent: ListView {
                     id: folders
+                    Accessible.role: Accessible.List
+                    Accessible.name: panel.strings.t("shelf.storage")
+                    Accessible.description: location.text
                     implicitHeight: Style.space(140)
                     clip: true
                     boundsBehavior: Flickable.StopAtBounds
@@ -148,13 +160,20 @@ Column {
                     }
                     Keys.onEscapePressed: browser.cancel()
                     Keys.onReturnPressed: currentItem?.click()
-                    ScrollBar.vertical: LunaScrollBar { id: scroll }
+                    ScrollBar.vertical: LunaScrollBar {
+                        id: scroll
+                        Accessible.name: panel.strings.t("shelf.storage")
+                    }
                     delegate: LunaButton {
                         required property string fileName
                         required property url fileUrl
                         width: folders.width - (scroll.visible ? scroll.width : 0)
                         text: fileName === "." ? panel.strings.t("shelf.choose") : fileName
                         primary: ListView.isCurrentItem
+                        Accessible.role: Accessible.ListItem
+                        Accessible.selectable: true
+                        Accessible.selected: primary
+                        Accessible.onPressAction: if (visible && enabled) click()
                         onClicked: {
                             if (fileName === ".") browser.active = false
                             else {

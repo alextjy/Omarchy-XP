@@ -828,6 +828,7 @@ void playMedia(QDialog *window, const QString &path, bool video) {
     QObject::connect(window, &QDialog::finished, player, &QMediaPlayer::stop);
     if (video) {
         auto *screen = new QVideoWidget;
+        screen->setAccessibleName(QFileInfo(path).fileName());
         layout->addWidget(screen, 1);
         player->setVideoOutput(screen);
     }

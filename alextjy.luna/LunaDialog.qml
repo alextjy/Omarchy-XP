@@ -6,6 +6,8 @@ LunaFrame {
     required property string text
     required property var strings
     required property int workHeight
+    Accessible.role: Accessible.Dialog
+    Accessible.name: text
     property point offset: Qt.point(0, 0)
     readonly property int travelX: Math.max(0, Math.floor((Window.width - width) / 2))
     readonly property int travelY: Math.max(0, Math.floor((workHeight - height) / 2))
@@ -42,6 +44,7 @@ LunaFrame {
             }
         }
         Text {
+            Accessible.ignored: true
             anchors.verticalCenter: parent.verticalCenter
             x: Style.space(10)
             width: Math.max(0, closeButton.x - x - Style.space(6))
@@ -74,7 +77,8 @@ LunaFrame {
                 hoverEnabled: true
                 Accessible.role: Accessible.Button
                 Accessible.name: title.strings.t("close")
-                Accessible.onPressAction: title.dismiss()
+                Accessible.description: title.text
+                Accessible.onPressAction: if (visible && enabled) title.dismiss()
                 anchors.fill: parent
                 onClicked: title.dismiss()
             }

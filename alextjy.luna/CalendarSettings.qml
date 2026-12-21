@@ -40,6 +40,7 @@ Column {
         height: Math.max(name.implicitHeight, removeButton.height)
         Label {
             id: name
+            Accessible.ignored: true
             width: Math.max(0, parent.width - removeButton.width - Style.space(8))
             anchors.verticalCenter: parent.verticalCenter
             text: row.label
@@ -79,7 +80,16 @@ Column {
                 background: "white"
                 accent: "#316ac5"
                 triggerLabel: panel.strings.t("calendar.country")
+                Accessible.role: Accessible.ComboBox
                 Accessible.name: triggerLabel
+                Accessible.expandable: true
+                Accessible.expanded: popupOpen
+                Accessible.focusable: true
+                Accessible.focused: !!skin.trigger?.activeFocus
+                Accessible.onPressAction: if (visible && enabled) {
+                    skin.trigger?.forceActiveFocus()
+                    toggle()
+                }
                 options: Options.countries.filter(code => !panel.options.countries.includes(code))
                     .map(code => ({value: code, label: panel.countryLabel(code)}))
                     .sort((a, b) => a.label.localeCompare(b.label))
@@ -87,7 +97,7 @@ Column {
                     value = ""
                     panel.host.setCalendar("countries", panel.options.countries.concat(code))
                 }
-                SelectorStyle { control: picker }
+                SelectorStyle { id: skin; control: picker }
             }
             Repeater {
                 model: panel.options.countries
@@ -120,8 +130,10 @@ Column {
                 leftPadding: Style.space(5)
                 rightPadding: leftPadding
                 placeholderText: "https://…  /  webcal://…"
-                Accessible.name: panel.strings.t("calendar.url")
+                Accessible.passwordEdit: true
                 echoMode: TextInput.Password
+                Accessible.name: panel.strings.t("calendar.url")
+                Accessible.description: panel.strings.t("calendar.url")
                 inputMethodHints: Qt.ImhUrlCharactersOnly | Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
                 font.family: Style.font.family
                 font.pixelSize: Style.font.body

@@ -116,7 +116,9 @@ ShelfPane {
             image: "files/art/favorite-sm.png"
             text: shelf.strings.t("shelf.favorites")
             selected: shelf.favorites
-            onClicked: shelf.favorites = !shelf.favorites
+            checkable: true
+            checked: selected
+            onClicked: shelf.favorites = checked
         },
         ShelfButton {
             glyph: "↻"
@@ -144,11 +146,16 @@ ShelfPane {
         }
         ListView {
             id: list
+            Accessible.role: Accessible.List
+            Accessible.name: shelf.strings.t("shelf." + shelf.kind)
             anchors { top: search.bottom; topMargin: Style.space(5); bottom: parent.bottom; left: parent.left; right: parent.right }
             model: shelf.results
             clip: true
             boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: LunaScrollBar { id: bar }
+            ScrollBar.vertical: LunaScrollBar {
+                id: bar
+                Accessible.name: shelf.strings.t("shelf." + shelf.kind)
+            }
             delegate: Rectangle {
                 id: row
                 required property int index
@@ -156,6 +163,7 @@ ShelfPane {
                 readonly property bool imageClip: modelData.type === "image"
                 readonly property bool stored: !!modelData.version
                 readonly property string label: shelf.label(modelData)
+                readonly property string entryName: imageClip ? label + " " + I18n.formatNumber(index + 1) : label
                 readonly property bool selected: hit.hovered || hit.visualFocus || (search.activeFocus && ListView.isCurrentItem)
                 width: list.width - (bar.visible ? bar.width : 0)
                 height: Style.space(43)
@@ -164,7 +172,12 @@ ShelfPane {
                     id: hit
                     anchors { left: parent.left; right: action.left; top: parent.top; bottom: parent.bottom }
                     hoverEnabled: true
-                    Accessible.name: row.label
+                    Accessible.name: row.entryName
+                    Accessible.role: Accessible.ListItem
+                    Accessible.description: sizeLabel.visible ? sizeLabel.text : ""
+                    Accessible.selectable: true
+                    Accessible.selected: activeFocus || (search.activeFocus && row.ListView.isCurrentItem)
+                    Accessible.onPressAction: if (visible && enabled) click()
                     focusPolicy: Qt.StrongFocus
                     onClicked: shelf.activate(row.modelData)
                     Keys.onReturnPressed: click()
@@ -190,6 +203,7 @@ ShelfPane {
                             anchors { left: icon.right; leftMargin: Style.space(7); right: parent.right; verticalCenter: parent.verticalCenter }
                             Text {
                                 id: title
+                                Accessible.ignored: true
                                 width: parent.width
                                 text: row.label.trim().replace(/\s+/g, " ")
                                 textFormat: Text.PlainText
@@ -201,6 +215,8 @@ ShelfPane {
                                 maximumLineCount: shelf.files ? 1 : 2
                             }
                             Text {
+                                id: sizeLabel
+                                Accessible.ignored: true
                                 visible: shelf.files && !row.modelData.directory
                                 width: parent.width
                                 text: Stats.size(row.modelData.size, I18n)
@@ -227,6 +243,7 @@ ShelfPane {
                     anchors { right: parent.right; rightMargin: Style.space(4); verticalCenter: parent.verticalCenter }
                     image: row.stored ? "files/art/trash-sm.png" : "files/art/favorite-sm.png"
                     text: shelf.strings.t(row.stored ? "shelf.trash" : "shelf.pin")
+                    Accessible.name: text + " " + (row.imageClip || shelf.files ? row.entryName : title.text.slice(0, 120))
                     enabled: !shelf.pending
                     onClicked: {
                         const item = row.modelData
@@ -237,6 +254,8 @@ ShelfPane {
             }
             Text {
                 visible: !list.count && !shelf.io.busy && !shelf.failed
+                Accessible.role: Accessible.StaticText
+                Accessible.name: text
                 anchors.centerIn: parent
                 width: list.width * 0.8
                 wrapMode: Text.Wrap

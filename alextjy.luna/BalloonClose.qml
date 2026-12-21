@@ -2,6 +2,7 @@ import QtQuick
 import qs.Commons
 
 Rectangle {
+    Accessible.ignored: true
     required property bool hot
     required property bool down
     width: Style.space(16)

@@ -66,6 +66,7 @@ Column {
                     font.pixelSize: Style.font.body
                     color: enabled ? "black" : "#77776d"
                     text: page.strings.t("wallpaperOnBattery")
+                    Accessible.ignored: true
                 }
                 InputPicker {
                     width: parent.width
@@ -127,6 +128,10 @@ Column {
             hoverEnabled: true
             focusPolicy: Qt.NoFocus
             text: page.nameFor(fileName)
+            Accessible.role: Accessible.ListItem
+            Accessible.name: text
+            Accessible.selectable: true
+            Accessible.onPressAction: if (visible && enabled) click()
             Accessible.selected: selected
             onSelectedChanged: if (selected) photos.currentIndex = index
             onClicked: {

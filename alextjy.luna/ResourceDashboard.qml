@@ -98,8 +98,15 @@ Column {
                 height: small ? Style.space(172) : Math.min(Style.space(264), Math.max(Style.space(210), dashboard.availableHeight))
                 focusPolicy: small ? Qt.StrongFocus : Qt.NoFocus
                 hoverEnabled: small
-                text: host.pageName(modelData) + "  " + host.value(metric)
-                Accessible.description: facts.map(pair => pair.join(" ")).join(", ")
+                text: heading.text + "  " + current.text
+                Accessible.role: small ? Accessible.Button : Accessible.Graphic
+                Accessible.name: text
+                Accessible.description: [
+                    small ? contextLabel.text : host.countText("minutes", host.minutes),
+                    ...facts.map(pair => pair.join(" ")),
+                    legend.visible ? host.metricName(chart.metric) + " / " + host.metricName(chart.second) : "",
+                    chartMessage.visible ? chartMessage.text : ""
+                ].filter(Boolean).join(", ")
                 onClicked: if (small) host.navigate(modelData)
                 background: Rectangle {
                     border.color: card.hovered || card.visualFocus ? "#316ac5" : "#afc5df"
@@ -211,6 +218,7 @@ Column {
                         ink: card.ink
                         secondInk: "#4666be"
                         ResourceLabel {
+                            id: chartMessage
                             anchors.centerIn: parent
                             visible: !chart.values.some(Number.isFinite)
                             text: card.host.t(card.host.reading.details ? "noData" : "waiting")
@@ -235,6 +243,8 @@ Column {
     }
 
     component SectionTitle: ResourceLabel {
+        Accessible.role: Accessible.Heading
+        Accessible.name: text
         width: parent.width
         font.bold: true
         color: "#16499e"
@@ -244,6 +254,8 @@ Column {
         required property string label
         required property string value
         property string alert: ""
+        Accessible.role: Accessible.StaticText
+        Accessible.name: label + "  " + value
         width: dashboard.width
         height: Style.space(25)
         ResourceLabel {
@@ -306,6 +318,8 @@ Column {
                     readonly property string key: dashboard.coreNames[index] ?? ""
                     readonly property var percent: dashboard.details.cores?.[key]
                     readonly property string alert: Stats.loadColor("cpu", percent)
+                    Accessible.role: Accessible.StaticText
+                    Accessible.name: key.toUpperCase() + "  " + coreValue.text
                     height: Style.space(23)
                     width: Math.floor((cores.width + cores.columnSpacing) / cores.columns - cores.columnSpacing)
                     ResourceLabel { text: core.key.toUpperCase(); height: parent.height }
@@ -322,6 +336,7 @@ Column {
                         }
                     }
                     ResourceLabel {
+                        id: coreValue
                         anchors.right: parent.right
                         text: core.percent == null ? "--" : I18n.formatNumber(core.percent) + "%"
                         color: core.alert || "#172e4e"
@@ -396,6 +411,7 @@ Column {
             text: dashboard.sample.adapter ? dashboard.monitor.t("automatic").arg(dashboard.sample.adapter)
                 : dashboard.monitor.t("auto")
             enabled: !!dashboard.monitor.options.adapter
+            Accessible.selected: !dashboard.monitor.options.adapter
             onClicked: dashboard.monitor.preferences.setResourceOptions({adapter: ""})
         }
         Repeater {
@@ -415,6 +431,8 @@ Column {
                         anchors.right: parent.right
                         enabled: adapter.modelData !== dashboard.monitor.options.adapter
                         text: dashboard.monitor.t(enabled ? "choose" : "selected")
+                        Accessible.name: text + " " + adapter.modelData
+                        Accessible.selected: adapter.modelData === dashboard.monitor.options.adapter
                         onClicked: dashboard.monitor.preferences.setResourceOptions({adapter: adapter.modelData})
                     }
                 }

@@ -147,7 +147,14 @@ FloatingWindow {
                         focusPolicy: Qt.NoFocus
                         hoverEnabled: true
                         Accessible.role: Accessible.PageTab
+                        Accessible.id: "resource.page." + modelData
+                        Accessible.name: text
+                        Accessible.description: navValue.visible ? navValue.text : ""
+                        Accessible.selectable: true
                         Accessible.selected: selected
+                        Accessible.focused: selected && navigation.activeFocus
+                        Accessible.onPressAction: if (visible && enabled) click()
+                        Accessible.onShowOnScreenAction: if (visible) viewer.reveal(navView, link)
                         text: viewer.pageName(modelData)
                         onSelectedChanged: if (selected) Qt.callLater(viewer.reveal, navView, link)
                         onClicked: {
@@ -249,7 +256,10 @@ FloatingWindow {
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
                 contentHeight: navigation.height + 2 * navigation.y
-                ScrollBar.vertical: LunaScrollBar { id: navScroll }
+                ScrollBar.vertical: LunaScrollBar {
+                    id: navScroll
+                    Accessible.name: viewer.title
+                }
                 Column {
                     id: navigation
                     x: viewer.padding
@@ -258,6 +268,7 @@ FloatingWindow {
                     width: parent.width - 2 * x - (navScroll.visible ? navScroll.width : 0)
                     activeFocusOnTab: true
                     Accessible.role: Accessible.PageTabList
+                    Accessible.name: viewer.title
                     Keys.onUpPressed: viewer.cycle(-1)
                     Keys.onDownPressed: viewer.cycle(1)
                     NavigationGroup { caption: viewer.t("activity"); entries: viewer.pages.slice(0, 2) }
@@ -316,7 +327,11 @@ FloatingWindow {
                         height: pause.height
                         hoverEnabled: true
                         text: viewer.countText("minutes", modelData)
-                        Accessible.checked: selected
+                        Accessible.role: Accessible.RadioButton
+                        Accessible.name: text
+                        checkable: true
+                        autoExclusive: true
+                        checked: selected
                         onClicked: viewer.minutes = modelData
                         background: BorderImage {
                             visible: period.hovered || period.selected || period.down || period.visualFocus
@@ -357,7 +372,10 @@ FloatingWindow {
                 contentHeight: body.height + viewer.padding * 2
                 interactive: !viewer.inspecting
                 boundsBehavior: Flickable.StopAtBounds
-                ScrollBar.vertical: LunaScrollBar { id: bar }
+                ScrollBar.vertical: LunaScrollBar {
+                    id: bar
+                    Accessible.name: viewer.pageName(viewer.page)
+                }
                 Column {
                     id: body
                     x: viewer.padding
@@ -385,6 +403,8 @@ FloatingWindow {
 
         Row {
             id: status
+            Accessible.role: Accessible.StatusBar
+            Accessible.name: labels.join(", ")
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
             height: Style.space(24)
             spacing: 2

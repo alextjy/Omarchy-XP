@@ -10,5 +10,16 @@ Ui.Dropdown {
     background: "white"
     accent: "#316ac5"
     Binding on value { value: picker.selection }
-    SelectorStyle { control: picker }
+    Accessible.role: Accessible.ComboBox
+    Accessible.name: label || currentLabel()
+    Accessible.description: currentLabel() === Accessible.name ? "" : currentLabel()
+    Accessible.expandable: true
+    Accessible.expanded: popupOpen
+    Accessible.focusable: true
+    Accessible.focused: !!skin.trigger?.activeFocus
+    Accessible.onPressAction: if (visible && enabled) {
+        skin.trigger?.forceActiveFocus()
+        toggle()
+    }
+    SelectorStyle { id: skin; control: picker }
 }

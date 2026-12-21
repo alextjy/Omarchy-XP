@@ -33,7 +33,10 @@ def read_primary():
                 if not chunk:
                     if process.wait(timeout=remaining) or b"\0" in data:
                         return ""
-                    return data.decode("utf-8")
+                    try:
+                        return data.decode("utf-8")
+                    except UnicodeDecodeError:
+                        return ""
                 data.extend(chunk)
             return ""
         finally:

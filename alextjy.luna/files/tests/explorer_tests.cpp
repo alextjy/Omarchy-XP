@@ -1125,6 +1125,8 @@ printf '%s\n' "$@" > "$XDG_RUNTIME_DIR/unmount"
         };
         QTRY_VERIFY(segment(folder));
         QVERIFY(segment(root));
+        QCOMPARE(segment(folder)->accessibleName(), QStringLiteral("子目录"));
+        QCOMPARE(segment(root)->accessibleName(), QStringLiteral("Work & Play"));
         auto choose = [](QWidget *target, const QPoint &point, const QString &label) {
             QTimer::singleShot(0, target, [label] {
                 auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
@@ -1465,7 +1467,10 @@ printf '%s\n' "$@" > "$XDG_RUNTIME_DIR/unmount"
         auto *filter = window.findChild<QLineEdit *>("filter");
         auto *empty = window.findChild<QLabel *>("emptyState");
         QTRY_COMPARE(catalog->rowCount(), 4);
-        icons->setCurrentIndex(catalog->find(root + "/工作.txt"));
+        const auto item = catalog->find(root + "/工作.txt");
+        QCOMPARE(item.data(Qt::AccessibleTextRole).toString(), QStringLiteral("工作.txt"));
+        QCOMPARE(item.data(Qt::AccessibleDescriptionRole).toString().section('\n', 0, 0), root + "/工作.txt");
+        icons->setCurrentIndex(item);
         QTest::keyClick(icons, Qt::Key_Slash);
         QVERIFY(filter->hasFocus());
         filter->setText("*.txt");

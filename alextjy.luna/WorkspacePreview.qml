@@ -16,7 +16,9 @@ MouseArea {
     hoverEnabled: true
     Accessible.role: Accessible.Button
     Accessible.name: label
-    Accessible.onPressAction: clicked(null)
+    Accessible.selectable: true
+    Accessible.selected: tile.selected
+    Accessible.onPressAction: if (visible && enabled && space) clicked(null)
 
     Rectangle {
         anchors.fill: desktop
@@ -93,6 +95,7 @@ MouseArea {
         }
     }
     Text {
+        Accessible.ignored: true
         anchors.top: desktop.bottom
         anchors.topMargin: Style.space(11)
         width: parent.width

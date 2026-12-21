@@ -57,6 +57,7 @@ Item {
         appLibrary: card.appLibrary
     }
     Text {
+        Accessible.ignored: true
         x: icon.x + icon.width + Style.space(5)
         width: Math.max(0, card.width - x - Style.space(card.minimized ? 28 : 8))
         height: card.caption

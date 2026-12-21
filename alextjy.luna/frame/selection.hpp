@@ -25,8 +25,13 @@ struct Gesture {
 };
 static Gesture gesture;
 static PHLLSREF pressedLayer;
+static std::optional<int32_t> touched;
 
 static void dismiss() {
+    if (touched) {
+        g_pSeatManager->sendTouchCancel();
+        touched.reset();
+    }
     if (gesture.offered)
         (void)Config::Actions::event("luna-clip,hide");
     gesture = {};
@@ -63,7 +68,7 @@ static void offer(bool selection) {
     if (selection && (owner != window || !hasText(seat.currentPrimarySelection, true)))
         return;
     const bool paste = hasText(seat.currentSelection, false);
-    if (!selection && !paste)
+    if (!selection && !paste && !gesture.keyboard)
         return;
     const auto input = g_pInputManager->m_relay.getFocusedTextInput();
     const bool field = input && input->isEnabled() && input->focusedSurface() == g_pSeatManager->m_state.keyboardFocus.lock();
@@ -167,20 +172,43 @@ static void button(IPointer::SButtonEvent event, Event::SCallbackInfo& info) {
         pressedLayer.reset();
 }
 
-static void touchDown(const ITouch::SDownEvent& event, const Event::SCallbackInfo& info) {
+static void touchDown(const ITouch::SDownEvent& event, Event::SCallbackInfo& info) {
     if (info.cancelled || pointer.contacts.size() != 1 || !pointer.contacts.contains(event.touchID))
         return dismiss();
-    if (!toolbarAt(pointer.touchPoint))
-        press(pointer.touchPoint, true, event.touchID);
+    const auto layer = toolbarAt(pointer.touchPoint);
+    if (!layer)
+        return press(pointer.touchPoint, true, event.touchID);
+    const auto box = layer->surfaceLogicalBox();
+    if (!box || !current())
+        return dismiss();
+    info.cancelled = true;
+    touched = event.touchID;
+    g_pSeatManager->sendTouchDown(layer->resource(), event.timeMs, event.touchID, pointer.touchPoint - box->pos());
+    g_pSeatManager->sendTouchFrame();
 }
 
-static void touchMove(const ITouch::SMotionEvent& event) {
-    if (gesture.contact == event.touchID && !gesture.offered)
+static void touchMove(const ITouch::SMotionEvent& event, Event::SCallbackInfo& info) {
+    if (touched == event.touchID) {
+        info.cancelled = true;
+        const auto point = pointer.touchPosition(event.pos);
+        const auto layer = toolbarAt(point);
+        if (!layer)
+            return dismiss();
+        if (const auto box = layer->surfaceLogicalBox()) {
+            g_pSeatManager->sendTouchMotion(event.timeMs, event.touchID, point - box->pos());
+            g_pSeatManager->sendTouchFrame();
+        }
+    } else if (gesture.contact == event.touchID && !gesture.offered)
         gesture.point = pointer.touchPosition(event.pos);
 }
 
-static void touchUp(const ITouch::SUpEvent& event, const Event::SCallbackInfo& info) {
-    if (gesture.contact == event.touchID)
+static void touchUp(const ITouch::SUpEvent& event, Event::SCallbackInfo& info) {
+    if (touched == event.touchID) {
+        info.cancelled = true;
+        touched.reset();
+        g_pSeatManager->sendTouchUp(event.timeMs, event.touchID);
+        g_pSeatManager->sendTouchFrame();
+    } else if (gesture.contact == event.touchID)
         release(gesture.point, info.cancelled || !pointer.contacts.contains(event.touchID));
 }
 
@@ -194,7 +222,8 @@ static void key(IKeyboard::SKeyEvent event, Event::SCallbackInfo& info) {
         return;
     // A manually opened bar can be navigated without taking the client's
     // focus. Only consume navigation keys while its surface is actually up.
-    if (gesture.keyboard && gesture.offered && !info.cancelled && current()
+    const auto mods = g_pInputManager->getModsFromAllKBs() & Touch::modifiers;
+    if (gesture.keyboard && gesture.offered && !info.cancelled && current() && !(mods & ~Input::HL_MODIFIER_SHIFT)
         && std::ranges::any_of(Desktop::viewState()->layers(), [](const auto& layer) {
             return validMapped(layer) && layer->m_namespace == "luna-clip";
         })) {
@@ -202,7 +231,7 @@ static void key(IKeyboard::SKeyEvent event, Event::SCallbackInfo& info) {
         switch (event.keycode) {
             case KEY_LEFT: action = "left"; break;
             case KEY_RIGHT: action = "right"; break;
-            case KEY_TAB: action = g_pInputManager->getModsFromAllKBs() & Input::HL_MODIFIER_SHIFT ? "previous" : "next"; break;
+            case KEY_TAB: action = mods ? "previous" : "next"; break;
             case KEY_KPENTER: case KEY_ENTER: case KEY_SPACE: action = "accept"; break;
             case KEY_ESC: action = "hide"; break;
         }

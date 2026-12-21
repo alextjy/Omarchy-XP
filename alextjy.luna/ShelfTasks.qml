@@ -55,17 +55,23 @@ FocusScope {
     ListModel { id: rows }
     ListView {
         id: list
+        Accessible.role: Accessible.List
+        Accessible.name: checklist.strings.t("shelf.tasks")
         anchors { top: parent.top; left: parent.left; right: parent.right; bottom: entry.top; bottomMargin: Style.space(5) }
         model: rows
         clip: true
         boundsBehavior: Flickable.StopAtBounds
-        ScrollBar.vertical: LunaScrollBar { id: bar }
+        ScrollBar.vertical: LunaScrollBar {
+            id: bar
+            Accessible.name: list.Accessible.name
+        }
         delegate: Rectangle {
             id: task
             required property int index
             required property int line
             required property bool done
             required property string label
+            readonly property string taskName: checklist.strings.t("shelf.tasks") + " " + I18n.formatNumber(index + 1)
             width: list.width - (bar.visible ? bar.width : 0)
             height: Style.space(32)
             color: index % 2 ? "#f5f8fe" : "white"
@@ -74,7 +80,7 @@ FocusScope {
                 anchors { left: parent.left; leftMargin: Style.space(8); verticalCenter: parent.verticalCenter }
                 width: Style.space(18)
                 checked: task.done
-                Accessible.name: task.label
+                Accessible.name: task.label.trim() || task.taskName
                 onPicked: value => {
                     checklist.lines[task.line].done = value
                     rows.setProperty(task.index, "done", value)
@@ -86,7 +92,7 @@ FocusScope {
                 text: task.label
                 font.strikeout: task.done
                 color: task.done ? "#6b7a8c" : "#142744"
-                Accessible.name: checklist.strings.t("shelf.tasks")
+                Accessible.name: task.taskName
                 background: Rectangle { color: "transparent"; border.color: parent.activeFocus ? "#6796c9" : "transparent" }
                 onTextEdited: {
                     checklist.lines[task.line].label = text
@@ -101,6 +107,7 @@ FocusScope {
                 anchors { right: parent.right; rightMargin: Style.space(3); verticalCenter: parent.verticalCenter }
                 image: "art/remove.png"
                 text: checklist.strings.t("delete")
+                Accessible.name: text + " " + (task.label.trim() || task.taskName)
                 onClicked: {
                     checklist.lines[task.line] = null
                     rows.remove(task.index)

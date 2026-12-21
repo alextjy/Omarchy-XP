@@ -16,6 +16,7 @@
 #include <QMimeDatabase>
 #include <QPushButton>
 #include <QRegularExpression>
+#include <QScopedValueRollback>
 #include <QScrollArea>
 #include <QSettings>
 #include <QShortcut>
@@ -106,7 +107,12 @@ FileChooser::FileChooser(Mode mode, const QString &title, const QVariantMap &opt
     fields->addWidget(name, 0, 1);
     if (folders)
         name->setPlaceholderText(tr("Current folder"));
-    connect(name, &QLineEdit::textEdited, this, [this] {
+    // Accessible text replacement can bypass textEdited. Keep the new value
+    // when clearing a previous selection synchronously emits selectionChanged.
+    connect(name, &QLineEdit::textChanged, this, [this] {
+        if (syncingName)
+            return;
+        QScopedValueRollback guard(syncingName, true);
         view->clearSelection();
         status->clear();
     });
@@ -227,6 +233,7 @@ void FileChooser::buildBrowser(QVBoxLayout *layout, bool multiple) {
         auto *link = Sidebar::link(group, locationName(path), locationIcon(path, icons),
                                    [this, path] { navigate(path); });
         link->setToolTip(Qt::convertFromPlainText(path));
+        link->setAccessibleDescription(path);
     };
     const auto paths = favoritePaths();
     if (!paths.isEmpty()) {
@@ -360,6 +367,7 @@ void FileChooser::navigate(QString path) {
 }
 
 void FileChooser::showFolder() {
+    view->setAccessibleDescription(currentFolder());
     address->setLocation(currentFolder());
     back->setEnabled(history.size() > 1);
     up->setEnabled(currentFolder() != "/");
@@ -450,6 +458,8 @@ QStringList FileChooser::selection() const {
 }
 
 void FileChooser::selected() {
+    if (syncingName)
+        return;
     const auto paths = selection();
     if (paths.isEmpty() && name->isModified())
         return;
@@ -458,6 +468,7 @@ void FileChooser::selected() {
     QStringList names;
     for (const auto &path : paths)
         names.append(QFileInfo(path).fileName());
+    QScopedValueRollback guard(syncingName, true);
     name->setText(names.join(", "));
     name->setCursorPosition(0);
 }

@@ -9,6 +9,7 @@ import "TaskModel.js" as TaskModel
 Item {
     id: tasks
 
+    required property var strings
     required property bool previewsEnabled
     required property Tasks primaryTasks
     property int languageWidth: 0
@@ -249,6 +250,15 @@ Item {
         end`.replace(/\n/g, " "))
     }
 
+    function activate(key, number) {
+        if (!visible || !enabled || pressSlot) return
+        const item = liveOrder.find(row => row.key === key)
+        if (!item?.window) return
+        if (number && TaskModel.numbered(item.workspace))
+            dispatchAtPointer(['hl.dsp.focus({ workspace = "' + item.workspace + '" })'])
+        else switchTo(item, true)
+    }
+
     function switchTo(item, toggle = false) {
         const window = item.window
         if (!item.client) {
@@ -299,6 +309,13 @@ Item {
             readonly property real origin: group ? group.left - tasks.contentX + tasks.groupOffset(group) : 0
             visible: !!group && (tasks.dragging || (origin + group.span - tasks.padding > 0
                 && x + group.column + tasks.buttonWidth <= tasks.available))
+            Accessible.role: Accessible.Button
+            Accessible.ignored: !visible || !TaskModel.numbered(group?.id)
+            Accessible.name: tasks.strings.t("exposeWorkspace").arg(group?.label ?? "")
+            Accessible.selectable: true
+            Accessible.selected: active
+            Accessible.onPressAction: if (visible && TaskModel.numbered(group?.id))
+                tasks.activate(tasks.ordered[group.first]?.key, true)
             // Keep the workspace button visible when the group scrolls left.
             x: Math.max(0, origin)
             y: tasks.buttonTop
@@ -310,6 +327,7 @@ Item {
                 && tasks.pressSlot.index === group?.first, active, hot)
             Text {
                 anchors.centerIn: parent
+                Accessible.ignored: true
                 text: numberButton.group?.label ?? ""
                 textFormat: Text.PlainText
                 font.family: Style.font.family
@@ -337,6 +355,13 @@ Item {
             readonly property bool lifted: tasks.dragging && modelData?.workspace === tasks.pressedGroup?.id
             readonly property var group: tasks.positions.find(group => group.id === modelData?.workspace)
             readonly property bool urgent: !!modelData?.client?.urgent && !current
+            Accessible.role: Accessible.Button
+            Accessible.ignored: !visible || !window
+            Accessible.name: caption.text
+            Accessible.description: TaskModel.numbered(group?.id) ? tasks.strings.t("exposeWorkspace").arg(group.label) : ""
+            Accessible.selectable: true
+            Accessible.selected: current
+            Accessible.onPressAction: if (visible && window) tasks.activate(modelData.key, false)
             property bool flash: false
             onUrgentChanged: {
                 flash = urgent
@@ -395,6 +420,8 @@ Item {
             }
 
             Text {
+                id: caption
+                Accessible.ignored: true
                 visible: !task.compact
                 anchors.left: icon.right
                 anchors.leftMargin: Style.space(4)
@@ -557,16 +584,13 @@ Item {
                 && tasks.ordered[slot.index]?.key === press.key
             tasks.finishPress(event.y >= 0 && event.y < height)
             if (!clicked || !containsMouse) return
-            const item = tasks.liveOrder.find(row => row.key === press.key)
-            if (!item) return
             if (event.button === Qt.RightButton) {
-                const address = TaskModel.addressOf(item.client)
+                const item = tasks.liveOrder.find(row => row.key === press.key)
+                const address = TaskModel.addressOf(item?.client)
                 if (press.number || !address) return
                 tasks.contextRequested()
                 Hyprland.dispatch('function() if hl.plugin.luna and hl.plugin.luna.taskMenu then hl.plugin.luna.taskMenu("' + address + '") end end')
-            } else if (press.number && TaskModel.numbered(item.workspace))
-                tasks.dispatchAtPointer(['hl.dsp.focus({ workspace = "' + item.workspace + '" })'])
-            else tasks.switchTo(item, true)
+            } else tasks.activate(press.key, press.number)
         }
         onCanceled: tasks.finishPress(false)
         onWheel: event => {
@@ -596,6 +620,9 @@ Item {
                 enabled: index === 0 ? tasks.contentX > 0 : tasks.contentX < tasks.scrollEnd
                 sourceClipRect: Qt.rect(0, (4 * index + (!enabled ? 3 : press.pressed ? 2 : press.containsMouse ? 1 : 0)) * 17, 17, 17)
                 smooth: false
+                Accessible.role: Accessible.Button
+                Accessible.name: tasks.strings.t(index === 0 ? "previous" : "next")
+                Accessible.onPressAction: if (visible && enabled && !tasks.pressSlot) page()
                 function page() {
                     const page = Math.max(tasks.buttonWidth, tasks.available - tasks.buttonWidth - Style.space(29))
                     tasks.scroll(index === 0 ? -page : page)

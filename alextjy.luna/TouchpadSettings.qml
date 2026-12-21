@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Commons
-import qs.Ui as Ui
 import "TouchpadOptions.js" as TouchpadOptions
 
 Column {
@@ -43,6 +42,7 @@ Column {
         height: Style.space(29) + (stacked ? heading.height : 0)
         Label {
             id: heading
+            Accessible.ignored: true
             y: row.stacked ? 0 : Math.round((row.height - height) / 2)
             width: row.stacked ? parent.width : parent.width - row.fieldWidth - Style.space(6)
             text: row.caption
@@ -73,46 +73,26 @@ Column {
 
     component Speed: Field {
         id: range
-        Ui.PanelSlider {
+        SettingsSlider {
             id: slider
             anchors.right: amount.left
             anchors.bottom: parent.bottom
             width: Math.max(0, range.fieldWidth - amount.width)
             height: Style.space(28)
-            activeFocusOnTab: true
-            Accessible.role: Accessible.Slider
+            pageStep: 10
             Accessible.name: range.caption
             Accessible.description: amount.text
             minimum: TouchpadOptions.ranges[range.option][0]
             maximum: TouchpadOptions.ranges[range.option][1]
-            value: panel.pad[range.option]
-            integer: true
-            step: 1
-            onDraggingChanged: if (dragging) forceActiveFocus(Qt.MouseFocusReason)
+            current: panel.pad[range.option]
             onReleased: next => {
                 if (value !== next) panel.host.setTouchpad(range.option, next)
                 liveValue = value
             }
-            Keys.onPressed: event => {
-                if (dragging || event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)) return
-                let next = value
-                switch (event.key) {
-                case Qt.Key_Left: case Qt.Key_Down: next -= step; break
-                case Qt.Key_Right: case Qt.Key_Up: next += step; break
-                case Qt.Key_PageUp: next += 10; break
-                case Qt.Key_PageDown: next -= 10; break
-                case Qt.Key_Home: next = minimum; break
-                case Qt.Key_End: next = maximum; break
-                default: return
-                }
-                event.accepted = true
-                released(Math.max(minimum, Math.min(maximum, next)))
-            }
-            LunaFocus { anchors.fill: parent; visible: slider.activeFocus }
         }
-        SelectorStyle { control: slider }
         Label {
             id: amount
+            Accessible.ignored: true
             anchors.right: parent.right
             anchors.verticalCenter: slider.verticalCenter
             width: Math.max(Style.space(52), implicitWidth + Style.space(6))
@@ -123,6 +103,8 @@ Column {
 
     Label {
         visible: text.length > 0
+        Accessible.role: Accessible.AlertMessage
+        Accessible.name: text
         text: {
             if (panel.pad.devices < 0) return panel.strings.t("touchpad.unavailable")
             if (!panel.pad.devices) return panel.strings.t("touchpad.disconnected")

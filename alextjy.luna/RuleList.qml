@@ -16,6 +16,7 @@ Column {
 
     component Cell: Text {
         height: parent.height
+        Accessible.ignored: !parent.header
         color: parent.ink
         font.family: Style.font.family
         font.pixelSize: Style.font.body
@@ -27,6 +28,7 @@ Column {
     component Cells: Row {
         id: cells
         required property var labels
+        property bool header: false
         property color ink: "black"
         readonly property bool truncated: first.truncated || second.truncated || third.truncated
         Cell { id: first; text: cells.labels[0]; width: cells.width * (table.editor.touch ? 0.47 : 0.24) }
@@ -48,6 +50,7 @@ Column {
             Cells {
                 anchors { fill: parent; leftMargin: table.inset; rightMargin: bar.visible ? bar.width : 0 }
                 labels: table.headings.map(key => table.editor.strings.t(key))
+                header: true
             }
         }
         ListView {
@@ -59,6 +62,8 @@ Column {
             model: page.rows
             currentIndex: page.selected
             activeFocusOnTab: true
+            Accessible.role: Accessible.List
+            Accessible.name: page.strings.t(page.touch ? "touchTab" : page.keyBinding ? "settingsKeys" : "inputRules")
             keyNavigationEnabled: false
             Connections {
                 target: table.editor
@@ -85,7 +90,11 @@ Column {
                 else return
                 event.accepted = true
             }
-            ScrollBar.vertical: LunaScrollBar { id: bar; lineHeight: table.rowHeight }
+            ScrollBar.vertical: LunaScrollBar {
+                id: bar
+                lineHeight: table.rowHeight
+                Accessible.name: list.Accessible.name
+            }
             delegate: Rectangle {
                 id: row
                 required property int index
@@ -94,8 +103,18 @@ Column {
                 readonly property bool blocked: !modelData.enabled && table.editor.blocked(modelData)
                 readonly property var values: table.fields(modelData)
                 Accessible.role: Accessible.ListItem
-                Accessible.name: values.join(" · ")
+                Accessible.selectable: true
+                Accessible.name: fields.labels.join(" · ")
                 Accessible.selected: selected
+                Accessible.description: blocked ? table.editor.strings.t(table.editor.touch ? "touchInputConflict" : "inputTouchConflict") : ""
+                Accessible.onPressAction: activate()
+                Accessible.onShowOnScreenAction: list.positionViewAtIndex(index, ListView.Contain)
+
+                function activate() {
+                    if (!enabled || !visible || index < 0) return
+                    list.forceActiveFocus()
+                    table.editor.select(index)
+                }
                 width: list.width - (bar.visible ? bar.width : 0)
                 height: table.rowHeight
                 color: selected ? "#316ac5" : hit.containsMouse ? "#e0ecfc" : "white"
@@ -108,24 +127,20 @@ Column {
                 }
                 LunaTip {
                     visible: hit.containsMouse && (row.blocked || fields.truncated)
-                    text: row.blocked ? table.editor.strings.t(table.editor.touch ? "touchInputConflict" : "inputTouchConflict")
-                        : row.Accessible.name
+                    text: row.blocked ? row.Accessible.description : row.Accessible.name
                 }
                 MouseArea {
                     id: hit
                     hoverEnabled: true
                     anchors.fill: parent
-                    onClicked: {
-                        list.forceActiveFocus()
-                        table.editor.select(row.index)
-                    }
+                    onClicked: row.activate()
                 }
                 LunaCheck {
                     x: Style.space(6)
                     width: Style.space(18)
                     anchors.verticalCenter: parent.verticalCenter
                     focusPolicy: Qt.NoFocus
-                    Accessible.name: row.Accessible.name
+                    Accessible.name: table.editor.strings.t("omarchy.enable") + " · " + row.Accessible.name
                     checked: row.modelData.enabled
                     enabled: row.index < table.editor.rules.length && !row.blocked
                     onPicked: next => table.editor.toggle(row.index, next)

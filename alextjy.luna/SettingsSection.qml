@@ -5,6 +5,8 @@ import qs.Commons
 
 GroupBox {
     id: group
+    Accessible.role: Accessible.Grouping
+    Accessible.name: title
     property string art: ""
     readonly property bool showArt: !!art && width >= Style.space(425)
     property bool dense: false
@@ -38,6 +40,7 @@ GroupBox {
         Rectangle { anchors.fill: parent; color: "#fbfbfa" }
         Text {
             id: heading
+            Accessible.ignored: true
             anchors.centerIn: parent
             width: parent.width - Style.space(8)
             elide: Text.ElideRight

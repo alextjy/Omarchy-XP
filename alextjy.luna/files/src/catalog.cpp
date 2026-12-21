@@ -518,7 +518,9 @@ QVariant Catalog::data(const QModelIndex &index, int role) const {
     if (!index.isValid() || index.row() >= rowCount())
         return {};
     const Entry &entry = at(index.row());
-    if (role == Qt::ToolTipRole) {
+    if (role == Qt::ToolTipRole || (role == Qt::AccessibleDescriptionRole && index.column() == Name)) {
+        if (role == Qt::AccessibleDescriptionRole && !entry.original.isEmpty())
+            return entry.original + "\n" + entry.type;
         if (entry.path() == entry.type)
             return entry.path();
         return entry.path() + "\n" + (entry.mounts.isEmpty() ? entry.type : entry.mounts.join("\n"));
@@ -527,7 +529,7 @@ QVariant Catalog::data(const QModelIndex &index, int role) const {
         return fileIcon(entry);
     if (role == Qt::TextAlignmentRole && index.column() == Size)
         return int(Qt::AlignRight | Qt::AlignVCenter);
-    if (role != Qt::DisplayRole && role != Qt::EditRole)
+    if (role != Qt::DisplayRole && role != Qt::EditRole && role != Qt::AccessibleTextRole)
         return {};
     switch (index.column()) {
     case Name: return entry.name;
@@ -543,7 +545,7 @@ QVariant Catalog::data(const QModelIndex &index, int role) const {
 }
 
 QVariant Catalog::headerData(int section, Qt::Orientation orientation, int role) const {
-    if (orientation != Qt::Horizontal || role != Qt::DisplayRole)
+    if (orientation != Qt::Horizontal || (role != Qt::DisplayRole && role != Qt::AccessibleTextRole))
         return {};
     const QStringList titles{tr("Name"), tr("Size"), tr("Type"), tr("Date Modified"),
                              current.path == recycleBin ? tr("Original Location") : tr("In Folder")};

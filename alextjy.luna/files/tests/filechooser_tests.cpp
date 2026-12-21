@@ -3,6 +3,7 @@
 #include "skin.h"
 
 #include <QCheckBox>
+#include <QAccessible>
 #include <QComboBox>
 #include <QDBusConnection>
 #include <QDBusMessage>
@@ -158,7 +159,13 @@ private slots:
         QTest::keyClick(view, Qt::Key_H, Qt::ControlModifier);
         QTRY_COMPARE(view->model()->rowCount(), 6);
         auto *line = window->findChild<QLineEdit *>("fileName");
-        line->setText(root + "/.hidden.txt");
+        view->setCurrentIndex(view->model()->index(0, 0));
+        QVERIFY(view->selectionModel()->hasSelection());
+        auto *field = QAccessible::queryAccessibleInterface(line);
+        QVERIFY(field);
+        field->setText(QAccessible::Value, root + "/.hidden.txt");
+        QVERIFY(!view->selectionModel()->hasSelection());
+        QCOMPARE(line->text(), root + "/.hidden.txt");
         QTest::keyClick(line, Qt::Key_Return);
         QTRY_VERIFY(reply.isFinished());
         QCOMPARE(reply.argumentAt<1>()["uris"].toStringList(), QStringList{uri(root + "/.hidden.txt")});

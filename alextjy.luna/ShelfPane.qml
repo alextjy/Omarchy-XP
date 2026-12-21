@@ -20,6 +20,8 @@ Rectangle {
     property bool editing: false
     property bool pending: request.busy
     property string detail: ""
+    Accessible.role: Accessible.Grouping
+    Accessible.name: heading.text
     signal retry()
     signal received(var query, var reply)
     border.color: "#6786b7"
@@ -63,6 +65,8 @@ Rectangle {
             mipmap: true
         }
         Text {
+            id: heading
+            Accessible.ignored: true
             anchors { left: icon.right; leftMargin: Style.space(6); right: actions.left; verticalCenter: parent.verticalCenter }
             color: "#12468d"
             font.family: Style.font.family
@@ -79,6 +83,7 @@ Rectangle {
             ShelfButton {
                 image: "files/art/folder-sm.png"
                 text: pane.strings.t("shelf.openFolder")
+                Accessible.description: pane.folder
                 enabled: !!pane.folder
                 onClicked: pane.host.locations.open(pane.folder)
             }
@@ -98,6 +103,9 @@ Rectangle {
         color: "#fff7ce"
         Text {
             id: info
+            Accessible.role: pane.failed || pane.message === "shelf.dropError" || pane.message === "shelf.conflict"
+                ? Accessible.AlertMessage : Accessible.StaticText
+            Accessible.name: text
             anchors { left: parent.left; right: retry.left; margins: Style.space(5); verticalCenter: parent.verticalCenter }
             color: pane.failed ? "#9d2108" : "#123976"
             textFormat: Text.PlainText

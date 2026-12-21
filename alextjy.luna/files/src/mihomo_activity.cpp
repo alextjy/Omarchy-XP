@@ -72,6 +72,7 @@ QWidget *MihomoWindow::activityPage() {
     report->addItem(tr("Rule providers"), "/providers/rules");
     tools->addWidget(report);
     recordSearch = new QLineEdit;
+    recordSearch->setAccessibleName(tr("Search"));
     recordSearch->setPlaceholderText(tr("Search"));
     recordSearch->setClearButtonEnabled(true);
     tools->addWidget(recordSearch, 1);
@@ -79,6 +80,8 @@ QWidget *MihomoWindow::activityPage() {
     tools->addWidget(read);
     layout->addLayout(tools);
     records = new QTreeWidget;
+    records->setAccessibleName(report->currentText());
+    connect(report, &QComboBox::currentTextChanged, records, &QWidget::setAccessibleName);
     records->setRootIsDecorated(false);
     records->setUniformRowHeights(true);
     records->header()->setStretchLastSection(false);

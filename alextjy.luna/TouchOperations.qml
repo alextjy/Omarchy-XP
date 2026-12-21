@@ -4,7 +4,6 @@ import QtQuick.Controls
 import Quickshell
 import Quickshell.Hyprland
 import qs.Commons
-import qs.Ui as Ui
 import "TouchOptions.js" as Touch
 import "ApplicationSearch.js" as Applications
 
@@ -60,15 +59,6 @@ RuleEditor {
         elide: Text.ElideRight
     }
 
-    component Picker: Ui.Dropdown {
-        id: picker
-        rowHeight: Style.space(23)
-        foreground: "black"
-        background: "white"
-        accent: "#316ac5"
-        SelectorStyle { control: picker }
-    }
-
     component Field: Row {
         required property string caption
         width: page.width
@@ -79,13 +69,14 @@ RuleEditor {
         readonly property int second: spaceLeft - first - spacing
         LabelText {
             id: label
+            Accessible.ignored: true
             width: Math.min(Style.space(86), page.width * 0.23)
             height: parent.height
             text: page.strings.t(parent.caption)
         }
     }
 
-    component Modifiers: Picker {
+    component Modifiers: InputPicker {
         options: Touch.modifiers.map(mod => ({value: mod, label: mod || page.strings.t("noModifiers")}))
     }
 
@@ -163,6 +154,8 @@ RuleEditor {
             y: preview.stacked ? preview.stageHeight : (preview.height - height) / 2
             visible: !Style.reduceMotion
             text: page.strings.t("replayTrigger")
+            Accessible.name: text
+            Accessible.onPressAction: if (enabled && visible) click()
             hoverEnabled: true
             focusPolicy: Qt.StrongFocus
             padding: Style.space(12)
@@ -171,6 +164,7 @@ RuleEditor {
             Keys.onReturnPressed: click()
             contentItem: LabelText {
                 text: replay.text
+                Accessible.ignored: true
                 font.underline: replay.hovered || replay.visualFocus
                 color: replay.down ? "#0a246a" : "#164db2"
                 LunaFocus { anchors.fill: parent; anchors.margins: -2; visible: replay.visualFocus }
@@ -181,10 +175,10 @@ RuleEditor {
     Field {
         id: triggerRow
         caption: "touchInput"
-        Picker {
+        InputPicker {
             width: triggerRow.first
             Accessible.name: page.strings.t("touchInput")
-            Binding on value { value: page.draft.device }
+            selection: page.draft.device
             options: page.choices(Touch.devices)
             onChanged: device => {
                 const inputs = Touch.inputs(device)
@@ -194,16 +188,17 @@ RuleEditor {
                 if (!page.keyboard && page.draft.action === "hyperKey") page.changeAction("sendKeys")
             }
         }
-        Picker {
+        InputPicker {
             width: triggerRow.second - (keyInput.visible ? keyInput.width + triggerRow.spacing : 0)
             Accessible.name: page.strings.t(page.draft.device)
-            Binding on value { value: page.draft.trigger }
+            selection: page.draft.trigger
             options: page.keyboard ? Touch.keyChoices(page.strings) : Touch.inputs(page.draft.device).map(input =>
                 ({value: input, label: page.strings.t(Touch.physicalTrigger(input, page.preferences.windows.invert))}))
             onChanged: trigger => page.edit({trigger})
         }
         RecordKey {
             id: keyInput
+            contextLabel: page.strings.t(triggerRow.caption)
             strings: page.strings
             visible: page.keyboard
             onCaptured: (mods, key) => page.edit({mods, trigger: key})
@@ -215,7 +210,7 @@ RuleEditor {
         Modifiers {
             width: filterRow.spaceLeft
             Accessible.name: page.strings.t("inputModifiers")
-            Binding on value { value: page.draft.mods }
+            selection: page.draft.mods
             onChanged: mods => page.edit({mods})
         }
     }
@@ -231,16 +226,17 @@ RuleEditor {
             padding: Style.space(4)
             maximumLength: 192
             Accessible.name: page.strings.t("touchScope")
+            Accessible.description: placeholderText
             placeholderText: page.strings.t("allApps")
             text: page.draft.app
             onTextEdited: page.edit({app: text})
             background: Rectangle { color: "white"; border.color: parent.activeFocus ? "#316ac5" : "#7f9db9" }
         }
-        Picker {
+        InputPicker {
             id: appPicker
             width: Math.round(scopeRow.spaceLeft * 0.46)
             Accessible.name: page.strings.t("chooseApp")
-            Binding on value { value: page.appIds.includes(page.draft.app) ? page.draft.app : "" }
+            selection: page.appIds.includes(page.draft.app) ? page.draft.app : ""
             options: [{value: "", label: page.strings.t("chooseApp")}].concat(page.appIds)
             onChanged: app => page.edit({app})
         }
@@ -248,17 +244,17 @@ RuleEditor {
     Field {
         id: actionRow
         caption: "touchAction"
-        Picker {
+        InputPicker {
             width: actionRow.first
             Accessible.name: page.strings.t("touchAction")
-            Binding on value { value: page.group }
+            selection: page.group
             options: page.choices(Object.keys(Touch.groups))
             onChanged: group => page.changeAction(Touch.groups[group][0])
         }
-        Picker {
+        InputPicker {
             width: actionRow.second
             Accessible.name: page.strings.t(page.group)
-            Binding on value { value: page.draft.action }
+            selection: page.draft.action
             options: page.choices(Touch.groups[page.group].filter(id => page.keyboard || id !== "hyperKey"))
             onChanged: action => page.changeAction(action)
         }
@@ -269,19 +265,20 @@ RuleEditor {
         caption: "sendKeys"
         Modifiers {
             width: shortcutRow.first
-            Accessible.name: page.strings.t("inputModifiers")
-            Binding on value { value: page.shortcut?.mods ?? "" }
+            Accessible.name: page.strings.t(shortcutRow.caption) + " · " + page.strings.t("inputModifiers")
+            selection: page.shortcut?.mods ?? ""
             onChanged: mods => page.edit({value: Touch.chord(mods, page.shortcut.key)})
         }
-        Picker {
+        InputPicker {
             width: shortcutRow.second - keyOutput.width - shortcutRow.spacing
             Accessible.name: page.strings.t("sendKeys")
             options: Touch.keyChoices(page.strings)
-            Binding on value { value: page.shortcut?.key ?? "" }
+            selection: page.shortcut?.key ?? ""
             onChanged: key => page.edit({value: Touch.chord(page.shortcut.mods, key)})
         }
         RecordKey {
             id: keyOutput
+            contextLabel: page.strings.t(shortcutRow.caption)
             strings: page.strings
             onCaptured: (mods, key) => page.edit({value: Touch.chord(mods, key)})
         }
@@ -290,10 +287,10 @@ RuleEditor {
         id: appRow
         visible: page.draft.action === "launchApp"
         caption: "touchScope"
-        Picker {
+        InputPicker {
             width: appRow.spaceLeft
             Accessible.name: page.strings.t("launchApp")
-            Binding on value { value: page.draft.value }
+            selection: page.draft.value
             options: [{value: "", label: page.strings.t("chooseApp")}].concat(page.appChoices)
             onChanged: value => page.edit({value})
         }
@@ -305,6 +302,7 @@ RuleEditor {
         TextField {
             width: scriptRow.spaceLeft
             Accessible.name: page.strings.t("scriptPath")
+            Accessible.description: placeholderText
             height: parent.height
             font.family: Style.font.family
             font.pixelSize: Style.font.body
@@ -342,6 +340,8 @@ RuleEditor {
         width: page.width
         wrapMode: Text.Wrap
         color: page.problem ? "#aa1500" : "#464638"
+        Accessible.role: page.problem ? Accessible.AlertMessage : Accessible.StaticText
+        Accessible.name: text
         text: {
             if (page.problem) return page.strings.t(page.problem)
             if (Touch.inputConflict(page.draft, page.preferences.inputOptions)) return page.strings.t("touchInputConflict")

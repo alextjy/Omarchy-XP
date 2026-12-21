@@ -11,6 +11,8 @@ Rectangle {
     required property var entry
     signal inspect(var row)
     signal dismiss()
+    Accessible.role: Accessible.Grouping
+    Accessible.name: title.text + "  " + identity.text
     Keys.onPressed: event => {
         const end = Math.max(0, scroll.contentHeight - scroll.height)
         switch (event.key) {
@@ -76,6 +78,7 @@ Rectangle {
         LunaTip { visible: nameHover.hovered && title.truncated; text: title.text }
     }
     ResourceLabel {
+        id: identity
         x: title.x
         y: Style.space(24)
         width: title.width
@@ -104,6 +107,8 @@ Rectangle {
         required property string value
         property string alert: ""
         property bool strong: false
+        Accessible.role: Accessible.StaticText
+        Accessible.name: caption + "  " + value
         width: parent?.width ?? 0
         height: Style.space(24)
         ResourceLabel {
@@ -140,7 +145,10 @@ Rectangle {
         contentHeight: fields.height + Style.space(8)
         clip: true
         boundsBehavior: Flickable.StopAtBounds
-        ScrollBar.vertical: LunaScrollBar { id: bar }
+        ScrollBar.vertical: LunaScrollBar {
+            id: bar
+            Accessible.name: title.text
+        }
         Column {
             id: fields
             x: inspector.pad
@@ -241,6 +249,8 @@ Rectangle {
                     height: command.implicitHeight + Style.space(12)
                     ResourceLabel {
                         id: command
+                        Accessible.role: Accessible.StaticText
+                        Accessible.name: fields.host.t("command") + "  " + text
                         anchors.centerIn: parent
                         width: parent.width - Style.space(12)
                         text: actions.commandLine + (actions.truncated ? "…" : "")
@@ -257,6 +267,8 @@ Rectangle {
                 font.bold: true
                 color: "#153f91"
                 text: fields.host.t(fields.row.members ? "processes" : "related")
+                Accessible.role: Accessible.Heading
+                Accessible.name: text
             }
             Repeater {
                 model: inspector.relatives.length
@@ -270,7 +282,8 @@ Rectangle {
                     hoverEnabled: true
                     text: (fields.row.members ? "" : fields.host.t(row?.pid === fields.row.parent ? "parent" : "child")
                         + "   ") + (row?.name ?? "")
-                    Accessible.description: "PID " + (row?.pid ?? "")
+                    Accessible.name: text + " · " + pid.text
+                    Accessible.onShowOnScreenAction: if (visible) fields.host.reveal(scroll, relation)
                     contentItem: Item {
                         ResourceLabel {
                             width: parent.width - pid.width - Style.space(4)
@@ -283,7 +296,7 @@ Rectangle {
                             id: pid
                             anchors.right: parent.right
                             height: parent.height
-                            text: relation.Accessible.description
+                            text: "PID " + (relation.row?.pid ?? "")
                             color: "#4c637d"
                         }
                     }

@@ -16,6 +16,7 @@ class TaskHeading : public QAbstractButton {
 public:
     explicit TaskHeading(const QString &title, bool special) : special(special) {
         setText(title);
+        setAccessibleName(title);
         setCheckable(true);
         setCursor(Qt::PointingHandCursor);
         setFixedHeight(25);
@@ -47,6 +48,8 @@ class FolderModel : public QFileSystemModel {
 public:
     using QFileSystemModel::QFileSystemModel;
     QVariant data(const QModelIndex &index, int role) const override {
+        if (role == Qt::AccessibleDescriptionRole && index.column() == 0)
+            return filePath(index);
         if (role == Qt::DecorationRole && index.column() == 0)
             return art(locationIcon(filePath(index), icons));
         if (role == Qt::DisplayRole && index.column() == 0 && filePath(index) == "/")
@@ -56,6 +59,7 @@ public:
 };
 
 FolderTree::FolderTree(QFileSystemModel *folders) {
+    setAccessibleName(tr("Folders"));
     setModel(folders);
     setHeaderHidden(true);
     header()->setStretchLastSection(false);
@@ -176,6 +180,12 @@ using namespace Sidebar;
 namespace {
 class PlaceButton final : public QToolButton {
 protected:
+    void nextCheckState() override {
+        // Navigation determines the active place, including when opening fails.
+        if (!property("active").isValid())
+            QToolButton::nextCheckState();
+    }
+
     void paintEvent(QPaintEvent *) override {
         QStyleOptionToolButton option;
         initStyleOption(&option);
@@ -187,6 +197,12 @@ protected:
         painter.drawComplexControl(QStyle::CC_ToolButton, option);
     }
 };
+
+void setActivePlace(QToolButton *button, bool active) {
+    button->setProperty("active", active);
+    button->setCheckable(true);
+    button->setChecked(active);
+}
 
 QToolButton *placeLink(QVBoxLayout *layout, const QString &title, const QString &icon, std::function<void()> action) {
     return Sidebar::addLink(new PlaceButton, layout, title, icon, std::move(action));
@@ -408,9 +424,10 @@ void Explorer::updatePlaces() {
     const auto icons = folderIcons();
     auto addPlace = [this, &icons](QVBoxLayout *group, const QString &path) {
         auto *button = placeLink(group, locationName(path), locationIcon(path, icons), [this, path] { navigate({path}); });
+        button->setAccessibleDescription(path);
         button->setToolTip(Qt::convertFromPlainText(path));
         button->setProperty("locationPath", path);
-        button->setProperty("active", current.path == path && !current.searching());
+        setActivePlace(button, current.path == path && !current.searching());
         button->installEventFilter(this);
         button->setContextMenuPolicy(Qt::CustomContextMenu);
         connect(button, &QToolButton::customContextMenuRequested, this, [this, button, path](QPoint point) {
@@ -467,7 +484,7 @@ void Explorer::updatePlaces() {
         auto *devices = section(layout, tr("Devices"), collapsed);
         for (const auto &drive : std::as_const(disks)) {
             auto *button = placeLink(devices, drive.name, drive.icon, [this, drive] { openDrive(drive); });
-            button->setProperty("active", drive.mounts.contains(current.path));
+            setActivePlace(button, drive.mounts.contains(current.path));
             button->setContextMenuPolicy(Qt::CustomContextMenu);
             connect(button, &QToolButton::customContextMenuRequested, this, [this, button, drive](QPoint point) {
                 QMenu menu(this);
@@ -480,8 +497,10 @@ void Explorer::updatePlaces() {
                                [this, drive] { showDiskTree(mountPoint(drive)); });
                 menu.exec(button->mapToGlobal(point));
             });
-            button->setToolTip(Qt::convertFromPlainText(drive.name + "\n" +
-                (drive.free >= 0 ? tr("%1 free of %2").arg(prettySize(drive.free), prettySize(drive.size)) : drive.type)));
+            const auto capacity = drive.free >= 0
+                ? tr("%1 free of %2").arg(prettySize(drive.free), prettySize(drive.size)) : drive.type;
+            button->setAccessibleDescription(capacity);
+            button->setToolTip(Qt::convertFromPlainText(drive.name + "\n" + capacity));
         }
     }
 
@@ -490,8 +509,9 @@ void Explorer::updatePlaces() {
     for (const auto &drive : std::as_const(networkDrives)) {
         auto *button = placeLink(network, drive.name, "networkdrive", [this, drive] { navigate({drive.path}); });
         button->setToolTip(Qt::convertFromPlainText(drive.name + "\n" + drive.path));
+        button->setAccessibleDescription(drive.path);
         button->setProperty("locationPath", drive.path);
-        button->setProperty("active", current.path == drive.path || current.path.startsWith(drive.path + "/"));
+        setActivePlace(button, current.path == drive.path || current.path.startsWith(drive.path + "/"));
         button->setAcceptDrops(true);
         button->installEventFilter(this);
         button->setContextMenuPolicy(Qt::CustomContextMenu);

@@ -44,6 +44,7 @@ RuleEditor {
         readonly property int spaceLeft: width - label.width - spacing
         LabelText {
             id: label
+            Accessible.ignored: true
             width: Math.min(page.width * 0.26, Style.space(100))
             height: parent.height
             text: page.strings.t(parent.caption)
@@ -91,6 +92,7 @@ RuleEditor {
             padding: Style.space(4)
             maximumLength: 192
             Accessible.name: page.strings.t("inputMatch")
+            Accessible.description: placeholderText
             placeholderText: page.shortcut ? "" : page.strings.t("inputExample." + page.draft.kind)
             text: page.draft.match ?? ""
             onTextEdited: page.edit({match: text})
@@ -128,6 +130,7 @@ RuleEditor {
         }
         RecordKey {
             id: record
+            contextLabel: page.strings.t(keyRow.caption)
             strings: page.strings
             visible: page.draft.kind === "chord"
             onCaptured: (mods, key) => page.edit({mods, key})
@@ -181,6 +184,8 @@ RuleEditor {
         width: page.width
         wrapMode: Text.Wrap
         color: page.problem ? "#aa1500" : "#464638"
+        Accessible.role: page.problem ? Accessible.AlertMessage : Accessible.StaticText
+        Accessible.name: text
         text: page.strings.t(page.problem || "inputHint." + page.draft.kind)
     }
 }

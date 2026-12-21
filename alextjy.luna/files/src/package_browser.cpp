@@ -280,6 +280,7 @@ PackageBrowser::PackageBrowser() {
     listLayout->setSpacing(0);
     split->addWidget(list);
     table = new QTreeWidget;
+    table->setAccessibleName(tr("Package Manager"));
     table->setObjectName("packages");
     table->setRootIsDecorated(false);
     table->setSelectionMode(QAbstractItemView::ExtendedSelection);
@@ -1032,6 +1033,7 @@ void PackageBrowser::showDetails() {
         const auto count = pkg[field].toArray().size();
         tree->setColumnHidden(1, !count || source == "npm");
         tree->setHeaderLabel((tree == dependencies ? tr("Depends on (%1)") : tr("Required by (%1)")).arg(count));
+        tree->setAccessibleName(tree->headerItem()->text(0));
         if (count)
             addDependencies(tree->invisibleRootItem(), field, pkg);
         else
@@ -1201,6 +1203,7 @@ bool PackageBrowser::confirm(const QList<QJsonObject> &plan, const QString &acti
         layout->addWidget(note);
     }
     auto *list = new QTreeWidget;
+    list->setAccessibleName(verb);
     list->setRootIsDecorated(false);
     list->setUniformRowHeights(true);
     list->setHeaderLabels({tr("Name"), tr("Source"), tr("Version")});
@@ -1236,6 +1239,7 @@ bool PackageBrowser::confirm(const QList<QJsonObject> &plan, const QString &acti
             warning->setWordWrap(true);
             layout->addWidget(warning);
             auto *affected = new QPlainTextEdit;
+            affected->setAccessibleName(warning->text());
             affected->setReadOnly(true);
             affected->setPlainText(impact);
             affected->setStyleSheet("background: #ffffe1; border: 1px solid #aca899; padding: 3px;");

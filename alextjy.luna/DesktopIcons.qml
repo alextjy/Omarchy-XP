@@ -20,6 +20,12 @@ Item {
     required property bool ready
     property var selection: []
     property var shelf
+    readonly property bool acceptsActions: visible && enabled && !!Window.window?.visible
+        && !overlayKeyTarget && !surface.pressState
+    Accessible.role: Accessible.List
+    Accessible.onPressAction: if (acceptsActions) surface.keyboardMenu()
+    Accessible.onScrollLeftAction: if (acceptsActions) surface.scrollColumns(-1)
+    Accessible.onScrollRightAction: if (acceptsActions) surface.scrollColumns(1)
     readonly property var chosen: {
         const keys = new Set(selection)
         return items.filter(item => keys.has(item.key))
@@ -207,6 +213,16 @@ Item {
             x: position?.x ?? 0
             y: position?.y ?? 0
             z: current ? 2 : selected ? 1 : 0
+            Accessible.role: Accessible.ListItem
+            Accessible.id: "desktop.icon." + modelData.key
+            Accessible.name: modelData.name
+            Accessible.description: tip.details(modelData)
+            Accessible.selectable: true
+            Accessible.selected: selected
+            Accessible.focused: current && surface.activeFocus && !view.overlayKeyTarget
+            Accessible.onPressAction: surface.openIcon(modelData)
+            Accessible.onToggleAction: if (view.acceptsActions) surface.toggleSelection(modelData.key)
+            Accessible.onShowOnScreenAction: if (view.acceptsActions) surface.reveal(modelData.key)
 
             function intersects(left, top, right, bottom) {
                 const local = mapFromItem(view, left, top)
@@ -285,6 +301,7 @@ Item {
 
                 Text {
                     id: caption
+                    Accessible.ignored: true
                     y: 1
                     anchors.horizontalCenter: parent.horizontalCenter
                     width: (label.area?.width ?? cell.width) - Style.space(6)
@@ -505,7 +522,25 @@ Item {
             reveal(best)
         }
 
+        function openIcon(item) {
+            if (!view.acceptsActions || !view.showing) return
+            hideTip()
+            forceActiveFocus()
+            selectKey(item.key, 0)
+            view.activate(item)
+        }
+
+        function toggleSelection(key) {
+            hideTip()
+            forceActiveFocus()
+            focusKey = mark = key
+            view.selection = view.selection.includes(key)
+                ? view.selection.filter(value => value !== key) : view.selection.concat(key)
+            reveal(key)
+        }
+
         function keyboardMenu() {
+            hideTip()
             const item = view.chosen.find(row => row.key === focusKey) ?? view.chosen[0]
             if (!item) {
                 view.menu(null, Qt.point(view.margin, view.margin), true)
@@ -556,11 +591,10 @@ Item {
                 const control = event.modifiers & Qt.ControlModifier
                 const initial = view.selection
                 if (event.modifiers & Qt.ShiftModifier) selectRange(focusKey, control ? initial : null)
+                else if (control) toggleSelection(focusKey)
                 else {
                     mark = focusKey
-                    if (!control) view.selection = [focusKey]
-                    else if (initial.includes(focusKey)) view.selection = initial.filter(key => key !== focusKey)
-                    else view.selection = initial.concat(focusKey)
+                    view.selection = [focusKey]
                 }
             }
             else if (event.key === Qt.Key_F5) view.command("refresh")
@@ -672,11 +706,13 @@ Item {
                     && !(event.modifiers & (Qt.ControlModifier | Qt.ShiftModifier)))
                 gesture = Object.assign({}, gesture, {phase: "activate"})
         }
+        function scrollColumns(direction) {
+            view.scrollX = Math.max(0, Math.min(view.scrollEnd, view.scrollX + direction * view.cellWidth))
+        }
         onWheel: event => {
             const delta = event.angleDelta.y || event.angleDelta.x
             if (selecting || !delta) return
-            const step = delta > 0 ? -view.cellWidth : view.cellWidth
-            view.scrollX = Math.max(0, Math.min(view.scrollEnd, view.scrollX + step))
+            scrollColumns(delta > 0 ? -1 : 1)
         }
     }
 

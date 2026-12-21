@@ -25,7 +25,9 @@ function validTemplate(url) {
 
 function normalize(saved) {
     const chosen = Array.isArray(saved?.items) ? saved.items : []
-    const items = chosen.filter((id, index) => actions.includes(id) && chosen.indexOf(id) === index)
+    const template = validTemplate(saved?.template) ? saved.template : ""
+    const items = chosen.filter((id, index) => actions.includes(id) && chosen.indexOf(id) === index
+        && (id !== "custom" || template))
     const excluded = Array.isArray(saved?.excluded) ? saved.excluded : []
     return {
         automatic: saved?.automatic !== false,
@@ -33,7 +35,7 @@ function normalize(saved) {
         items: items.length ? items : defaults.slice(),
         engine: Object.keys(engines).includes(saved?.engine) ? saved.engine : "Google",
         excluded: excluded.filter(id => typeof id === "string" && id.trim()).map(id => id.trim()),
-        template: validTemplate(saved?.template) ? saved.template : ""
+        template
     }
 }
 

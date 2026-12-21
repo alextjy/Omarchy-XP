@@ -12,6 +12,8 @@ import "/usr/share/omarchy/shell/plugins/menu/MenuModel.js" as MenuModel
 
 Item {
     id: menu
+    Accessible.role: Accessible.PopupMenu
+    Accessible.name: strings.t("start")
     required property var strings
     required property var appLibrary
     required property string headingFont
@@ -188,7 +190,8 @@ Item {
             rows.push({
                 id: entry.id, label: nativeMenu.labelFor(entry), disabled: nativeMenu.isDisabled(entry),
                 submenu: submenu ? route : "", action: entry.action,
-                check: entry.icon === "✓", art: entry.icon === "✓" ? "" : iconFor(entry, submenu)
+                check: entry.icon === "✓" ? true : undefined,
+                art: entry.icon === "✓" ? "" : iconFor(entry, submenu)
             })
         }
         if (nativeMenu.items[id]?.provider === "apps") {
@@ -293,6 +296,19 @@ Item {
         Layout.fillHeight: true
         Layout.preferredHeight: Style.space(36)
         text: menu.strings.t(key)
+        Accessible.role: footer ? Accessible.Button : Accessible.MenuItem
+        Accessible.name: text
+        Accessible.description: path !== text ? path : ""
+        Accessible.focused: menu.cursor === entry && !branches.depth
+        Accessible.expandable: !!submenu
+        Accessible.expanded: !!submenu && menu.submenuOwner === entry && branches.depth > 0
+        Accessible.onPressAction: {
+            if (!visible || !enabled) return
+            if (submenu) {
+                menu.select(entry)
+                expand(true)
+            } else click()
+        }
         focusPolicy: Qt.NoFocus
         hoverEnabled: true
         horizontalPadding: Style.space(5)
@@ -350,6 +366,7 @@ Item {
 
             Text {
                 id: entryLabel
+                Accessible.ignored: true
                 visible: !entry.footer || !powerActions.compact
                 Layout.fillWidth: !entry.footer
                 Layout.minimumWidth: 0
@@ -393,6 +410,7 @@ Item {
             contentY = Math.max(0, Math.min(nearest, contentHeight - height))
         }
         ScrollBar.vertical: LunaScrollBar {
+            Accessible.name: menu.Accessible.name
             id: scrollbar
             lineHeight: column.rowHeight
             onPressedChanged: if (!pressed) column.alignRows()
@@ -444,7 +462,10 @@ Item {
                 hoverEnabled: true
                 focusPolicy: Qt.NoFocus
                 readonly property bool hot: menu.cursor ? menu.cursor === account : hovered
+                Accessible.role: Accessible.Button
                 Accessible.name: menu.strings.t("changePicture")
+                Accessible.onPressAction: if (visible && enabled) click()
+                Accessible.focused: menu.cursor === account && !branches.depth
                 LunaTip {
                     visible: account.hovered && !menu.cursor
                     text: menu.strings.t("changePicture")
@@ -636,6 +657,7 @@ Item {
                 onMovementEnded: keepSelectionVisible()
                 onContentYChanged: if (!moving && !resultBar.pressed && !fromKeys) Qt.callLater(keepSelectionVisible)
                 ScrollBar.vertical: LunaScrollBar {
+                    Accessible.name: search.Accessible.name
                     id: resultBar
                     lineHeight: results.rowHeight
                     onPressedChanged: if (!pressed) results.keepSelectionVisible()
@@ -677,6 +699,8 @@ Item {
                 }
             }
             Text {
+                Accessible.role: Accessible.StaticText
+                Accessible.name: text
                 visible: !results.count
                 anchors.centerIn: parent
                 text: menu.strings.t("empty")
@@ -711,7 +735,10 @@ Item {
             hoverEnabled: true
             horizontalPadding: Style.space(5)
             verticalPadding: 0
+            Accessible.role: Accessible.Button
             Accessible.name: tip
+            Accessible.onPressAction: if (visible && enabled) click()
+            Accessible.focused: menu.cursor === button && !branches.depth
             TextMetrics {
                 id: sourceSize
                 text: button.heading
@@ -744,6 +771,7 @@ Item {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
                     Text {
+                        Accessible.ignored: true
                         visible: !!button.heading
                         width: parent.width
                         text: button.heading
@@ -756,6 +784,7 @@ Item {
                         maximumLineCount: 2
                     }
                     Text {
+                        Accessible.ignored: true
                         readonly property bool wrapDetail: detailSize.advanceWidth > width
                         width: parent.width
                         text: button.detail

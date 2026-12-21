@@ -141,6 +141,7 @@ Scan::Scan() {
     mode = new QComboBox;
     mode->addItems({tr("Quick scan"), tr("Home folder"), tr("Full system"), tr("Custom folder"), tr("Single file")});
     path = new QLineEdit;
+    mode->setAccessibleName(tr("Scan target"));
     auto *browse = new QPushButton(tr("Browse…"));
     auto *optionsButton = new QPushButton(tr("Scan options…"));
     grid->addWidget(mode, 0, 0);
@@ -179,6 +180,7 @@ Scan::Scan() {
     progress->setValue(0);
     layout->addWidget(progress);
     output = new QPlainTextEdit;
+    output->setAccessibleName(tr("Detections, errors and the scan summary appear here."));
     output->setReadOnly(true);
     output->setPlaceholderText(tr("Detections, errors and the scan summary appear here."));
     layout->addWidget(output, 1);
@@ -238,6 +240,7 @@ Scan::Scan() {
 
 void Scan::targets() {
     const auto selection = mode->currentIndex();
+    path->setAccessibleName(mode->currentText());
     path->setReadOnly(selection < Folder);
     path->setText(selection == Quick ? quickFolders().join("   ·   ") :
                   selection == Home ? QDir::homePath() : selection == Full ? "/" : "");

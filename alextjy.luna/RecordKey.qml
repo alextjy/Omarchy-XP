@@ -5,6 +5,9 @@ LunaButton {
     required property var strings
     property bool recording: false
     readonly property bool canRecord: activeFocus && enabled && visible
+    required property string contextLabel
+    Accessible.name: contextLabel + " · " + text
+    Accessible.pressed: recording || down
     acceptsReturn: !recording
     signal captured(string mods, string key)
     text: strings.t(recording ? "pressKey" : "recordKey")

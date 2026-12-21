@@ -9,6 +9,8 @@ TextField {
     rightPadding: leftPadding
     selectByMouse: true
     Accessible.name: placeholderText
+    Accessible.role: Accessible.EditableText
+    Accessible.editable: !readOnly
     font.family: Style.font.family
     font.pixelSize: Style.font.body
     color: "#142744"

@@ -146,6 +146,8 @@ Item {
             cancelButton.forceActiveFocus(Qt.TabFocusReason)
         }
         contentItem: Column {
+            Accessible.role: Accessible.Dialog
+            Accessible.name: prompt.text
             spacing: Style.space(12)
             Keys.onUpPressed: promptBar.decrease()
             Keys.onDownPressed: promptBar.increase()
@@ -164,7 +166,10 @@ Item {
                 contentHeight: prompt.implicitHeight
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
-                ScrollBar.vertical: LunaScrollBar { id: promptBar }
+                ScrollBar.vertical: LunaScrollBar {
+                    id: promptBar
+                    Accessible.name: control.host.strings.t("touchpad.scroll")
+                }
                 Text {
                     id: prompt
                     width: explanation.width - (promptBar.visible ? promptBar.width + Style.space(4) : 0)

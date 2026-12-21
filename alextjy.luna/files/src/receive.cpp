@@ -628,6 +628,7 @@ void Receiver::invite(bool quick) {
     row->addWidget(browse);
     layout->addLayout(row);
     progress = new QProgressBar;
+    progress->setAccessibleName(tr("Receive"));
     progress->setRange(0, 1000);
     progress->setValue(0);
     progress->hide();

@@ -105,6 +105,8 @@ Rectangle {
             height: hint.implicitHeight + Style.space(6)
             ResourceLabel {
                 id: hint
+                Accessible.role: Accessible.ToolTip
+                Accessible.name: text
                 anchors.centerIn: parent
                 width: parent.width - Style.space(10)
                 font.pixelSize: Style.font.bodySmall

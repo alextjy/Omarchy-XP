@@ -152,7 +152,7 @@ else:
         self.stage("SettingsConfirmation.qml", "RecordKey.qml")
         log = self.launch_window("""
     TestEvent { id: input }
-    RecordKey { id: key; strings: labels }
+    RecordKey { id: key; strings: labels; contextLabel: "Shortcut" }
     SettingsConfirmation {
         id: prompt
         y: 100

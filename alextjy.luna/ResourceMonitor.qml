@@ -29,18 +29,20 @@ Item {
         (text, arrow) => Math.ceil((arrow ? arrows : metrics).advanceWidth(text)), strings)
     implicitWidth: columns.length ? strip.implicitWidth + gap * 2 : 0
     implicitHeight: Style.bar.sizeHorizontal
+    Accessible.ignored: !tooltip
     Accessible.role: Accessible.Button
     Accessible.name: strings.t("resource.title")
     Accessible.description: summary
-    Accessible.onPressAction: if (tooltip && options.app) activated()
+    Accessible.onPressAction: if (visible && enabled && tooltip && !tooltip.locked) {
+        if (options.app) launch()
+        else openMenu(width / 2)
+    }
     activeFocusOnTab: !!tooltip
     Keys.onPressed: event => {
         if (event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier))) {
-            hidePreview()
-            contextRequested(mapToItem(null, width / 2, 0).x)
+            openMenu(width / 2)
         } else if (options.app && [Qt.Key_Enter, Qt.Key_Return, Qt.Key_Space].includes(event.key)) {
-            hidePreview()
-            if (!event.isAutoRepeat) activated()
+            if (!event.isAutoRepeat) launch()
         } else return
         event.accepted = true
     }
@@ -52,11 +54,22 @@ Item {
         preview.active = false
     }
 
+    function launch() {
+        hidePreview()
+        activated()
+    }
+
+    function openMenu(x) {
+        hidePreview()
+        contextRequested(mapToItem(null, x, 0).x)
+    }
+
     function details() {
         const lines = []
         const number = id => Stats.format(id, reading, options, I18n)
         const size = key => Stats.size(reading[key], I18n)
-        lines.push(linkName + "    ↑ " + number("upload") + "    ↓ " + number("download"))
+        lines.push(linkName + "    " + strings.t("resource.upload") + " " + number("upload")
+            + "    " + strings.t("resource.download") + " " + number("download"))
         if (reading.sent !== undefined)
             lines.push(strings.t("resource.totals").arg(size("sent")).arg(size("received")))
         const cpu = ["CPU  " + number("cpu")]
@@ -69,9 +82,13 @@ Item {
         }
         if (reading.disk != null)
             lines.push(strings.t("resource.io").arg(number("read")).arg(number("write")).arg(number("disk")))
-        if (reading.gpu != null || reading.gpuTemperature != null)
-            lines.push("GPU    " + number("gpu") + "    " + number("gpuTemperature"))
-        if (openHint) lines.push(openHint)
+        if (reading.gpu != null || reading.gpuTemperature != null || reading.frequency != null) {
+            const gpu = ["GPU  " + number("gpu")]
+            if (reading.gpuTemperature != null) gpu.push(number("gpuTemperature"))
+            else if (reading.frequency != null) gpu.push(number("frequency"))
+            lines.push(gpu.join("    "))
+        }
+        if (tooltip && openHint) lines.push(openHint)
         return lines.join("\n")
     }
 
@@ -88,6 +105,7 @@ Item {
         font.bold: true
     }
     component Ink: Text {
+        Accessible.ignored: true
         textFormat: Text.PlainText
         font: metrics.font
         color: "white"
@@ -134,6 +152,10 @@ Item {
     }
     Row {
         id: strip
+        Accessible.ignored: !!monitor.tooltip
+        Accessible.role: Accessible.StaticText
+        Accessible.name: monitor.strings.t("resource.title")
+        Accessible.description: monitor.summary
         anchors.centerIn: parent
         anchors.verticalCenterOffset: Style.space(1)
         height: Math.min(monitor.height, Style.space(30))
@@ -218,8 +240,8 @@ Item {
         onExited: monitor.hidePreview()
         onPressed: monitor.hidePreview()
         onClicked: event => {
-            if (event.button === Qt.RightButton) monitor.contextRequested(mapToItem(null, event.x, 0).x)
-            else if (monitor.options.app) monitor.activated()
+            if (event.button === Qt.RightButton) monitor.openMenu(event.x)
+            else if (monitor.options.app) monitor.launch()
         }
         // The first release already launched the app. Consume the second.
         onDoubleClicked: event => event.accepted = true

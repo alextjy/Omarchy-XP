@@ -105,6 +105,8 @@ LunaDialog {
             }
         }
         Text {
+            Accessible.role: error ? Accessible.AlertMessage : Accessible.StaticText
+            Accessible.name: text
             anchors.left: sample.right
             anchors.leftMargin: Style.space(12)
             anchors.verticalCenter: sample.verticalCenter
@@ -126,6 +128,8 @@ LunaDialog {
 
         GridView {
             id: gallery
+            Accessible.role: Accessible.List
+            Accessible.name: picker.strings.t("settingsAvatar")
             anchors.top: sample.bottom
             anchors.left: parent.left
             anchors.right: parent.right
@@ -139,7 +143,10 @@ LunaDialog {
             readonly property int columns: Math.max(1, Math.min(6, Math.floor(width / Style.space(56))))
             cellWidth: Math.floor(width / columns)
             cellHeight: Math.min(Style.space(60), Math.max(Style.space(48), Math.floor(height / Math.ceil(count / columns))))
-            ScrollBar.vertical: LunaScrollBar { lineHeight: gallery.cellHeight }
+            ScrollBar.vertical: LunaScrollBar {
+                lineHeight: gallery.cellHeight
+                Accessible.name: gallery.Accessible.name
+            }
             model: picker.names
             currentIndex: picker.names.indexOf(picker.choice)
             Keys.onPressed: event => {
@@ -166,7 +173,10 @@ LunaDialog {
                 focusPolicy: Qt.NoFocus
                 hoverEnabled: true
                 text: picker.strings.t("avatar." + modelData)
+                Accessible.id: "avatar." + modelData
                 Accessible.name: text
+                Accessible.selectable: true
+                Accessible.focused: gallery.activeFocus && tile.GridView.isCurrentItem
                 LunaTip { visible: tile.hovered || (gallery.activeFocus && tile.GridView.isCurrentItem); text: tile.text }
                 Accessible.selected: picker.choice === modelData
                 onClicked: {
@@ -227,6 +237,7 @@ LunaDialog {
                 }
                 Text {
                     id: path
+                    Accessible.ignored: true
                     anchors.left: up.right
                     anchors.leftMargin: Style.space(8)
                     anchors.right: parent.right
@@ -241,6 +252,8 @@ LunaDialog {
                 }
                 ListView {
                     id: list
+                    Accessible.role: Accessible.List
+                    Accessible.name: path.text
                     anchors.top: up.bottom
                     anchors.topMargin: Style.space(6)
                     anchors.left: parent.left
@@ -278,6 +291,9 @@ LunaDialog {
                         anchors.centerIn: parent
                         width: parent.width - Style.space(12)
                         visible: !list.count
+                        Accessible.role: Accessible.StaticText
+                        Accessible.name: text
+                        Accessible.ignored: !visible
                         text: picker.strings.t(pictures.status === FolderListModel.Loading ? "loading" : "emptyPictures")
                         textFormat: Text.PlainText
                         horizontalAlignment: Text.AlignHCenter
@@ -286,7 +302,11 @@ LunaDialog {
                         font.family: Style.font.family
                         font.pixelSize: Style.font.body
                     }
-                    ScrollBar.vertical: LunaScrollBar { id: scrollbar; lineHeight: Style.space(28) }
+                    ScrollBar.vertical: LunaScrollBar {
+                        id: scrollbar
+                        lineHeight: Style.space(28)
+                        Accessible.name: list.Accessible.name
+                    }
                     delegate: Rectangle {
                         id: row
                         required property int index
@@ -300,7 +320,18 @@ LunaDialog {
                         color: picker.choice === url ? "#316ac5" : mouse.containsMouse || current ? "#dae8fd" : "#ffffff"
                         Accessible.role: Accessible.ListItem
                         Accessible.name: fileName
+                        Accessible.description: fileIsDir ? picker.strings.t("tipFolder") : ""
+                        Accessible.selectable: true
                         Accessible.selected: picker.choice === url
+                        Accessible.focused: current
+                        Accessible.onPressAction: activate()
+                        Accessible.onShowOnScreenAction: list.positionViewAtIndex(index, ListView.Contain)
+                        function activate() {
+                            if (!visible || !enabled || pictures.status !== FolderListModel.Ready) return
+                            list.forceActiveFocus(Qt.MouseFocusReason)
+                            list.currentIndex = index
+                            list.choose()
+                        }
                         LunaFocus {
                             anchors.fill: parent
                             visible: row.current
@@ -318,6 +349,7 @@ LunaDialog {
                         }
                         Text {
                             id: fileLabel
+                            Accessible.ignored: true
                             x: Style.space(30)
                             anchors.verticalCenter: parent.verticalCenter
                             width: parent.width - x
@@ -336,11 +368,7 @@ LunaDialog {
                             id: mouse
                             anchors.fill: parent
                             hoverEnabled: true
-                            onClicked: {
-                                list.forceActiveFocus(Qt.MouseFocusReason)
-                                list.currentIndex = row.index
-                                list.choose()
-                            }
+                            onClicked: row.activate()
                         }
                     }
                 }

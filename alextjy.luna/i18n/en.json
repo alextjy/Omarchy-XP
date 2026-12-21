@@ -1306,7 +1306,7 @@
   "mcpReconnectHint": "Reconnect the client to refresh its tools after changing permissions.",
   "clipTab": "Selection toolbar",
   "clip.auto": "Show after selecting text",
-  "clip.hold": "Hold down the mouse button to paste on release",
+  "clip.hold": "Show Paste after a long click",
   "clip.hint": "Press Super+Alt+V to show the toolbar. Use Tab or arrow keys to choose an action and Enter to run it.",
   "clip.engine": "Search engine",
   "clip.exclude": "Excluded app IDs, separated by commas",

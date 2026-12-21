@@ -27,6 +27,7 @@ void separator(QHBoxLayout *row) {
 QToolButton *tool(QHBoxLayout *row, QAction *action, int size = 20) {
     auto *button = new QToolButton;
     button->setDefaultAction(action);
+    button->setAccessibleName(action->iconText());
     button->setIconSize({size, size});
     button->setFixedHeight(30);
     button->setFocusPolicy(Qt::NoFocus);
@@ -104,6 +105,7 @@ void Explorer::buildToolbar(QVBoxLayout *layout) {
     layout->addWidget(menu);
 
     tabBar->setObjectName("locations");
+    tabBar->setAccessibleName(tr("Tabs and windows"));
     tabBar->setAutoHide(true);
     tabBar->setTabsClosable(true);
     tabBar->setMovable(true);
@@ -135,6 +137,7 @@ void Explorer::buildToolbar(QVBoxLayout *layout) {
 
     auto *row = bar(addressBar);
     addressBar->setObjectName("navigation");
+    addressBar->setAccessibleName(tr("Address Bar"));
     addressBar->setStyleSheet(R"(
         QWidget#navigation { background: #fff; }
         QComboBox#address, QLineEdit#filter { border: 1px solid #a9bdd6; border-radius: 4px;
@@ -171,7 +174,7 @@ void Explorer::buildToolbar(QVBoxLayout *layout) {
     tool(row, parentFolder, 24);
     row->addSpacing(4);
     address->setObjectName("address");
-    address->setAccessibleName(tr("Address"));
+    address->setAccessibleName(tr("Go to folder"));
     pathEdit->setAccessibleName(tr("Address"));
     address->setLineEdit(pathEdit);
     connect(pathEdit, &AddressEdit::navigate, this, [this](const QString &path) { navigate({path}); });
@@ -212,6 +215,7 @@ void Explorer::buildToolbar(QVBoxLayout *layout) {
     layout->addWidget(addressBar);
 
     toolbar->setObjectName("commands");
+    toolbar->setAccessibleName(tr("Standard Buttons"));
     toolbar->setStyleSheet(R"(
         QWidget#commands { background: #f0f5fc; border-top: 1px solid #d9e4f0; border-bottom: 1px solid #c1d2e7; }
         QToolButton { color: #173a64; padding: 2px; }

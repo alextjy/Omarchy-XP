@@ -972,7 +972,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE plugin) {
     });
     touchMove = events.input.touch.motion.listen([](ITouch::SMotionEvent event, Event::SCallbackInfo& info) {
         pointer.touchMove(event, info);
-        Selection::touchMove(event);
+        Selection::touchMove(event, info);
     });
     touchUp = events.input.touch.up.listen([](ITouch::SUpEvent event, Event::SCallbackInfo& info) {
         Selection::touchUp(event, info);

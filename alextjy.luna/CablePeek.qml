@@ -164,6 +164,9 @@ PanelWindow {
             radius: Style.space(3)
             color: "#ffffe1"
             border.color: "#665942"
+            Accessible.role: Accessible.Button
+            Accessible.name: peek.strings.t("cableViewer")
+            Accessible.onPressAction: if (edge.visible) peek.reveal(peek.portIds)
             HoverHandler { id: atEdge }
             Timer {
                 interval: peek.hoverDelay
@@ -185,6 +188,10 @@ PanelWindow {
     Rectangle {
         anchors.fill: parent
         anchors.bottomMargin: peek.tailHeight
+        Accessible.role: Accessible.Pane
+        Accessible.name: peek.strings.t("cableViewer")
+        Accessible.onScrollUpAction: scroll.page(-1)
+        Accessible.onScrollDownAction: scroll.page(1)
         color: "#ffffe1"
         border.color: "#514e41"
         radius: Style.space(9)
@@ -226,6 +233,7 @@ PanelWindow {
             font.bold: true
             font.pixelSize: Style.font.subtitle
             text: peek.strings.t("cableViewer")
+            Accessible.ignored: true
         }
         AbstractButton {
             id: closeButton
@@ -252,7 +260,13 @@ PanelWindow {
             clip: true
             contentHeight: content.height
             boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: LunaScrollBar { id: bar }
+            ScrollBar.vertical: LunaScrollBar {
+                id: bar
+                Accessible.name: peek.strings.t("cableViewer")
+            }
+            function page(direction) {
+                contentY = Math.max(0, Math.min(contentHeight - height, contentY + direction * height))
+            }
 
             Column {
                 id: content
@@ -260,6 +274,9 @@ PanelWindow {
                 spacing: Style.space(8)
                 LabelText {
                     visible: !!peek.feedback || peek.showEmpty
+                    Accessible.role: Accessible.StaticText
+                    Accessible.name: text
+                    Accessible.ignored: !visible
                     width: parent.width
                     text: peek.strings.t(peek.feedback || (peek.ready ? "cableEmpty" : "cableScanning"))
                     color: peek.feedback === "cableBusy" ? "#943600" : "#141414"
@@ -268,6 +285,8 @@ PanelWindow {
                     model: peek.shown.length
                     delegate: Column {
                         id: group
+                        Accessible.role: Accessible.Grouping
+                        Accessible.name: details.heading
                         required property int index
                         readonly property var port: peek.shown[index]
                         readonly property var details: port
@@ -280,6 +299,7 @@ PanelWindow {
                         LabelText {
                             width: group.width
                             text: group.details.heading
+                            Accessible.ignored: true
                             font.bold: true
                             color: "#003399"
                         }
@@ -293,6 +313,7 @@ PanelWindow {
                                 height: Math.max(label.implicitHeight, entry.implicitHeight, remove.visible ? remove.height : 0)
                                 LabelText {
                                     id: label
+                                    Accessible.ignored: true
                                     width: Math.min(Style.space(100), Math.round(parent.width * 0.34))
                                     anchors.verticalCenter: parent.verticalCenter
                                     color: "#555444"
@@ -300,6 +321,8 @@ PanelWindow {
                                 }
                                 LabelText {
                                     id: entry
+                                    Accessible.role: line.info.warning ? Accessible.AlertMessage : Accessible.StaticText
+                                    Accessible.name: [label.text, text].filter(Boolean).join(" ")
                                     anchors.left: line.info.warning ? parent.left : label.right
                                     anchors.right: remove.visible ? remove.left : parent.right
                                     anchors.rightMargin: remove.visible ? Style.space(6) : 0
@@ -315,6 +338,7 @@ PanelWindow {
                                     sourceComponent: LunaButton {
                                         enabled: !eject.mount
                                         text: peek.strings.t("cableEject")
+                                        Accessible.description: entry.text
                                         onClicked: eject.start(line.info.mount)
                                     }
                                 }

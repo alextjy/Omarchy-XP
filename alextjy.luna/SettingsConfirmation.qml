@@ -61,6 +61,8 @@ Item {
 
     Text {
         id: message
+        Accessible.role: Accessible.AlertMessage
+        Accessible.name: text
         width: prompt.stacked ? parent.width : buttons.x - Style.space(8)
         height: prompt.stacked ? implicitHeight : parent.height
         verticalAlignment: Text.AlignVCenter

@@ -109,6 +109,7 @@ Rectangle {
                 width: height * 3
                 source: "art/start-normal.png"
                 Text {
+                    Accessible.ignored: true
                     anchors.centerIn: parent
                     font.pixelSize: Math.max(4, parent.height * 0.6)
                     font.bold: true

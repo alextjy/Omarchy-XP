@@ -130,6 +130,10 @@ PanelWindow {
     }
     Item {
         id: trigger
+        Accessible.role: Accessible.Button
+        Accessible.name: window.strings.t("shelfTab")
+        Accessible.ignored: !window.visible || window.opened
+        Accessible.onPressAction: if (window.visible && !window.opened) window.toggle()
         z: 2
         width: window.vertical ? 2 : parent.width - 2 * window.corner
         height: window.vertical ? parent.height - 2 * window.corner : 2

@@ -24,6 +24,8 @@ SettingsSection {
 
     component Heading: Text {
         required property string heading
+        Accessible.role: Accessible.Heading
+        Accessible.name: text
         width: parent.width
         topPadding: Style.space(5)
         bottomPadding: Style.space(2)
@@ -54,6 +56,7 @@ SettingsSection {
                 spacing: Style.space(4)
                 Text {
                     id: caption
+                    Accessible.ignored: true
                     width: row.stacked ? parent.width : parent.width - picker.width - parent.spacing
                     height: row.stacked ? implicitHeight : Math.max(implicitHeight, picker.height)
                     verticalAlignment: Text.AlignVCenter

@@ -242,7 +242,11 @@ Column {
                 else return
                 event.accepted = true
             }
-            ScrollBar.vertical: LunaScrollBar { id: bar; lineHeight: table.rowHeight }
+            ScrollBar.vertical: LunaScrollBar {
+                id: bar
+                lineHeight: table.rowHeight
+                Accessible.name: list.Accessible.name
+            }
             delegate: Rectangle {
                 id: row
                 required property int index
@@ -252,8 +256,15 @@ Column {
                 height: table.rowHeight
                 color: selected ? "#316ac5" : hit.containsMouse ? "#e0edff" : "white"
                 Accessible.role: Accessible.ListItem
+                Accessible.selectable: true
                 Accessible.selected: selected
                 Accessible.name: modelData.name
+                Accessible.onPressAction: activate()
+                function activate() {
+                    if (!visible || !enabled) return
+                    list.forceActiveFocus(Qt.MouseFocusReason)
+                    panel.select(index)
+                }
                 Cells {
                     anchors.fill: parent
                     entry: row.modelData
@@ -264,10 +275,7 @@ Column {
                     id: hit
                     anchors.fill: parent
                     hoverEnabled: true
-                    onClicked: {
-                        list.forceActiveFocus(Qt.MouseFocusReason)
-                        panel.select(row.index)
-                    }
+                    onClicked: row.activate()
                 }
             }
         }

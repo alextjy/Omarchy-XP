@@ -682,6 +682,8 @@ void FileDelegate::updateEditorGeometry(QWidget *editor, const QStyleOptionViewI
 void NameDelegate::setEditorData(QWidget *editor, const QModelIndex &index) const {
     QStyledItemDelegate::setEditorData(editor, index);
     if (auto *line = qobject_cast<QLineEdit *>(editor)) {
+        line->setAccessibleName(tr("Rename"));
+        line->setAccessibleDescription(index.data(Qt::AccessibleDescriptionRole).toString());
         const auto &entry = static_cast<const Catalog *>(index.model())->at(index.row());
         const int dot = entry.name.lastIndexOf('.');
         if (!entry.file.isDir() && dot > 0 && dot + 1 < entry.name.size()) {

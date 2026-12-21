@@ -185,6 +185,7 @@ private:
         auto *page = new QWidget;
         auto *layout = new QVBoxLayout(page);
         auto *list = new QListWidget;
+        list->setAccessibleName(tr("Monitored folders"));
         const auto paths = config.original.value("OnAccessIncludePath");
         list->addItems(paths);
         layout->addWidget(list, 1);

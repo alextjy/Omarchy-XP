@@ -89,6 +89,7 @@ Item {
         model: levels
         delegate: Rectangle {
             id: panel
+            Accessible.role: Accessible.PopupMenu
             required property int index
             required property string route
             required property real anchorX
@@ -260,6 +261,10 @@ Item {
                     height: panel.arrowHeight
                     color: hot ? "#316ac5" : "white"
 
+                    Accessible.role: Accessible.Button
+                    Accessible.name: tree.strings.t(up ? "previous" : "next")
+                    Accessible.onPressAction: if (visible && enabled) advance()
+
                     function advance() {
                         tree.trim(panel.index + 1)
                         list.currentIndex = -1
@@ -298,6 +303,8 @@ Item {
                 }
             }
             Text {
+                Accessible.role: Accessible.StaticText
+                Accessible.name: text
                 visible: !panel.rows.length
                 anchors.centerIn: parent
                 text: tree.strings.t(panel.waiting ? "loading" : "emptyMenu")
@@ -330,15 +337,31 @@ Item {
                         && (list.currentIndex === index || (list.currentIndex < 0 && !!modelData.submenu
                             && tree.branchAt(panel.index + 1)?.route === modelData.submenu))
                     readonly property color ink: modelData.disabled ? "#aca899" : active ? "white" : "black"
-                    Accessible.role: Accessible.MenuItem
-                    Accessible.name: caption.text
-                    Accessible.ignored: !!modelData.separator
-                    Accessible.focused: active && tree.keyboard
-                    Accessible.onPressAction: panel.choose(modelData, mapToItem(tree, 0, 0).y, true)
                     width: list.width
                     height: modelData.separator ? Style.space(7) : tree.lineHeight
                     color: active ? "#316ac5" : "transparent"
 
+                    // Keep hover and delayed submenu dismissal active even on disabled rows.
+                    Item {
+                        anchors.fill: parent
+                        enabled: !line.modelData.disabled && !line.modelData.separator
+                        Accessible.role: Accessible.MenuItem
+                        Accessible.name: caption.text
+                        Accessible.description: hint.text
+                        Accessible.focused: line.active && tree.keyboard && panel.index === tree.depth - 1
+                        Accessible.checkable: line.modelData.radio !== undefined || line.modelData.check !== undefined
+                        Accessible.checked: !!line.modelData.check || !!line.modelData.radio
+                        Accessible.expandable: !!line.modelData.submenu
+                        Accessible.expanded: !!line.modelData.submenu
+                            && tree.branchAt(panel.index + 1)?.route === line.modelData.submenu
+                        Accessible.ignored: !!line.modelData.separator
+                        Accessible.onPressAction: {
+                            if (!visible || !enabled || line.index < 0) return
+                            list.currentIndex = line.index
+                            list.positionViewAtIndex(line.index, ListView.Contain)
+                            panel.choose(line.modelData, line.mapToItem(tree, 0, 0).y, true)
+                        }
+                    }
                     Rectangle {
                         visible: !!line.modelData.separator
                         anchors.centerIn: parent
@@ -395,6 +418,7 @@ Item {
                         color: line.ink
                     }
                     Text {
+                        Accessible.ignored: true
                         visible: !!line.modelData.check
                         x: Style.space(3)
                         anchors.verticalCenter: parent.verticalCenter
@@ -405,6 +429,7 @@ Item {
                     }
                     Text {
                         id: caption
+                        Accessible.ignored: true
                         x: panel.gutter
                         width: Math.max(0, parent.width - x - Style.space(20) - hint.width)
                         anchors.verticalCenter: parent.verticalCenter
@@ -435,6 +460,7 @@ Item {
                     }
                     Text {
                         id: hint
+                        Accessible.ignored: true
                         anchors.verticalCenter: parent.verticalCenter
                         anchors.right: parent.right
                         anchors.rightMargin: Style.space(14)

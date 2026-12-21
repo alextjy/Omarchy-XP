@@ -185,6 +185,9 @@ PanelWindow {
     Rectangle { anchors.fill: parent; anchors.margins: 1; color: "white" }
     Column {
         id: body
+        Accessible.role: Accessible.ToolTip
+        Accessible.name: preview.t("title")
+        Accessible.description: preview.sourceItem.summary
         x: 1
         y: 1
         width: parent.width - 2

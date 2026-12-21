@@ -242,6 +242,10 @@ LunaDialog {
             width: Style.space(58)
             height: Style.space(36)
             sourceComponent: TriggerPreview {
+                Accessible.role: Accessible.Button
+                Accessible.name: choiceLabel.text
+                Accessible.ignored: !canPlay
+                Accessible.onPressAction: play()
                 viewport: scroll
                 small: true
                 fingers: row.captionKey === "middleClick" ? 0 : 2
@@ -251,6 +255,7 @@ LunaDialog {
         }
         LabelText {
             id: choiceLabel
+            Accessible.ignored: !row.fixedCell
             visible: row.stacked || row.fieldWidth < row.width
             x: illustration.active && !row.stacked ? illustration.width + Style.space(8) : 0
             y: illustration.active && row.stacked ? illustration.y + illustration.height : 0
@@ -278,7 +283,17 @@ LunaDialog {
                 : row.narrow ? parent.height - height - Style.space(3) : Math.round((parent.height - height) / 2)
             width: row.stacked ? parent.width - 2 * anchors.rightMargin
                 : row.narrow ? parent.width - choiceLabel.x : row.fieldWidth
+            Accessible.role: Accessible.ComboBox
             Accessible.name: row.scope ? row.scope + " " + choiceLabel.text : choiceLabel.text
+            Accessible.description: currentLabel()
+            Accessible.expandable: true
+            Accessible.expanded: popupOpen
+            Accessible.focusable: true
+            Accessible.focused: row.focused
+            Accessible.onPressAction: if (visible && enabled) {
+                selector.trigger?.forceActiveFocus()
+                toggle()
+            }
             rowHeight: Style.space(22)
             foreground: "black"
             background: "white"
@@ -375,46 +390,25 @@ LunaDialog {
         LabelText {
             height: parent.height
             width: slider.x
+            Accessible.ignored: true
             text: dialog.strings.t(range.key)
             elide: Text.ElideRight
         }
-        Ui.PanelSlider {
+        SettingsSlider {
             id: slider
-            activeFocusOnTab: true
-            onDraggingChanged: if (dragging) forceActiveFocus(Qt.MouseFocusReason)
-            Accessible.role: Accessible.Slider
             Accessible.name: dialog.strings.t(range.key)
-            Keys.onPressed: event => {
-                if (dragging || event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)) return
-                const pageStep = Math.max(1, Math.round((maximum - minimum) / 10))
-                let next = value
-                switch (event.key) {
-                case Qt.Key_Left: case Qt.Key_Down: next -= step; break
-                case Qt.Key_Right: case Qt.Key_Up: next += step; break
-                case Qt.Key_PageUp: next += pageStep; break
-                case Qt.Key_PageDown: next -= pageStep; break
-                case Qt.Key_Home: next = minimum; break
-                case Qt.Key_End: next = maximum; break
-                default: return
-                }
-                event.accepted = true
-                next = Math.max(minimum, Math.min(maximum, next))
-                if (next !== value) released(next)
-            }
-            LunaFocus { anchors.fill: parent; visible: slider.activeFocus }
+            Accessible.description: amount.text
             anchors.verticalCenter: parent.verticalCenter
             anchors.right: amount.left
             width: Math.max(Style.space(70), Math.round(parent.width * 0.55) - amount.width)
-            value: range.current
+            current: range.current
             minimum: range.minimum
             maximum: range.maximum
-            step: 1
-            integer: true
             onReleased: value => range.picked(value)
         }
-        SelectorStyle { control: slider }
         LabelText {
             id: amount
+            Accessible.ignored: true
             anchors.right: parent.right
             width: Math.max(Style.space(64), implicitWidth + Style.space(6))
             height: parent.height
@@ -503,6 +497,7 @@ LunaDialog {
                 verticalCenter: parent.verticalCenter
             }
             text: dialog.strings.t(navigation.current.id)
+            Accessible.ignored: true
             wrapMode: dialog.compact && about.visible ? Text.Wrap : Text.NoWrap
             maximumLineCount: 2
             font.bold: true
@@ -558,6 +553,7 @@ LunaDialog {
 
     SettingsForm {
         id: scroll
+        Accessible.name: dialog.strings.t(navigation.current.id)
         visible: !dialog.browsing && !dialog.fullLogi
         anchors {
             top: header.bottom
@@ -616,6 +612,7 @@ LunaDialog {
             Loader {
                 width: sections.width
                 active: dialog.page === "shelfTab"
+                visible: active
                 sourceComponent: ShelfSettings { host: dialog.preferences }
             }
             Loader {
@@ -626,6 +623,7 @@ LunaDialog {
             Loader {
                 width: sections.width
                 active: dialog.page === "calendarSettings"
+                visible: active
                 sourceComponent: CalendarSettings { host: dialog.preferences }
             }
             Section {
@@ -799,6 +797,8 @@ LunaDialog {
                         width: parent.width
                         wrapMode: Text.Wrap
                         font.bold: true
+                        Accessible.role: releaseSettings.updater.state === "failed" ? Accessible.AlertMessage : Accessible.StaticText
+                        Accessible.name: text
                         color: releaseSettings.updater.state === "failed" ? "#993300" : "#164b94"
                         text: {
                             const service = releaseSettings.updater
@@ -1116,6 +1116,8 @@ LunaDialog {
             }
             LabelText {
                 visible: dialog.inputGeneral && !!dialog.preferences.inputStatus.warning
+                Accessible.role: Accessible.AlertMessage
+                Accessible.name: text
                 width: sections.width
                 wrapMode: Text.Wrap
                 color: "#aa1500"

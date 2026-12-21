@@ -44,6 +44,7 @@ void showPath(QLabel *label, const QString &path) {
     line.replace('\n', ' ').replace('\r', ' ');
     label->setText(label->fontMetrics().elidedText(line, Qt::ElideMiddle, label->width()));
     label->setToolTip(Qt::convertFromPlainText(path));
+    label->setAccessibleName(path);
 }
 }
 
@@ -176,6 +177,7 @@ void FileProgress::refresh() {
     if (changed) {
         index = current;
         setWindowTitle(emptyBin ? tr("Empty Recycle Bin") : title(item.action));
+        bar->setAccessibleName(windowTitle());
         const auto key = animation(item.action, changes.size() > 1, emptyBin);
         sheet = QPixmap(":/art/transfer-" + key + ".png");
         const auto file = item.from.isEmpty() || item.action == Action::Compress ? item.to : item.from;
@@ -190,7 +192,9 @@ void FileProgress::refresh() {
         } else if (item.action == Action::Copy || item.action == Action::Move) {
             const auto source = QFileInfo(file).path();
             showPath(location, tr("From %1 to %2").arg(locationName(source), locationName(folder)));
-            location->setToolTip(Qt::convertFromPlainText(tr("From %1 to %2").arg(source, folder)));
+            const auto fullPath = tr("From %1 to %2").arg(source, folder);
+            location->setAccessibleName(fullPath);
+            location->setToolTip(Qt::convertFromPlainText(fullPath));
         } else {
             showPath(location, tr("To %1").arg(folder));
         }

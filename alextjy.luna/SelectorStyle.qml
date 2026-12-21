@@ -176,6 +176,7 @@ Item {
         id: scrollbar
         active: !!skin.menu && !!skin.list && skin.list.count > skin.menu.rows
         sourceComponent: LunaScrollBar {
+            Accessible.name: skin.control.Accessible.name || skin.label?.text || ""
             parent: skin.list
             anchors { right: parent?.right; top: parent?.top; bottom: parent?.bottom }
             lineHeight: skin.control.popupRowHeight
@@ -195,6 +196,28 @@ Item {
             id: row
             required property var modelData
             readonly property bool current: modelData?.index === skin.list?.currentIndex
+            readonly property bool multiple: skin.control instanceof MultiSelect
+            property Item option: Item {
+                parent: row.modelData
+                anchors.fill: parent
+                Accessible.role: row.multiple ? Accessible.CheckBox : Accessible.ListItem
+                Accessible.name: row.multiple ? row.modelData?.modelData?.label ?? ""
+                    : skin.dropdown ? row.caption?.text ?? "" : skin.control.optionLabel(row.modelData?.modelData)
+                Accessible.selectable: !row.multiple
+                Accessible.selected: !row.multiple && row.current
+                Accessible.checkable: row.multiple
+                Accessible.checked: row.multiple && !!row.modelData?.selected
+                Accessible.onPressAction: activate()
+                Accessible.onToggleAction: if (row.multiple) activate()
+                function activate() {
+                    const list = skin.list
+                    const index = row.modelData?.index ?? -1
+                    if (!visible || !enabled || !list || index < 0 || index >= list.count) return
+                    list.currentIndex = index
+                    if (row.multiple) skin.control.toggleValue(row.modelData.modelData.value)
+                    else list.selectCurrent()
+                }
+            }
             readonly property var caption: skin.dropdown ? modelData?.children.find(item => item instanceof Text) ?? null : null
             property Binding left: Binding { target: row.caption; property: "anchors.leftMargin"; value: Style.space(3) }
             property Binding right: Binding { target: row.caption; property: "anchors.rightMargin"; value: Style.space(3) }

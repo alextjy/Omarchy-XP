@@ -386,6 +386,7 @@ void MihomoWindow::loadYaml() {
     description->setWordWrap(true);
     layout->addWidget(description);
     auto *editor = new QPlainTextEdit;
+    editor->setAccessibleName(tr("Configuration"));
     editor->setLineWrapMode(QPlainTextEdit::NoWrap);
     editor->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
     editor->setPlaceholderText(tr("Paste the complete YAML configuration here"));

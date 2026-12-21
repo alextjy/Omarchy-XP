@@ -42,6 +42,8 @@ Item {
             activeFocusOnTab: true
             Accessible.role: Accessible.List
             Accessible.name: editor.strings.t("resource.items")
+            Accessible.onScrollUpAction: if (visible && enabled) bar.decrease()
+            Accessible.onScrollDownAction: if (visible && enabled) bar.increase()
             model: editor.options.order.length
             Keys.onSpacePressed: if (currentItem) editor.preferences.toggleResource(currentItem.key)
             Keys.onPressed: event => {
@@ -50,12 +52,27 @@ Item {
                 else return
                 event.accepted = true
             }
-            ScrollBar.vertical: LunaScrollBar { id: bar }
+            ScrollBar.vertical: LunaScrollBar {
+                id: bar
+                Accessible.name: list.Accessible.name
+            }
             delegate: Rectangle {
                 id: row
                 required property int index
                 readonly property string key: editor.options.order[index]
                 readonly property bool selected: ListView.isCurrentItem
+                Accessible.role: Accessible.ListItem
+                Accessible.id: "resource.item." + key
+                Accessible.name: title.text
+                Accessible.description: value.text
+                Accessible.selectable: true
+                Accessible.selected: selected
+                Accessible.focused: selected && list.activeFocus
+                Accessible.checkable: check.enabled
+                Accessible.checked: check.checked
+                Accessible.onPressAction: if (visible && enabled) select()
+                Accessible.onToggleAction: if (visible && check.enabled) check.click()
+                Accessible.onShowOnScreenAction: if (visible && index >= 0) list.positionViewAtIndex(index, ListView.Contain)
                 width: list.width - (bar.visible ? bar.width : 0)
                 height: Style.space(24)
                 color: selected ? "#316ac5" : hover.hovered ? "#e0edff" : "white"
@@ -70,10 +87,11 @@ Item {
                     onDoubleClicked: editor.preferences.toggleResource(row.key)
                 }
                 LunaCheck {
+                    id: check
                     x: Style.space(5)
                     width: Style.space(17)
                     focusPolicy: Qt.NoFocus
-                    Accessible.name: title.text
+                    Accessible.ignored: true
                     checked: editor.options.items.includes(row.key)
                     enabled: !checked || editor.options.items.length > 1
                     onPicked: {

@@ -222,6 +222,7 @@ VirusTotal::VirusTotal(QNetworkAccessManager *manager)
     auto *inputs = new QGridLayout;
     inputs->setColumnStretch(1, 1);
     key = new QLineEdit;
+    key->setAccessibleName(tr("API key"));
     key->setEchoMode(QLineEdit::Password);
     key->setClearButtonEnabled(true);
     key->setPlaceholderText(tr("VirusTotal API key for this session"));
@@ -229,6 +230,7 @@ VirusTotal::VirusTotal(QNetworkAccessManager *manager)
     inputs->addWidget(new QLabel(tr("API key")), 0, 0);
     inputs->addWidget(key, 0, 1, 1, 3);
     file = new QLineEdit;
+    file->setAccessibleName(tr("File"));
     file->setPlaceholderText(tr("Enter an absolute path or choose a file"));
     browse = new QPushButton(tr("Browse…"));
     recent = new QPushButton(tr("New files"));
@@ -253,6 +255,7 @@ VirusTotal::VirusTotal(QNetworkAccessManager *manager)
     status->setWordWrap(true);
     body->addWidget(status);
     details = new QPlainTextEdit;
+    details->setAccessibleName(tr("Engine results will appear here."));
     details->setReadOnly(true);
     details->setPlaceholderText(tr("Engine results will appear here."));
     body->addWidget(details, 1);

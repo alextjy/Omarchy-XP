@@ -226,6 +226,7 @@ void Explorer::updateTitle() {
     const auto name = active->displayName();
     setWindowTitle(name);
     tabBar->setTabText(activeTab, QString(name).replace("&", "&&"));
+    tabBar->setAccessibleTabName(activeTab, current.folder() ? name + " · " + current.path : name);
     tabBar->setTabToolTip(activeTab, Qt::convertFromPlainText(current.folder() ? current.path : name));
 }
 

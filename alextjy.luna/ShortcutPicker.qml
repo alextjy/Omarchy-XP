@@ -162,6 +162,9 @@ LunaDialog {
         }
         Text {
             height: filter.height
+            Accessible.role: Accessible.StaticText
+            Accessible.name: text
+            Accessible.ignored: !visible
             width: pageMetrics.advanceWidth
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
@@ -204,6 +207,9 @@ LunaDialog {
         Text {
             anchors.centerIn: parent
             visible: !picker.matches.length
+            Accessible.role: Accessible.StaticText
+            Accessible.name: text
+            Accessible.ignored: !visible
             text: picker.strings.t("empty")
             textFormat: Text.PlainText
             color: "#505050"
@@ -212,6 +218,10 @@ LunaDialog {
         }
         Grid {
             id: apps
+            Accessible.role: Accessible.List
+            Accessible.name: picker.text
+            Accessible.onPreviousPageAction: picker.turn(-1)
+            Accessible.onNextPageAction: picker.turn(1)
             anchors.fill: parent
             anchors.margins: 3
             columns: picker.columns
@@ -234,11 +244,15 @@ LunaDialog {
                     color: mouse.containsPress ? "#bdd5fb" : checked ? "#d9e9ff" : mouse.containsMouse ? "#edf5ff" : "#ffffff"
                     border.color: current && filter.activeFocus ? "#316ac5" : checked ? "#7aa3e2" : "transparent"
                     Accessible.role: Accessible.CheckBox
+                    Accessible.id: "shortcut.app." + cell.modelData.id
                     Accessible.name: name.text
+                    Accessible.checkable: true
                     Accessible.checked: checked
                     Accessible.focused: current && apps.activeFocus
                     Accessible.onPressAction: choose()
+                    Accessible.onToggleAction: choose()
                     function choose() {
+                        if (!visible || !enabled) return
                         picker.select(picker.page * picker.pageSize + index)
                         picker.toggle(modelData)
                         apps.forceActiveFocus(Qt.MouseFocusReason)
@@ -260,6 +274,7 @@ LunaDialog {
                     }
                     Text {
                         id: name
+                        Accessible.ignored: true
                         anchors.top: icon.bottom
                         anchors.topMargin: Style.space(4)
                         width: parent.width - Style.space(8)
@@ -318,6 +333,8 @@ LunaDialog {
                     .arg(I18n.formatNumber(picker.removals.length))
                 : picker.strings.tn("shortcutCount", picker.available.length).arg(I18n.formatNumber(picker.checkedCount))
                     .arg(I18n.formatNumber(picker.available.length))
+            Accessible.role: picker.saveError ? Accessible.AlertMessage : Accessible.StaticText
+            Accessible.name: text
             textFormat: Text.PlainText
             font.family: Style.font.family
             font.pixelSize: Style.font.body

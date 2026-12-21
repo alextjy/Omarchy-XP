@@ -79,6 +79,8 @@ class TranslationTests(unittest.TestCase):
                 self.assertFalse(set(keys) - labels.keys(), (path.name, set(keys) - labels.keys()))
 
         labels = catalog(PLUGIN / "i18n", "en")
+        for key in ("link", "mail", "folder", "search", "translate", "upper", "lower", "join", "custom"):
+            self.assertIn("clip." + key, labels)
         for key in ("notes", "tasks", "clipboard", "files", "trash", "pin", "addTask", "conflict",
                     "newList", "newNote", "listTitle", "noteTitle", "error", "retry", "dropFiles", "dropClip"):
             self.assertIn("shelf." + key, labels)

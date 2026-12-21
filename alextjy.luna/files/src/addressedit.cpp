@@ -35,6 +35,7 @@ AddressEdit::AddressEdit() : overflow(new QToolButton(this)), ancestors(new QMen
     )");
     overflow->setText("«");
     overflow->setToolTip(tr("Parent folders"));
+    overflow->setAccessibleName(overflow->toolTip());
     overflow->setFocusPolicy(Qt::NoFocus);
     overflow->setMenu(ancestors);
     overflow->setPopupMode(QToolButton::InstantPopup);
@@ -56,6 +57,7 @@ void AddressEdit::setLocation(const QString &path) {
         button->setProperty("current", path == location);
         button->installEventFilter(this);
         button->setAccessibleName(name);
+        button->setAccessibleDescription(path);
         button->setToolTip(Qt::convertFromPlainText(path));
         button->setContextMenuPolicy(Qt::CustomContextMenu);
         connect(button, &QToolButton::clicked, this, [this, path] { emit navigate(path); });
@@ -152,7 +154,8 @@ void AddressEdit::resizeEvent(QResizeEvent *event) {
 
 void AddressEdit::focusInEvent(QFocusEvent *event) {
     QLineEdit::focusInEvent(event);
-    if (event->reason() == Qt::TabFocusReason || event->reason() == Qt::BacktabFocusReason)
+    if (event->reason() == Qt::TabFocusReason || event->reason() == Qt::BacktabFocusReason
+        || event->reason() == Qt::OtherFocusReason)
         editPath();
 }
 

@@ -82,7 +82,7 @@ XP 的每个内置功能和设置都需要对应的 CLI 与 MCP 调用。新增�
 | `WindowFeed.qml`、`PreviewWindows.js`、`capture/Feed.qml`、`capture/capture.cpp` | 按稳定标识发现窗口 → 协商会话 → 请求缓冲区 → 收帧 → 定时刷新。同一事件循环内合并多屏预览请求。尺寸变化换缓冲，无法捕获时回退图标，最后一个消费者退出时释放会话和挂起豁免。 |
 | `DesktopIcons.qml`、`DesktopLayout.js` | 空闲 → 按住图标、背景或右键 → 框选、拖动、放下或撤销。Esc 恢复选择和焦点。手动布局先保留已有格位，再安放新增项。小屏临时位移保留原位置。导入等候所有标识到齐或超时。 |
 | `DesktopFiles.qml`、`DesktopLocations.qml`、`desktop-files` | 监听收藏、桌面、回收站和剪贴板 → 合并刷新 → 发布。文件操作串行，缩略图按批次丢弃旧结果。区分复制、剪切、链接和虚拟快捷方式。 |
-| `ShelfSettings.qml`、`ShelfOptions.js`、`EdgeShelf.qml`、`ShelfPanel.qml` | 每屏边缘命中 → 等待或拖入即开 → 编辑、保持展开或移出收回。提前离开取消等待，主动关闭须移出后再触发。`frame.cpp` 按输入区域补发指针离开事件。桌面图标抓取和外部拖放共用投递入口。锁屏、总览和设置隐藏面板，收回完成且无待处理请求时释放内容。 |
+| `ShelfSettings.qml`、`ShelfOptions.js`、`EdgeShelf.qml`、`ShelfPanel.qml` | 每屏边缘命中 → 等待或拖入即开 → 编辑、保持展开或移出收回。提前离开取消等待，主动关闭须移出后再触发。AT-SPI 打开时自动收回延长到 15 秒，指针进入后恢复常规收回间隔。`frame.cpp` 按输入区域补发指针离开事件。桌面图标抓取和外部拖放共用投递入口。锁屏、总览和设置隐藏面板，收回完成且无待处理请求时释放内容。 |
 | `ShelfDocument.qml`、`ShelfTasks.qml`、`ShelfEntries.qml`、`ShelfRequest.qml`、`shelf.py` | 每次展开按存放目录和模块顺序恢复待处理的编辑与复制。连续输入合并写入，收起或切换文档时立即提交，回执只更新文件身份。目录锁串行化多屏写入，版本冲突保留两个副本，失败保留草稿。剪贴板复用 Omarchy 历史，收藏独立保存，文件交给 `desktop.cpp` 的 `shelf-copy`。 |
 | `ShortcutPicker.qml`、`AvatarPicker.qml`、`Avatar.qml` | 搜索、翻页、多选 → 计算增删 → 写入或保留草稿。移除快捷方式可撤销。头像在内置、浏览和预览间切换，解码、保存失败时保留原头像。 |
 | `StartMenu.qml`、`Cascade.qml`、`StartNavigation.js` | 打开根菜单后由 `searching` 和分支栈 `levels` 决定搜索、展开和返回。Esc 逐层收起、清空搜索或退出。提供者更新保留根行。键盘选择保持到指针实际移动。 |
@@ -120,13 +120,13 @@ XP 的每个内置功能和设置都需要对应的 CLI 与 MCP 调用。新增�
 | `luna cua --qt-keys auto/xp/off`、`cua_qt.py`、`qt_keys.cpp` | 在 `xp-key-check` 工作区以临时名单验证真实 Cua 后台按键顺序与前台状态。保存驱动、合成器、辅助程序和 Qt 库的身份，变化后重测。窗口事件合并后在安装锁内复查。仅安装记录摘要匹配的文件管理器允许同时链接可选的 WebEngine。 |
 | `cua_apps.py`、`lifecycle.py` | 只维护应用名单中带本次标记的路径。原内容与待写路径先记入安装目录，原子替换后提交，保留用户编辑和删项。主题切换、升级、回滚、关闭输入与卸载撤销受管行。事务完成后按偏好复查，避免同步钩子重复获取安装锁。 |
 | `luna_installer/cua_plugin.py`、用户钩子 `zz-omarchy-xp-cua` | `post-update`、`post-boot` 和 `theme-set` 仅在 XP 启用时按首次安装记录补回丢失的 Lua 文件，保留用户编辑。更新后修复还要核对运行进程及其映射库，兼容时重载并复核本会话授权的 v3 输入。自动模式在更新后按需预编译。登录和切回 XP 时先尝试发行版加载器，缺少可用模块时以 SHA-256 校验的官方源码构建。缓存按软件包版本、Hyprland 可执行文件、版本头和源码区分。运行中的程序或库已被替换时推迟到新会话加载。保留先前构建和自动恢复偏好供失败后重试。卸载按安装记录撤销钩子，清理私有缓存。 |
-| `luna computer-use --print-config`、`--status`、`computer_use.py` | 按显式路径、mise 稳定入口、PATH 发现两端。状态报告分开显示清单版本、Live 支持和 v3 输入就绪状态。客户端直连官方程序。Cua 子进程启用 GTK、Qt 无障碍。Linux 端使用原生 Hyprland 后台选项和访客浏览器的 DevTools 路径。自动发现缺一端时报告原因并保留可用配置。 |
+| `luna computer-use --print-config`、`--status`、`computer_use.py` | 按显式路径、mise 稳定入口、PATH 发现两端。状态报告分开显示清单版本、Live 支持和 v3 输入就绪状态。客户端直连官方程序。Cua 子进程启用 GTK、Qt 无障碍。Linux 端使用原生 Hyprland 后台选项和访客浏览器的 DevTools 路径。查询状态时用同一环境运行其只读 `doctor`。`linux_pointer_routes` 列出绝对指针或同时支持指针和屏幕流的门户，探测失败返回 `null`。自动发现缺一端时报告原因并保留可用配置。 |
 | `--windows --cua-live` | 将 Cua 屏幕窗口列表按 PID 和窗口 ID 与 Hyprland 快照匹配，给出 `cua_live_candidate`。Qt 名单状态匹配时用 `xp_qt_listed` 标记对应进程。 |
 | `--print-config --cua-live` | 同一份驱动清单生成独立工具 `cua` 和分组工具 `cua-live`，显式请求的能力缺失则拒绝输出。已有浏览器授权仅按需传给 `cua`。Live 按可见 PID 选取窗口，单次 `view` 绑定动作，窗口变化或步骤中断后复核结果，`stop` 释放观察。会话、预览和动作由 Cua 管理。 |
-| `--app`、`--terminal`、`--browser` 和 `luna.lua` | 普通应用首窗用 Hyprland 启动规则，专用 Ghostty 和浏览器用独立应用 ID，默认静默放入 `xp-agent`。`--on-screen --app` 仅请求首窗浮动、禁止初始聚焦。每个终端拥有私有 tmux 套接字，退出时保留存活服务。访客浏览器独占运行目录和随机回环端口，进程结束后校验目录身份再清理。 |
+| `--app`、`--terminal`、`--browser` 和 `luna.lua` | 普通应用首窗用 Hyprland 启动规则，专用 Ghostty 和浏览器用独立应用 ID，默认静默放入 `xp-agent`。`--on-screen --app` 仅请求首窗浮动、禁止初始聚焦。每个终端拥有私有 tmux 套接字，退出时保留存活服务。访客浏览器独占运行目录和随机回环端口，进程结束后校验目录身份再清理。XP 安装、恢复和系统设置共用 `theme_environment`。有访客会话时仅为这次切换临时调整浏览器的策略刷新命令，按两套配置的活动套接字投递，退出后清理。Omarchy 负责写入浏览器策略。 |
 | `computer_windows.py` | 读取活动窗口、各显示器的逻辑工作区与指针。`on_active_workspace` 对比窗口工作区与所属显示器当前工作区，Live 的 `apps` 确认可见性。按 Hyprland 地址和 PID 唯一定位，校验浮动状态和边界，在合成器回调再次验证目标和焦点。执行单次移动或调整尺寸后限时回读。 |
 | `skills/omarchy-xp`、`skills/omarchy-xp-computer-use`、`install --agent-skill` | 技能随主题发布。可选的 `~/.agents/skills` 注册目录纳入同一安装事务，后续更新沿用受管根目录，冲突、升级失败、回滚和卸载均走原有安装记录。 |
-| `luna cua` 受监管入口 | 可选的子进程复用同一驱动探测。转发输入前检查 Shell 和合成器，空闲或阻塞时每秒复查主题与合成器锁。会话失效、切出、卸载或断连时结束本次进程，重连重新探测。 |
+| `luna cua` 受监管入口 | 可选的子进程复用同一驱动探测。转发输入前检查 Shell 和合成器，空闲或阻塞时每秒复查主题与合成器锁。会话失效、切出、卸载或断连时结束本次进程，重连重新探测。登录和切回 XP 恢复输入与 Qt 名单时，Shell IPC 暂时无响应可等待 8 秒，每次检查主题和合成器。任一端锁定即停止。 |
 
 ## 窗口管理
 

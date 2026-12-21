@@ -120,9 +120,11 @@ class Desktop:
         return any(item["id"] == self.lock.name and item.get("enabled") for item in plugins)
 
     def set_theme(self, name):
+        from .computer_use import theme_environment
+
         same = self.current_theme() == name and self.wallpaper.exists()
-        run("omarchy", "theme", "set", name, OMARCHY_THEME_WAIT="1", LUNA_THEME_TRANSACTION="1",
-            OMARCHY_THEME_SKIP_BACKGROUND="1" if same else "0")
+        with theme_environment(os.environ) as options:
+            run("omarchy", "theme", "set", name, **options, OMARCHY_THEME_SKIP_BACKGROUND="1" if same else "0")
         if self.current_theme() != name:
             raise RuntimeError(tr("Omarchy could not activate {0}", name))
 

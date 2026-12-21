@@ -7,6 +7,7 @@ import subprocess
 import time
 
 from .common import ControlError, decode, require, run
+from ..computer_use import theme_environment
 
 
 @dataclass(frozen=True)
@@ -61,7 +62,8 @@ def omarchy(context, *args, predicate=False):
         require(result.returncode in (0, 1) and not result.stderr.strip() and not result.stdout.strip(), "version")
         return result.returncode == 0
     if args[:2] == ("theme", "set"):
-        return run(["omarchy", *args], env=dict(context.env, OMARCHY_THEME_WAIT="1", LUNA_THEME_TRANSACTION="1"), seconds=120)
+        with theme_environment(context.env) as options:
+            return run(["omarchy", *args], env=dict(context.env, **options), seconds=120)
     return run(["omarchy", *args], env=context.env, seconds=20)
 
 

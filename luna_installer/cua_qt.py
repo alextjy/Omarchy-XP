@@ -170,13 +170,13 @@ def current_proof(state, signature):
         return False
 
 
-def refresh(desktop, journal, info, env, apps, *, windows=False):
-    cua.check_desktop(desktop, env, check_shell=True)
+def refresh(desktop, journal, info, env, apps, *, event=None):
+    cua.check_desktop(desktop, env, check_shell=True, event=event)
     signature = environment(desktop, env, apps)
     if not current_proof(apps.state, signature):
         # A failed probe may itself have generated a window event. Retry on a
         # later event or an explicit request, without creating a probe loop.
-        if windows and time.time() < apps.state.get("retry_after", 0):
+        if event == "qt-windows" and time.time() < apps.state.get("retry_after", 0):
             return
         apps.suspend()
         helper = desktop.state / "luna-files/luna-qt-keys"
@@ -234,7 +234,7 @@ def configure(desktop, *, mode=None, driver=None, event=None):
             if driver and "/" in driver:
                 driver = str(Path(driver).absolute())
             apps.enable(mode, driver)
-        refresh(desktop, journal, info, env, apps, windows=event == "qt-windows")
+        refresh(desktop, journal, info, env, apps, event=event)
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError, KeyboardInterrupt):
         if apps.state:
             apps.state.update(proof=None, retry_after=time.time() + 5)

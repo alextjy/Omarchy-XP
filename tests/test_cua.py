@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import select
+import shutil
 import socket
 import subprocess
 import tempfile
@@ -13,6 +14,7 @@ from luna_installer import copy_file, digest
 from luna_installer.desktop import Desktop
 from luna_installer.journal import Journal
 from luna_installer.cua import input_ready, set_input
+from luna_installer.computer_use import theme_environment
 from luna_installer import cua_plugin
 
 
@@ -115,6 +117,7 @@ exec cat""")
         self.assertFalse(status["cua_input_v3"])
         self.assertIsNone(status["cua_version"])
         self.assertFalse(status["cua_live_supported"])
+        self.assertIsNone(status["linux_pointer_routes"])
         for option in (["--linux", "/missing"], ["--driver", "/missing"], ["--grant-existing-profile"],
                        ["--cua-live"]):
             self.assertNotEqual(self.computer_use("--print-config", *option).returncode, 0)
@@ -124,6 +127,66 @@ exec cat""")
         self.lock.write_text('{"locked":false}')
         self.theme.write_text("nord")
         self.assertNotEqual(self.computer_use("--print-config").returncode, 0)
+
+    def test_pointer_routes_require_absolute_input_or_a_pointer_portal_with_streams(self):
+        report = {"capabilities": {"input": ["wtype", "portal", "ydotool"]},
+                  "portals": {"remote_desktop": {"ok": False}, "screencast": {"ok": True}}}
+
+        def routes():
+            self.script("computer-use-linux", f"""test "$1" = doctor
+test "$COMPUTER_USE_LINUX_HYPRLAND_BACKGROUND" = 1
+echo '{json.dumps(report)}'""")
+            return json.loads(self.computer_use("--status").stdout)["linux_pointer_routes"]
+
+        self.assertEqual(routes(), [])
+        report["portals"]["remote_desktop"]["ok"] = True
+        self.assertEqual(routes(), ["portal"])
+        report["capabilities"]["input"].append("abs_pointer")
+        self.assertEqual(routes(), ["abs_pointer", "portal"])
+        report["portals"]["screencast"]["ok"] = False
+        self.assertEqual(routes(), ["abs_pointer"])
+
+    def test_retint_refreshes_only_running_browser_profiles(self):
+        self.script("brave", 'echo "$@"')
+        guest = self.home / "omarchy-xp-browser"
+        guest.mkdir()
+        # Let the real /proc lookup distinguish the browser from its launcher.
+        binary = guest / "brave"
+        shutil.copy("/usr/bin/sleep", binary)
+        browser = subprocess.Popen([binary, "30"])
+        self.addCleanup(browser.wait)
+        self.addCleanup(browser.terminate)
+        regular = self.home / "BraveSoftware/Brave-Browser"
+        regular.mkdir(parents=True)
+        refresh = ["--refresh-platform-policy", "--no-startup-window"]
+        env = dict(self.env, XDG_CONFIG_HOME=str(self.home))
+        with socket.socket(socket.AF_UNIX) as active, socket.socket(socket.AF_UNIX) as other:
+            active.bind(str(guest / "SingletonSocket"))
+            lock = guest / "SingletonLock"
+            lock.symlink_to("invalid")
+            with theme_environment(env) as options:
+                self.assertNotIn("PATH", options)
+            lock.unlink()
+            lock.symlink_to(f"{socket.gethostname()}-{browser.pid}")
+            with theme_environment(env) as options:
+                child = dict(env, **options)
+                launcher = Path(options["PATH"].split(os.pathsep)[0]) / "brave"
+                self.assertTrue(launcher.is_file())
+
+                def launch(*args):
+                    return subprocess.check_output(["brave", *args], env=child, text=True).strip()
+
+                self.assertIn("--user-data-dir=" + str(guest), launch(*refresh))
+                self.assertEqual(launch("about:blank"), "about:blank")
+                other.bind(str(regular / "SingletonSocket"))
+                both = launch(*refresh).splitlines()
+                self.assertIn("--user-data-dir=" + str(guest), both[0])
+                self.assertEqual(both[1], " ".join(refresh))
+                (guest / "SingletonSocket").unlink()
+                self.assertEqual(launch(*refresh), " ".join(refresh))
+            self.assertFalse(launcher.exists())
+        with theme_environment(env) as options:
+            self.assertNotIn("PATH", options)
 
     def test_launchers_preserve_existing_sessions_and_cleanup_own_resources(self):
         self.script("tmux", "exit 1")
@@ -413,7 +476,13 @@ fi""")
         self.assertNotEqual(restore(FAIL_ON="1").returncode, 0)
         self.assertEqual(json.loads(self.preference.read_text()), "auto:one")
         self.assertFalse(json.loads(self.status.read_text())["configured"])
+        self.script("omarchy-shell", """if [ ! -e "$HOME/starting" ]; then
+    touch "$HOME/starting"
+    exit 1
+fi
+echo false""")
         self.assertEqual(restore("theme-set").returncode, 0)
+        self.assertTrue((self.home / "starting").exists())
         self.assertEqual(json.loads(self.preference.read_text()), "auto:two")
         self.assertTrue(input_ready(json.loads(self.status.read_text())))
         self.status.write_bytes((self.home / "false").read_bytes())

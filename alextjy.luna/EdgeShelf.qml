@@ -22,6 +22,7 @@ PanelWindow {
     property bool pinned: false
     property bool engaged: false
     property bool keyboard: false
+    property bool openedByAction: false
     property bool awaitExit: false
     property bool desktopTarget: false
     property string target: ""
@@ -67,6 +68,7 @@ PanelWindow {
     function dismiss() {
         awaitExit = edgeHover.hovered
         opened = false
+        openedByAction = false
         pinned = false
         keyboard = false
         engaged = false
@@ -113,6 +115,7 @@ PanelWindow {
     }
 
     onVisibleChanged: if (!visible) dismiss()
+    onInsideChanged: if (inside) openedByAction = false
     onEdgeChanged: dismiss()
     Timer { id: prime; interval: 100 }
     Timer {
@@ -123,7 +126,9 @@ PanelWindow {
                                                   : edgeHover.point.position.x + trigger.x)
     }
     Timer {
-        interval: 320
+        // A screen reader can open the shelf without moving the pointer or
+        // getting keyboard focus. Allow time to read and act on the new tree.
+        interval: window.openedByAction ? 15000 : 320
         running: window.opened && !window.inside && !window.pinned && !press.active
             && !(window.engaged && (prime.running || surface.Window.active) && (window.keyboard || window.panel?.editing))
         onTriggered: window.dismiss()
@@ -133,7 +138,11 @@ PanelWindow {
         Accessible.role: Accessible.Button
         Accessible.name: window.strings.t("shelfTab")
         Accessible.ignored: !window.visible || window.opened
-        Accessible.onPressAction: if (window.visible && !window.opened) window.toggle()
+        Accessible.onPressAction: {
+            if (!window.visible || window.opened) return
+            window.toggle()
+            window.openedByAction = window.opened && !window.inside
+        }
         z: 2
         width: window.vertical ? 2 : parent.width - 2 * window.corner
         height: window.vertical ? parent.height - 2 * window.corner : 2

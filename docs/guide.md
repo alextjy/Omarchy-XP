@@ -518,13 +518,17 @@ omarchy-xp computer-use --print-config
 
 Cua 的 `launch_app` 可用 `{"name":"omarchy-xp","additional_arguments":["computer-use","--terminal","report7"]}` 发起上述启动操作。短命令交给 Hyprland 后，Cua 可能返回 `launch_handoff_timeout`。先复查窗口，避免重复操作。在 Hyprland 上让 Cua 处理后台指针。Linux 端的 `background.retry_to_continue` 在一次连接中可能只提示一次，后续无路由请求可能转到前台。严格后台任务遇到提示时停止使用有回退风险的投递方式。
 
-**浏览器授权。** 调试端口在访客窗口运行期间可由本机程序访问。Cua 0.82.1 也可能要求先授权才能连接 XP 启动的 Brave 访客窗口。明确授权后用 `omarchy-xp computer-use --print-config --grant-existing-profile`。这项原生授权覆盖该 Cua 运行时可附加的已有浏览器配置，包括个人配置。连接后按提示调用 `browser_prepare`，重新绑定窗口再获取标签页。
+**临时网页任务。** 只用 Cua 且允许前台开窗时，可在有受支持的系统浏览器（如 Arch 的 Chromium）的桌面调用 `browser_prepare`，参数为 `{"session":"web","allow_launch":true,"profile":{"mode":"isolated_new"}}`。用 `prepared_pid` 找到窗口，在同一会话依次调用 `get_browser_state`、`browser_navigate` 和页面操作。完成后调用 `end_session` 释放临时浏览器。Cua 0.82.1 即使指定后台投递，新窗口也可能获得焦点。需要保持前台或只用 Linux 端时，按上表启动 XP 访客窗口。XP 切换主题时向正在运行的访客浏览器刷新 Omarchy 策略。
+
+**浏览器授权。** 调试端口在访客窗口运行期间可由本机程序访问。Cua 0.82.1 也可能要求先授权才能连接 XP 启动的 Brave 访客窗口。明确授权后用 `omarchy-xp computer-use --print-config --grant-existing-profile`。这项原生授权覆盖该 Cua 运行时可附加的已有浏览器配置，包括个人配置。给 `browser_prepare` 传同一 `pid`、`window_id`、`session` 和 `"strategy":{"kind":"existing_profile"}`。重新绑定并确认窗口精确匹配、允许写入，再获取标签页。
+
+用 `omarchy-xp computer-use --status` 查看 `linux_pointer_routes`。`abs_pointer` 表示 Linux 端检测到可用的绝对指针设备，`portal` 需要用户授权 RemoteDesktop 和屏幕共享。`[]` 时用 AT-SPI 语义动作，`null` 时检查原版 `doctor`。Hyprland 上坐标点击会移动桌面指针。按 `screenshot` 的 `coordinate_width` 和 `coordinate_height` 换算原图坐标，先核对操作后的画面或控件状态，再发送下一步。
 
 ### 任务栏与桌面图层
 
 在 Hyprland 上用 `hyprctl -j layers` 找到目标显示器的 `omarchy-bar`，用该层 PID 调用 computer-use-linux 的 `get_app_state`。大树用同一 `snapshot_id` 调用 `get_tree_page`，按名称、角色、`showing` 状态和父级定位。调用 `perform_action` 时只传当前 `snapshot_id`、`element_index` 和控件列出的 `action`，避免按 PID 聚焦图层。开始按钮用 `Toggle`，菜单项和设置页签用 `Press`，托盘图标用 `Toggle` 打开菜单。滑块支持 `Increase`、`Decrease` 和 `set_value`。弹出、翻页和写入后重新读树核实结果。
 
-设置窗口有焦点时，Cua 可用 `Ctrl+Tab` 逐页切换。罗技完整视图收起侧栏时，按「快捷设置」可重新显示页签。
+Cua 0.82.1 操作桌面图层时用 `get_desktop_state` 取得主屏幕截图。前台 `click` 指定 `"target":{"kind":"desktop","display_id":"primary"}`，右键加 `button: "right"`，双击加 `count: 2`。回执可能早于画面更新，重新取图核对结果，避免重复操作。设置窗口有焦点时，Cua 可用 `Ctrl+Tab` 逐页切换。罗技完整视图收起侧栏时，按「快捷设置」可重新显示页签。
 
 ### Qt Widgets 后台按键
 
@@ -551,7 +555,7 @@ XP 在 `$XDG_CONFIG_HOME/cua-driver/hyprland-apps.txt`（默认 `~/.config/cua-d
 在 Hyprland 上，Cua 可以独立处理跨工作区点击、支持无障碍编辑的中文表单和已授权的浏览器页面。以下场景仍需按目标选用工具。
 
 - **Qt 6** 在 `get_window_state` 中指定 `tree_format: "elements"`，用 `element_token` 和 `set_value` 替换文本。复选框操作后省略 `since` 重读 `selected`。优先用 Cua 的后台 `press_key` 或 `hotkey`。遇到 `client_drops_background_keys` 时，先找语义动作，仍需按键时可用 Linux 端的 `press_key`，Hyprland 通道要求 US 键位。
-- **Ghostty** 可接收 Cua 的后台 ASCII 文本和 Enter。需要输入中文，或按 TTY、终端进程、工作目录区分多个会话时，用 Linux 端定位并核对 tmux 投递结果。
+- **Ghostty** 在 Cua 0.82.1 的 Hyprland 后台文本通道上每次最多接收 4096 个 ASCII 字节。只用 Cua 输入中文时，在本任务通过 `--terminal` 创建的 tmux 中定向发送 `Ctrl+B`、`Shift+;`，截图确认命令提示符。把单行可打印文本转成 UTF-8 十六进制字节，例如用 `send-keys -H e4 b8 ad e6 96 87` 写入“中文”。发送一次 Enter 提交给 tmux，核对终端输入行，需要执行时再单独发送 Enter。用 Linux 端时可直接按窗口或 TTY 输入中文，核对 tmux 投递结果。
 - **Brave** 的中文输入可用 Cua `browser_type`，通过 `value_readback` 核对字段。页面要收到方向键事件时，用 Linux 端的 `press_key` 指定 `browser_tab`，核对 `devtools-tab` 和页面变化。
 
 XP 只在用户目录记录本次安装和可选技能。升级继承注册，卸载撤销受管副本，已有同名目录或后续修改会得到保护。切离 XP 会停用专属启动规则。独立应用和原版 MCP 的连接由使用者管理。Omarchy 更新和新登录会按安装记录补回缺失的启动规则，输入插件的兼容性检查见下文。新内核或桌面升级后可用 `--status`、Cua 的 `health_report` 和 Linux 端的 `doctor` 复核实际能力。

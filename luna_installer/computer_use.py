@@ -1,5 +1,6 @@
 """Desktop-side facilities shared by two independent native MCP servers."""
 import argparse
+from contextlib import contextmanager
 import errno
 import json
 import os
@@ -10,6 +11,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 from urllib.parse import urlsplit
 
 from . import cua, cua_qt, tr
@@ -61,12 +63,99 @@ def executable(explicit, name, *packages):
     return shutil.which(name)
 
 
+BROWSER_PROFILES = {
+    "brave": "BraveSoftware/Brave-Browser",
+    "chromium": "chromium",
+    "google-chrome-stable": "google-chrome",
+}
+
+
 def browser_profile(env):
     return Path(env["XDG_RUNTIME_DIR"]) / "omarchy-xp-browser"
 
 
 def browser_executable():
-    return shutil.which("brave") or shutil.which("chromium") or shutil.which("google-chrome-stable")
+    for name in BROWSER_PROFILES:
+        if executable := shutil.which(name):
+            return executable
+    return None
+
+
+def guest_browser_name(profile):
+    # Chromium's singleton lock points to <hostname>-<pid>. The running
+    # browser can predate an XP upgrade or a change in browser preference.
+    if profile.is_symlink() or not (profile / "SingletonSocket").is_socket():
+        return None
+    try:
+        host, _, pid = str((profile / "SingletonLock").readlink()).rpartition("-")
+        if host != socket.gethostname() or not pid.isdecimal():
+            return None
+        name = Path(f"/proc/{pid}/exe").readlink().name
+    except OSError:
+        return None
+    if name == "chrome":
+        return "google-chrome-stable"
+    return name if name in BROWSER_PROFILES else None
+
+
+@contextmanager
+def theme_environment(env):
+    """Keep Omarchy's browser policy refresh in the running guest profile."""
+    options = {"OMARCHY_THEME_WAIT": "1", "LUNA_THEME_TRANSACTION": "1"}
+    runtime = env.get("XDG_RUNTIME_DIR")
+    profile = browser_profile(env) if runtime else None
+    name = guest_browser_name(profile) if profile else None
+    executable = shutil.which(name, path=env.get("PATH")) if name else None
+    if not executable:
+        yield options
+        return
+
+    # Omarchy detects running browsers by process name. A guest alone would
+    # otherwise start the default profile and wait for its keyring prompt.
+    # Scope the profile flags to this command. Refresh both instances when
+    # a regular window is open as well, without redirecting other launches.
+    config = env.get("CHROME_CONFIG_HOME") or env.get("XDG_CONFIG_HOME") or Path(env["HOME"]) / ".config"
+    default = Path(env.get("CHROME_USER_DATA_DIR") or Path(config) / BROWSER_PROFILES[name])
+    with tempfile.TemporaryDirectory(dir=runtime, prefix="xp-retint-") as folder:
+        launcher = Path(folder) / name
+        launcher.write_text(f"""#!/bin/sh
+browser={shlex.quote(str(Path(executable).absolute()))}
+guest={shlex.quote(str(profile))}
+regular={shlex.quote(str(default))}
+if [ "$#" != 2 ] || [ "$1" != --refresh-platform-policy ] || [ "$2" != --no-startup-window ]; then
+    exec "$browser" "$@"
+fi
+if [ -S "$guest/SingletonSocket" ]; then
+    XDG_CONFIG_HOME="$guest/config" XDG_CACHE_HOME="$guest/cache" \\
+        timeout -k 1 5 "$browser" --user-data-dir="$guest" --password-store=basic "$@"
+fi
+if [ -S "$regular/SingletonSocket" ]; then
+    exec timeout -k 1 5 "$browser" "$@"
+fi
+""")
+        launcher.chmod(0o700)
+        yield dict(options, PATH=folder + os.pathsep + env.get("PATH", os.defpath))
+
+
+def linux_pointer_routes(server, env):
+    """Report advertised absolute pointer routes without requesting portal access."""
+    if not server:
+        return None
+    report = cua.query({**env, **server["env"]}, server["command"], "doctor")
+    if not isinstance(report, dict):
+        return None
+    capabilities = report.get("capabilities")
+    inputs = capabilities.get("input") if isinstance(capabilities, dict) else None
+    if not isinstance(inputs, list):
+        return None
+    routes = ["abs_pointer"] if "abs_pointer" in inputs else []
+    # A keyboard-only portal also appears as "portal" in capabilities.input.
+    portals = report.get("portals")
+    if "portal" in inputs and isinstance(portals, dict) and all(
+            isinstance(portals.get(key), dict) and portals[key].get("ok") is True
+            for key in ("remote_desktop", "screencast")):
+        routes.append("portal")
+    return routes
 
 
 def connections(args, env):
@@ -239,6 +328,7 @@ def run_computer_use(desktop, args):
                 "cua_live_supported": driver is not None and driver.live_supported,
                 "cua_input_v3": cua.input_ready(cua.plugin_status(env)),
                 "cua_qt_keys": cua_qt.status(desktop, env, driver=driver),
+                "linux_pointer_routes": linux_pointer_routes(servers.get("computer-use-linux"), env),
                 "grim": shutil.which("grim"),
                 "terminal": all(shutil.which(tool) for tool in ("ghostty", "tmux")),
                 "browser": browser_executable(),

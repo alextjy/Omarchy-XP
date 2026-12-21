@@ -83,6 +83,9 @@ def exercise(language):
     Path.home().joinpath(".config/omarchy/language").write_text(language + "\n")
     if language == "en":
         press(Atspi.Role.PUSH_BUTTON, labels["shelfTab"])
+        find(Atspi.Role.PANEL, labels["shelfTab"])
+        # Read the panel after the pointer-only dismissal deadline.
+        time.sleep(.7)
         press(Atspi.Role.PUSH_BUTTON, labels["close"])
         find(Atspi.Role.PUSH_BUTTON, labels["shelfTab"])
     press(Atspi.Role.PUSH_BUTTON, labels["start"], "Toggle")

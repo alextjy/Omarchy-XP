@@ -1385,10 +1385,18 @@ LunaDialog {
         }
     }
     LunaCheck {
+        id: shortcutCheck
         visible: logiControls.visible && !!logiDesktop.item?.ready
         anchors.left: logiControls.right
         anchors.leftMargin: logiControls.width > 0 ? Style.space(10) : 0
         anchors.verticalCenter: closeButton.verticalCenter
+        // Measure the full text independently of the elided label's layout.
+        TextMetrics {
+            id: shortcutLabel
+            font: shortcutCheck.contentItem.font
+            text: shortcutCheck.text
+        }
+        implicitWidth: indicator.width + spacing + Math.ceil(shortcutLabel.advanceWidth)
         width: Math.min(implicitWidth, Math.max(0, closeButton.x - x - Style.space(8)))
         text: dialog.strings.t("logi.sendShortcuts")
         checked: logiDesktop.item?.sendShortcuts ?? false

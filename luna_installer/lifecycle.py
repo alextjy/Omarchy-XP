@@ -27,7 +27,7 @@ def resume_input(desktop, installed):
         from . import cua, cua_qt
         cua.set_input(desktop, None, "theme-set")
         if qt:
-            cua_qt.configure(desktop)
+            cua_qt.configure(desktop, event="theme-set")
     except (RuntimeError, ValueError, OSError, subprocess.SubprocessError) as error:
         print(error, file=sys.stderr)
 

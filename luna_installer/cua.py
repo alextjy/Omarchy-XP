@@ -61,21 +61,22 @@ def session_environment():
     return env
 
 
-def check_desktop(desktop, env, *, check_shell, starting=False):
-    if not desktop.toggle.is_file() or desktop.current_theme() != desktop.theme.name:
-        raise RuntimeError(tr("Activate Omarchy XP before connecting Cua."))
-    if check_shell:
-        # The post-boot hook can run before Quickshell has published its IPC.
-        deadline = time.monotonic() + (8 if starting else 0)
-        locked = query(env, "omarchy-shell", "lock", "isLocked")
-        while locked is None and time.monotonic() < deadline:
-            time.sleep(0.25)
-            locked = query(env, "omarchy-shell", "lock", "isLocked")
-        if locked is not False:
+def check_desktop(desktop, env, *, check_shell, event=None):
+    # The shell may still be publishing IPC at login or after a relaunch
+    # during a theme change. Only a restoration hook can wait for it.
+    deadline = time.monotonic() + (8 if event in ("post-boot", "theme-set") else 0)
+    while True:
+        if not desktop.toggle.is_file() or desktop.current_theme() != desktop.theme.name:
+            raise RuntimeError(tr("Activate Omarchy XP before connecting Cua."))
+        locked = query(env, "omarchy-shell", "lock", "isLocked") if check_shell else False
+        state = query(env, "hyprctl", "-j", "locked")
+        if not isinstance(state, dict) or state.get("locked") is not False:
             raise RuntimeError(tr("Run Luna from an unlocked Omarchy session."))
-    state = query(env, "hyprctl", "-j", "locked")
-    if not isinstance(state, dict) or state.get("locked") is not False:
-        raise RuntimeError(tr("Run Luna from an unlocked Omarchy session."))
+        if locked is False:
+            return
+        if locked is not None or time.monotonic() >= deadline:
+            raise RuntimeError(tr("Run Luna from an unlocked Omarchy session."))
+        time.sleep(0.25)
 
 
 def client_entry(executable, command, env):
@@ -367,7 +368,7 @@ def set_input(desktop, mode, event=None):
             return
         if restored:
             env = session_environment()
-            check_desktop(desktop, env, check_shell=True, starting=event == "post-boot")
+            check_desktop(desktop, env, check_shell=True, event=event)
             run_reload(env)
         if not automatic:
             return
@@ -382,7 +383,7 @@ def set_input(desktop, mode, event=None):
         elif saved is not None:
             disable_input(desktop, env, preference)
         return
-    check_desktop(desktop, env, check_shell=True, starting=event == "post-boot")
+    check_desktop(desktop, env, check_shell=True, event=event)
     status = plugin_status(env)
     if mode == "auto" and not status:
         try:

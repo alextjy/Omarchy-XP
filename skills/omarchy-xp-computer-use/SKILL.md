@@ -75,7 +75,9 @@ description: "Operate desktop apps on Omarchy XP / Hyprland with Cua Driver and 
 
 设置窗口有焦点时，Cua 可用 `Ctrl+Tab` 逐页切换。罗技完整视图收起侧栏时，按「快捷设置」可重新显示页签。
 
-用户授权前台操作开始菜单、任务栏等桌面图层时，用 Cua `get_desktop_state` 核对主屏幕，再用 `{"target":{"kind":"desktop","display_id":"primary"},"delivery_mode":"foreground"}` 加上动作参数。弹窗出现或焦点改变后刷新截图。严格后台任务只使用支持定向投递的窗口或应用接口。
+用 `omarchy-xp computer-use --status` 查看 `linux_pointer_routes`。`abs_pointer` 表示 Linux 端检测到可用的绝对指针设备，`portal` 需要用户授权 RemoteDesktop 和屏幕共享。`[]` 时用 AT-SPI 语义动作，`null` 时检查原版 `doctor`。Hyprland 上坐标点击会移动桌面指针。按 `screenshot` 的 `coordinate_width` 和 `coordinate_height` 换算原图坐标，先核对操作后的画面或控件状态，再发送下一步。
+
+用户授权前台操作开始菜单、任务栏等桌面图层时，用 Cua `get_desktop_state` 核对主屏幕，再用 `{"target":{"kind":"desktop","display_id":"primary"},"delivery_mode":"foreground"}` 加上动作参数。0.82.1 的桌面右键用 `click` 加 `button: "right"`，双击加 `count: 2`。按这次截图的尺寸定位。画面可能晚于动作回执，先重新取图等到界面更新，避免重复点击。严格后台任务只使用支持定向投递的窗口或应用接口。
 
 **保护前台。** Hyprland 上后台指针交给 Cua。Linux 的 `background.retry_to_continue` 是每个服务会话一次的提示，此后任何缺少后台通道的请求都可能直接走前台。严格后台任务遇到该提示后，停止在此连接上使用可能回退的输入工具，优先用语义动作或已确认的 Cua 后台通道，必要时等客户端重连。遇到 `background.used: false`、`background_unavailable`、部分发送、超时或意外焦点变化时先读回实际状态，仅补做已确认缺失的部分。前台激活、共享剪贴板需要任务授权。密码、支付、发送、删除等动作遵循用户给定范围，结果不明时先核实。
 
@@ -99,19 +101,22 @@ Cua `launch_app` 传 `name: "omarchy-xp"` 和分开的 `additional_arguments`。
 
 用本次任务独有的短名称，可追加 `"--cwd"` 与绝对目录。找标题 `XP · report7`。换行可能直接执行命令。先读回输入文本，确需执行才单独调用 `press_key` 发送 Enter。结束时只退出本任务启动且工作已完成的 Shell。
 
-- 目标窗口明确、能核对输入且仅需 ASCII 时，可用 Cua `type_text` 和 `press_key`，两次都传相同的 `pid`、`window_id` 和 `delivery_mode: "background"`。0.81.1 的 Hyprland 原始文本通道限每次 4096 个 ASCII 字节。后台粘贴可能只留下控制字符。
+- 目标窗口明确、能核对输入且仅需 ASCII 时，可用 Cua `type_text` 和 `press_key`，两次都传相同的 `pid`、`window_id` 和 `delivery_mode: "background"`。0.82.1 的 Hyprland 原始文本通道限每次 4096 个 ASCII 字节。后台粘贴可能只留下控制字符。
+- 只用 Cua 输入中文时，限本任务通过 `--terminal` 新建的独立 tmux。确认终端在等待输入，按上述方式定向发送 `hotkey` 的 `["ctrl","b"]`，再用 `press_key` 发送 `{"key":"semicolon","modifiers":["shift"]}`。截图确认 tmux 命令提示符后，把单行可打印文本编码成空格分隔的 UTF-8 十六进制字节，用 `type_text` 输入 `send-keys -H e4 b8 ad e6 96 87`（示例为“中文”），单次连同前缀不超过 4096 字节。发送一次 Return 让 tmux 写入，截图核对终端输入行。执行命令需另行确认任务允许，再单独发送 Return。
 - 中文或需要区分终端会话时，核对 Linux `terminal.tty`、`terminal.active_process` 中的 tmux 客户端、工作目录和匹配置信度。用该窗口的 `window_id` 或核实过的 `tty` 调用 `type_text`。检查 `background.route` 为 `terminal`、消息指明 tmux。发送 Enter 时沿用同一目标，两次都传 `delivery: "background"`。现有终端也能按 `terminal_pid`、`terminal_command`、`terminal_cwd` 定位，多重匹配时重新选定 TTY。
 
 ### 浏览器
 
-用户需要独立临时浏览器且允许本机调试端口时使用以下参数，将网址替换为目标 HTTP(S) 地址。
+仅用 Cua 处理新网页且允许前台开窗时，首选 `browser_prepare({"session":"web","allow_launch":true,"profile":{"mode":"isolated_new"}})`。用返回的 `prepared_pid` 在 `list_windows` 找到该窗口，绑定后用 `browser_navigate` 打开网址，刷新快照。完成后在同一连接调用 `end_session({"session":"web"})`。此路径要求驱动识别系统安装的浏览器，已验证 Arch 的 Chromium。遇到 `browser_route_unavailable` 时检查发行包位置。0.82.1 即使指定 `delivery_mode: "background"`，新窗口也可能获得焦点。严格后台任务使用下方的 XP 访客窗口，先核实所需授权。
+
+Linux 端独立操作或需要 XP 访客窗口时，使用 `omarchy-xp computer-use --browser URL`。允许本机调试端口时也可从 Cua 通过以下参数启动，将网址替换为目标 HTTP(S) 地址。
 
 ```json
 {"name":"omarchy-xp","additional_arguments":["computer-use","--browser","https://example.org/"]}
 ```
 
 - Live 列出 `browser` 时，按其动作清单使用 `{"action":"get_browser_state","arguments":{}}` 等格式。一个浏览器任务在同一连接完成绑定、操作和读回。
-- Cua `get_browser_state` 用 `pid`、`window_id`、`session` 绑定。XP 访客窗口也可能被识别为已有配置。需要授权时核实客户端已获准附加该配置，按工具提示调用 `browser_prepare` 后重新绑定。用返回的 `target_id`、`tab_id` 和相同的 `session` 获取页面，再用当前 `ref` 调用 `browser_click`、`browser_type`、`browser_select` 等。中文整字段替换传 `replace: true`，核对 `value_readback`。网页变动后重新读取。Cua 的标签令牌只在该端有效。
+- Cua `get_browser_state` 用 `pid`、`window_id`、`session` 绑定。XP 访客窗口也可能被识别为已有配置。获得已有配置授权后，在 `browser_prepare` 中沿用这三个参数并传 `"strategy":{"kind":"existing_profile"}`。重新绑定，确认 `binding_quality` 为 `exact` 且 `mutation_allowed` 为真。用返回的 `target_id`、`tab_id` 和相同的 `session` 获取页面，再用当前 `ref` 调用 `browser_click`、`browser_type`、`browser_select` 等。中文整字段替换传 `replace: true`，核对 `value_readback`。网页变动后重新读取。Cua 的标签令牌只在该端有效。
 - 页面需要方向键等键盘事件时，用 Linux `press_key`，例如 `{"browser_tab":"唯一标题片段","key":"Down","delivery":"background"}`。也可用唯一 URL 或该端识别的 DevTools ID。先确认页面内焦点，再核对 `background.used`、`background.route: "devtools-tab"` 和页面变化。此通道也支持 `type_text`。Cua `browser_type` 的 `keystrokes` 按字符输入，特殊键名会被当成文本。
 - Brave 等浏览器可能因真实指针事件会激活窗口而拒绝后台点击。若动作明确被拒绝、页面允许普通合成事件且任务允许，向 `browser_click` 传当前 `ref`、`input_route: "dom_event"` 和 `delivery_mode: "background"`，复核页面变化。要求可信输入的操作保留该要求。
 - 区分用户已登录的浏览器和临时访客窗口。关闭访客窗口会清理临时配置。需要保留的工作先确认已保存。

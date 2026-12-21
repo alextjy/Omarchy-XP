@@ -2,6 +2,7 @@
 #include "reorderbuttons.h"
 
 #include <QHeaderView>
+#include <QPainter>
 #include <QScrollBar>
 #include <QShortcut>
 #include <QToolButton>
@@ -32,6 +33,53 @@ QToolButton *tool(QHBoxLayout *row, QAction *action, int size = 20) {
     row->addWidget(button);
     return button;
 }
+
+QIcon layoutIcon(QSize grid) {
+    QPixmap icon(20, 20);
+    icon.fill(Qt::transparent);
+    QPainter painter(&icon);
+    painter.setPen(QColor("#24599f"));
+    painter.setBrush(QColor("#dbeaff"));
+    painter.drawRect(1, 2, 17, 15);
+    painter.fillRect(2, 3, 16, 3, QColor("#4282ce"));
+    for (int i = 1; i < grid.width(); ++i) {
+        const int x = 1 + 17 * i / grid.width();
+        painter.drawLine(x, 2, x, 17);
+    }
+    for (int i = 1; i < grid.height(); ++i) {
+        const int y = 2 + 15 * i / grid.height();
+        painter.drawLine(1, y, 18, y);
+    }
+    return icon;
+}
+}
+
+void Explorer::buildLayoutMenu(QMenu *menu) {
+    layoutMenu = menu->addMenu(layoutIcon({2, 2}), tr("Layout"));
+    auto *group = new QActionGroup(layoutMenu);
+    auto add = [this, group](QSize grid, const QString &title) {
+        auto *action = layoutMenu->addAction(layoutIcon(grid), title, this, [this, grid] { setGrid(grid); });
+        action->setData(grid);
+        action->setCheckable(true);
+        group->addAction(action);
+    };
+    add({1, 1}, tr("Single pane"));
+    add({2, 1}, tr("Two columns"));
+    add({3, 1}, tr("Three columns"));
+    add({4, 1}, tr("Four columns"));
+    add({1, 2}, tr("Two rows"));
+    add({1, 3}, tr("Three rows"));
+    add({1, 4}, tr("Four rows"));
+    add({2, 2}, tr("Four panes (2 × 2)"));
+    layoutMenu->addSeparator();
+    for (int step : {1, -1}) {
+        const auto key = step == 1 ? QKeySequence("F6") : QKeySequence("Shift+F6");
+        auto *action = command(step == 1 ? tr("Next pane") : tr("Previous pane"), "", key, [this, step] {
+            activatePane(panes.at((tab().active + step + panes.size()) % panes.size()));
+            view()->setFocus();
+        });
+        layoutMenu->addAction(action);
+    }
 }
 
 void Explorer::buildToolbar(QVBoxLayout *layout) {
@@ -103,13 +151,13 @@ void Explorer::buildToolbar(QVBoxLayout *layout) {
         connect(historyMenu, &QMenu::aboutToShow, this, [this, historyMenu, direction] {
             historyMenu->clear();
             const auto icons = folderIcons();
-            const auto &history = tab().history;
-            for (int i = tab().position + direction; i >= 0 && i < history.size(); i += direction) {
+            const auto &history = page().history;
+            for (int i = page().position + direction; i >= 0 && i < history.size(); i += direction) {
                 const auto &location = history.at(i).location;
                 const auto label = location.searching() ? tr("Search Results") : locationName(location.path);
                 const auto icon = location.searching() ? art("search") : art(locationIcon(location.path, icons));
                 historyMenu->addAction(icon, QString(label).replace("&", "&&"), this,
-                                       [this, i] { navigate(tab().history.at(i).location, i); })
+                                       [this, i] { navigate(page().history.at(i).location, i); })
                     ->setToolTip(location.path);
             }
         });
@@ -179,6 +227,9 @@ void Explorer::buildToolbar(QVBoxLayout *layout) {
     auto *viewsButton = tool(tools, viewMenu->menuAction());
     viewsButton->setObjectName("viewsButton");
     viewsButton->setPopupMode(QToolButton::InstantPopup);
+    auto *layouts = tool(tools, layoutMenu->menuAction());
+    layouts->setObjectName("layoutButton");
+    layouts->setPopupMode(QToolButton::InstantPopup);
     tools->addStretch();
     separator(tools);
     auto *commands = new QHBoxLayout;
@@ -226,7 +277,7 @@ void Explorer::fitToolbar() {
                 button->setToolButtonStyle(value);
     };
     const QList<QAction *> extras{archives, sendFiles, manageSync, diskTree, mole, privacy};
-    const QList<QAction *> navigation{folders, search, viewMenu->menuAction()};
+    const QList<QAction *> navigation{folders, search, viewMenu->menuAction(), layoutMenu->menuAction()};
     style(extras, Qt::ToolButtonTextBesideIcon);
     style(navigation, Qt::ToolButtonTextBesideIcon);
     style({newFolder}, Qt::ToolButtonTextBesideIcon);

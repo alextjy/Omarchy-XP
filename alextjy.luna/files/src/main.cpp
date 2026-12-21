@@ -1,6 +1,7 @@
 #include "explorer.h"
 #include "app_properties.h"
 #include "clamav.h"
+#include "filechooser.h"
 #include "localsend.h"
 #include "mihomo.h"
 #include "tailscale.h"
@@ -105,6 +106,7 @@ int main(int argc, char **argv) {
     parser.addOption({"computer", QObject::tr("Open My Computer")});
     parser.addOption({"trash", QObject::tr("Open the Recycle Bin")});
     parser.addOption({"service", QObject::tr("Handle FileManager1 requests")});
+    parser.addOption({"file-chooser", QObject::tr("Handle file chooser requests from other applications")});
     parser.addOption({"background", QObject::tr("Receive LocalSend transfers while Luna is active")});
     parser.addPositionalArgument(QObject::tr("location"),
         QObject::tr("Folder, archive, encrypted file or volume to open, local URL or file to select"), QObject::tr("[location…]"));
@@ -140,6 +142,11 @@ int main(int argc, char **argv) {
     if (parser.isSet("trash-properties")) {
         recycleProperties();
         return 0;
+    }
+    if (parser.isSet("file-chooser")) {
+        language.followChanges();
+        app.setQuitOnLastWindowClosed(false);
+        return startFileChooserPortal() ? app.exec() : 1;
     }
     if (parser.isSet("service")) {
         language.followChanges();

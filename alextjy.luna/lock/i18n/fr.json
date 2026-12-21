@@ -1,0 +1,9 @@
+{
+  "password": "Déverrouillez avec votre mot de passe",
+  "unlock": "Déverrouiller",
+  "help": "Indice de mot de passe",
+  "hint": "Utilisez votre mot de passe Omarchy. Appuyez sur Enter ou cliquez sur la flèche verte pour déverrouiller la session.",
+  "power": "Éteindre l’ordinateur",
+  "powerHint": "Déverrouillez la session, puis choisissez Système → Éteindre dans le menu Omarchy.",
+  "clear": "Esc pour effacer"
+}

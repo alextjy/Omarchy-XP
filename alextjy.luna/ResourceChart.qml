@@ -11,7 +11,7 @@ Rectangle {
     property string second: ""
     property color secondInk: "#95501b"
     property var samples: viewer.samples
-    property bool interactive: false
+    readonly property bool compact: height < Style.space(90)
     readonly property var values: Stats.series(metric, samples, viewer.adapter)
     readonly property var other: second ? Stats.series(second, samples, viewer.adapter) : []
     readonly property real peak: Math.max(Stats.percentage(metric) || metric === "temperature" ? 100 : 1,
@@ -19,12 +19,9 @@ Rectangle {
     readonly property real end: samples.length ? samples[samples.length - 1].time : 0
     readonly property real span: viewer.minutes * 60000
     readonly property int hoverIndex: {
-        if (!mouse.containsMouse || !samples.length) return -1
-        const time = end - (1 - mouse.mouseX / width) * span
-        if (time < samples[0].time - viewer.interval / 2) return -1
-        let i = samples.length - 1
-        while (i > 0 && time < (samples[i].time + samples[i - 1].time) / 2) --i
-        return i
+        if (!mouse.containsMouse || !samples.length || width <= 4) return -1
+        const fraction = Math.max(0, Math.min(1, (mouse.mouseX - 2) / (width - 4)))
+        return Stats.sampleAt(samples, end - (1 - fraction) * span, viewer.interval)
     }
     function xAt(i) {
         return 2 + (width - 4) * (1 - (end - samples[i].time) / span)
@@ -44,13 +41,13 @@ Rectangle {
             const ctx = getContext("2d")
             ctx.reset()
             ctx.fillStyle = "#e1ebf4"
-            const columns = chart.interactive ? 24 : 12
-            const rows = chart.interactive ? 8 : 4
+            const columns = chart.compact ? 8 : 20
+            const rows = chart.compact ? 3 : 6
             for (let x = 1; x < columns; ++x) ctx.fillRect(Math.round(width * x / columns), 1, 1, height - 2)
             for (let y = 1; y < rows; ++y) ctx.fillRect(1, Math.round(height * y / rows), width - 2, 1)
 
             function draw(points, ink, shade) {
-                ctx.lineWidth = chart.interactive ? 2 : 1.6
+                ctx.lineWidth = chart.compact ? 1.6 : 2
                 ctx.strokeStyle = ink
                 ctx.fillStyle = ink
                 let start = -1
@@ -88,36 +85,38 @@ Rectangle {
     MouseArea {
         id: mouse
         anchors.fill: parent
-        enabled: chart.interactive
         acceptedButtons: Qt.NoButton
         hoverEnabled: true
     }
     Rectangle {
         visible: chart.hoverIndex >= 0
-        x: visible ? chart.xAt(chart.hoverIndex) : 0
+        x: chart.hoverIndex >= 0 && chart.samples[chart.hoverIndex] ? chart.xAt(chart.hoverIndex) : 0
         y: 1
         width: 1
         height: parent.height - 2
         color: "#708cae"
         Rectangle {
-            x: parent.x + width + 6 > chart.width ? -width - 5 : 5
-            y: Style.space(4)
+            x: Math.max(-parent.x, Math.min(chart.width - width - parent.x,
+                parent.x + width + 6 > chart.width ? -width - 5 : 5))
+            y: Math.min(Style.space(4), chart.height - height - 2)
             color: "#ffffe1"
             border.color: "#111111"
-            width: hint.implicitWidth + Style.space(12)
+            width: Math.min(chart.width, hint.implicitWidth + Style.space(12))
             height: hint.implicitHeight + Style.space(6)
-            Text {
+            ResourceLabel {
                 id: hint
                 anchors.centerIn: parent
-                font.family: Style.font.family
-                font.pixelSize: Style.font.body
+                width: parent.width - Style.space(10)
+                font.pixelSize: Style.font.bodySmall
+                lineHeight: 1.15
                 text: {
                     const i = chart.hoverIndex
-                    if (i < 0) return ""
                     const sample = chart.samples[i]
+                    if (!sample) return ""
                     const label = id => chart.viewer.metricName(id) + "   " + chart.viewer.value(id, sample)
-                    return "−" + Stats.duration(Math.round((chart.end - sample.time) / 1000)).slice(3)
-                        + "\n" + label(chart.metric) + (chart.second ? "\n" + label(chart.second) : "")
+                    const offset = "−" + Stats.duration(Math.round((chart.end - sample.time) / 1000)).slice(3)
+                    return (chart.second ? offset + "\n" : offset + "    ")
+                        + label(chart.metric) + (chart.second ? "\n" + label(chart.second) : "")
                 }
             }
         }

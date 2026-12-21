@@ -367,20 +367,24 @@ void Explorer::buildSidebar() {
     connect(stop, &QPushButton::clicked, this, &Explorer::cancelSearch);
 }
 
-void Explorer::setPane(Pane pane) {
+void Explorer::setPane(Pane pane, bool focus) {
     sidebar->setVisible(pane != Tasks || settings.value("tasks", true).toBool());
     toggleSidebar->setChecked(!sidebar->isHidden());
     sidebar->setCurrentIndex(pane);
     search->setChecked(pane == Search);
     folders->setChecked(pane == Folders);
+    if (pane == Folders)
+        updateTree();
+    else if (pane == Tasks)
+        updatePlaces();
+    if (!focus)
+        return;
     if (pane == Search) {
         pattern->setFocus();
         pattern->selectAll();
     } else if (pane == Folders) {
-        updateTree();
         tree->setFocus();
     } else {
-        updatePlaces();
         view()->setFocus();
     }
 }
@@ -481,6 +485,27 @@ void Explorer::updatePlaces() {
         }
     }
 
+    auto *network = section(layout, tr("Network Drives"), collapsed);
+    placeLink(network, tr("Connect to Server…"), "network-places", [this] { connectServer(); });
+    for (const auto &drive : std::as_const(networkDrives)) {
+        auto *button = placeLink(network, drive.name, "networkdrive", [this, drive] { navigate({drive.path}); });
+        button->setToolTip(Qt::convertFromPlainText(drive.name + "\n" + drive.path));
+        button->setProperty("locationPath", drive.path);
+        button->setProperty("active", current.path == drive.path || current.path.startsWith(drive.path + "/"));
+        button->setAcceptDrops(true);
+        button->installEventFilter(this);
+        button->setContextMenuPolicy(Qt::CustomContextMenu);
+        connect(button, &QToolButton::customContextMenuRequested, this, [this, button, drive](QPoint point) {
+            QMenu menu(this);
+            menu.addAction(tr("Open in New Tab"), this, [this, drive] { openTab(drive.path); });
+            menu.addAction(tr("Open in New Window"), this, [this, drive] { newWindow(drive.path); });
+            menu.addAction(tr("Copy path"), this, [drive] { QApplication::clipboard()->setText(drive.path); });
+            menu.addSeparator();
+            menu.addAction(tr("Disconnect"), this, [this, drive] { disconnectDrive(drive); })->setEnabled(!busy);
+            menu.exec(button->mapToGlobal(point));
+        });
+    }
+
     contextTasks = new QWidget;
     layout->addWidget(contextTasks);
     auto *actions = new QVBoxLayout(contextTasks);
@@ -526,16 +551,16 @@ void Explorer::updateTasks(const QList<Entry> &entries) {
     if (current.path == computer) {
         contextTasks->setVisible(single && entries.first().disk());
     } else if (current.path == recycleBin) {
-        contextTasks->setVisible(catalog->rowCount() > 0);
+        contextTasks->setVisible(active->catalog->rowCount() > 0);
         auto *restore = contextTasks->findChild<QToolButton *>("restoreItems");
         restore->setEnabled(!busy);
         restore->setText(entries.isEmpty() && filter->text().isEmpty() ? tr("Restore all items")
                        : entries.isEmpty() ? tr("Restore visible items") : tr("Restore selected items"));
         restore->setToolTip(restore->text());
     } else {
-        contextTasks->setVisible(hasPictures && (entries.isEmpty() || (single && entries.first().icon == "image")));
+        contextTasks->setVisible(active->hasPictures && (entries.isEmpty() || (single && entries.first().icon == "image")));
         contextTasks->findChild<QToolButton *>("compress")->setVisible(single);
         contextTasks->findChild<QToolButton *>("openWith")->setVisible(single);
-        contextTasks->findChild<QToolButton *>("filmstrip")->setVisible(mode != View::Filmstrip);
+        contextTasks->findChild<QToolButton *>("filmstrip")->setVisible(active->mode != View::Filmstrip);
     }
 }

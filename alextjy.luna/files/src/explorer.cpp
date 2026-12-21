@@ -8,16 +8,13 @@
 #include <QCloseEvent>
 #include <QDesktopServices>
 #include <QDialog>
-#include <QHeaderView>
 #include <QInputDialog>
 #include <QMessageBox>
 #include <QMimeDatabase>
 #include <QMimeData>
-#include <QScrollBar>
 #include <QShortcut>
 #include <QSplitter>
 #include <QStorageInfo>
-#include <QToolButton>
 #include <QUrl>
 #include <QtConcurrentRun>
 
@@ -62,11 +59,13 @@ Explorer::Explorer(const QString &start, QWidget *parent)
             return;
         disks = diskJob.result();
         updatePlaces();
-        if (current.path == computer)
-            refresh();
+        refreshComputers();
     });
     auto *mounts = new QTimer(this);
-    connect(mounts, &QTimer::timeout, this, &Explorer::updateDrives);
+    connect(mounts, &QTimer::timeout, this, [this] {
+        if (isVisible() && !isMinimized())
+            updateDrives();
+    });
     mounts->start(15000);
     updateDrives();
 
@@ -82,45 +81,12 @@ Explorer::Explorer(const QString &start, QWidget *parent)
         updatePlaces();
         if (!pathEdit->hasFocus())
             updateAddress();
-        if (current.path == computer)
-            refresh();
+        refreshComputers();
     };
     connect(favoritesWatcher, &QFileSystemWatcher::fileChanged, this, syncFavorites);
     connect(favoritesWatcher, &QFileSystemWatcher::directoryChanged, this, syncFavorites);
 
-    reload.setSingleShot(true);
-    reload.setInterval(150);
-    connect(&monitor, &QFileSystemWatcher::directoryChanged, this, [this] { reload.start(); });
-    connect(&reload, &QTimer::timeout, this, [this] {
-        if (qobject_cast<QLineEdit *>(QApplication::focusWidget()) && view()->isAncestorOf(QApplication::focusWidget())) {
-            reload.start();
-            return;
-        }
-        if ((scanner.isRunning() || busy) && !current.searching()) {
-            reload.start();
-            return;
-        }
-        if (!current.searching()) {
-            if (current.folder() && !QFileInfo(current.path).isDir())
-                up();
-            else
-                refresh();
-        }
-    });
-    selectionDelay.setSingleShot(true);
-    connect(&selectionDelay, &QTimer::timeout, this, &Explorer::updateSelection);
-    connect(icons->selectionModel(), &QItemSelectionModel::selectionChanged, this, [this] { selectionDelay.start(); });
     connect(QApplication::clipboard(), &QClipboard::dataChanged, this, &Explorer::updateSelection);
-    connect(catalog, &Catalog::renamed, this, &Explorer::rename, Qt::QueuedConnection);
-    previewDelay.setSingleShot(true);
-    connect(&previewDelay, &QTimer::timeout, this, &Explorer::updateFilmstrip);
-    connect(icons->selectionModel(), &QItemSelectionModel::currentChanged, this, [this] {
-        if (mode == View::Filmstrip) {
-            filmstrip->clear();
-            previewDelay.start(60);
-        }
-    });
-    setPane(Tasks);
 
     QString path = start.isEmpty() ? QDir::homePath() : start;
     QString selected;
@@ -146,11 +112,6 @@ Explorer::Explorer(const QString &start, QWidget *parent)
         QTimer::singleShot(0, this, [this, selected] { showArchive(selected); });
 }
 
-Explorer::~Explorer() {
-    if (previewJob)
-        previewJob->cancel();
-}
-
 void Explorer::closeEvent(QCloseEvent *event) {
     if (busy)
         event->ignore();
@@ -166,12 +127,12 @@ void Explorer::warning(const QString &text) {
 }
 
 void Explorer::reveal(const QStringList &paths, bool showProperties) {
-    pendingSelection = paths;
-    pendingProperties = showProperties;
+    active->pendingSelection = paths;
+    active->pendingProperties = showProperties;
     for (const auto &path : paths) {
         if (QFileInfo(path).isHidden() && !showHidden->isChecked()) {
             showHidden->setChecked(true);
-            refresh(true);
+            active->refresh(true);
             break;
         }
     }
@@ -193,87 +154,13 @@ void Explorer::buildViews(QVBoxLayout *layout) {
     buildSidebar();
     auto *files = new QWidget;
     files->setMinimumWidth(296);
-    auto *column = new QVBoxLayout(files);
-    files->setStyleSheet("QWidget#fileArea { background: white; }");
-    files->setObjectName("fileArea");
-    column->setContentsMargins(0, 0, 0, 0);
-    column->setSpacing(0);
-    auto *previewLayout = new QHBoxLayout(preview);
-    previewLayout->setContentsMargins(6, 5, 6, 5);
-    filmstrip->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
-    filmstrip->setAlignment(Qt::AlignCenter);
-    filmstrip->installEventFilter(this);
-    for (int direction : {-1, 1}) {
-        auto *button = new QToolButton;
-        button->setIcon(art(direction < 0 ? "back" : "forward"));
-        button->setToolTip(direction < 0 ? tr("Previous picture") : tr("Next picture"));
-        button->setAccessibleName(button->toolTip());
-        button->setFocusPolicy(Qt::NoFocus);
-        button->setIconSize({24, 24});
-        connect(button, &QToolButton::clicked, this, [this, direction] {
-            const int count = catalog->rowCount();
-            for (int step = 1; step <= count; ++step) {
-                const int row = (icons->currentIndex().row() + step * direction + count * 2) % count;
-                if (catalog->at(row).icon == "image") {
-                    icons->setCurrentIndex(catalog->index(row, 0));
-                    break;
-                }
-            }
-        });
-        previewLayout->addWidget(button);
-        if (direction < 0)
-            previewLayout->addWidget(filmstrip, 1);
-    }
-    column->addWidget(preview, 2);
-    details->setObjectName("details");
-    details->setFrameShape(QFrame::NoFrame);
-    details->setRootIsDecorated(false);
-    details->setUniformRowHeights(true);
-    details->setItemsExpandable(false);
-    details->setTextElideMode(Qt::ElideMiddle);
-    details->setMouseTracking(true);
-    details->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
-    details->setStyleSheet(R"(
-        QTreeView#details { color: #1b324a; }
-        QTreeView#details::item { height: 27px; padding: 0 5px; }
-        QTreeView#details::item:hover { background: #edf5ff; }
-        QTreeView#details::item:selected { background: #cfe5ff; color: #0c3669; }
-        QHeaderView::section { border-image: none; background: #f5f8fc; color: #3b5474; padding: 5px 7px;
-                               border: none; border-right: 1px solid #d8e2ef; border-bottom: 1px solid #cedced; }
-        QHeaderView::section:hover { background: #e0edff; }
-    )");
-    details->setSelectionMode(QAbstractItemView::ExtendedSelection);
-    details->setSelectionBehavior(QAbstractItemView::SelectRows);
-    details->setModel(catalog);
-    details->setItemDelegateForColumn(Catalog::Name, new NameDelegate(details));
-    details->setSelectionModel(icons->selectionModel());
-    details->setSortingEnabled(true);
-    details->sortByColumn(Catalog::Name, Qt::AscendingOrder);
-    details->header()->setStretchLastSection(false);
-    details->header()->setSectionsMovable(true);
-    details->header()->setMinimumSectionSize(80);
-    details->setColumnWidth(Catalog::Name, automaticNameWidth);
-    details->setColumnWidth(Catalog::Size, 96);
-    details->setColumnWidth(Catalog::Type, 132);
-    const auto sample = QLocale().toString(QDateTime(QDate(2026, 12, 28), QTime(22, 55)), QLocale::ShortFormat);
-    details->setColumnWidth(Catalog::Modified, qMax(164, QFontMetrics(lunaFont(14)).horizontalAdvance(sample) + 28));
-    details->setColumnWidth(Catalog::Folder, 185);
-    for (QAbstractItemView *area : {static_cast<QAbstractItemView *>(icons), static_cast<QAbstractItemView *>(details)}) {
-        area->setDragEnabled(true);
-        area->viewport()->setAcceptDrops(true);
-        area->setDefaultDropAction(Qt::MoveAction);
-        area->setContextMenuPolicy(Qt::CustomContextMenu);
-        area->viewport()->installEventFilter(this);
-        area->installEventFilter(this);
-        connect(area, &QAbstractItemView::customContextMenuRequested, this,
-                [this, area](QPoint point) { contextMenu(area, point); });
-        connect(area, &QAbstractItemView::doubleClicked, this, [this](const QModelIndex &index) {
-            open(catalog->at(index.row()).path());
-        });
-        views->addWidget(area);
-    }
-    column->addWidget(views, 1);
-    files->installEventFilter(this);
+    paneLayout = new QVBoxLayout(files);
+    paneLayout->setContentsMargins(0, 0, 0, 0);
+    auto *split = new QSplitter;
+    paneLayout->addWidget(split);
+    active = new FilePane(this, 0);
+    panes.append(active);
+    split->addWidget(active);
     splitter->addWidget(files);
     splitter->setStretchFactor(1, 1);
     splitter->setSizes({settings.value("sidebarWidth", 208).toInt(), 800});
@@ -301,129 +188,17 @@ void Explorer::buildViews(QVBoxLayout *layout) {
     connect(showHidden, &QAction::toggled, hidden, &QCheckBox::setChecked);
     line->addWidget(hidden);
     layout->addWidget(status);
-
-    emptyState->setObjectName("emptyState");
-    emptyState->setAttribute(Qt::WA_TransparentForMouseEvents);
-    emptyState->setAlignment(Qt::AlignCenter);
-    emptyState->setWordWrap(true);
-    emptyState->setStyleSheet("color: #506883; padding: 8px;");
-}
-
-void Explorer::fitNameColumn() {
-    // Once the user drags the column boundary, keep the chosen width.
-    if (details->columnWidth(Catalog::Name) != automaticNameWidth)
-        return;
-    const int others = details->header()->length() - automaticNameWidth;
-    automaticNameWidth = qMax(174, details->viewport()->width() - others);
-    details->setColumnWidth(Catalog::Name, automaticNameWidth);
-}
-
-QAbstractItemView *Explorer::view() const {
-    return mode == View::Details ? static_cast<QAbstractItemView *>(details) : icons;
-}
-
-QString Explorer::viewKey() const {
-    if (!settings.value("rememberViews", true).toBool())
-        return "view";
-    if (current.searching())
-        return "folderViews/search";
-    return "folderViews/" + QUrl::toPercentEncoding(current.path);
-}
-
-void Explorer::setView(View value) {
-    const bool changingColumns = (mode == View::Details) != (value == View::Details);
-    mode = value;
-    const bool film = mode == View::Filmstrip;
-    modes.at(int(mode))->setChecked(true);
-    preview->setVisible(film);
-    views->setMaximumHeight(film ? qMin(135 + 2 * fontMetrics().height(), views->parentWidget()->height() / 2)
-                                 : QWIDGETSIZE_MAX);
-    views->setCurrentWidget(view());
-    emptyState->setParent(view()->viewport());
-    emptyState->setGeometry(view()->viewport()->rect());
-    updateStatus(selected().size());
-    details->setColumnHidden(Catalog::Folder, !current.searching() && current.path != recycleBin);
-    auto *selection = view()->selectionModel();
-    if (mode == View::Details) {
-        fitNameColumn();
-    } else {
-        if (selection->currentIndex().column() > Catalog::Name)
-            selection->setCurrentIndex(selection->currentIndex().siblingAtColumn(Catalog::Name), QItemSelectionModel::NoUpdate);
-        icons->configure(mode, current.path == computer);
-    }
-    if (changingColumns && selection->hasSelection()) {
-        // Both views share the same selection model. Remove hidden columns
-        // when returning to icons so an invert can actually clear a row.
-        QItemSelection rows;
-        for (const auto &range : selection->selection())
-            if (range.left() == Catalog::Name)
-                rows.select(range.topLeft(), catalog->index(range.bottom(), lastSelectionColumn()));
-        selection->select(rows, QItemSelectionModel::ClearAndSelect);
-    }
-    selectFirstPicture();
-    view()->scrollTo(view()->currentIndex());
-    view()->setFocus();
-    updateFilmstrip();
-}
-
-void Explorer::selectFirstPicture() {
-    if (mode != View::Filmstrip || icons->selectionModel()->hasSelection())
-        return;
-    if (!catalog->rowCount()) {
-        filmstrip->clear();
-        return;
-    }
-    int row = 0;
-    if (hasPictures)
-        while (row < catalog->rowCount() && catalog->at(row).icon != "image")
-            ++row;
-    icons->setCurrentIndex(catalog->index(row, Catalog::Name));
-}
-
-void Explorer::updateFilmstrip() {
-    previewDelay.stop();
-    const auto index = icons->currentIndex();
-    if (mode != View::Filmstrip || !index.isValid()) {
-        filmstrip->clear();
-        return;
-    }
-    const auto &entry = catalog->at(index.row());
-    if (entry.icon != "image") {
-        filmstrip->setPixmap(fileIcon(entry).pixmap(48));
-        return;
-    }
-    // QImageReader cannot cancel an active decode. Keep at most one in
-    // flight and load the newest selection when that job finishes.
-    if (previewJob)
-        return;
-    auto *job = new QFutureWatcher<QImage>(this);
-    previewJob = job;
-    const auto target = filmstrip->size();
-    connect(job, &QFutureWatcher<QImage>::finished, this, [this, job, target, item = QPersistentModelIndex(index)] {
-        job->deleteLater();
-        previewJob = nullptr;
-        if (mode != View::Filmstrip)
-            return;
-        if (!item.isValid() || item != icons->currentIndex() || target != filmstrip->size()) {
-            if (!previewDelay.isActive())
-                updateFilmstrip();
-            return;
-        }
-        const auto image = job->future().takeResult();
-        filmstrip->setPixmap(image.isNull() ? art("image").pixmap(48) : QPixmap::fromImage(image));
-    });
-    job->setFuture(QtConcurrent::run(readImage, entry.path(), target));
 }
 
 void Explorer::slideShow() {
     QStringList pictures;
     int index = 0;
-    for (int row = 0; row < catalog->rowCount(); ++row) {
-        if (catalog->at(row).icon != "image")
+    for (int row = 0; row < active->catalog->rowCount(); ++row) {
+        if (active->catalog->at(row).icon != "image")
             continue;
         if (view()->currentIndex().row() == row)
             index = pictures.size();
-        pictures.append(catalog->at(row).path());
+        pictures.append(active->catalog->at(row).path());
     }
     if (pictures.isEmpty())
         return;
@@ -466,136 +241,71 @@ void Explorer::slideShow() {
     dialog.exec();
 }
 
-void Explorer::refresh(bool navigating) {
-    reload.stop();
-    if (current.path == recycleBin)
-        watchChanges(monitor, trashFolders());
-    const auto order = catalog->order();
-    auto read = [location = current, hidden = showHidden->isChecked(), drives = disks, order]
-                (QPromise<QList<Entry>> &job) {
-        auto rows = location.path == computer ? computerEntries(drives) : scan(location, hidden, &job);
-        if (job.isCanceled())
-            return;
-        order.arrange(rows);
-        job.addResult(std::move(rows));
-    };
-    auto progress = [this](const QString &text) {
-        if (!text.isEmpty())
-            count->setText(text);
-    };
-    scanner.start(QtConcurrent::run(read), progress, [this, navigating, order](std::optional<QList<Entry>> rows) {
-        stop->setEnabled(false);
-        if (!rows) {
-            searchStopped = true;
-            updateStatus();
-            return;
-        }
-        applyScan(std::move(*rows), navigating, order);
-    });
-    searchStopped = false;
-    stop->setEnabled(current.searching());
-    updateStatus();
-}
-
 bool Explorer::cancelSearch() {
-    if (!current.searching() || !scanner.isRunning())
+    if (!current.searching() || !active->scanner.isRunning())
         return false;
-    scanner.cancel();
+    active->scanner.cancel();
     return true;
-}
-
-void Explorer::applyScan(QList<Entry> rows, bool navigating, Catalog::Order order) {
-    if (!navigating && catalog->totalCount())
-        savePosition();
-    const auto &place = tab().place();
-    const bool reveal = !pendingSelection.isEmpty();
-    const auto selection = reveal ? pendingSelection : place.selection;
-    pendingSelection.clear();
-    catalog->replace(std::move(rows), current, order);
-    if (current.path == recycleBin) {
-        const auto icon = art(catalog->totalCount() ? "full" : "trash");
-        setWindowIcon(icon);
-        tabBar->setTabIcon(activeTab, icon);
-        address->setItemIcon(0, icon);
-    }
-    // A new name may no longer match the filter that was active at creation.
-    if (reveal && !filter->text().isEmpty() && QFileInfo(selection.first()).absolutePath() == current.path
-        && !catalog->find(selection.first()).isValid()) {
-        const QSignalBlocker block(filter);
-        filter->clear();
-        catalog->setFilter({});
-    }
-    updateResults(selection, reveal ? QString() : place.focus);
-    if (!reveal) {
-        view()->horizontalScrollBar()->setValue(place.scroll.x());
-        view()->verticalScrollBar()->setValue(place.scroll.y());
-    }
-    if (pendingProperties && !selected().isEmpty()) {
-        pendingProperties = false;
-        QTimer::singleShot(0, this, &Explorer::properties);
-    }
-    if (!pendingEdit.isEmpty()) {
-        const auto index = catalog->find(pendingEdit);
-        pendingEdit.clear();
-        if (index.isValid())
-            view()->edit(index);
-    }
 }
 
 void Explorer::filterChanged(const QString &text) {
     const auto selection = selectedPaths();
     const auto index = view()->currentIndex();
-    const auto focus = index.isValid() ? catalog->at(index.row()).path() : QString();
-    catalog->setFilter(text);
-    updateResults(selection, focus);
+    const auto focus = index.isValid() ? active->catalog->at(index.row()).path() : QString();
+    page().place().filter = text;
+    active->catalog->setFilter(text);
+    active->updateHeader();
+    active->updateResults(selection, focus);
 }
 
-void Explorer::updateResults(const QStringList &selection, const QString &focus) {
-    hasPictures = false;
-    for (int i = 0; i < catalog->rowCount() && !hasPictures; ++i)
-        hasPictures = catalog->at(i).icon == "image";
-    view()->doItemsLayout();
-    select(selection, focus);
-    for (auto *button : preview->findChildren<QToolButton *>())
-        button->setEnabled(hasPictures);
-    selectFirstPicture();
-    updateSelection();
-}
-
-void Explorer::updateStatus(int selected) {
-    QString message;
-    if (scanner.isRunning())
-        message = current.searching() ? tr("Searching…") : tr("Reading folder…");
-    else if (searchStopped)
-        message = tr("Search stopped.");
-    else if (!catalog->rowCount()) {
-        if (!filter->text().isEmpty())
-            message = tr("No matches. Press Esc to clear the filter.");
-        else if (current.searching())
-            message = tr("No matching files or folders.");
-        else if (current.path == recycleBin)
-            message = tr("The Recycle Bin is empty.");
-        else
-            message = current.folder() ? tr("This folder is empty.") : tr("No items to display");
-    }
-    emptyState->setText(message);
-    emptyState->setVisible(!catalog->rowCount() && !message.isEmpty());
-    if (scanner.isRunning() || searchStopped) {
-        count->setText(message);
-        return;
-    }
-    const int visible = catalog->rowCount();
-    auto text = itemCount(visible);
-    if (!filter->text().isEmpty())
-        text = tr("%1 of %2 shown").arg(visible).arg(catalog->totalCount());
-    if (selected)
-        text += "    ·    " + tr("Selected: %1").arg(selected);
-    count->setText(text);
+void Explorer::refreshComputers() {
+    for (auto *pane : std::as_const(panes))
+        if (pane->location().path == computer)
+            pane->refresh();
 }
 
 void Explorer::updateDrives() {
     if (!diskJob.isRunning())
         diskJob.setFuture(QtConcurrent::run(drives));
+    if (!networkScan.isRunning())
+        updateNetwork();
+}
+
+void Explorer::updateNetwork() {
+    networkScan.start(QtConcurrent::run(RemoteDrives::mounted), [](const QString &) {},
+                      [this](std::optional<QList<RemoteDrives::Drive>> drives) {
+        if (drives && *drives != networkDrives) {
+            networkDrives = std::move(*drives);
+            for (auto *pane : std::as_const(panes))
+                pane->updateHeader();
+            updateTitle();
+            updatePlaces();
+        }
+    });
+}
+
+void Explorer::connectServer() {
+    const auto origin = locationRevision;
+    const auto path = RemoteDrives::connectToServer(this);
+    updateNetwork();
+    if (!path.isEmpty() && origin == locationRevision)
+        navigate({path});
+}
+
+void Explorer::disconnectDrive(const RemoteDrives::Drive &drive) {
+    if (busy || !RemoteDrives::disconnectDrive(this, drive))
+        return;
+    for (auto *pane : std::as_const(panes)) {
+        const auto &path = pane->location().path;
+        if (path == drive.path || path.startsWith(drive.path + "/")) {
+            pane->page().place() = History{{computer}};
+            pane->page().searchForm = {};
+            pane->load();
+            if (pane == active)
+                displayActive();
+        }
+    }
+    updateNetwork();
 }
 
 QString Explorer::mountPoint(const Entry &drive) {
@@ -637,9 +347,9 @@ QString Explorer::analysisPath() {
 
 void Explorer::open(const QString &path) {
     if (current.path == computer) {
-        const auto index = catalog->find(path);
-        if (index.isValid() && catalog->at(index.row()).disk()) {
-            openDrive(catalog->at(index.row()));
+        const auto index = active->catalog->find(path);
+        if (index.isValid() && active->catalog->at(index.row()).disk()) {
+            openDrive(active->catalog->at(index.row()));
             return;
         }
         if (path == recycleBin || path == computer) {
@@ -647,7 +357,7 @@ void Explorer::open(const QString &path) {
             return;
         }
     }
-    if (current.path == recycleBin && catalog->find(path).isValid()) {
+    if (current.path == recycleBin && active->catalog->find(path).isValid()) {
         properties();
         return;
     }
@@ -699,50 +409,8 @@ void Explorer::openSelected() {
     }
 }
 
-QList<Entry> Explorer::selected() const {
-    QList<Entry> result;
-    for (const auto &range : icons->selectionModel()->selection()) {
-        if (range.left() == Catalog::Name)
-            for (int row = range.top(); row <= range.bottom(); ++row)
-                result.append(catalog->at(row));
-    }
-    return result;
-}
-
-QStringList Explorer::selectedPaths() const {
-    QStringList paths;
-    for (const auto &entry : selected())
-        paths.append(entry.path());
-    return paths;
-}
-
-void Explorer::select(const QStringList &paths, const QString &focus) {
-    if (paths.isEmpty() && focus.isEmpty())
-        return;
-    QSet<QString> wanted(paths.cbegin(), paths.cend());
-    QItemSelection selection;
-    for (int row = 0; row < catalog->rowCount() && !wanted.isEmpty(); ++row) {
-        if (!wanted.remove(catalog->at(row).path()))
-            continue;
-        const int start = row;
-        while (row + 1 < catalog->rowCount() && wanted.remove(catalog->at(row + 1).path()))
-            ++row;
-        selection.select(catalog->index(start, 0), catalog->index(row, lastSelectionColumn()));
-    }
-    auto *model = view()->selectionModel();
-    if (!selection.isEmpty())
-        model->select(selection, QItemSelectionModel::ClearAndSelect);
-    auto current = focus.isEmpty() ? QModelIndex() : catalog->find(focus);
-    if (!current.isValid() && !selection.isEmpty())
-        current = selection.first().topLeft();
-    if (current.isValid()) {
-        model->setCurrentIndex(current, QItemSelectionModel::NoUpdate);
-        view()->scrollTo(current);
-    }
-}
-
 void Explorer::updateSelection() {
-    selectionDelay.stop();
+    active->selectionDelay.stop();
     const auto entries = selected();
     const bool has = !entries.isEmpty();
     const bool change = has && current.folder() && !busy;
@@ -782,7 +450,7 @@ void Explorer::updateSelection() {
     restoreAction->setVisible(trash);
     restoreAction->setEnabled(has && !busy);
     emptyBinAction->setVisible(trash);
-    emptyBinAction->setEnabled(catalog->totalCount() && !busy && filter->text().isEmpty());
+    emptyBinAction->setEnabled(active->catalog->totalCount() && !busy && filter->text().isEmpty());
     newMenu->setEnabled(destination);
     newFolder->setEnabled(destination);
     copyPath->setEnabled(!trash && (current.folder() || has));
@@ -793,7 +461,7 @@ void Explorer::updateSelection() {
     undoAction->setEnabled(!undoStack.isEmpty() && !busy);
     propertyAction->setEnabled(has || current.folder());
 
-    updateStatus(entries.size());
+    active->updateStatus(entries.size());
     qint64 bytes = 0;
     for (const auto &entry : entries)
         bytes += entry.size;

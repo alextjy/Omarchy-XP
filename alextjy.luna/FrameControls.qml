@@ -19,21 +19,31 @@ PanelWindow {
     property bool movable: false
     property bool minimized: false
     property bool snapped: false
+    property bool hoverSnap: false
+    property bool overButton: false
 
-    visible: !locked && context.depth > 0
+    visible: !locked && (context.depth > 0 || picker.active)
     color: "transparent"
     anchors { top: true; bottom: true; left: true; right: true }
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.namespace: "luna-window-menu"
     WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
+    // Hover must leave the title button clickable and the client focused.
+    WlrLayershell.keyboardFocus: hoverSnap ? WlrKeyboardFocus.None : WlrKeyboardFocus.Exclusive
+    mask: hoverSnap ? pickerRegion : null
+    Region { id: pickerRegion; item: picker }
     onLockedChanged: if (locked) dismiss()
 
-    function dismiss() {
+    function dismiss(keepTip = false) {
         context.trim(0)
+        snapDelay.stop()
+        leaveDelay.stop()
+        picker.active = false
+        hoverSnap = false
+        overButton = false
         outside.pendingKey = 0
         iconClick.stop()
-        tip.dismiss()
+        if (!keepTip) tip.dismiss()
         address = ""
     }
 
@@ -75,7 +85,8 @@ PanelWindow {
     Connections {
         target: Hyprland
         function onRawEvent(event) {
-            if (event.name === "closewindow" && event.data === menu.address) {
+            if ((event.name === "closewindow" && event.data === menu.address) ||
+                ((menu.hoverSnap || picker.active) && ["workspace", "fullscreen", "movewindow", "configreloaded"].includes(event.name))) {
                 menu.dismiss()
                 return
             }
@@ -83,7 +94,7 @@ PanelWindow {
             if (event.data.startsWith("luna-touch-preview,")) {
                 const [, index, output, x, y, revision] = event.data.split(",")
                 tip.dismiss(menu.preferences)
-                if (menu.locked || context.depth || output !== menu.screen?.name ||
+                if (menu.locked || context.depth || picker.active || output !== menu.screen?.name ||
                     !menu.preferences.touchEnabled || !menu.preferences.touchPreview) return
                 const rule = menu.preferences.touchRule(index, revision)
                 if (rule)
@@ -92,26 +103,63 @@ PanelWindow {
             }
             if (!event.data.startsWith("luna-frame,")) return
             const [, action, output, address, x, y, maximized, minimizable, resizable, movable, minimized, snapped] = event.data.split(",")
-            if (context.depth && !["menu", "icon", "task"].includes(action)) return
+            const explicit = ["menu", "icon", "task", "snap"].includes(action)
+            if ((context.depth || (picker.active && !menu.hoverSnap)) && !explicit) return
+            if (menu.hoverSnap && action === "snapHover" && menu.address === address && output === menu.screen?.name) {
+                menu.overButton = true
+                leaveDelay.stop()
+                tip.dismiss()
+                return
+            }
+            const tooltip = ["minimize", "maximize", "restore", "close"].includes(action)
+            if (menu.hoverSnap && picker.active && (action === "leave" || tooltip)) {
+                // A diagonal path into the grid can cross a neighboring button.
+                menu.overButton = false
+                leaveDelay.restart()
+                if (tooltip && output === menu.screen?.name)
+                    tip.showAt(menu, menu.strings.t(action), Number(x) + 8, Number(y) + 19)
+                else tip.dismiss()
+                return
+            }
             menu.dismiss()
             if (menu.locked || output !== menu.screen?.name || !/^[0-9a-f]+$/.test(address)) return
             menu.address = address
             menu.origin = Qt.point(Number(x), Number(y))
-            if (action === "menu" || action === "icon" || action === "task") {
+            if (explicit || action === "snapHover") {
                 menu.maximized = maximized === "true"
                 menu.minimizable = minimizable === "true"
                 menu.resizable = resizable === "true"
                 menu.movable = movable === "true"
                 menu.minimized = minimized === "true"
                 menu.snapped = snapped === "true"
+                if (action === "snap" || action === "snapHover") {
+                    if (!menu.resizable || !menu.movable || menu.minimized) return
+                    menu.hoverSnap = action === "snapHover"
+                    if (menu.hoverSnap) {
+                        menu.overButton = true
+                        snapDelay.restart()
+                    } else {
+                        picker.active = true
+                        outside.forceActiveFocus()
+                    }
+                    return
+                }
                 if (action === "icon") iconClick.restart()
                 context.show(0, action === "task" ? "task" : "window",
                     Math.max(0, menu.origin.x), menu.origin.y, menu.origin.x)
                 outside.forceActiveFocus()
-            } else if (["minimize", "maximize", "restore", "close"].includes(action)) {
+            } else if (tooltip) {
                 tip.showAt(menu, menu.strings.t(action), menu.origin.x + 8, menu.origin.y + 19)
             }
         }
+    }
+
+    Timer { id: snapDelay; interval: 500; onTriggered: picker.active = true }
+    // Allow the pointer to cross the gap between the caption and picker.
+    Timer {
+        id: leaveDelay
+        interval: 250
+        onTriggered: if (menu.hoverSnap && !menu.overButton && !picker.item?.hovered) menu.dismiss(true)
     }
 
     // The first click opens the menu immediately. Its surface receives the
@@ -136,9 +184,10 @@ PanelWindow {
         Keys.onPressed: event => {
             const modified = event.modifiers & (Qt.ControlModifier | Qt.MetaModifier | Qt.AltModifier)
             const row = !modified && context.depth === 1 && menu.rows("window").find(item => item.accelerator === event.text.toLowerCase())
-            if (event.key === Qt.Key_Escape && context.depth === 1) menu.dismiss()
+            if (event.key === Qt.Key_Escape && (context.depth === 1 || picker.active)) menu.dismiss()
             else if (event.key === Qt.Key_F4 && (event.modifiers & Qt.AltModifier)) menu.invoke("close")
             else if (modified) return
+            else if (picker.active) event.accepted = picker.item.handleKey(event)
             // Hyprland ends a drag when the initiating key is released.
             // Start Move/Size only after it has processed that release.
             else if ((row && !row.disabled && (row.id === "move" || row.id === "size"))
@@ -166,6 +215,23 @@ PanelWindow {
         onPicked: (row, bounds) => {
             selection.play(row, bounds)
             menu.invoke(row.id)
+        }
+    }
+
+    Loader {
+        id: picker
+        active: false
+        width: Math.min(parent.width, Style.space(155))
+        height: Math.min(parent.height, Style.space(133))
+        x: Math.max(0, Math.min(parent.width - width, Math.round(menu.origin.x - width / 2)))
+        y: menu.origin.y + height <= parent.height ? Math.max(0, menu.origin.y)
+            : Math.max(0, menu.origin.y - height - 29)
+        sourceComponent: SnapPicker {
+            rows: menu.rows("snap")
+            showShortcuts: !menu.hoverSnap
+            caption: menu.strings.t(menu.hoverSnap ? (menu.maximized ? "restore" : "maximize") : "snap")
+            onHoveredChanged: if (menu.hoverSnap && !hovered) leaveDelay.restart()
+            onPicked: action => menu.invoke(action)
         }
     }
 

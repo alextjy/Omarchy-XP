@@ -20,6 +20,7 @@ PanelWindow {
     required property bool primary
     property point menuPoint: Qt.point(-1, -1)
     property string mode: ""
+    property var shelf
     property string settingsPicker: ""
     readonly property bool pickerBusy: !!shortcutsPicker.item?.modified || !!picturePicker.item?.modified
         || !!picturePicker.item?.saving
@@ -473,6 +474,10 @@ PanelWindow {
         case "language": Util.execArgv(["omarchy-menu", "summon", "setup.region.language"]); break
         case "wallpaper": Util.execArgv(["omarchy-theme-bg-switcher"]); break
         case "updates": openUpdates(); break
+        case "installThemeUpdate":
+            Util.execArgv(["omarchy-launch-floating-terminal-with-presentation",
+                           '"$HOME/.config/omarchy/themes/omarchy-xp/luna" update --apply'])
+            break
         case "cables": preferences.showCables(); break
         case "sort":
         case "sortSize":
@@ -499,6 +504,7 @@ PanelWindow {
 
     DesktopIcons {
         id: grid
+        shelf: desktop.shelf
         overlayKeyTarget: desktop.mode ? outside : null
         locations: desktop.locations
         appLibrary: desktop.appLibrary
@@ -522,10 +528,7 @@ PanelWindow {
         anchors.fill: parent
         strings: desktop.strings
         explorer: desktop.locations.explorer
-        archiveExtensions: desktop.locations.archiveExtensions
-        volumeExtensions: desktop.locations.volumeExtensions
-        ageExtensions: desktop.locations.ageExtensions
-        vaultMarkers: desktop.locations.vaultMarkers
+        fileTypes: desktop.locations.fileTypes
         onPasteShortcuts: (data, position) => {
             if (data.shortcuts.length) desktop.editShortcuts(desktop.availableShortcuts(data.shortcuts), [], position)
             else desktop.linkFiles(data.desktopCopies, position)
@@ -608,11 +611,12 @@ PanelWindow {
 
         Loader {
             id: settings
-            active: desktop.mode === "settings" || desktop.mode === "resourceSettings"
+            active: ["settings", "resourceSettings", "shelfTab"].includes(desktop.mode)
             visible: !desktop.settingsPicker
             anchors.centerIn: parent
             sourceComponent: ThemeSettings {
-                initialTab: desktop.mode === "resourceSettings" ? "resourceTab" : "desktop"
+                initialTab: desktop.mode === "resourceSettings" ? "resourceTab"
+                    : desktop.mode === "shelfTab" ? "shelfTab" : "desktop"
                 workHeight: desktop.height
                 desktopGrid: grid
                 strings: desktop.strings

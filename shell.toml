@@ -10,11 +10,7 @@ icon-size = 14
 scale-with-font = true
 
 [font]
-base-size = 12
-caption = 11
-body-small = 11
-title = 14
-heading = 16
+base-size = 13
 
 [spacing]
 scale = 1.0

@@ -1,0 +1,9 @@
+{
+  "password": "Digite sua senha para desbloquear",
+  "unlock": "Desbloquear",
+  "help": "Dica de senha",
+  "hint": "Use sua senha do Omarchy. Pressione Enter ou clique na seta verde para desbloquear.",
+  "power": "Desligar o computador",
+  "powerHint": "Desbloqueie a tela e escolha Sistema → Desligar no menu do Omarchy.",
+  "clear": "Esc para limpar"
+}

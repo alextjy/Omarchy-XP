@@ -49,11 +49,20 @@ BarWidget {
             sounds.item?.play(name)
         }
         function start(): void {
-            const widgets = root.bar.moduleWidgets(root.moduleName)
-            const screen = Hyprland.focusedMonitor?.name
-            const widget = widgets.find(item => item.fullBar && item.barWindow?.screen?.name === screen) ?? root
-            if (!widget.bar?.sessionLocked) widget.menuOpen = !widget.menuOpen
+            root.toggleStart(Hyprland.focusedMonitor?.name)
         }
+        function shelf(): void {
+            const widgets = root.bar.moduleWidgets(root.moduleName)
+            const output = widgets.find(item => item.fullBar && item.barWindow?.screen?.name === Hyprland.focusedMonitor?.name)
+            const widget = output ?? root
+            widget.edgeShelf?.toggle()
+        }
+    }
+
+    function toggleStart(screen) {
+        const widgets = bar.moduleWidgets(moduleName)
+        const widget = widgets.find(item => item.fullBar && item.barWindow?.screen?.name === screen) ?? root
+        if (!widget.bar?.sessionLocked) widget.menuOpen = !widget.menuOpen
     }
 
     DesktopLocations {
@@ -91,6 +100,12 @@ BarWidget {
         program: desktopPlaces.explorer
     }
 
+    ThemeUpdates {
+        id: releases
+        active: root.primary && preferences.ready && !!root.barWindow && !root.bar?.sessionLocked
+        minutes: preferences.themeUpdateMinutes
+    }
+
     Loader {
         id: sounds
         active: root.primary && root.options.eventSounds
@@ -110,6 +125,7 @@ BarWidget {
 
     LunaPreferences {
         id: preferences
+        themeUpdater: releases
         path: root.primary ? I18n.configHome + "/omarchy/luna-settings.json" : ""
         strings: translations
         onPreviewSound: sounds.item?.play("dialog-information")
@@ -124,7 +140,10 @@ BarWidget {
             if (existing) tasks.item.switchTo(existing)
         }
         onWindowConfigChanged: Qt.callLater(root.syncWindows)
+        onHotCornerConfigChanged: Qt.callLater(root.syncWindows)
         onTouchConfigChanged: Qt.callLater(root.syncTouch)
+        onTouchpadConfigChanged: Qt.callLater(root.syncTouchpad)
+        onReadyChanged: if (ready) Qt.callLater(root.syncTouchpad)
     }
 
     Loader {
@@ -134,6 +153,7 @@ BarWidget {
             preferences: root.options
             viewing: viewer.active
             paused: viewer.item?.paused ?? false
+            previewing: root.bar.moduleWidgets(root.moduleName).some(widget => widget.showingResources)
         }
         onActiveChanged: if (!active) preferences.resourceSample = {}
     }
@@ -165,12 +185,17 @@ BarWidget {
             Hyprland.dispatch("function() if hl.plugin.luna and hl.plugin.luna.input then hl.plugin.luna.input("
                 + inputConfig + ") end end")
     }
+    function syncTouchpad() {
+        if (windowsReady && preferences.ready)
+            Hyprland.dispatch("function() if _G.luna_touchpad then _G.luna_touchpad("
+                + preferences.touchpadConfig + ") end end")
+    }
 
     readonly property bool windowsReady: primary && !!Hyprland.focusedMonitor
     function syncWindows() {
         if (windowsReady)
             Hyprland.dispatch("function() if hl.plugin.luna and hl.plugin.luna.configure then hl.plugin.luna.configure("
-                + preferences.windowConfig + ", _G.omarchy_default_bindings ~= false) end end")
+                + preferences.windowConfig + ", _G.omarchy_default_bindings ~= false, " + preferences.hotCornerConfig + ") end end")
     }
     function syncTouch() {
         if (windowsReady)
@@ -181,6 +206,7 @@ BarWidget {
         Qt.callLater(syncWindows)
         Qt.callLater(syncTouch)
         Qt.callLater(syncInput)
+        Qt.callLater(syncTouchpad)
     }
     Connections {
         target: Hyprland
@@ -193,6 +219,20 @@ BarWidget {
                 Qt.callLater(root.syncWindows)
                 Qt.callLater(root.syncTouch)
                 Qt.callLater(root.syncInput)
+                preferences.touchpadStatus = null
+                Qt.callLater(root.syncTouchpad)
+            }
+            if (event.name === "custom" && event.data === "luna-touchpad-devices") {
+                Qt.callLater(root.syncTouchpad)
+                return
+            }
+            if (event.name === "custom" && event.data.startsWith("luna-touchpad,")) {
+                try {
+                    preferences.touchpadStatus = JSON.parse(event.data.slice("luna-touchpad,".length))
+                } catch (error) {
+                    preferences.touchpadStatus = null
+                }
+                return
             }
             if (event.name !== "custom" || root.bar?.sessionLocked) return
             if (event.data.startsWith("luna-expose,")) {
@@ -202,6 +242,10 @@ BarWidget {
             }
             if (event.data === "luna-start") {
                 lunaIpc.start()
+                return
+            }
+            if (event.data.startsWith("luna-start,")) {
+                root.toggleStart(event.data.slice("luna-start,".length))
                 return
             }
             if (!preferences.touchEnabled) return
@@ -329,6 +373,8 @@ BarWidget {
     }
 
     PanelStyle {
+        preferences: root.options
+        locked: !!root.bar?.sessionLocked
         barContent: root.barWindow?.contentItem ?? null
         panelLoaders: root.primary ? root.shellRoot?.panelLoaders : null
         opened: root.fullBar && !!root.bar?.activePopout && !root.menuOpen
@@ -341,7 +387,7 @@ BarWidget {
             ? root.shellRoot?.services?.["omarchy.notifications"] ?? null : null
     }
 
-    Translations {
+    LunaTranslations {
         id: translations
         directory: Qt.resolvedUrl("i18n")
     }
@@ -392,7 +438,7 @@ BarWidget {
             x: Style.space(36)
             text: translations.t("start")
             textFormat: Text.PlainText
-            font.family: xpFonts.heading
+            font.family: xpFonts.family
             font.pixelSize: Style.space(19)
             font.italic: true
             font.bold: true
@@ -442,6 +488,7 @@ BarWidget {
             }
         }
     }
+    readonly property bool showingResources: !!resources.item?.previewVisible
     readonly property real resourceEdge: resources.visible ? resources.x : trayEdge
 
     Rectangle {
@@ -504,6 +551,21 @@ BarWidget {
     }
 
     readonly property bool overviewOpen: !!overview.item?.visible || !!overview.item?.held
+    readonly property alias edgeShelf: shelfWindow.item
+    Loader {
+        id: shelfWindow
+        active: root.fullBar && !!root.barWindow
+        sourceComponent: EdgeShelf {
+            screen: root.barWindow?.screen ?? null
+            options: root.options.shelf
+            strings: translations
+            locations: root.places
+            clipboard: root.shellRoot?.panelLoaders?.["omarchy.clipboard"]?.item ?? null
+            blocked: !root.options.ready || !!root.bar?.sessionLocked || !!root.firstBar?.overviewOpen || !!root.bar?.activePopout
+                || !!desktop.item?.mode || !!frameControls.item?.visible
+            onSettings: if (desktop.item) desktop.item.mode = "shelfTab"
+        }
+    }
     Loader {
         id: overview
         active: root.primary && !!tasks.item && !root.bar?.sessionLocked
@@ -525,6 +587,7 @@ BarWidget {
         active: tasks.active
         sourceComponent: Desktop {
             appLibrary: root.appLibrary
+            shelf: root.edgeShelf
             primary: root.primary
             preferences: root.options
             backgroundService: root.shellRoot?.services?.["omarchy.background"] ?? null
@@ -612,7 +675,7 @@ BarWidget {
                 width: Math.min(popup.width, implicitWidth)
                 height: Math.min(popup.height, Style.space(486))
                 strings: translations
-                headingFont: xpFonts.heading
+                headingFont: xpFonts.family
                 hoverMenus: root.options.hoverMenus
                 favorites: root.places.favorites
                 updates: root.firstBar?.localUpdates ?? updateStatus

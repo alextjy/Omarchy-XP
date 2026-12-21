@@ -16,6 +16,7 @@ from luna_installer.components import Components, component_names
 from luna_installer.desktop import Desktop
 from luna_installer.journal import Journal
 from luna_installer.lifecycle import install, recover, revert, rollback
+from luna_installer.releases import run_update
 
 
 def parse_args():
@@ -40,7 +41,11 @@ def argument_parser():
     diagnose = commands.add_parser("doctor", help=tr("Check dependencies and desktop health"))
     diagnose.add_argument("--json", action="store_true", help=tr("Print a JSON report"))
     update = commands.add_parser("update", help=tr("Download and install a verified release"))
-    update.add_argument("--version", metavar="VERSION", help=tr("Select a release"))
+    mode = update.add_mutually_exclusive_group()
+    mode.add_argument("--version", metavar="VERSION", help=tr("Select a release"))
+    mode.add_argument("--check", action="store_true", help=tr("Check for a newer theme release"))
+    mode.add_argument("--scheduled", action="store_true", help=argparse.SUPPRESS)
+    mode.add_argument("--apply", action="store_true", help=argparse.SUPPRESS)
     commands.add_parser("rollback", help=tr("Restore the previous version"))
     for command in (setup, update):
         command.add_argument("--desktop-only", action="store_true", help=tr("Skip early boot files"))
@@ -58,15 +63,7 @@ def main():
     if args.command == "doctor":
         sys.exit(doctor(desktop, json_output=args.json))
     if args.command == "update":
-        # Take the session lock in the downloaded installer only.
-        command = ["bash", desktop.source / "install.sh"]
-        if args.version is not None:
-            command.extend(["--version", args.version])
-        if args.desktop_only:
-            command.append("--desktop-only")
-        if args.non_interactive:
-            command.append("--non-interactive")
-        sys.exit(subprocess.call(command))
+        sys.exit(run_update(desktop, args))
     if getattr(args, "non_interactive", False):
         os.environ["LUNA_NON_INTERACTIVE"] = "1"
     installed = Journal(desktop.home)

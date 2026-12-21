@@ -4,7 +4,10 @@ import json
 import os
 from pathlib import Path
 import pwd
+import shlex
 import shutil
+import signal
+import subprocess
 import sys
 import time
 
@@ -120,7 +123,7 @@ def disk_usage(before, after, seconds, drives=None):
         if drives is not None:
             device = Path("/sys/block") / name
             size = read(device / "size")
-            drive = dict(name=name, model=read(device / "device/model"),
+            drive = dict(name=name, model=read(device / "device/model"), readBytes=counters[0], writeBytes=counters[1],
                          capacity=int(size) * 512 if size.isdigit() else None)
             if rate:
                 drive.update(read=round(rate[0]), write=round(rate[1]), disk=min(100, round(rate[2] / 10)))
@@ -165,18 +168,119 @@ def cpu_sensors():
             yield sensor / channel
 
 
-def graphics():
+def graphics_descriptors():
+    # A client can have several descriptors, even in different processes.
+    for process in os.scandir("/proc"):
+        if not process.name.isdigit():
+            continue
+        try:
+            if process.stat().st_uid != os.getuid():
+                continue
+            with os.scandir(process.path + "/fd") as files:
+                for entry in files:
+                    try:
+                        if os.readlink(entry.path).startswith("/dev/dri/"):
+                            yield process.path + "/fdinfo/" + entry.name
+                    except OSError:
+                        continue
+        except OSError:
+            continue
+
+
+def engine_counters(fields, now):
+    # Xe tracks GPU cycles, while i915 exports engine time in nanoseconds.
+    driver = fields.get("drm-driver")
+    if driver not in ("xe", "i915"):
+        return
+    prefix = "drm-cycles-" if driver == "xe" else "drm-engine-"
+    for key, value in fields.items():
+        if not key.startswith(prefix) or key.startswith("drm-engine-capacity-"):
+            continue
+        engine = key[len(prefix):]
+        try:
+            ticks = int(value.removesuffix(" ns"))
+            total = int(fields["drm-total-cycles-" + engine]) if driver == "xe" else round(now * 1e9)
+            capacity = int(fields.get("drm-engine-capacity-" + engine, "1"))
+        except (KeyError, ValueError):
+            continue
+        if ticks >= 0 and total >= 0 and capacity > 0:
+            yield engine, ticks, total, capacity
+
+
+class IntelActivity:
+    """Estimate the busiest engine from visible DRM clients on Xe and i915."""
+
+    def __init__(self):
+        self.paths = []
+        self.refresh = 0
+        self.previous = {}
+
+    def sample(self, now):
+        if now >= self.refresh:
+            self.paths = list(graphics_descriptors())
+            self.refresh = now + 10
+        current = {}
+        engines = {}
+        clients = {}
+        for path in self.paths:
+            fields = {}
+            for line in read(path).splitlines():
+                if line.startswith("drm-"):
+                    key, _, value = line.partition(":")
+                    fields[key] = value.strip()
+            device = fields.get("drm-pdev")
+            client = fields.get("drm-client-id")
+            if not device or not client or (device, client) in clients:
+                continue
+            clients[device, client] = path
+            for engine, busy, clock, capacity in engine_counters(fields, now):
+                identity = device, client, engine
+                current[identity] = busy, clock
+                last_busy, last_clock = self.previous.get(identity, (busy, clock))
+                if clock <= last_clock or busy < last_busy:
+                    continue
+                usage = (busy - last_busy) / ((clock - last_clock) * capacity)
+                loads = engines.setdefault(device, {})
+                loads[engine] = loads.get(engine, 0) + usage
+        self.previous = current
+        self.paths = list(clients.values())
+        return {device: min(100, round(100 * max(loads.values()))) for device, loads in engines.items()}
+
+
+def nvidia_readings(device):
+    command = ["nvidia-smi", "--id=" + device, "--format=csv,noheader,nounits",
+               "--query-gpu=utilization.gpu,temperature.gpu,clocks.current.graphics,memory.used,memory.total"]
+    try:
+        values = subprocess.check_output(command, text=True, stderr=subprocess.DEVNULL, timeout=0.8).strip().split(",")
+    except (OSError, subprocess.SubprocessError, UnicodeError):
+        return {}
+    keys = ["gpu", "gpuTemperature", "frequency", "vram", "vramTotal"]
+    if len(values) != len(keys):
+        return {}
+    return {key: int(value) * (2 ** 20 if key.startswith("vram") else 1)
+            for key, value in zip(keys, values) if value.strip().isdigit()}
+
+
+def graphics(intel, now):
+    activity = None
     for card in sorted(Path("/sys/class/drm").glob("card[0-9]*")):
         if not card.name[4:].isdigit():
             continue
         device = card / "device"
         driver = (device / "driver").resolve().name
         clocks = [card / "gt_cur_freq_mhz", *device.glob("tile*/gt*/freq*/cur_freq")]
-        yield dict(name=card.name, driver=driver if driver != "driver" else "",
-                   gpu=highest([device / "gpu_busy_percent"]),
-                   gpuTemperature=highest(device.glob("hwmon/hwmon*/temp1_input"), 1000),
-                   vram=highest([device / "mem_info_vram_used"]),
-                   vramTotal=highest([device / "mem_info_vram_total"]), frequency=highest(clocks))
+        info = dict(name=card.name, driver=driver if driver != "driver" else "",
+                    gpu=highest([device / "gpu_busy_percent"]),
+                    gpuTemperature=highest(device.glob("hwmon/hwmon*/temp1_input"), 1000),
+                    vram=highest([device / "mem_info_vram_used"]),
+                    vramTotal=highest([device / "mem_info_vram_total"]), frequency=highest(clocks))
+        if driver in ("xe", "i915") and info["gpu"] is None:
+            if activity is None:
+                activity = intel.sample(now)
+            info["gpu"] = activity.get(device.resolve().name)
+        elif driver == "nvidia" and read(device / "power/runtime_status") != "suspended":
+            info.update(nvidia_readings(device.resolve().name))
+        yield info
 
 
 def batteries():
@@ -217,7 +321,49 @@ def process_stat(line):
         return None
     return dict(name=prefix.partition("(")[2].replace("\n", " "), state=fields[0],
                 parent=int(fields[1]), ticks=int(fields[11]) + int(fields[12]),
-                threads=int(fields[17]), start=int(fields[19]), memory=int(fields[21]) * PAGE_SIZE)
+                threads=int(fields[17]), start=int(fields[19]), virtual=int(fields[20]),
+                memory=int(fields[21]) * PAGE_SIZE)
+
+
+def can_signal(pid, uid):
+    return uid == os.getuid() and pid > 1 and pid not in (os.getpid(), os.getppid())
+
+
+def process_request(action, pid, start):
+    """Read the selected command on demand or signal a confirmed process identity."""
+    directory = Path("/proc") / str(pid)
+    try:
+        # Pin the target before checking stat. A reused PID can't redirect the
+        # subsequent signal to the new occupant, even if it exits mid-request.
+        handle = os.pidfd_open(pid)
+        try:
+            if directory.stat().st_uid != os.getuid():
+                return {"error": "denied"}
+            entry = process_stat(read(directory / "stat"))
+            if not entry or entry["start"] != start:
+                return {"error": "exited"}
+            if action == "command":
+                with (directory / "cmdline").open("rb") as stream:
+                    raw = stream.read(8193)
+                # Recheck after the separate procfs read as well.
+                current = process_stat(read(directory / "stat"))
+                if not current or current["start"] != start:
+                    return {"error": "exited"}
+                argv = raw[:8192].decode(errors="replace").rstrip("\0").split("\0")
+                return {"command": shlex.join(argv) if raw else "", "truncated": len(raw) > 8192}
+            signals = {"quit": signal.SIGTERM, "forceQuit": signal.SIGKILL}
+            if action not in signals or not can_signal(pid, directory.stat().st_uid):
+                return {"error": "denied"}
+            signal.pidfd_send_signal(handle, signals[action])
+            return {}
+        finally:
+            os.close(handle)
+    except (FileNotFoundError, ProcessLookupError):
+        return {"error": "exited"}
+    except PermissionError:
+        return {"error": "denied"}
+    except OSError:
+        return {"error": "requestFailed"}
 
 
 def process_io(path):
@@ -248,7 +394,10 @@ def processes(previous, total_ticks, elapsed):
         ticks = entry.pop("ticks")
         io = process_io(directory.path + "/io")
         current[key] = ticks, io
-        entry.update(pid=pid, user=username(uid), seconds=round(ticks / TICKS, 1))
+        entry.update(pid=pid, user=username(uid), mine=uid == os.getuid(), canSignal=can_signal(pid, uid),
+                     seconds=round(ticks / TICKS, 1))
+        if io:
+            entry.update(readBytes=io[0], writeBytes=io[1])
         if key in previous:
             old_ticks, old_io = previous[key]
             # Like the CPU gauge, a process using the entire machine is 100%.
@@ -268,6 +417,7 @@ class Sampler:
         self.devices = {}
         self.timestamp = time.monotonic()
         self.sensors = list(cpu_sensors())
+        self.intel = IntelActivity()
         self.cores = {}
         self.process_times = {}
         self.processor = next((line.partition(":")[2].strip() for line in read("/proc/cpuinfo").splitlines()
@@ -292,6 +442,12 @@ class Sampler:
         drives = [] if detailed else None
         result.update(disk_usage(self.devices, devices, elapsed, drives))
         # Some discrete GPUs wake on a sensor read. Only query them on request.
+        if detailed or gpu:
+            cards = list(graphics(self.intel, now))
+            for key in ("gpu", "gpuTemperature", "frequency"):
+                result[key] = max((card[key] for card in cards if card[key] is not None), default=None)
+        elif self.intel.paths:
+            self.intel = IntelActivity()
         if detailed:
             cores = {}
             for line in remaining.splitlines():
@@ -303,28 +459,25 @@ class Sampler:
                 result["user"] = round(100 * (cpu[2] - self.cpu[2]) / total)
                 result["system"] = max(0, result["cpu"] - result["user"])
             rows, self.process_times = processes(self.process_times, total, elapsed)
-            cards = list(graphics())
             power = list(batteries())
             result["details"] = dict(processes=rows, processor=self.processor, drives=drives, volumes=list(volumes()),
                                      cores={name: cpu_usage(self.cores.get(name), counts)
                                             for name, counts in cores.items()},
-                                     cards=cards, batteries=power, uptime=int(time.clock_gettime(time.CLOCK_BOOTTIME)))
+                                     cards=cards, batteries=power, uptime=int(time.clock_gettime(time.CLOCK_BOOTTIME)),
+                                     ticksPerSecond=TICKS, load=os.getloadavg())
             self.cores = cores
             result["battery"] = power[0]["capacity"] if power else None
-            for key in ("gpu", "gpuTemperature", "frequency"):
-                result[key] = max((card[key] for card in cards if card[key] is not None), default=None)
         else:
             self.cores.clear()
             self.process_times.clear()
-            if gpu:
-                cards = Path("/sys/class/drm")
-                result["gpu"] = highest(cards.glob("card[0-9]*/device/gpu_busy_percent"))
-                result["gpuTemperature"] = highest(cards.glob("card[0-9]*/device/hwmon/hwmon*/temp1_input"), 1000)
         self.timestamp, self.cpu, self.links, self.devices = now, cpu, links, devices
         return result
 
 
 if __name__ == "__main__":
+    if len(sys.argv) == 4:
+        print(json.dumps(process_request(sys.argv[1], int(sys.argv[2]), int(sys.argv[3]))))
+        sys.exit()
     sampler = Sampler()
     for request in sys.stdin:
         mode = request.strip()

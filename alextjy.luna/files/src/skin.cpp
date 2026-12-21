@@ -3,8 +3,11 @@
 #include <QApplication>
 #include <QAbstractSpinBox>
 #include <QDir>
+#include <QFile>
 #include <QFontDatabase>
 #include <QImageReader>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLineEdit>
 #include <QPainter>
 #include <QPixmapCache>
@@ -256,20 +259,27 @@ public:
 };
 
 QFont lunaFont(int pixelSize) {
+    static const auto families = [] {
+        QFile preferences(":/fonts/families.json");
+        if (!preferences.open(QIODevice::ReadOnly))
+            return QJsonObject{};
+        return QJsonDocument::fromJson(preferences.readAll()).object();
+    }();
+    // Re-evaluate the region when a resident file manager changes language.
+    const auto code = QLocale().name().replace('_', '-');
+    auto names = families.value(families.contains(code) ? code : code.section('-', 0, 0)).toVariant().toStringList();
+    names += families.value("default").toVariant().toStringList();
+    names.removeIf([](const QString &name) { return !QFontDatabase::hasFamily(name); });
+    names.append("sans-serif");
+
     QFont font;
-    const bool traditional = QLocale().territory() == QLocale::Taiwan;
-    font.setFamilies({"Tahoma", traditional ? "PMingLiU" : "SimSun",
-                      traditional ? "Noto Sans CJK TC" : "Noto Sans CJK SC", "Liberation Sans"});
+    font.setFamilies(names);
     font.setPixelSize(pixelSize);
     return font;
 }
 
 void applySkin() {
     QApplication::setStyle(new LunaStyle);
-    if (!QFontDatabase::hasFamily("Tahoma")) {
-        QFontDatabase::addApplicationFont(":/fonts/tahoma.ttf");
-        QFontDatabase::addApplicationFont(":/fonts/tahomabd.ttf");
-    }
     QPalette colors(QColor("#ece9d8"));
     colors.setColor(QPalette::Window, QColor("#ece9d8"));
     colors.setColor(QPalette::Base, Qt::white);
@@ -281,7 +291,7 @@ void applySkin() {
 }
 
 void applySkinFont() {
-    const auto font = lunaFont(QLocale().language() == QLocale::Chinese ? 12 : 11);
+    const auto font = lunaFont(13);
     QApplication::setFont(font);
     // Qt may reapply the platform font after a Wayland dialog is measured.
     // Keep its text metrics stable when the surface gets keyboard focus.
@@ -296,6 +306,7 @@ QMenu { background: #fff; border: 1px solid #aca899; padding: 2px; }
 QMenu::item { padding: 3px 22px 3px 24px; }
 QMenu::item:disabled { color: #aca899; }
 QMenu::separator { height: 1px; background: #aca899; margin: 3px; }
+QDialog#archiveManager QToolButton { font-size: 12px; }
 QToolButton { border: 1px solid transparent; padding: 2px 4px; }
 QToolButton:hover { border-image: url(:/art/tool-hot.png) 3; border: 3px solid transparent; padding: 0 2px; }
 QToolButton:checked { border-image: url(:/art/tool-checked.png) 3; }

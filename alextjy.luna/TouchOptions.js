@@ -5,6 +5,9 @@
 var devices = ["pad1", "pad2", "pad3", "pad4", "pad5", "touchMouse", "touchKeyboard"]
 var cardinal = ["swipeLeft", "swipeRight", "swipeUp", "swipeDown"]
 var diagonal = ["swipeTopLeft", "swipeTopRight", "swipeBottomLeft", "swipeBottomRight"]
+// Clockwise in screen coordinates. Only swipes are reversed by the frame.
+var compass = ["swipeRight", "swipeBottomRight", "swipeDown", "swipeBottomLeft",
+               "swipeLeft", "swipeTopLeft", "swipeUp", "swipeTopRight"]
 var pinches = ["contract", "expand", "rotateLeft", "rotateRight"]
 var mouse = ["middleButton", "sideButton", "extraButton", "rightButton", "leftButton",
              "wheelUp", "wheelDown", "wheelLeft", "wheelRight"]
@@ -58,6 +61,15 @@ function inputs(device) {
     if (device === "touchMouse") return mouse
     if (device === "pad1") return ["holdRelease"]
     return cardinal.concat(device === "pad2" ? [] : diagonal, pinches, ["holdRelease"])
+}
+
+function physicalTrigger(trigger, invert) {
+    const index = compass.indexOf(trigger)
+    return invert && index >= 0 ? compass[(index + 4) % 8] : trigger
+}
+
+function fingerCount(device) {
+    return device.startsWith("pad") ? Number(device.slice(3)) : 0
 }
 
 function category(action) {
@@ -162,7 +174,7 @@ function luaTable(rules, revision = 0) {
     rules.forEach((rule, index) => {
         if (!rule.enabled || error(rule)) return
         const keyboard = rule.device === "touchKeyboard"
-        const fingers = rule.device.startsWith("pad") ? Number(rule.device.slice(3)) : 0
+        const fingers = fingerCount(rule.device)
         const trigger = keyboard ? "key" : rule.trigger
         const key = keyboard ? codes[rule.trigger] : 0
         const shortcut = shortcuts[rule.action] || (rule.action === "sendKeys" ? rule.value : "")

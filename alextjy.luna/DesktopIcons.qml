@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Effects
 import qs.Commons
+import "Artwork.js" as Artwork
 import "DesktopLayout.js" as DesktopLayout
 import "DesktopDrop.js" as Drop
 
@@ -18,6 +19,7 @@ Item {
     required property bool primary
     required property bool ready
     property var selection: []
+    property var shelf
     readonly property var chosen: {
         const keys = new Set(selection)
         return items.filter(item => keys.has(item.key))
@@ -38,8 +40,8 @@ Item {
     FontMetrics {
         id: lineMetrics
         font.family: Style.font.family
-        font.pixelSize: I18n.language.startsWith("zh") ? Style.font.body : Style.font.caption
-        font.hintingPreference: Font.PreferFullHinting
+        font.pixelSize: Style.font.body
+        font.hintingPreference: Font.PreferVerticalHinting
     }
     onLayoutChanged: {
         remember.restart()
@@ -89,12 +91,9 @@ Item {
     signal command(string action)
 
     function artwork(item) {
-        if (item.art === "age") return "art/lock.png"
-        if (item.art === "cryptomator") return "files/art/folder.png"
-        if (item.art === "veracrypt") return "files/art/drive.png"
-        if (item.system || item.art === "archive") return "files/art/" + item.art + ".png"
+        if (item.system) return "files/art/" + item.art + ".png"
         if (item.art === "folder") return locations.folderArtwork(item.path || item.link)
-        return item.art ? "art/" + item.art + ".png" : ""
+        return item.art ? Artwork.source(item.art) : ""
     }
 
     function finishDrop(request, action) {
@@ -420,6 +419,12 @@ Item {
             if (!dragging && Math.max(Math.abs(dx), Math.abs(dy)) < Style.space(4)) return
             dragging = true
             delta = Qt.point(dx, dy)
+            if (!pressState.right && view.shelf?.visible && view.chosen.every(item => !!item.path)
+                    && view.shelf.desktopDrag(event.x, event.y)) {
+                destination = null
+                dropAction = "copyHere"
+                return
+            }
             const target = hit(event.x, event.y)
             const drop = Drop.preview(view.chosen, view.selection, target, pressState.right, event.modifiers)
             destination = drop.destination
@@ -436,11 +441,13 @@ Item {
                 keys: group.map(item => item.key),
                 paths: group.every(item => !!item.path) ? group.map(item => item.path) : []
             }
-            if (event.button === Qt.RightButton) view.dropMenu(request, Qt.point(event.x, event.y))
+            if (view.shelf?.desktopTarget && request.paths.length) view.shelf.receiveFiles(request.paths)
+            else if (event.button === Qt.RightButton) view.dropMenu(request, Qt.point(event.x, event.y))
             else view.finishDrop(request, dropAction)
         }
 
         function cancel(restore = false) {
+            if (dragging) view.shelf?.endDesktopDrag()
             if (restore && selecting) {
                 const {initial, initialFocus, initialMark} = pressState
                 const points = view.layout.positions

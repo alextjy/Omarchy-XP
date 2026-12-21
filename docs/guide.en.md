@@ -19,7 +19,7 @@ Use an unlocked Omarchy 4.x session with Omarchy Shell. The [desktop preview](me
 
 ## Install options
 
-The download script needs curl and Python 3.11 or later. For the default install, follow the [one-line instructions](../README.en.md#install). To inspect the installer before running it or select specific options, download the script in a terminal as your regular user.
+The download script needs curl and Python 3.11 or later. To use a published release, expand **Install a published build from GitHub Releases** under [Install](../README.en.md#install). To inspect the installer before running it or select specific options, download the script in a terminal as your regular user.
 
 ```bash
 curl -fsSLo install.sh https://raw.githubusercontent.com/alextjy/Omarchy-XP/main/install.sh
@@ -33,7 +33,7 @@ bash install.sh --version 1.6.0-rc.2 --desktop-only
 
 | Option | Effect |
 | --- | --- |
-| `--version 1.6.0-rc.2` | Select a release by version, omitting the leading v. The default is pinned to this RC until the first stable release. |
+| `--version 1.6.0-rc.2` | Select a release by version, omitting the leading v. By default the installer selects the latest stable release, or the highest published RC until the first stable release. |
 | `--desktop-only` | Install the desktop components without updating the boot image. |
 | `--non-interactive` | Check sudo access for boot changes without prompting. The check fails if authorization is required and unavailable. |
 
@@ -54,12 +54,15 @@ Open **Omarchy XP Theme Settings → About and diagnostics** to see the version 
 | --- | --- |
 | `omarchy-xp doctor` | Check the installed components and session. |
 | `omarchy-xp doctor --json` | Read the results from a script. |
+| `omarchy-xp update --check` | Print the available upgrade or the installed version when up to date. |
 | `omarchy-xp update` | Update to the default release. |
 | `omarchy-xp update --version 1.6.0-rc.2` | Select a specific release. |
 | `omarchy-xp rollback` | Return to the previous version when available. |
 | `omarchy-xp uninstall` | Remove XP and restore the settings it managed. |
 
 Use `omarchy-xp update --desktop-only` to skip boot changes on an update. If the installer reports interrupted boot changes, run the full `./luna install` from the source directory to recover.
+
+Rollback checks the previous version’s file list and backups before making changes. If an older rebuild left an incomplete record or a backup is damaged, run `omarchy-xp doctor` to check the installation journal and the first backup. Keep `~/.local/state/omarchy/luna-install/` and restore any missing originals from a trusted backup before retrying.
 
 If the command is missing, reopen the terminal and check that `~/.local/bin` is on `PATH`. For an older installation, run the installer from the source directory. If window borders or previews stop working after a Hyprland upgrade, match the development files to the running version and rebuild.
 
@@ -82,13 +85,56 @@ To uninstall from settings, press Ctrl+F, search for **uninstall** and confirm i
 
 Right-click the desktop and open **Omarchy XP Theme Settings**. Search with Ctrl+F, select a result with the arrow keys and press Enter. Ctrl+Tab and Ctrl+Shift+Tab move between pages. Most changes take effect immediately. A star marks an unsaved rule. Press Ctrl+S to save the current rule, or use Apply for Logitech changes.
 
-- **Language**. Search for “language” and choose **Change language…** to change the entire Omarchy session. Luna supports English, Simplified Chinese and Traditional Chinese, with English as the fallback. Reopen My Computer and its tools to refresh translations. Folder names follow the filesystem.
+- **Language**. Search for “language” and choose **Change language…** to change the entire Omarchy session. Luna supports English, Chinese (Simplified and Traditional), Hindi, Spanish, Arabic, French, Bengali, Portuguese, Indonesian and Urdu. Spanish locales share the Mexican Spanish translation. Brazilian Portuguese has a dedicated translation and other Portuguese locales use European Portuguese. Omarchy determines which regions appear in the picker. Missing strings fall back to English. Reopen My Computer and its tools to refresh translations. Folder names follow the filesystem.
 - **Wallpaper**. Select a thumbnail on the desktop page or press Super+Ctrl+W for Omarchy's picker. Toggle **Animate the wallpaper** to control motion. On battery, the default switches to a still image at 30% or below. Adjust the threshold or select a fixed battery mode. Locking the screen or covering the workspace with tiled, maximized or full-screen windows pauses rendering.
 - **Icons**. Set rows, columns, size and sort order. Grid snapping allows gaps. Auto-arrange fills them. Shift-click a range or Ctrl-click individual icons, then drag the group. Esc cancels the drag.
 - **Sound and appearance**. Preview desktop event sounds in settings. Volume follows the system. Switching themes restores the previous cursor and icon settings. See the [terminal palette](../alextjy.luna/terminal/preview.png) and [cursor set](../alextjy.luna/Omarchy-XP/preview.png).
 - **Input**. In **Touch and input**, enable automatic switching to associate input sources with applications. Super+I cycles sources. Click the taskbar language button to move forward or right-click to go back. Fcitx5 users can also use the [Smart ABC skin](../alextjy.luna/fcitx5/preview.png).
 
+### Edge shelf
+
+Rest the pointer on the top edge for 350 ms or drag a file or text there to open the shelf immediately. The corners stay available for hot corners. In **Omarchy XP Theme Settings → Edge shelf**, choose an edge, set the delay and select or reorder the panels. Side edges and narrow screens use tabs. Drag over a tab to choose a destination.
+
+Choose **Keep open** while working across apps. After editing, press **Esc** or click the close button to put the shelf away. Run `omarchy-shell alextjy.luna shelf` to toggle it on the current screen.
+
+The default storage folder is `~/Documents/Luna Shelf`. Type a path, browse or drop a folder into the path field, then choose **Apply**. Changing folders loads the new location. Existing files stay where you saved them, including when you switch themes or uninstall.
+
+| Panel | How to use it | Storage |
+| --- | --- | --- |
+| Notebooks | Click **+** to start a notebook or the magnifying glass to find one by title. Dropped text goes at the end. | Each notebook has a Markdown file in `Notes/`. Its name starts with the title and ends with an ID to distinguish duplicate titles. |
+| To-do lists | Press Enter to add another task. Drop multiple lines to add several tasks at once. | Each list has a Markdown file in `Tasks/` with `- [ ]` and `- [x]` checkboxes. |
+| Clipboard | Click to copy. Star an entry to save it. Use the star in the header to show saved clips. | `Clipboard/` holds saved clips and dropped text. History comes from Omarchy, with the current clipboard text available when the history service is off. |
+| Temporary files | Drop local files or folders to keep copies. Drag them into apps or open the folder from the header. | `Files/` keeps copies until you remove them. Duplicate names get a number. Dropped text becomes a text file. |
+
+Notebooks and lists save as you type. Closing the shelf or switching documents submits pending edits immediately. If a file changed in another app, the shelf saves your edits in a separate file. If saving fails, fix the folder and click **Retry** while the shell is running.
+
+### Theme releases
+
+Under **Updates and cables**, select **Check now**. When a newer release appears, choose **Install update**. The installer checks that the offer is still current. Updates restart Omarchy Shell and preserve the installed desktop or full scope. Stable installations stay on the stable channel.
+
+Scheduled checks and automatic installation are off by default. Set the interval between 15 minutes and 7 days to check GitHub Releases while XP is active and unlocked. You can opt into automatic installation separately. If the update requires a password, start it manually. The software package check below has its own schedule.
+
+### Calendar subscriptions
+
+Click the clock to see lunar dates for 1900–2100, including leap months. Switch them off under **Calendar**. Search by name or region code to subscribe to Google holiday calendars for multiple countries and regions. The picker lists 250 regions. The panel identifies empty calendars from the provider.
+
+Add one public `https://` or `webcal://` iCalendar feed from Apple Calendar, Google Calendar or another provider. Luna reads all-day events, multi-day events and common yearly recurrence rules. Hover over or tap a marked date for details. Opening the calendar refreshes stale feeds once a day. A failed refresh keeps cached events and allows another attempt after 15 minutes. Removing a custom subscription deletes its cache and its private URL file at `~/.config/omarchy/luna-calendar.url`.
+
+### Omarchy settings and plugins
+
+Change workspace layout, gaps, corners, transparency, animations, night light, text size, icons, bar, clock, dock, notifications, power and default apps. The available settings depend on the installed Omarchy commands and hardware. Open native menus from this page for fonts, keyboard, region, network and security. These changes apply to your Omarchy session.
+
+Under **Omarchy plugins**, search by name, inspect sources and install from a Git HTTPS address. Enable, disable, update or remove a plugin after reviewing the prompt. Luna protects built-in components and its own plugins and checks local changes and repository ownership before updates and removal. Reloading plugins may close Settings.
+
+### Fonts
+
+Luna uses a 13 px base size and picks installed fonts for each script. The Latin preferences include SF Pro, Inter and Adwaita Sans. Chinese uses available Microsoft YaHei, JhengHei, PingFang, Noto Sans CJK or Source Han Sans fonts. The package ships the [family preferences](../alextjy.luna/fonts/families.json). Commercial fonts come from your system.
+
 ## Windows and gestures
+
+Hover over the Luna maximize or restore button for half a second, right-click it or touch and hold to open the snap grid. Click a position or press a number on the keypad. Esc cancels. Under **Hot corners**, assign each corner an action such as opening Start, showing the desktop or switching workspaces. Set a dwell time between 150 and 1500 ms. All four actions start disabled.
+
+Use **Touchpad** to set tracking and scrolling speeds, natural scrolling, tap to click, two-finger right-click, disable while typing, tap dragging and drag lock. On supported hardware, select three- or four-finger dragging. Reset the page to restore the system settings.
 
 Hold Super and press Tab to open Exposé. Press Tab again to advance, use Left or Right to preview another workspace and release Super to switch. Esc cancels. Page Up and Page Down move through crowded pages.
 
@@ -102,7 +148,9 @@ Right-click the title bar and press P, then select a position using the number p
 | Task button | Cycle windows of the same app | Activate or minimize | Close the app's windows or launch another instance |
 | Empty taskbar | Cycle workspace windows | Restore or minimize workspace windows | Pinch to restore snapped windows |
 
-Slide back to the starting point, pause for 800 ms or press Esc to cancel. Configure these actions under window management. For custom gestures, open **Touch and input**, choose a gesture, optionally specify an app and save the rule. App-specific rules take priority. Ctrl+Z restores the last deleted rule.
+Slide back to the starting point, pause for 800 ms or press Esc to cancel. Under **Title bar gestures** and **Taskbar gestures**, hover over a gesture, focus its drop-down or tap its diagram to replay the motion.
+
+For custom gestures, open **Touch and input → Touch actions** and add or select a rule. The preview shows you which keys to hold and how to press the main key, use the mouse or move your fingers. Choose **Replay** to watch again. Swipe labels and arrows follow the physical direction of movement, including when **Reverse swipe direction** is on. Turning off system animations leaves a still diagram. Optionally specify an app and save the rule. App-specific rules take priority. Ctrl+Z restores the last deleted rule. [Watch the rule, title bar and taskbar previews](media/gestures-en.webp)
 
 ## Files and archives
 
@@ -119,9 +167,19 @@ Double-click **My Computer** for favorites and drives, or press Super+Shift+F fo
 
 Add a favorite and drag it in the sidebar to reorder it in Start. Each folder remembers its view. Right-click images to create compressed JPEG, WebP or PNG copies. Animated images use the first frame.
 
+### Network drives and file chooser
+
+Choose **Layout** for one pane, two to four columns or rows, or a 2 × 2 grid. Click a pane or use F6 and Shift+F6 to change focus. Drag between panes to move files or hold Ctrl to copy. Ctrl+Z undoes recoverable operations.
+
+Under **Network Drives**, choose **Connect to Server…** and select FTP, SFTP or WebDAV over HTTP or HTTPS. Enter the address and path, then supply credentials when prompted. Install the appropriate GVfs backend and the GVfs FUSE service. SFTP uses OpenSSH. On Arch Linux, `gvfs-dnssd` provides the WebDAV backend.
+
+For S3, create a remote with `rclone config`, select **S3 / rclone**, then choose the remote and enter the bucket path. Mounting requires FUSE.
+
+Apps using the XDG Desktop Portal file chooser can open and save files, select folders, filter by type and select multiple items through Luna. Each app determines the available actions. Apps using their own dialogs or direct toolkit file pickers control their own interface. Switching themes or uninstalling restores the previous portal configuration.
+
 ### Encryption and Privacy
 
-Click **Encryption and Privacy** on the toolbar, choose **Tools → Encryption and Privacy → Encryption Control Panel**, or run `luna-files --privacy`. The panel shows which tools are ready. Right-click a selection on the desktop or in My Computer to act on it directly from **Encryption and Privacy**.
+In **My Computer**, click the gold key on the toolbar, choose **Tools → Encryption and Privacy → Encryption Control Panel**, or run `~/.local/state/omarchy/luna-files/luna-files --privacy`. The panel shows which tools are ready. Right-click a selection on the desktop or in My Computer to act on it directly from **Encryption and Privacy**.
 
 Luna uses existing installations first. On first use, confirm installation of a missing component to continue. Pacman provides age and VeraCrypt. Luna downloads Cryptomator CLI and Desktop separately from the official releases, checks each download and installs it for the current user. Encryption and copy operations keep the originals.
 
@@ -129,17 +187,17 @@ Luna uses existing installations first. On first use, confirm installation of a 
 
 - **Encrypt** one or more files with a passphrase, recipient public keys, identity files or plugins. SSH keys, post-quantum protection and ASCII armor are available. Encrypt files individually or combine files and folders into an encrypted TAR archive.
 - **Decrypt** by double-clicking a `.age` or `.age.txt` file and choosing the output path. Leave the identities list empty for a passphrase or add the matching identities or plugins. Double-click a decrypted TAR file to browse or extract it.
-- **Keys** in the control panel (`luna-files --age`) generates classic and post-quantum identities, supports passphrase protection and exports public keys. **Inspect** reads the header and estimated sizes with `age-inspect`. Plugins must be available on your system.
+- **Keys** in the control panel (`~/.local/state/omarchy/luna-files/luna-files --age`) generates classic and post-quantum identities, supports passphrase protection and exports public keys. **Inspect** reads the header and estimated sizes with `age-inspect`. Plugins must be available on your system.
 
 #### Vaults (Cryptomator)
 
 - **Create or add** by right-clicking files and choosing **Vaults (Cryptomator) → Add to new vault…** or **Add to existing vault…**. Enter a new folder path and password for a new vault. Adding files requires a writable FUSE mount. For an empty vault choose **File → New → Cryptomator vault…**.
-- **Unlock** by double-clicking a vault folder, `vault.cryptomator` or `masterkey.cryptomator`. Copy files out of the mount to save decrypted copies. To browse the encrypted directory, right-click it and open it in a new tab. Vaults stay unlocked after closing the file window. Open the control panel (`luna-files --cryptomator`), select a vault and click **Lock**. If the mount is busy, close open files and retry.
+- **Unlock** by double-clicking a vault folder, `vault.cryptomator` or `masterkey.cryptomator`. Copy files out of the mount to save decrypted copies. To browse the encrypted directory, right-click it and open it in a new tab. Vaults stay unlocked after closing the file window. Open the control panel (`~/.local/state/omarchy/luna-files/luna-files --cryptomator`), select a vault and click **Lock**. If the mount is busy, close open files and retry.
 - **Mount options** include a custom FUSE mount point, read-only access, disabling execution, GIO and local WebDAV. The native panel works with format 8 vaults protected by a local password. Use **Cryptomator Desktop…** to manage passwords, recovery keys and other vault types. Lock vaults opened by Desktop in that application.
 
 #### Volumes (VeraCrypt)
 
-Open **Encryption and Privacy → Volumes (VeraCrypt) → VeraCrypt Control Panel** or run `luna-files --veracrypt`.
+Choose **Tools → Encryption and Privacy → Volumes (VeraCrypt) → VeraCrypt Control Panel** or run `~/.local/state/omarchy/luna-files/luna-files --veracrypt`.
 
 - **Open a volume** by double-clicking a `.hc`, `.veracrypt`, `.vc` or `.tc` file in My Computer or on the desktop. For other names, including files without extensions, right-click and choose **Volumes (VeraCrypt) → Mount and open with VeraCrypt…**. The installed version determines format support.
 - **Create a volume** by selecting files and folders, then right-clicking and choosing **Volumes (VeraCrypt) → Add to new encrypted volume…**. Check the path, suggested capacity, encryption algorithm, key derivation and file system. Follow VeraCrypt’s prompts to set a password and unlock the new volume. For an empty volume, choose **File → New → VeraCrypt volume…**.
@@ -152,19 +210,25 @@ Open **Encryption and Privacy → Volumes (VeraCrypt) → VeraCrypt Control Pane
 - Select files and right-click to create a ZIP, 7z or TAR archive. ZIP and 7z support AES-256. For split 7z archives, keep all parts together and open `.7z.001`. Double-click an archive to browse, test or extract it. Drag files into supported single-volume archives to add them.
 - **DiskTree** maps disk usage. Double-click to descend, Backspace to go up and Space to mark items. Press C to review marked files before removal.
 - **LocalSend** sends selected files to nearby devices or a manually entered IP and port. Review incoming files and the destination before accepting. XP can receive with all file windows closed. Discovery and transfers default to UDP and TCP port 53317.
-- **Syncthing** manages folders and devices through the local user service. **Mole** shows cleanup previews and history. Its own configuration controls cleanup scope. When an optional component is missing, review the installation prompt or decline to return to your files.
+- **Syncthing** opens the official panel served by the local user service. Use its own controls for devices, shares, versioning, connections, logs and advanced options. Starting from a folder can prefill its path. Enable the GUI on a loopback address. The embedded view requires Qt WebEngine Widgets at build time. You can also open the panel in a browser. **Mole** shows cleanup previews and history. Its own configuration controls cleanup scope. When an optional component is missing, review the installation prompt or decline to return to your files.
 
 ## Resource monitor
 
-Hover over the readings at the right end of the taskbar for details. Right-click to choose metrics or change the double-click action. To restore hidden readings, search settings for `btop`. Missing sensor data appears as `--`.
+Hover over the readings at the right end of the taskbar for half a second to see CPU, memory, network totals and disk rates. Right-click to choose metrics or change the single-click action. To restore hidden readings, search settings for `btop`. Missing sensor data appears as `--`.
 
-Double-click the readings to open **Resource Viewer** by default. Choose a device or a 1, 5 or 15 minute history. The viewer and taskbar share the selected network interface and sampling interval. Press Ctrl+F to find a process by name, PID or user. F5 or Pause freezes the viewer while the taskbar continues updating. Locking the screen stops sampling.
+![Taskbar preview with sample readings](media/resource-preview-en.png)
+
+Click the readings once to open **Resource Viewer** by default. Choose a device or a 1, 5 or 15 minute history. The viewer and taskbar share the selected network interface and sampling interval. Press Ctrl+F to find a process by name, PID or user. F5 or Pause freezes the viewer while the taskbar continues updating. Locking the screen stops sampling.
+
+The graphs show averages and peaks. Hover to inspect individual samples. Utilization turns orange at 70% and red at 90%. Temperature thresholds are 80°C and 90°C. Process CPU figures are system-wide. Cell colors start at 50% and 90% of one core, 5% and 15% of physical memory or 10 and 100 MiB/s for disk I/O. Filter by owner or activity, inspect parent and child processes, or copy a command line. Terminating a process requires confirmation and permission.
+
+Luna reads GPU counters when the taskbar shows a GPU metric, the hover preview is open or the viewer is updating. On Intel Xe and i915, it estimates the busiest engine from accessible DRM clients and discovers new clients every ten seconds. On NVIDIA hardware it can query the local `nvidia-smi` tool.
 
 ## Networks and devices
 
 - **My Network Places** uses local Tailscale services. Press Ctrl+F to find a device, Ctrl+C to copy its address and F5 to refresh local status. Names follow the admin console once changes reach this client. Disconnect for a temporary break. Logging out invalidates the device key.
 - **Broadband Connection** connects to a local Mihomo controller at `127.0.0.1:9090` by default. Match the loopback address and port to `external-controller` and enter the API secret if configured. The window keeps the secret for the current session. Double-click a node to switch new connections.
-- Search settings for **Logitech** to check battery levels and change supported device settings through OpenLogi. [See the Logitech panel with sample device data](media/openlogi-en.png). Under **Updates and cables**, inspect current connections or configure cable notifications.
+- Search settings for **Logitech** to check battery levels and change supported device settings through OpenLogi. [See the Logitech panel with sample device data](media/openlogi-en.png). Under **Updates and cables**, inspect current connections or configure cable notifications. Inspect USB 2/3/4, Thunderbolt, HDMI, DisplayPort, Ethernet and audio connections. Electronic markings, USB PD contracts, charger limits and link rates appear separately. A missing cable rating stays unknown when the hardware or kernel omits it.
 
 ## Packages and ClamAV
 

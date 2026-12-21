@@ -48,6 +48,32 @@ TestCase {
         compare(Stats.series("cpu", history, "eth0"), [55, 20])
         compare(Stats.series("upload", history, "eth0"), [60, 0])
         compare(Stats.series("upload", history, "wlan0"), [undefined, 8])
+        compare(Stats.series("upload", [{}], "wlan0"), [undefined])
+        compare(Stats.summary([null, 30, undefined, 60, 0]), {average: 30, peak: 60})
+        compare(Stats.summary([undefined, null]), {})
+        const points = [{time: 1000}, {time: 2000}, {time: 15000}]
+        compare(Stats.sampleAt(points, 15000, 1000), 2)
+        compare(Stats.sampleAt(points, 1400, 1000), 0)
+        compare(Stats.sampleAt(points, 1700, 1000), 1)
+        compare(Stats.sampleAt(points, 8000, 1000), -1)
+        compare(Stats.sampleAt([], 8000, 1000), -1)
+    }
+
+    function test_load_highlights() {
+        compare(Stats.loadColor("cpu", 69), "")
+        compare(Stats.loadColor("gpu", 70), Stats.amber)
+        compare(Stats.loadColor("memory", 90), Stats.red)
+        compare(Stats.loadColor("temperature", 79), "")
+        compare(Stats.loadColor("gpuTemperature", 80), Stats.amber)
+        compare(Stats.loadColor("battery", 100), "")
+        compare(Stats.loadColor("cpu", null), "")
+        compare(Stats.processColor("memory", 150, 4, 1000), Stats.red)
+        compare(Stats.processColor("memory", 150, 4, 0), "")
+        compare(Stats.processColor("cpu", 6.25, 16), Stats.red)
+        compare(Stats.processColor("cpu", 6.25, 8), Stats.amber)
+        compare(Stats.processColor("cpu", 6.25, 4), "")
+        compare(Stats.processColor("read", 10 * 1024 * 1024), Stats.amber)
+        compare(Stats.processColor("write", 100 * 1024 * 1024), Stats.red)
     }
 
     function test_shared_history() {
@@ -82,6 +108,35 @@ TestCase {
         compare(Stats.processRows(items, "", false, "cpu", false)[2].pid, 3)
         verify(Stats.processId(items[0]) !== Stats.processId({pid: 1, start: 7}))
         compare(items[0].memory, 12)
+    }
+
+    function test_process_selection_follows_new_rank_until_exit() {
+        const first = {pid: 41, start: 820, cpu: 48}
+        const next = {pid: 41, start: 820, cpu: 4}
+        const other = {pid: 17, start: 200, cpu: 12}
+        const identity = Stats.processId(first)
+        compare(Stats.processSelection([first, other], identity), {index: 0, row: first})
+        compare(Stats.processSelection([other, next], identity), {index: 1, row: next})
+        compare(Stats.processSelection([other, {pid: 41, start: 990}], identity), {index: -1, row: null})
+    }
+
+    function test_scopes_and_columns() {
+        const rows = [
+            {name:"x", user:"sam", pid:1, mine:true, seconds:3, virtual:20, readBytes:5, write:0},
+            {name:"x", user:"sam", pid:2, mine:true, seconds:2, virtual:40, readBytes:8, write:4},
+            {name:"y", user:"root", pid:3, mine:false, cpu:4, seconds:8}
+        ]
+        const mine = Stats.processRows(rows, "", true, "seconds", true, "mine")
+        compare(mine.length, 1)
+        compare(mine[0].readBytes, 13)
+        compare(mine[0].virtual, 60)
+        compare(mine[0].seconds, 5)
+        compare(Stats.processRows(rows, "", false, "seconds", true, "active").map(row => row.pid), [3, 2])
+        compare(Stats.processRows(rows, "sam", false, "cpu", true, "others").length, 0)
+        compare(Stats.processRows(rows, "", false, "cpu", true, "others")[0].user, "root")
+        verify(Stats.processColumns(420, false, false, "seconds").includes("seconds"))
+        compare(Stats.processColumns(380, true, true, "read"), ["name", "count", "read", "write"])
+        verify(Stats.processColumns(850, false, false, "cpu").includes("write"))
     }
 
     function test_tray_expansion() {

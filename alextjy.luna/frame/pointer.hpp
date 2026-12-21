@@ -6,6 +6,11 @@ struct Hit {
     SP<Frame> frame;
     Part part = Part::None;
     ::Layout::eRectCorner edge = ::Layout::CORNER_NONE;
+
+    bool snapButton() const {
+        return (part == Part::Maximize || part == Part::Restore) && frame && Snap::eligible(frame->window())
+            && frame->enabled(Part::Maximize);
+    }
 };
 
 static Hit hitTest(Vector2D point) {
@@ -167,12 +172,15 @@ struct PointerState {
         auto previous = hovered.lock();
         const auto oldPart = previous ? previous->hover : Part::None;
         if (!grab.button && !touch && (hit.part != oldPart || previous != hit.frame)) {
-            if (hit.part >= Part::Close) {
+            if (hit.snapButton() && g_pInputManager->m_exclusiveKeyboardLSes.empty() && !g_pInputManager->hasHeldButtons()
+                && !g_layoutManager->dragController()->target()) {
+                showPopup(hit.frame, "snapHover", g_pInputManager->getMouseCoordsInternal());
+            } else if (hit.part >= Part::Close) {
                 constexpr std::array labels{"close", "maximize", "restore", "minimize"};
                 const auto index = static_cast<int>(hit.part) - static_cast<int>(Part::Close);
                 showPopup(hit.frame, labels[index], g_pInputManager->getMouseCoordsInternal());
             } else if (oldPart >= Part::Close)
-                (void)Config::Actions::event("luna-frame,hide");
+                (void)Config::Actions::event("luna-frame,leave");
         }
         if (previous && previous != hit.frame) {
             previous->hover = Part::None;
@@ -290,7 +298,8 @@ struct PointerState {
             frame->pressed = Part::None;
         if (completed.dragging())
             g_layoutManager->endDragTarget();
-        setHover(hitTest(point));
+        const auto hit = hitTest(point);
+        setHover(hit);
         if (!frame || !validMapped(frame->window()))
             return;
         const auto part = std::exchange(frame->pressed, Part::None);
@@ -302,7 +311,7 @@ struct PointerState {
         if (finish == Finish::Cancel || hovered != frame || frame->hover != part || part == Part::None)
             return;
         if (completed.button == BTN_RIGHT)
-            showPopup(frame, "menu", point);
+            showPopup(frame, hit.snapButton() ? "snap" : "menu", point);
         else if (doubleTap && (part == Part::Caption || part == Part::Icon))
             activate(frame, part == Part::Icon ? Part::Close : Part::Maximize);
         else if (completed.button == BTN_MIDDLE)
@@ -314,7 +323,21 @@ struct PointerState {
     }
 
     void key(IKeyboard::SKeyEvent event, Event::SCallbackInfo& info) {
-        if (!grab.fromMenu() || info.cancelled || g_pSessionLockManager->isSessionLocked())
+        if (info.cancelled || g_pSessionLockManager->isSessionLocked())
+            return;
+        if (event.state == WL_KEYBOARD_KEY_STATE_PRESSED && event.keycode == KEY_ESC &&
+            g_pInputManager->m_exclusiveKeyboardLSes.empty() &&
+            std::ranges::any_of(Desktop::viewState()->layers(), [](const auto& layer) {
+                return validMapped(layer) && layer->m_namespace == "luna-window-menu" &&
+                    layer->m_keyboardInteractivity == ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_NONE;
+            })) {
+            // A hover picker leaves keyboard focus with the client.
+            (void)Config::Actions::event("luna-frame,hide");
+            Snap::consumedKeys.insert(KEY_ESC);
+            info.cancelled = true;
+            return;
+        }
+        if (!grab.fromMenu())
             return;
         const auto frame = grab.owner.lock();
         if (!frame || !validMapped(frame->window()))
@@ -395,7 +418,7 @@ struct PointerState {
             return;
         }
         const auto hit = hitTest(point);
-        if (!hit.frame || (event.button == BTN_RIGHT && hit.part != Part::Caption && hit.part != Part::Icon)
+        if (!hit.frame || (event.button == BTN_RIGHT && hit.part != Part::Caption && hit.part != Part::Icon && !hit.snapButton())
             || (event.button == BTN_MIDDLE && (hit.part != Part::Caption || Snap::middleClick(hit.frame).action == Snap::Action::None)))
             return;
         info.cancelled = true;
@@ -496,7 +519,7 @@ struct PointerState {
             return consumed;
         }
         const auto frame = grab.owner.lock();
-        if (!cancelled && frame && !grab.dragging() && frame->pressed == Part::Caption &&
+        if (!cancelled && frame && !grab.dragging() && (frame->pressed == Part::Caption || Hit{frame, frame->pressed}.snapButton()) &&
             time - touchStart >= static_cast<uint32_t>(Snap::options.holdTime)) {
             lastClick.reset();
             grab.button = BTN_RIGHT;

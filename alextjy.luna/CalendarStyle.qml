@@ -3,11 +3,15 @@ import QtQuick
 import QtQml.Models
 import Quickshell
 import qs.Commons
+import "CalendarOptions.js" as Options
+import "LunarCalendar.js" as Lunar
 
 // Omarchy owns the locale, month navigation, week start and year meters.
 // Follow its day delegates so the mark also moves when the date rolls over.
 Item {
     id: skin
+    required property var preferences
+    required property bool active
     required property Item content
     required property int availableHeight
     readonly property bool compact: availableHeight > 0 && availableHeight < Style.space(310)
@@ -47,6 +51,7 @@ Item {
 
     readonly property var grid: calendar.grid
     Binding { target: skin.grid; property: "y"; when: skin.compact; value: Style.space(10) }
+    Binding { target: skin.grid; property: "spacing"; when: skin.compact; value: Style.space(2) }
     Binding {
         target: skin.grid?.parent?.parent ?? null
         property: "spacing"
@@ -63,6 +68,73 @@ Item {
         return items
     }
     readonly property var days: cells.filter(item => item.modelData?.day)
+    readonly property var options: preferences.calendar
+    readonly property var strings: preferences.strings
+    readonly property bool subscribed: !!options.countries.length || !!options.url
+    readonly property string firstDay: days.length === 42 ? days[0].modelData.key : ""
+    readonly property bool hasLunar: options.lunar && !!firstDay && days[14].modelData.year >= 1900
+        && days[14].modelData.year <= 2100
+    readonly property bool twoLines: hasLunar && rowHeight >= Style.font.body + Style.font.caption + Style.space(7)
+    readonly property bool annotated: active && (hasLunar || subscribed)
+    readonly property var holidays: request.result.events ?? {}
+    property string selected: ""
+    property string hovered: ""
+    onFirstDayChanged: resetDay()
+    onActiveChanged: resetDay()
+
+    function resetDay() {
+        selected = ""
+        hovered = ""
+        reveal.stop()
+    }
+
+    function selectDay(key) {
+        hovered = ""
+        selected = key
+        reveal.restart()
+    }
+
+    Timer { id: reveal; interval: 5000 }
+
+    CalendarRequest {
+        id: request
+        query: skin.active && skin.subscribed && skin.firstDay ? {
+            start: skin.firstDay, language: skin.strings.language,
+            countries: skin.options.countries, url: skin.options.url
+        } : null
+    }
+
+    function describe(day) {
+        if (!day) return ""
+        const date = new Date(day.year, day.month, day.day, 12)
+        const parts = [date.toLocaleDateString(Qt.locale(I18n.formatLocale), I18n.t("clock.dayMonthFormat"))]
+        if (hasLunar) {
+            const lunar = Lunar.lunar(day.year, day.month, day.day)
+            if (lunar) parts.push(Options.lunarDate(lunar, strings, false))
+        }
+        return parts.concat(holidays[day.key] ?? []).join(" · ")
+    }
+
+    readonly property Item currentDay: {
+        if (!annotated) return null
+        return days.find(cell => cell.modelData.key === (hovered || selected))
+            ?? days.find(cell => cell.modelData.inMonth && cell.modelData.today)
+            ?? days.find(cell => cell.modelData.inMonth && holidays[cell.modelData.key])
+            ?? days.find(cell => cell.modelData.inMonth) ?? null
+    }
+
+    Connections {
+        target: skin.content
+        enabled: skin.annotated
+        ignoreUnknownSignals: true
+        function onTextKey(text, modifiers) {
+            if (text !== "+" && text !== "-") return
+            const index = skin.days.indexOf(skin.currentDay)
+            const count = skin.days.length
+            if (index < 0) return
+            skin.selectDay(skin.days[(index + (text === "+" ? 1 : -1) + count) % count].modelData.key)
+        }
+    }
 
     // Leave the month label and both arrows on screen. Measure the fixed
     // controls independently of the grid so resizing never feeds back
@@ -144,13 +216,130 @@ Item {
     }
 
     readonly property Item today: days.find(day => day.modelData.today) ?? null
+    Instantiator {
+        model: ScriptModel {
+            readonly property var dates: skin.annotated ? skin.days : []
+            function sync() { values = dates }
+            onDatesChanged: Qt.callLater(sync)
+        }
+        delegate: Item {
+            id: cell
+            required property var modelData
+            readonly property var day: modelData?.modelData
+            readonly property var lunar: skin.twoLines && day ? Lunar.lunar(day.year, day.month, day.day) : null
+            readonly property bool holiday: !!skin.holidays[day?.key]
+            parent: modelData
+            anchors.fill: parent
+            Accessible.role: Accessible.Button
+            Accessible.name: skin.describe(day)
+            Accessible.onPressAction: skin.selectDay(day.key)
+
+            Binding {
+                target: cell.modelData?.children.find(child => child instanceof Text) ?? null
+                property: "anchors.verticalCenterOffset"
+                value: cell.lunar ? -Math.round(Style.font.caption * 0.65) : 0
+            }
+            Rectangle {
+                anchors.fill: parent
+                visible: skin.currentDay === cell.modelData && !!(skin.hovered || skin.selected)
+                color: "#182965be"
+                border.color: "#719ad2"
+            }
+            Text {
+                anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter }
+                width: parent.width
+                height: Math.round(Style.font.caption * 1.55)
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+                font.family: Style.font.family
+                font.pixelSize: Style.font.caption
+                fontSizeMode: Text.HorizontalFit
+                minimumPixelSize: Math.max(1, Style.font.caption - 2)
+                textFormat: Text.PlainText
+                text: Options.lunarDate(cell.lunar, skin.strings, true)
+                color: !cell.day?.inMonth ? "#808080" : cell.holiday ? "#ac310c" : "#375a85"
+            }
+            Rectangle {
+                visible: cell.holiday
+                anchors { right: parent.right; top: parent.top; margins: Style.space(2) }
+                width: Style.space(6)
+                height: width
+                radius: width / 2
+                color: cell.day?.inMonth ? "#cb300c" : "#bb7967"
+            }
+            HoverHandler {
+                onHoveredChanged: {
+                    if (hovered) skin.hovered = cell.day.key
+                    else if (skin.hovered === cell.day?.key) skin.hovered = ""
+                }
+            }
+            TapHandler { onTapped: skin.selectDay(cell.day.key) }
+        }
+    }
+
+    Column {
+        id: details
+        parent: skin.grid?.parent?.parent ?? null
+        visible: !!skin.currentDay
+        width: skin.grid?.width ?? 0
+        x: ((parent?.width ?? 0) - width) / 2
+        readonly property string status: request.result.status ?? ""
+        Text {
+            id: detail
+            width: parent.width
+            text: skin.describe(skin.currentDay?.modelData)
+            textFormat: Text.PlainText
+            horizontalAlignment: Text.AlignHCenter
+            font.family: Style.font.family
+            font.pixelSize: Style.font.body
+            color: "#153f91"
+            elide: Text.ElideRight
+            Accessible.role: Accessible.StaticText
+            Accessible.name: text
+            HoverHandler { id: detailHover }
+            TapHandler { onTapped: reveal.restart() }
+            LunaTip {
+                visible: details.visible && (detailHover.hovered || (detail.truncated && (reveal.running || !!skin.hovered)))
+                text: detail.text + "\n" + skin.strings.t("calendar.keys")
+            }
+        }
+        Text {
+            id: notice
+            visible: !!text
+            width: parent.width
+            text: {
+                if (!details.status) return ""
+                const message = skin.strings.t("calendar." + details.status)
+                const sources = request.result.sources?.map(code => code || skin.strings.t("calendar.url"))
+                return sources?.length ? message + " " + sources.join(", ") : message
+            }
+            textFormat: Text.PlainText
+            horizontalAlignment: Text.AlignHCenter
+            elide: Text.ElideRight
+            font.family: Style.font.family
+            font.pixelSize: Style.font.bodySmall
+            color: details.status === "loading" ? "#375a85" : "#923300"
+            Accessible.role: Accessible.StaticText
+            Accessible.name: text
+            HoverHandler { id: noticeHover }
+            TapHandler { onTapped: noticeTip.show(notice.text) }
+            LunaTip {
+                id: noticeTip
+                visible: notice.truncated && noticeHover.hovered
+                text: notice.text
+            }
+        }
+    }
+
     Binding { target: skin.today; property: "border.width"; value: 0 }
     Canvas {
         parent: skin.today
         anchors.centerIn: parent
-        width: Math.min(Style.space(32), skin.dayWidth)
-        height: Math.min(Style.space(25), skin.rowHeight + 1)
+        width: Math.min(Style.space(skin.twoLines ? 48 : 32), skin.dayWidth)
+        height: skin.twoLines ? skin.rowHeight + 1 : Math.min(Style.space(25), skin.rowHeight + 1)
         onParentChanged: requestPaint()
+        onWidthChanged: requestPaint()
+        onHeightChanged: requestPaint()
         onPaint: {
             const pen = getContext("2d")
             pen.clearRect(0, 0, width, height)

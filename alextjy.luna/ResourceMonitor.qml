@@ -16,6 +16,13 @@ Item {
 
     readonly property var options: preferences.resourceOptions
     readonly property var reading: preferences.resourceData
+    readonly property bool previewVisible: preview.active
+    readonly property string adapter: preferences.resourceAdapter
+    readonly property string linkName: !adapter ? strings.t("resource.offline") : reading.links?.[adapter]
+        ? adapter : strings.t("resource.unavailable").arg(adapter)
+    readonly property string openHint: !options.app ? "" : strings.t("resource.openHint").arg(
+        options.app === "viewer" ? strings.t("resource.viewer") : options.app === "btop" ? "btop++"
+            : Applications.displayName(DesktopEntries.byId(options.app.slice(4)), strings) ?? options.app.slice(4))
     readonly property string summary: details()
     readonly property int gap: Style.space(5)
     readonly property var columns: Stats.columns(options, availableWidth - gap * 2, gap,
@@ -25,19 +32,31 @@ Item {
     Accessible.role: Accessible.Button
     Accessible.name: strings.t("resource.title")
     Accessible.description: summary
-    Accessible.onPressAction: activated()
-    onVisibleChanged: if (!visible) tooltip?.dismiss(monitor)
-    onOptionsChanged: if (!options.tooltip) tooltip?.dismiss(monitor)
-    Component.onDestruction: tooltip?.dismiss(monitor)
+    Accessible.onPressAction: if (tooltip && options.app) activated()
+    activeFocusOnTab: !!tooltip
+    Keys.onPressed: event => {
+        if (event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier))) {
+            hidePreview()
+            contextRequested(mapToItem(null, width / 2, 0).x)
+        } else if (options.app && [Qt.Key_Enter, Qt.Key_Return, Qt.Key_Space].includes(event.key)) {
+            hidePreview()
+            if (!event.isAutoRepeat) activated()
+        } else return
+        event.accepted = true
+    }
+    onVisibleChanged: if (!visible) hidePreview()
+    onOptionsChanged: if (!options.tooltip) hidePreview()
+
+    function hidePreview() {
+        delay.stop()
+        preview.active = false
+    }
 
     function details() {
         const lines = []
         const number = id => Stats.format(id, reading, options, I18n)
         const size = key => Stats.size(reading[key], I18n)
-        const adapter = preferences.resourceAdapter
-        const link = !adapter ? strings.t("resource.offline") : reading.links?.[adapter]
-            ? adapter : strings.t("resource.unavailable").arg(adapter)
-        lines.push(link + "    ↑ " + number("upload") + "    ↓ " + number("download"))
+        lines.push(linkName + "    ↑ " + number("upload") + "    ↓ " + number("download"))
         if (reading.sent !== undefined)
             lines.push(strings.t("resource.totals").arg(size("sent")).arg(size("received")))
         const cpu = ["CPU  " + number("cpu")]
@@ -52,17 +71,15 @@ Item {
             lines.push(strings.t("resource.io").arg(number("read")).arg(number("write")).arg(number("disk")))
         if (reading.gpu != null || reading.gpuTemperature != null)
             lines.push("GPU    " + number("gpu") + "    " + number("gpuTemperature"))
-        if (options.app)
-            lines.push(strings.t("resource.openHint").arg(options.app === "viewer" ? strings.t("resource.viewer")
-                : options.app === "btop" ? "btop++"
-                : Applications.displayName(DesktopEntries.byId(options.app.slice(4)), strings) ?? options.app.slice(4)))
+        if (openHint) lines.push(openHint)
         return lines.join("\n")
     }
 
     FontMetrics {
         id: metrics
-        font.family: "Tahoma"
-        font.pixelSize: Style.space(12)
+        font.family: Style.font.family
+        font.pixelSize: Style.font.body
+        font.features: { "tnum": 1 }
     }
     FontMetrics {
         id: arrows
@@ -156,16 +173,36 @@ Item {
                             horizontalAlignment: cell.stacked ? Text.AlignHCenter : Text.AlignLeft
                         }
                         Ink {
+                            readonly property string alert: Stats.loadColor(cell.metric, monitor.reading[cell.metric])
                             anchors.bottom: parent.bottom
                             width: parent.width
                             height: cell.stacked ? parent.height / 2 : parent.height
                             text: Stats.format(cell.metric, monitor.reading, monitor.options, I18n)
+                            color: alert === Stats.red ? "#ffbaa3" : alert ? "#ffec82" : "white"
+                            styleColor: alert ? "#4a1c0f" : "#173f95"
                             horizontalAlignment: cell.stacked ? Text.AlignHCenter : Text.AlignRight
                         }
                     }
                 }
             }
         }
+    }
+    Timer {
+        id: delay
+        interval: 500
+        onTriggered: if (monitor.visible && mouse.containsMouse && !mouse.pressed
+            && monitor.options.tooltip && monitor.tooltip && !monitor.tooltip.locked) preview.active = true
+    }
+    LunaFocus {
+        anchors.fill: parent
+        anchors.margins: Style.space(2)
+        ink: "white"
+        visible: monitor.activeFocus
+    }
+    Loader {
+        id: preview
+        active: false
+        sourceComponent: ResourcePreview { sourceItem: monitor }
     }
     MouseArea {
         id: mouse
@@ -174,15 +211,17 @@ Item {
         hoverEnabled: true
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         preventStealing: true
-        onEntered: if (!pressed && monitor.options.tooltip)
-            monitor.tooltip.showButton(monitor, () => monitor.summary)
-        onExited: monitor.tooltip?.dismiss(monitor)
-        onPressed: monitor.tooltip.dismiss(monitor)
+        onEntered: if (!pressed && monitor.options.tooltip) {
+            monitor.tooltip.dismiss()
+            delay.restart()
+        }
+        onExited: monitor.hidePreview()
+        onPressed: monitor.hidePreview()
         onClicked: event => {
             if (event.button === Qt.RightButton) monitor.contextRequested(mapToItem(null, event.x, 0).x)
+            else if (monitor.options.app) monitor.activated()
         }
-        onDoubleClicked: event => {
-            if (event.button === Qt.LeftButton) monitor.activated()
-        }
+        // The first release already launched the app. Consume the second.
+        onDoubleClicked: event => event.accepted = true
     }
 }

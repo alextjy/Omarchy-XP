@@ -25,6 +25,66 @@ for _, leaf in ipairs({
   hl.animation({ leaf = leaf, enabled = false })
 end
 
+-- Keep touchpad overrides in this configuration's lifetime. Capture each
+-- value on first edit, after Omarchy and the user's input.lua have run.
+do
+  local keys = {
+    "tap_to_click", "clickfinger_behavior", "disable_while_typing", "natural_scroll",
+    "scroll_factor", "drag_3fg", "tap_and_drag", "drag_lock",
+  }
+  local owned = {}
+  local function read(key)
+    return hl.get_config("input.touchpad." .. key)
+  end
+  local function apply(options)
+    local patch = {}
+    for _, key in ipairs(keys) do
+      local value, current, previous = options[key], read(key), owned[key]
+      if value == nil then
+        if previous and current == previous.applied then patch[key] = previous.original end
+        owned[key] = nil
+      elseif current ~= nil and (not previous or previous.request ~= value) then
+        -- Preserve later runtime changes, including Omarchy's game overrides.
+        if not previous or current ~= previous.applied then owned[key] = { original = current } end
+        owned[key].request = value
+        patch[key] = value
+      end
+    end
+    if next(patch) then
+      hl.config({ input = { touchpad = patch } })
+      -- A scroll factor has been rounded to a compositor float by this point.
+      for key in pairs(patch) do
+        if owned[key] then owned[key].applied = read(key) end
+      end
+    end
+    -- input.sensitivity would affect every mouse connected to this seat.
+    if hl.plugin.luna and hl.plugin.luna.touchpad then
+      return hl.plugin.luna.touchpad(options.sensitivity, options.drag_3fg)
+    end
+    return -1, 0, nil, false
+  end
+
+  function _G.luna_touchpad(options)
+    local devices, fingers, speed, failed = apply(options)
+    local fields = {}
+    local function add(key, value)
+      if type(value) == "boolean" or type(value) == "number" then
+        fields[#fields + 1] = string.format('"%s":%s', key, tostring(value))
+      end
+    end
+    add("devices", devices)
+    add("fingers", fingers)
+    add("sensitivity", devices > 0 and speed or hl.get_config("input.sensitivity"))
+    add("speedFailed", failed)
+    for _, key in ipairs(keys) do add(key, read(key)) end
+    hl.dispatch(hl.dsp.event("luna-touchpad,{" .. table.concat(fields, ",") .. "}"))
+  end
+  hl.on("config.unload", function()
+    apply({})
+    _G.luna_touchpad = nil
+  end)
+end
+
 -- Keep the Xcursor theme inside the plugin. New clients and the compositor
 -- at login can find it by name. Restore the launch environment on reload.
 local plugin = os.getenv("HOME") .. "/.config/omarchy/plugins/alextjy.luna"
@@ -121,7 +181,7 @@ end
 
 -- Let the desktop repaint its icons immediately after a menu closes.
 hl.layer_rule({
-  match = { namespace = "^luna-(desktop|menu|start|selection|window-menu|window-tip|expose|task-preview|input)$" },
+  match = { namespace = "^luna-(desktop|menu|start|selection|window-menu|window-tip|expose|task-preview|input|shelf)$" },
   no_anim = true,
   animation = "none",
 })
@@ -176,9 +236,10 @@ hl.on("config.reloaded", function()
           bar_color = "rgb(0058ee)",
           bar_color_inactive = "rgb(7a96df)",
           col = { text = "rgb(ffffff)" },
-          bar_text_font = "Trebuchet MS, Tahoma, Liberation Sans",
+          bar_text_font = "SF Pro Text, SF Pro, Inter, Adwaita Sans, Noto Sans, "
+            .. "Noto Sans Arabic UI, Noto Sans Bengali UI, Noto Sans Devanagari UI, sans-serif",
           bar_text_size = 13,
-          bar_text_weight = "bold",
+          bar_text_weight = "semibold",
           bar_text_align = "left",
           bar_app_icon = has_app_icon or nil,
           bar_title_enabled = true,

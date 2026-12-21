@@ -140,6 +140,8 @@ private slots:
         auto *button = window.findChild<QToolButton *>("privacy");
         auto *menu = window.findChild<QMenu *>("privacyMenu");
         QVERIFY(button && menu && button->menu() == menu);
+        window.resize(480, 320);
+        QTRY_VERIFY(button->isVisible() && button->parentWidget()->rect().contains(button->geometry()));
         auto *age = menu->findChild<QMenu *>("ageMenu");
         auto *vaults = menu->findChild<QMenu *>("vaultMenu");
         QVERIFY(age && vaults && menu->findChild<QMenu *>("volumeMenu"));

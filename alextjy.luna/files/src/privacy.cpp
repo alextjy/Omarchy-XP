@@ -93,6 +93,7 @@ public:
             button->setMinimumWidth(width);
         layout->addWidget(scrollPage(content), 1);
         auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close);
+        buttons->button(QDialogButtonBox::Close)->setText(tr("&Close"));
         buttons->setContentsMargins(10, 8, 10, 8);
         connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
         layout->addWidget(buttons);

@@ -6,6 +6,8 @@ import "WindowOptions.js" as Windows
 import "TouchOptions.js" as Touch
 import "InputOptions.js" as Inputs
 import "ResourceStats.js" as Resources
+import "HotCornerOptions.js" as Corners
+import "TouchpadOptions.js" as TouchpadOptions
 
 Rectangle {
     id: nav
@@ -33,8 +35,25 @@ Rectangle {
                 "ram", ...Resources.memoryModes, "horizontal", "graph", ...Resources.graphs,
                 "mouse", "tooltip", "app"].map(id => "resource." + id)]},
         {section: "settingsDesktop", id: "settingsSystem", icon: "updates",
-            keys: ["updatesTitle", "updateInterval", "updateManual", "openUpdates", "cableViewer", "cablePeek", "cableEdge",
+            keys: ["themeUpdates", "themeAutoInstall", "themeCheck", "themeInstall", "GitHub",
+                "updatesTitle", "updateInterval", "updateManual", "openUpdates", "cableViewer", "cablePeek", "cableEdge",
                 "cableResident", "cableShow", "USB"]},
+        {section: "settingsDesktop", id: "hotCorners", icon: "pointer",
+            keys: ["hotCornerDelay", ...Corners.corners, ...Corners.actions]},
+        {section: "settingsDesktop", id: "shelfTab", icon: "clipboard",
+            keys: ["shelf.enabled", "shelf.edge", "hotCornerDelay", "shelf.notes", "shelf.tasks",
+                "shelf.clipboard", "shelf.files", "shelf.storage", "Markdown", "Unclutter"]},
+        {section: "settingsDesktop", id: "calendarSettings", icon: "settings",
+            keys: ["calendar.lunar", "calendar.holidays", "calendar.subscribe", "calendar.country",
+                "calendar.url", "calendar.display", "iCalendar", "ICS", "Google", "Apple"]},
+        {section: "settingsDesktop", id: "omarchySettings", icon: "config",
+            keys: ["workspace", "corners", "transparency", "gaps", "singleWindow", "animations", "nightlight",
+                "textSize", "icons", "barPosition", "barBackground", "clock", "verticalClock", "dockPosition",
+                "dockVisibility", "dockBackground", "dnd", "crash", "idle", "screensaver", "suspend", "profile",
+                "charge", "browser", "editor", "terminal"].map(id => "omarchy." + id)},
+        {section: "settingsDesktop", id: "omarchyPlugins", icon: "apps",
+            keys: ["omarchy.find", "omarchy.add", "omarchy.update", "omarchy.remove", "omarchy.enable",
+                "omarchy.disable", "Git"]},
         {section: "settingsDesktop", id: "logiTab", icon: "mouse",
             keys: ["OpenLogi", "Logitech", "DPI", "logi.battery", "logi.device", "logi.refresh", "logi.start",
                 "logi.motion", "logi.connection", "logi.speed", "logi.rate", "logi.wheel", "logi.mode",
@@ -56,6 +75,7 @@ Rectangle {
             keys: ["gridTitle", "gap", "dragRestore", "resizeAdjacent", "focusAfterSnap", "movePointer",
                 "modifiers", ...Windows.modifierKeys, ...Windows.modifiers, "wheel", "hotkeys",
                 "keyboard", ...Windows.choices("keyboard"), "resetWindows"]},
+        {section: "settingsInput", id: "touchpadTab", icon: "mouse", keys: TouchpadOptions.searchKeys},
         {section: "settingsInput", id: "touchTab", icon: "pointer",
             keys: ["touchEnabled", "touchBindings", "touchInput", "touchAction", "focusPointer", "recordKey",
                 "touchModifier", "touchScope", "scriptPath", "openStart", "allApps", "newTouch", "removeTouch",
@@ -80,7 +100,7 @@ Rectangle {
 
     // When a search finds an alternate name or a choice, reveal its control.
     readonly property var destinations: ({
-        doctor: "diagnostics", settingsNetworkCard: "resource.adapter", "resource.auto": "resource.adapter",
+        doctor: "diagnostics", GitHub: "themeUpdates", settingsNetworkCard: "resource.adapter", "resource.auto": "resource.adapter",
         "resource.ram": "resource.memory", "btop++": "resource.app", "resource.viewer": "resource.app",
         "resource.byte": "resource.unit", "resource.bit": "resource.unit",
         "resource.available": "resource.memory", "resource.used": "resource.memory", "resource.percent": "resource.memory",
@@ -97,7 +117,8 @@ Rectangle {
         for (const item of pages) {
             const match = [item.id, ...item.keys, item.section].find(key => {
                 // The user may be trying to get back from an unfamiliar language.
-                if (key === "displayLanguage" && ["english", "简体中文", "繁體中文", "语言", "語言", "zh-cn", "zh-tw"]
+                if (key === "displayLanguage" && ["english", "简体中文", "繁體中文", "语言", "語言", "zh-cn", "zh-tw",
+                    "español", "français", "português", "العربية", "हिन्दी", "हिंदी", "বাংলা", "bahasa indonesia", "اردو"]
                     .some(name => name.includes(query))) return true
                 const english = strings.englishStrings[key]
                 return strings.t(key, key).toLowerCase().includes(query)
@@ -230,7 +251,8 @@ Rectangle {
                         width: parent.width
                         source: row.special ? "files/art/specialgrouphead.png" : "files/art/normalgrouphead.png"
                         Text {
-                            anchors { left: parent.left; leftMargin: Style.space(10); verticalCenter: parent.verticalCenter }
+                            anchors { left: parent.left; right: parent.right; margins: Style.space(10); verticalCenter: parent.verticalCenter }
+                            elide: Text.ElideRight
                             text: nav.strings.t(row.modelData.section)
                             textFormat: Text.PlainText
                             color: row.special ? "white" : "#16499e"

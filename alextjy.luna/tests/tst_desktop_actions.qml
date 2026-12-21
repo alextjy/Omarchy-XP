@@ -1,5 +1,6 @@
 import QtQuick
 import QtTest
+import "../Artwork.js" as Artwork
 import "../DesktopShortcuts.js" as Shortcuts
 import "../DesktopDrop.js" as Drop
 import "../DesktopLayout.js" as Layout
@@ -7,6 +8,20 @@ import "../StartNavigation.js" as Navigation
 
 TestCase {
     name: "DesktopActions"
+
+    function test_fileActions() {
+        const types = {
+            archiveExtensions: [".zip"], volumeExtensions: [".hc"],
+            ageExtensions: [".age", ".age.txt"], vaultMarkers: ["vault.cryptomator"]
+        }
+        compare(Artwork.fileArt("secret.HC", false, types), "veracrypt")
+        compare(Artwork.fileArt("docs.zip.AGE.txt", false, types), "age")
+        compare(Artwork.fileArt("vault.cryptomator", false, types), "cryptomator")
+        compare(Artwork.fileArt("VAULT.cryptomator", false, types), "file")
+        compare(Artwork.fileArt("secret.hc", true, types), "folder")
+        compare(Artwork.fileArt("docs.ZIP", false, types), "archive")
+        compare(Artwork.fileArt("notes.txt", false, {}), "text")
+    }
 
     function test_icons() {
         const files = [{key: "file:照片", name: "照片", art: "folder"}]

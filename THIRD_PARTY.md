@@ -6,6 +6,7 @@
 
 | 来源 | 位置和用途 | 使用及分发条件 |
 | --- | --- | --- |
+| [lunar-javascript 1.7.9](https://github.com/6tail/lunar-javascript/tree/43ead756ff64110b870d1bc6cd49de852c88277b) | [LunarCalendar.js](alextjy.luna/LunarCalendar.js) 使用由上游年历生成的农历月份、闰月和新年偏移量 | © 2018 6tail，MIT。数据表所在文件附[许可全文](alextjy.luna/LunarCalendar.js#L72) |
 | [DiskTree](https://github.com/tobi/disktree/blob/main/LICENSE) | [treemap.cpp](alextjy.luna/files/src/treemap.cpp) 移植了 squarify 树图布局算法 | MIT 允许修改和分发，保留作者及许可。[署名](alextjy.luna/files/LICENSE) |
 | [Omacut](https://github.com/omacom/omacut/blob/master/LICENSE)、[Monologue](https://github.com/omacom/monologue/blob/master/LICENSE) 等 Omarchy 应用模板 | 文件管理器的起始工程，具体模板版本未记录 | MIT 允许沿用和修改模板，保留[原声明](alextjy.luna/files/LICENSE) |
 | [omarchy-hyprland-titlebars 0.7.4 和 hyprbars](https://github.com/omacom/omarchy-hyprland-titlebars#origin-and-license) | [窗口装饰和交互](alextjy.luna/frame/) | Omarchy 修改用 MIT，hyprbars 用 BSD-3-Clause。允许修改和分发，保留两份声明及免责条款，禁止擅用作者名义背书。[NOTICE](alextjy.luna/frame/NOTICE) |
@@ -42,6 +43,6 @@
 
 [TrafficMonitor](https://github.com/zhongyang219/TrafficMonitor/blob/master/LICENSE) 的许可含 Anti-996 条件，包含原文展示及劳动用工要求。项目记录显示资源监控参考其布局，资源查看器参考 [Pulse](https://pulse.egoist.dev/)，未发现直接引入两者源码的证据。Pulse 官网链接的开源仓库是其开发框架 MyGo，尚未查到 Pulse 应用源码的复用许可。
 
-[Wine Tahoma 字体声明](alextjy.luna/fonts/NOTICE)及 [LGPL 文本](alextjy.luna/fonts/COPYING.LIB)已随字体提供。再发布字库时应核对对应版本字体源码的提供方式，以及 Bitstream Vera 的修改命名、禁止单独售卖等条件。
+界面字体由系统提供。主题只包含[字体族匹配顺序](alextjy.luna/fonts/families.json)。微软雅黑、微软正黑体、苹方及 SF Pro 等商业字体的使用和再分发须取得相应授权。
 
 **仍待确认的再分发权**包括 XP 图标、指针、头像、位图、动画、音效及壁纸等素材。现有记录列出提取、转换或参考来源，未提供覆盖全部素材的再分发授权。微软限制将产品图标用于软件，并禁止单独分发其 WAV 等文件。来自其他仓库的副本仍需核对原权利人的授权。公开分发涉及这些素材的版本前，需取得适用许可或换用授权清晰的资源。[微软版权内容使用规则](https://www.microsoft.com/en-us/legal/intellectualproperty/copyright/permissions)

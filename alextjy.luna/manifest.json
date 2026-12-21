@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "alextjy.luna",
   "name": "Luna",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "author": "alextjy",
   "description": "Windows XP Start menu, taskbar, file manager, pointers, Smart ABC and Luna window frames for Omarchy",
   "kinds": ["bar-widget"],

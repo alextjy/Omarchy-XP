@@ -14,8 +14,8 @@ FloatingWindow {
     signal settings()
     title: strings.t("resource.viewer")
     color: "#ece9d8"
-    implicitWidth: Math.min(Style.space(990), (screen?.width ?? 1280) - Style.space(24))
-    implicitHeight: Math.min(Style.space(650), (screen?.height ?? 800) - Style.space(102))
+    implicitWidth: Math.min(Style.space(1100), (screen?.width ?? 1280) - Style.space(24))
+    implicitHeight: Math.min(Style.space(730), (screen?.height ?? 800) - Style.space(102))
     minimumSize: Qt.size(Math.min(implicitWidth, Style.space(540)), Math.min(implicitHeight, Style.space(390)))
     visible: true
     onVisibleChanged: if (!visible) dismiss()
@@ -23,7 +23,7 @@ FloatingWindow {
     property string page: "overview"
     property int minutes: 1
     property var frozen: null
-    readonly property bool paused: frozen !== null
+    property bool paused: false
     readonly property var reading: frozen ?? preferences.resourceSample
     readonly property var details: reading.details ?? {}
     readonly property var processes: details.processes ?? []
@@ -31,7 +31,7 @@ FloatingWindow {
     readonly property int interval: options.interval
     readonly property string adapter: options.adapter || reading.adapter || ""
     readonly property bool compact: width < Style.space(790)
-    readonly property bool narrow: width < Style.space(552)
+    readonly property bool narrow: width < Style.space(610)
     readonly property bool inspecting: page === "processes"
     readonly property var hardware: ["cpu", "memory", "gpu", "disk", "network", "power"]
     readonly property var pages: ["overview", "processes", ...hardware]
@@ -43,6 +43,7 @@ FloatingWindow {
         disk: "disk", network: "download", power: reading.battery != null ? "battery" : "temperature"
     })
     readonly property var samples: (reading.timeline ?? []).filter(point => reading.time - point.time <= minutes * 60000)
+    readonly property int coreCount: Object.keys(details.cores ?? {}).length
     readonly property int padding: Style.space(compact ? 8 : 14)
 
     function t(key) {
@@ -68,9 +69,23 @@ FloatingWindow {
         return Stats.format(key, source ?? {}, {unit: options.unit, memory: "percent"}, I18n)
     }
 
+    function processColor(key, row) {
+        return Stats.processColor(key, row?.[key], coreCount, reading.memoryTotal)
+    }
+
     function navigate(id) {
         page = id
         scroll.contentY = 0
+    }
+
+    // Basic taskbar samples lack a process table. Keep the snapshot until
+    // a detailed reply arrives so resuming doesn't look like a process exit.
+    Connections {
+        target: viewer.preferences
+        function onResourceSampleChanged() {
+            const next = viewer.preferences.resourceSample
+            if (!viewer.paused && viewer.frozen && (next.details || next.time == null)) viewer.frozen = null
+        }
     }
 
     function cycle(step) {
@@ -173,20 +188,28 @@ FloatingWindow {
                             }
                             ResourceLabel {
                                 x: Style.space(29)
-                                width: parent.width - x
+                                width: Math.max(0, parent.width - x - (navValue.visible ? navValue.width + Style.space(8) : 0))
                                 height: parent.height
                                 text: link.text
                                 color: link.ink
                                 font.bold: link.selected
+                                fontSizeMode: Text.HorizontalFit
+                                minimumPixelSize: Style.font.bodySmall
                             }
                             ResourceLabel {
+                                id: navValue
                                 visible: !viewer.compact
+                                readonly property string metric: viewer.metrics[link.modelData] ?? ""
+                                readonly property string alert: Stats.loadColor(metric, viewer.reading[metric])
+                                width: Math.min(implicitWidth, parent.width * 0.49)
                                 anchors.right: parent.right
                                 rightPadding: Style.space(7)
                                 height: parent.height
-                                color: link.ink
+                                color: link.selected || link.down ? "white" : alert || link.ink
+                                font.bold: !!alert
+                                horizontalAlignment: Text.AlignRight
                                 text: link.modelData === "overview" ? "" : link.modelData === "processes"
-                                    ? String(viewer.processes.length) : viewer.value(viewer.metrics[link.modelData])
+                                    ? I18n.formatNumber(viewer.processes.length) : viewer.value(metric)
                             }
                         }
                     }
@@ -244,9 +267,11 @@ FloatingWindow {
                     NavigationGroup { caption: viewer.t("activity"); entries: viewer.pages.slice(0, 2) }
                     NavigationGroup { caption: viewer.t("hardware"); entries: viewer.hardware }
                     LunaButton {
-                        text: viewer.compact ? viewer.t("configure") : viewer.t("settings")
+                        text: viewer.compact || settingsText.implicitWidth + viewer.padding * 2 > width
+                            ? viewer.t("configure") : settingsText.text
                         width: parent.width
                         onClicked: viewer.settings()
+                        ResourceLabel { id: settingsText; visible: false; text: viewer.t("settings") }
                     }
                 }
             }
@@ -258,7 +283,7 @@ FloatingWindow {
             height: Style.space(viewer.narrow ? 37 : 47)
             ResourceLabel {
                 visible: !viewer.narrow
-                anchors { left: parent.left; leftMargin: viewer.padding; right: actions.left; verticalCenter: parent.verticalCenter }
+                anchors { left: parent.left; leftMargin: viewer.padding; right: actions.left; rightMargin: viewer.padding; verticalCenter: parent.verticalCenter }
                 text: viewer.pageName(viewer.page)
                 font.pixelSize: Style.space(18)
                 font.bold: true
@@ -315,7 +340,10 @@ FloatingWindow {
                     id: pause
                     enabled: viewer.paused || !!viewer.reading.details
                     text: viewer.t(viewer.paused ? "resume" : "pause")
-                    onClicked: viewer.frozen = viewer.paused ? null : viewer.reading
+                    onClicked: {
+                        if (!viewer.paused) viewer.frozen = viewer.reading
+                        viewer.paused = !viewer.paused
+                    }
                 }
                 LunaButton {
                     visible: viewer.narrow
@@ -368,10 +396,12 @@ FloatingWindow {
             height: Style.space(24)
             spacing: 2
             readonly property var labels: [
-                viewer.t("counts").arg(viewer.countText("members", viewer.processes.length))
-                    .arg(viewer.countText("threadCount", viewer.processes.reduce((n, row) => n + row.threads, 0))),
+                viewer.inspecting && table.filtered ? viewer.t("matches")
+                    .arg(I18n.formatNumber(table.matchedCount)).arg(viewer.countText("members", viewer.processes.length))
+                    : viewer.t("counts").arg(viewer.countText("members", viewer.processes.length))
+                        .arg(viewer.countText("threadCount", viewer.processes.reduce((n, row) => n + row.threads, 0))),
                 viewer.t("uptime").arg(Stats.duration(viewer.details.uptime)),
-                viewer.paused ? viewer.t("paused") : !viewer.reading.details ? viewer.t("waiting")
+                viewer.paused ? viewer.t("paused") : viewer.frozen || !viewer.reading.details ? viewer.t("waiting")
                     : viewer.t("refresh").arg(I18n.formatNumber(viewer.interval / 1000))
             ]
             Repeater {

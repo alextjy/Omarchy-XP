@@ -124,7 +124,7 @@ LunaDialog {
             elide: Text.ElideMiddle
             wrapMode: Text.Wrap
             color: error ? "#aa2411" : "#003399"
-            font.family: Qt.fontFamilies().includes("Trebuchet MS") ? "Trebuchet MS" : Style.font.family
+            font.family: Style.font.family
             font.pixelSize: Style.font.heading
             font.bold: true
         }

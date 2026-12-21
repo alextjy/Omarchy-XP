@@ -21,30 +21,40 @@ Column {
     }
 
     function capacity(used, total) {
-        return total ? size(used) + " / " + size(total) : "--"
+        return total && Number.isFinite(used) ? size(used) + " / " + size(total) : "--"
     }
 
-    function subtitle(id) {
+    function facts(id) {
         const t = monitor.t
         const value = key => monitor.value(key)
+        const battery = details.batteries?.[0]
+        const card = details.cards?.find(device => device.gpu === sample.gpu) ?? details.cards?.[0]
         switch (id) {
-        case "cpu": return monitor.countText("logical", coreNames.length) + "    " + value("temperature")
-        case "memory": return capacity(sample.memoryUsed, sample.memoryTotal)
-        case "disk": return t("rw").arg(value("read")).arg(value("write"))
-        case "network": return (monitor.adapter || t("offline")) + "    ↑ " + value("upload")
-        case "gpu": {
-            const card = details.cards?.[0]
-            if (!card) return t("noData")
-            return [card.driver || card.name, card.gpuTemperature != null ? value("gpuTemperature") : "",
-                card.vramTotal ? capacity(card.vram, card.vramTotal) : ""].filter(Boolean).join("    ")
+        case "cpu":
+            return [[t("userTime"), value("user")], [t("systemTime"), value("system")]]
+        case "memory":
+            return [[t("used"), size(sample.memoryUsed)], [t("available"), size(sample.memoryTotal - sample.memoryUsed)]]
+        case "disk":
+            return [[t("read"), value("read")], [t("write"), value("write")]]
+        case "network":
+            return [[t("upload"), "↑ " + value("upload")], [t("received"), size(sample.links?.[monitor.adapter]?.received)]]
+        case "gpu":
+            return [[t("vram"), capacity(card?.vram, card?.vramTotal)], [t("frequency"), monitor.value("frequency", card)]]
+        case "power": return [[t("battery"), batteryState(battery?.status)], [t("flow"), watts(battery?.watts)]]
+        default: return []
         }
-        case "power": {
-            const battery = details.batteries?.[0]
-            if (!battery) return t("temperature")
-            return batteryState(battery.status) + "    " + watts(battery.watts)
+    }
+
+    function context(id) {
+        switch (id) {
+        case "cpu": return sample.temperature == null ? monitor.countText("logical", coreNames.length) : monitor.value("temperature")
+        case "memory": return monitor.t("capacity") + "  " + size(sample.memoryTotal)
+        case "disk": return monitor.t("disk")
+        case "network": return monitor.adapter || monitor.t("offline")
+        case "gpu": return sample.gpuTemperature == null ? details.cards?.[0]?.driver ?? "" : monitor.value("gpuTemperature")
+        case "power": return sample.battery == null ? "CPU" : details.batteries?.[0]?.name ?? ""
+        default: return ""
         }
-        }
-        return ""
     }
 
     function watts(value) {
@@ -59,7 +69,7 @@ Column {
     Grid {
         id: grid
         width: parent.width
-        columns: dashboard.overview ? (width >= Style.space(655) ? 3 : width >= Style.space(322) ? 2 : 1) : 1
+        columns: dashboard.overview ? (width >= Style.space(690) ? 3 : width >= Style.space(420) ? 2 : 1) : 1
         spacing: dashboard.gap
         Repeater {
             model: dashboard.overview ? dashboard.monitor.hardware : dashboard.monitor.inspecting ? [] : [dashboard.page]
@@ -71,12 +81,25 @@ Column {
                 readonly property string metric: host.metrics[modelData] ?? ""
                 readonly property color ink: host.inks[modelData] ?? "#1968ce"
                 readonly property int pad: Style.space(10)
-                readonly property bool condensed: !small && height < Style.space(190)
+                readonly property string alert: Stats.loadColor(metric, dashboard.sample[metric])
+                readonly property string sensor: modelData === "gpu" ? "gpuTemperature" : modelData === "cpu" ? "temperature" : ""
+                readonly property var facts: {
+                    // Some drivers expose only a clock. Show its trend in
+                    // place of a second clock reading and unavailable VRAM.
+                    if (small && metric !== "frequency" && !(modelData === "power" && metric === "temperature"))
+                        return dashboard.facts(modelData)
+                    const series = metric === chart.metric ? chart.values : Stats.series(metric, host.samples, host.adapter)
+                    const stats = Stats.summary(series)
+                    const format = number => Stats.format(metric, {[metric]: Math.round(number)},
+                        {unit: host.options.unit, memory: "percent"}, I18n)
+                    return [[host.t("average"), format(stats.average)], [host.t("peak"), format(stats.peak)]]
+                }
                 width: Math.floor((grid.width - grid.spacing * (grid.columns - 1)) / grid.columns)
-                height: Math.min(Style.space(small ? 152 : 248), Math.max(Style.space(125), dashboard.availableHeight))
+                height: small ? Style.space(172) : Math.min(Style.space(264), Math.max(Style.space(210), dashboard.availableHeight))
                 focusPolicy: small ? Qt.StrongFocus : Qt.NoFocus
                 hoverEnabled: small
                 text: host.pageName(modelData) + "  " + host.value(metric)
+                Accessible.description: facts.map(pair => pair.join(" ")).join(", ")
                 onClicked: if (small) host.navigate(modelData)
                 background: Rectangle {
                     border.color: card.hovered || card.visualFocus ? "#316ac5" : "#afc5df"
@@ -88,11 +111,23 @@ Column {
                         id: heading
                         x: card.pad
                         y: Style.space(7)
-                        width: Math.max(0, parent.width - 2 * x - (legend.visible ? legend.width + x : 0))
+                        width: Math.max(0, parent.width - 2 * x - (card.small ? contextLabel.width + Style.space(24)
+                            : legend.visible ? legend.width + x : 0))
                         color: card.ink
                         font.bold: true
                         font.pixelSize: Style.font.subtitle
-                        text: card.small || chart.second ? card.host.pageName(card.modelData) : card.host.metricName(card.metric)
+                        text: card.small || card.modelData === "network" ? card.host.pageName(card.modelData)
+                            : card.host.metricName(card.metric)
+                    }
+                    ResourceLabel {
+                        id: contextLabel
+                        visible: card.small
+                        anchors { right: parent.right; rightMargin: Style.space(29); verticalCenter: heading.verticalCenter }
+                        width: Math.max(0, Math.min(implicitWidth, parent.width * 0.68,
+                            parent.width - 2 * card.pad - Style.space(34) - heading.implicitWidth))
+                        horizontalAlignment: Text.AlignRight
+                        color: Stats.loadColor(card.sensor, dashboard.sample[card.sensor]) || "#49607b"
+                        text: dashboard.context(card.modelData)
                     }
                     ResourceLabel {
                         visible: card.small
@@ -107,23 +142,45 @@ Column {
                         id: current
                         x: card.pad
                         y: Style.space(26)
-                        width: card.condensed ? Math.round(parent.width * 0.37) : parent.width - 2 * x
+                        width: card.small ? parent.width - 2 * x : Math.round(parent.width * 0.4)
                         height: Style.space(32)
-                        text: (card.small && card.modelData === "network" ? "↓ " : "") + card.host.value(card.metric)
+                        color: card.alert || "#162e4c"
+                        text: (card.modelData === "network" ? "↓ " : "") + card.host.value(card.metric)
                         font.pixelSize: Style.space(card.width < Style.space(200) ? 22 : 26)
                         font.bold: true
                         fontSizeMode: Text.HorizontalFit
                         minimumPixelSize: Style.font.title
                     }
-                    ResourceLabel {
-                        x: card.condensed ? current.x + current.width + card.pad : card.pad
-                        y: card.condensed ? current.y : current.y + current.height
-                        width: parent.width - x - card.pad
-                        height: card.condensed ? current.height : Style.space(20)
-                        color: "#49607b"
-                        text: dashboard.subtitle(card.modelData)
-                        fontSizeMode: Text.HorizontalFit
-                        minimumPixelSize: Style.font.bodySmall
+                    Row {
+                        id: factRow
+                        x: card.small ? card.pad : current.x + current.width + card.pad
+                        y: card.small ? current.y + current.height + Style.space(2) : current.y
+                        width: Math.max(0, parent.width - x - card.pad)
+                        spacing: card.pad
+                        Repeater {
+                            model: card.facts.length
+                            delegate: Column {
+                                id: fact
+                                required property int index
+                                readonly property var pair: card.facts[index]
+                                width: Math.floor((factRow.width - factRow.spacing) / 2)
+                                ResourceLabel {
+                                    width: parent.width
+                                    text: fact.pair?.[0] ?? ""
+                                    color: "#49607b"
+                                    font.pixelSize: Style.font.bodySmall
+                                    height: Style.space(16)
+                                }
+                                ResourceLabel {
+                                    width: parent.width
+                                    text: fact.pair?.[1] ?? ""
+                                    font.bold: true
+                                    height: Style.space(18)
+                                    fontSizeMode: Text.HorizontalFit
+                                    minimumPixelSize: Style.font.bodySmall
+                                }
+                            }
+                        }
                     }
                     Row {
                         id: legend
@@ -145,7 +202,7 @@ Column {
                         id: chart
                         viewer: card.host
                         x: card.pad
-                        y: Style.space(card.condensed ? 62 : 82)
+                        y: Style.space(card.small ? 102 : 72)
                         width: parent.width - 2 * x
                         height: parent.height - y - (card.small ? card.pad : Style.space(25))
                         metric: !card.small && card.modelData === "disk" ? "read" : card.metric
@@ -153,7 +210,6 @@ Column {
                             : !card.small && card.modelData === "disk" ? "write" : ""
                         ink: card.ink
                         secondInk: "#4666be"
-                        interactive: !card.small
                         ResourceLabel {
                             anchors.centerIn: parent
                             visible: !chart.values.some(Number.isFinite)
@@ -187,7 +243,8 @@ Column {
     component Field: Item {
         required property string label
         required property string value
-        width: parent.width
+        property string alert: ""
+        width: dashboard.width
         height: Style.space(25)
         ResourceLabel {
             width: parent.width * 0.48
@@ -201,6 +258,8 @@ Column {
             width: parent.width * 0.52
             height: parent.height
             text: parent.value
+            color: parent.alert || "#172e4e"
+            font.bold: !!parent.alert
         }
         Rectangle { width: parent.width; height: 1; anchors.bottom: parent.bottom; color: "#e6edf5" }
     }
@@ -209,6 +268,16 @@ Column {
         visible: dashboard.page === "cpu"
         width: parent.width
         SectionTitle { text: dashboard.details.processor || "CPU" }
+        Field {
+            label: dashboard.monitor.countText("logical", dashboard.coreNames.length)
+            value: dashboard.monitor.t("temperature") + "  " + dashboard.monitor.value("temperature")
+            alert: Stats.loadColor("temperature", dashboard.sample.temperature)
+        }
+        Field {
+            visible: !!dashboard.details.load
+            label: dashboard.monitor.t("load") + "  (" + [1, 5, 15].map(n => dashboard.monitor.countText("minutes", n)).join(" / ") + ")"
+            value: (dashboard.details.load ?? []).map(n => I18n.formatNumber(n, 2)).join("   /   ")
+        }
         Row {
             width: parent.width
             spacing: dashboard.gap * 2
@@ -236,6 +305,7 @@ Column {
                     required property int index
                     readonly property string key: dashboard.coreNames[index] ?? ""
                     readonly property var percent: dashboard.details.cores?.[key]
+                    readonly property string alert: Stats.loadColor("cpu", percent)
                     height: Style.space(23)
                     width: Math.floor((cores.width + cores.columnSpacing) / cores.columns - cores.columnSpacing)
                     ResourceLabel { text: core.key.toUpperCase(); height: parent.height }
@@ -248,12 +318,13 @@ Column {
                         Rectangle {
                             width: Math.round(parent.width * (core.percent ?? 0) / 100)
                             height: parent.height
-                            color: "#2878d9"
+                            color: core.alert || "#2878d9"
                         }
                     }
                     ResourceLabel {
                         anchors.right: parent.right
                         text: core.percent == null ? "--" : I18n.formatNumber(core.percent) + "%"
+                        color: core.alert || "#172e4e"
                         height: parent.height
                     }
                 }
@@ -265,6 +336,11 @@ Column {
         width: parent.width
         visible: dashboard.page === "memory"
         Field {
+            label: dashboard.monitor.t("used")
+            value: dashboard.capacity(dashboard.sample.memoryUsed, dashboard.sample.memoryTotal)
+            alert: Stats.loadColor("memory", dashboard.sample.memory)
+        }
+        Field {
             label: dashboard.monitor.t("available")
             value: dashboard.size(dashboard.sample.memoryTotal - dashboard.sample.memoryUsed)
         }
@@ -272,6 +348,7 @@ Column {
         Field {
             label: dashboard.monitor.t("swap")
             value: dashboard.capacity(dashboard.sample.swapUsed, dashboard.sample.swapTotal)
+            alert: Stats.loadColor("swap", dashboard.sample.swap)
         }
         Field { label: dashboard.monitor.t("pressure"); value: dashboard.monitor.value("pressure") }
     }
@@ -281,23 +358,34 @@ Column {
         delegate: Field {
             required property int index
             readonly property var volume: dashboard.details.volumes?.[index] ?? {}
-            width: dashboard.width
             label: [volume.path, volume.device].join("    ")
             value: dashboard.monitor.t("free") + "   " + dashboard.capacity(volume.free, volume.total)
+            alert: Stats.loadColor("disk", 100 * (1 - volume.free / volume.total))
         }
     }
 
     Repeater {
         model: dashboard.page === "disk" ? dashboard.details.drives?.length ?? 0 : 0
         delegate: Column {
+            id: disk
             required property int index
             readonly property var drive: dashboard.details.drives?.[index] ?? {}
             width: dashboard.width
             SectionTitle { text: [parent.drive.name, parent.drive.model].join("    ") }
             Field { label: dashboard.monitor.t("capacity"); value: dashboard.size(parent.drive.capacity) }
-            Field { label: dashboard.monitor.t("disk"); value: dashboard.monitor.value("disk", parent.drive) }
-            Field { label: dashboard.monitor.t("read"); value: dashboard.monitor.value("read", parent.drive) }
-            Field { label: dashboard.monitor.t("write"); value: dashboard.monitor.value("write", parent.drive) }
+            Field {
+                label: dashboard.monitor.t("disk")
+                value: dashboard.monitor.value("disk", parent.drive)
+                alert: Stats.loadColor("disk", parent.drive.disk)
+            }
+            Repeater {
+                model: ["read", "write"]
+                delegate: Field {
+                    required property string modelData
+                    label: dashboard.monitor.t(modelData) + " / " + dashboard.monitor.t("total")
+                    value: dashboard.monitor.value(modelData, disk.drive) + " / " + dashboard.size(disk.drive[modelData + "Bytes"])
+                }
+            }
         }
     }
 
@@ -350,8 +438,16 @@ Column {
             readonly property var cardInfo: dashboard.details.cards?.[index] ?? {}
             width: dashboard.width
             SectionTitle { text: [parent.cardInfo.name, parent.cardInfo.driver].join("    ") }
-            Field { label: dashboard.monitor.t("gpu"); value: dashboard.monitor.value("gpu", parent.cardInfo) }
-            Field { label: dashboard.monitor.t("gpuTemperature"); value: dashboard.monitor.value("gpuTemperature", parent.cardInfo) }
+            Field {
+                label: dashboard.monitor.t("gpu")
+                value: dashboard.monitor.value("gpu", parent.cardInfo)
+                alert: Stats.loadColor("gpu", parent.cardInfo.gpu)
+            }
+            Field {
+                label: dashboard.monitor.t("gpuTemperature")
+                value: dashboard.monitor.value("gpuTemperature", parent.cardInfo)
+                alert: Stats.loadColor("gpuTemperature", parent.cardInfo.gpuTemperature)
+            }
             Field { label: dashboard.monitor.t("frequency"); value: dashboard.monitor.value("frequency", parent.cardInfo) }
             Field { label: dashboard.monitor.t("vram"); value: dashboard.capacity(parent.cardInfo.vram, parent.cardInfo.vramTotal) }
         }
@@ -360,8 +456,15 @@ Column {
     Column {
         visible: dashboard.page === "power"
         width: parent.width
-        Field { label: dashboard.monitor.t("temperature"); value: dashboard.monitor.value("temperature") }
-        Field { label: dashboard.monitor.t("gpuTemperature"); value: dashboard.monitor.value("gpuTemperature") }
+        Repeater {
+            model: ["temperature", "gpuTemperature"]
+            delegate: Field {
+                required property string modelData
+                label: dashboard.monitor.t(modelData)
+                value: dashboard.monitor.value(modelData)
+                alert: Stats.loadColor(modelData, dashboard.sample[modelData])
+            }
+        }
         Repeater {
             model: dashboard.page === "power" ? dashboard.details.batteries?.length ?? 0 : 0
             delegate: Column {

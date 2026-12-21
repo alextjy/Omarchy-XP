@@ -3,7 +3,7 @@ from pathlib import Path
 import sys
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import mock_open, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import resource_monitor as monitor
@@ -46,9 +46,14 @@ class ResourceTests(unittest.TestCase):
         after = {"sda": (50, 50, 500), "sdb": (10, 80, 600), "sdc": (0, 100, 100), "sde": (99, 99, 99)}
         self.assertEqual(monitor.disk_usage(before, after, 2), {"read": 25, "write": 45, "disk": 30})
         self.assertEqual(monitor.disk_usage({}, after, 2), {})
+        drives = []
+        with patch.object(monitor, "read", return_value=""):
+            monitor.disk_usage({}, {"sda": (1000, 250, 10)}, 1, drives)
+        self.assertEqual((drives[0]["readBytes"], drives[0]["writeBytes"]), (1000, 250))
+        self.assertNotIn("read", drives[0])
 
     def test_process_counters_and_pid_reuse(self):
-        stat = "12 (a ) b) S 10 0 0 0 0 0 0 0 0 0 90 10 0 0 0 0 3 0 500 0 8"
+        stat = "12 (a ) b) S 10 0 0 0 0 0 0 0 0 0 90 10 0 0 0 0 3 0 500 1048576 8"
         entry = SimpleNamespace(name="12", path="/proc/12", stat=lambda: SimpleNamespace(st_uid=0))
         with (patch.object(monitor.os, "scandir", return_value=[entry]),
               patch.object(monitor, "read", return_value=stat),
@@ -57,6 +62,9 @@ class ResourceTests(unittest.TestCase):
             self.assertEqual(counters, {(12, 500): (100, (1000, 500))})
             self.assertEqual(rows[0]["cpu"], 20)
             self.assertEqual(rows[0]["memory"], 8 * monitor.PAGE_SIZE)
+            self.assertEqual(rows[0]["virtual"], 1048576)
+            self.assertEqual((rows[0]["readBytes"], rows[0]["writeBytes"]), (1000, 500))
+            self.assertEqual(rows[0]["mine"], monitor.os.getuid() == 0)
             self.assertEqual(rows[0]["name"], "a ) b")
             self.assertEqual(rows[0]["threads"], 3)
             self.assertEqual(rows[0]["parent"], 10)
@@ -65,6 +73,75 @@ class ResourceTests(unittest.TestCase):
             self.assertNotIn("cpu", rows[0])
             self.assertNotIn("read", rows[0])
         self.assertIsNone(monitor.process_stat(""))
+
+    def test_intel_activity_deduplicates_clients_and_handles_reset(self):
+        sampler = monitor.IntelActivity()
+        xe = "drm-driver: xe\ndrm-pdev: gpu0\ndrm-client-id: 7\ndrm-cycles-rcs: {}\ndrm-total-cycles-rcs: {}"
+        i915 = ("drm-driver: i915\ndrm-pdev: gpu1\ndrm-client-id: 7\n"
+                "drm-engine-capacity-video: 2\ndrm-engine-video: {} ns")
+        files = {"a": xe.format(22, 100), "b": xe.format(22, 100), "c": i915.format(100)}
+        with (patch.object(monitor, "graphics_descriptors", return_value=files.keys()),
+              patch.object(monitor, "read", side_effect=files.get)):
+            self.assertEqual(sampler.sample(1), {})
+            files.update(a=xe.format(39, 200), b=xe.format(39, 200), c=i915.format(500000100))
+            self.assertEqual(sampler.sample(2), {"gpu0": 17, "gpu1": 25})
+            files.update(a=xe.format(1, 2), b="", c="drm-driver: i915")
+            self.assertEqual(sampler.sample(3), {})
+            files.update(a=xe.format(11, 102))
+            self.assertEqual(sampler.sample(4), {"gpu0": 10})
+
+    def test_nvidia_missing_sensors_and_timeout(self):
+        with patch.object(monitor.subprocess, "check_output", return_value="75, N/A, 1125, 128, 4096\n") as query:
+            self.assertEqual(monitor.nvidia_readings("gpu0"),
+                             {"gpu": 75, "frequency": 1125, "vram": 128 << 20, "vramTotal": 4096 << 20})
+            query.side_effect = monitor.subprocess.TimeoutExpired("nvidia-smi", 0.8)
+            self.assertEqual(monitor.nvidia_readings("gpu0"), {})
+
+    def test_selected_command_is_bounded_and_identity_checked(self):
+        stat = "12 (app) S 1 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 1 0 500 10 1"
+        with (patch.object(monitor.os, "pidfd_open", return_value=19),
+              patch.object(monitor.os, "close") as close,
+              patch.object(Path, "stat", return_value=SimpleNamespace(st_uid=monitor.os.getuid())),
+              patch.object(monitor, "read", return_value=stat) as read,
+              patch.object(Path, "open", mock_open(read_data=b"app\0two words\0"))):
+            self.assertEqual(monitor.process_request("command", 12, 500),
+                             {"command": "app 'two words'", "truncated": False})
+            close.assert_called_once_with(19)
+            with patch.object(Path, "open", mock_open(read_data=b"x" * 9000)):
+                result = monitor.process_request("command", 12, 500)
+                self.assertTrue(result["truncated"])
+                self.assertEqual(len(result["command"]), 8192)
+            read.side_effect = [stat, stat.replace("500", "501")]
+            self.assertEqual(monitor.process_request("command", 12, 500), {"error": "exited"})
+
+    def test_signal_only_pinned_live_same_user_process(self):
+        uid = monitor.os.getuid()
+        info = SimpleNamespace(st_uid=uid)
+        with (patch.object(monitor.os, "pidfd_open", return_value=19),
+              patch.object(monitor.os, "close") as close,
+              patch.object(monitor.os, "getpid", return_value=20),
+              patch.object(monitor.os, "getppid", return_value=10),
+              patch.object(Path, "stat", return_value=info),
+              patch.object(monitor, "read", return_value=""),
+              patch.object(monitor, "process_stat", return_value={"start": 500}),
+              patch.object(monitor.signal, "pidfd_send_signal") as send):
+            for pid in (1, 10, 20):
+                self.assertEqual(monitor.process_request("quit", pid, 500), {"error": "denied"})
+            self.assertEqual(monitor.process_request("quit", 12, 499), {"error": "exited"})
+            self.assertEqual(monitor.process_request("other", 12, 500), {"error": "denied"})
+            info.st_uid = uid + 1
+            self.assertEqual(monitor.process_request("forceQuit", 12, 500), {"error": "denied"})
+            send.assert_not_called()
+            self.assertEqual(close.call_count, 6)
+            info.st_uid = uid
+            self.assertEqual(monitor.process_request("quit", 12, 500), {})
+            send.assert_called_once_with(19, monitor.signal.SIGTERM)
+            send.side_effect = ProcessLookupError()
+            self.assertEqual(monitor.process_request("forceQuit", 12, 500), {"error": "exited"})
+            send.assert_called_with(19, monitor.signal.SIGKILL)
+            self.assertEqual(close.call_count, 8)
+        with patch.object(monitor.os, "pidfd_open", side_effect=OSError()):
+            self.assertEqual(monitor.process_request("quit", 10, 500), {"error": "requestFailed"})
 
     def test_local_volumes_skip_duplicate_and_unavailable_mounts(self):
         mounts = (r"/dev/nvme0n1p1 /data\040drive ext4 rw 0 0" "\n"

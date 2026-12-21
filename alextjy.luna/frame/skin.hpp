@@ -17,6 +17,9 @@ namespace Luna {
 using Texture = SP<Render::ITexture>;
 constexpr int border = 4;
 constexpr int caption = 29;
+// Pango resolves the final sans-serif face using Omarchy's CJK preference.
+inline const std::string captionFont = "SF Pro Text, SF Pro, Inter, Adwaita Sans, Noto Sans, "
+                                       "Noto Sans Arabic UI, Noto Sans Bengali UI, Noto Sans Devanagari UI, sans-serif";
 constexpr int buttonSize = 21;
 constexpr int spacing = 2;
 constexpr int inset = 5;
@@ -288,7 +291,7 @@ struct CaptionText {
             }
             auto render = [&](uint32_t color) {
                 return g_pHyprRenderer->renderText(line, CHyprColor{color}, std::round(13 * painter.scale), false,
-                                                   "Trebuchet MS, Tahoma, Liberation Sans", width, 700);
+                                                   captionFont, width, 600);
             };
             // Luna's Caption and MaxCaption specify a shadow only for the active state.
             text = render(active ? 0xffffffff : 0xffd8e4f8);

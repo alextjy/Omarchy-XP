@@ -1,0 +1,9 @@
+{
+  "password": "Introduza a palavra-passe para desbloquear",
+  "unlock": "Desbloquear",
+  "help": "Sugestão de palavra-passe",
+  "hint": "Use a palavra-passe do Omarchy. Prima Enter ou clique na seta verde para desbloquear.",
+  "power": "Desligar o computador",
+  "powerHint": "Desbloqueie primeiro e escolha Sistema → Desligar no menu do Omarchy.",
+  "clear": "Esc para limpar"
+}

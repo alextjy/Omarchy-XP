@@ -100,6 +100,7 @@
   "Unexpected desktop entry at {0}": "發現非預期的桌面項目：{0}",
   "Missing executable at {0}": "找不到執行檔：{0}",
   "My Computer FileManager1: {0}": "我的電腦 FileManager1：{0}",
+  "File chooser registration already in use at {0}": "檔案選擇器註冊路徑已被占用：{0}",
   "My Computer: {0}": "我的電腦：{0}",
   "Expected a local file": "請選取本機檔案",
   "Invalid source": "來源無效",
@@ -196,5 +197,9 @@
   "Window plugin": "視窗外掛程式",
   "{0} MiB available": "可用空間 {0} MiB",
   "{0} · Check compatibility with Omarchy 4.x.": "{0} · 請檢查與 Omarchy 4.x 的相容性。",
-  "Hyprland build mismatch. Restart Hyprland and run ./luna install.": "Hyprland 建置版本不符。請重新啟動 Hyprland 並執行 ./luna install。"
+  "Hyprland build mismatch. Restart Hyprland and run ./luna install.": "Hyprland 建置版本不符。請重新啟動 Hyprland 並執行 ./luna install。",
+  "Check for a newer theme release": "檢查佈景主題新版本",
+  "Theme or update preferences changed. Check again.": "佈景主題或更新設定已變更，請重新檢查。",
+  "Could not check for theme updates.": "無法檢查佈景主題更新。",
+  "Theme update available: {0}": "有佈景主題更新 {0}"
 }

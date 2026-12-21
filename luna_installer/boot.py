@@ -69,7 +69,9 @@ def install_boot(journal, info, changes, theme, previous):
         for path in changes:
             if path.exists():
                 shutil.copy2(path, backup / path.name)
-        info["boot_upgrade"] = [path.name for path in changes]
+        # A managed file may already have been removed before this repair.
+        # Its absence is distinct from losing a backup during the upgrade.
+        info["boot_upgrade"] = {path.name: digest(backup / path.name) for path in changes}
     info["boot_pending"] = {path.name: digest(source) for path, source in changes.items()}
     journal.save(info)
     for path, source in changes.items():

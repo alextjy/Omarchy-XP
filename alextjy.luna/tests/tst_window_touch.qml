@@ -49,6 +49,19 @@ TestCase {
         compare(Touch.normalize().length, 4)
     }
 
+    function test_previewDirection() {
+        const directions = [...Touch.cardinal, ...Touch.diagonal]
+        const reversed = ["swipeRight", "swipeLeft", "swipeDown", "swipeUp",
+                          "swipeBottomRight", "swipeBottomLeft", "swipeTopRight", "swipeTopLeft"]
+        for (const device of Touch.devices) {
+            for (const trigger of Touch.inputs(device)) {
+                const opposite = reversed[directions.indexOf(trigger)] ?? trigger
+                compare(Touch.physicalTrigger(trigger, false), trigger)
+                compare(Touch.physicalTrigger(trigger, true), opposite)
+            }
+        }
+    }
+
     function test_localActionsKeepTargetsInShell() {
         const script = Touch.create("pad4", "swipeLeft", "runScript")
         script.value = "/scripts/shortcut.sh"

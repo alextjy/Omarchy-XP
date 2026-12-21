@@ -64,6 +64,13 @@ int main() {
     assert(edge(-8, 500) == Right);
     assert(edge(0, 500) == Neutral);
     assert(defaultEdges[edge(-980, 809)] == Action::None);
+    assert(hotCornerAt(output, {-1438.1, -88.1}) == TopLeft);
+    assert(hotCornerAt(output, {-1438, -90}) == Neutral);
+    assert(hotCornerAt(output, {0, -90}) == TopRight);
+    assert(hotCornerAt(output, {-1439.5, 810.0}) == BottomLeft);
+    assert(hotCornerAt(output, {0, 810}) == BottomRight);
+    assert(hotCornerAt(output, {1, 810}) == Neutral);
+    assert(hotCornerAt(output, {-2, 500}) == Neutral);
 
     for (const double x : {-1439.75, -720., -0.5}) {
         for (const double y : {-90., -68., 209.5, 809.75}) {

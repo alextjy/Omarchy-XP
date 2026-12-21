@@ -1,0 +1,9 @@
+{
+  "password": "Escribe tu contraseña para desbloquear",
+  "unlock": "Desbloquear",
+  "help": "Pista de contraseña",
+  "hint": "Usa tu contraseña de Omarchy. Presiona Enter o haz clic en la flecha verde para desbloquear.",
+  "power": "Apagar el equipo",
+  "powerHint": "Primero desbloquea el equipo y luego elige Sistema → Apagar en el menú de Omarchy.",
+  "clear": "Esc para borrar"
+}

@@ -12,10 +12,7 @@ Item {
     readonly property string explorer: Quickshell.env("HOME") + "/.local/state/omarchy/luna-files/luna-files"
     property var favorites: []
     property var folderIcons: ({})
-    property var archiveExtensions: []
-    property var volumeExtensions: []
-    property var ageExtensions: []
-    property var vaultMarkers: []
+    property var fileTypes: ({})
     property bool full: false
 
     // On login the active theme can already be staged. The session bus
@@ -65,10 +62,12 @@ Item {
                     const next = JSON.parse(data)
                     places.favorites = next.favorites
                     places.folderIcons = next.folderIcons ?? {}
-                    places.archiveExtensions = next.archiveExtensions ?? []
-                    places.volumeExtensions = next.volumeExtensions ?? []
-                    places.ageExtensions = next.ageExtensions ?? []
-                    places.vaultMarkers = next.vaultMarkers ?? []
+                    places.fileTypes = {
+                        archiveExtensions: next.archiveExtensions,
+                        volumeExtensions: next.volumeExtensions,
+                        ageExtensions: next.ageExtensions,
+                        vaultMarkers: next.vaultMarkers
+                    }
                     places.full = next.full
                 } catch (error) {
                     console.warn("Luna desktop locations:", error)

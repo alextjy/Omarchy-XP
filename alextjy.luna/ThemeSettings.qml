@@ -1,10 +1,10 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Controls
 import Quickshell
 import qs.Commons
 import qs.Ui as Ui
 import "WindowOptions.js" as WindowOptions
+import "TouchOptions.js" as Touch
 import "InputOptions.js" as Inputs
 
 LunaDialog {
@@ -182,6 +182,26 @@ LunaDialog {
         onPicked: value => dialog.preferences.setInputOptions({[option]: option === "duration" ? Number(value) : value})
     }
 
+    component UpdateFrequency: PreferenceChoice {
+        property bool theme: false
+        readonly property var intervals: dialog.preferences.updateIntervals
+        caption: dialog.strings.t("updateInterval")
+        selection: String(theme ? dialog.preferences.themeUpdateMinutes : dialog.preferences.updateInterval)
+        choices: (theme ? intervals.concat([2880, 10080]) : intervals).map(minutes => {
+            const count = minutes < 60 ? minutes : minutes / 60
+            const key = minutes < 60 ? "updateMinutes" : "updateHours"
+            return {value: String(minutes), label: minutes === 0 ? dialog.strings.t("updateManual")
+                : dialog.strings.tn(key, count).replace("%1", I18n.formatNumber(count))}
+        })
+        onPicked: value => {
+            if (theme) {
+                const options = {themeUpdateMinutes: Number(value)}
+                if (!options.themeUpdateMinutes) options.themeAutoInstall = false
+                dialog.preferences.update(options)
+            } else dialog.preferences.update({updateInterval: Number(value)})
+        }
+    }
+
     component Choice: Item {
         id: row
         required property string key
@@ -190,11 +210,16 @@ LunaDialog {
         property int fieldWidth: Math.round(width * 0.55)
         property bool fieldEnabled: true
         property string scope: ""
+        readonly property string captionKey: Touch.physicalTrigger(
+            key.replace(/^(?:bar|button)(In|Out)$/, "pinch$1").replace(/^(bar|button)/, "swipe"), dialog.windows.invert)
+        readonly property bool gesture: captionKey.startsWith("swipe") || captionKey === "middleClick"
+            || captionKey === "pinchIn" || captionKey === "pinchOut"
+        readonly property bool narrow: gesture && !stacked && fieldWidth < width && width - fieldWidth < Style.space(162)
         readonly property bool focused: !!selector.trigger?.activeFocus
         readonly property bool fixedCell: dialog.windows.grid !== "2x2"
             && (key.startsWith("swipe") || key === "middleClick")
         width: parent.width
-        height: Style.space(28)
+        height: Style.space(gesture ? 48 : 28)
         signal chosen()
         Rectangle {
             visible: row.stacked && row.enabled && (row.highlighted || row.focused || chooser.popupOpen)
@@ -203,14 +228,34 @@ LunaDialog {
             border.color: "#97bff2"
             radius: Style.space(3)
         }
+        HoverHandler { id: gestureHover; enabled: row.gesture && !row.scope }
+        Loader {
+            id: illustration
+            active: row.visible && row.gesture && choiceLabel.visible
+            x: row.stacked ? Math.round((parent.width - width) / 2) : 0
+            y: row.stacked ? Style.space(5) : Math.round((parent.height - height) / 2)
+            width: Style.space(58)
+            height: Style.space(36)
+            sourceComponent: TriggerPreview {
+                viewport: scroll
+                small: true
+                fingers: row.captionKey === "middleClick" ? 0 : 2
+                trigger: ({pinchIn: "contract", pinchOut: "expand", middleClick: "middleButton"})[row.captionKey] ?? row.captionKey
+                highlighted: row.focused || row.highlighted || gestureHover.hovered
+            }
+        }
         LabelText {
             id: choiceLabel
             visible: row.stacked || row.fieldWidth < row.width
-            height: row.stacked ? chooser.y : parent.height
-            width: row.stacked ? parent.width : Math.max(0, chooser.x - Style.space(5))
+            x: illustration.active && !row.stacked ? illustration.width + Style.space(8) : 0
+            y: illustration.active && row.stacked ? illustration.y + illustration.height : 0
+            height: row.stacked || row.narrow ? chooser.y - y : parent.height
+            width: row.stacked || row.narrow ? parent.width - x
+                : Math.max(0, parent.width - row.fieldWidth - x - Style.space(5))
             horizontalAlignment: row.stacked ? Text.AlignHCenter : Text.AlignLeft
             color: !row.enabled ? "#77776d" : row.stacked ? "#164b94" : "black"
-            text: dialog.strings.t(row.key.replace(/^(?:bar|button)(In|Out)$/, "pinch$1").replace(/^(bar|button)/, "swipe"))
+            text: dialog.strings.t(row.captionKey)
+            wrapMode: row.gesture && !row.stacked ? Text.Wrap : Text.NoWrap
             elide: Text.ElideRight
             HoverHandler { id: labelHover }
             LunaTip {
@@ -224,8 +269,10 @@ LunaDialog {
             enabled: row.fieldEnabled
             anchors.right: parent.right
             anchors.rightMargin: row.stacked ? Style.space(6) : 0
-            y: row.stacked ? parent.height - height - Style.space(7) : Math.round((parent.height - height) / 2)
-            width: row.stacked ? parent.width - 2 * anchors.rightMargin : row.fieldWidth
+            y: row.stacked ? parent.height - height - Style.space(7)
+                : row.narrow ? parent.height - height - Style.space(3) : Math.round((parent.height - height) / 2)
+            width: row.stacked ? parent.width - 2 * anchors.rightMargin
+                : row.narrow ? parent.width - choiceLabel.x : row.fieldWidth
             Accessible.name: row.scope ? row.scope + " " + choiceLabel.text : choiceLabel.text
             rowHeight: Style.space(22)
             foreground: "black"
@@ -275,7 +322,8 @@ LunaDialog {
         readonly property bool spatial: width >= Style.space(445)
         readonly property int spacing: Style.space(7)
         readonly property int cellWidth: Math.floor((width - 2 * spacing) / 3)
-        readonly property int cellHeight: Style.space(60)
+        readonly property int cellHeight: Style.space(edges ? 60 : 100)
+        readonly property int rowHeight: Style.space(edges ? 28 : 48)
         readonly property var keys: edges
             ? ["edgeTopLeft", "edgeUp", "edgeTopRight", "edgeLeft", "edgeRight",
                "edgeBottomLeft", "edgeDown", "edgeBottomRight"]
@@ -283,7 +331,7 @@ LunaDialog {
                "swipeBottomLeft", "swipeDown", "swipeBottomRight"]
         property string current: edges ? "edgeLeft" : ""
         width: parent.width
-        height: spatial ? 3 * cellHeight + 4 * spacing : keys.length * Style.space(28)
+        height: spatial ? 3 * cellHeight + 4 * spacing : keys.length * rowHeight
         Repeater {
             model: directions.keys
             delegate: Choice {
@@ -294,7 +342,7 @@ LunaDialog {
                 key: modelData
                 stacked: directions.spatial
                 width: stacked ? directions.cellWidth : directions.width
-                height: stacked ? directions.cellHeight : Style.space(28)
+                height: stacked ? directions.cellHeight : directions.rowHeight
                 x: stacked ? position % 3 * (width + directions.spacing) : 0
                 y: stacked ? directions.spacing + Math.floor(position / 3) * (height + directions.spacing) : index * height
                 highlighted: directions.edges ? directions.current === key : hover.hovered
@@ -522,6 +570,16 @@ LunaDialog {
                     }
                 }
             }
+            Loader {
+                width: sections.width
+                active: dialog.page === "shelfTab"
+                sourceComponent: ShelfSettings { host: dialog.preferences }
+            }
+            Loader {
+                width: sections.width
+                active: dialog.page === "calendarSettings"
+                sourceComponent: CalendarSettings { host: dialog.preferences }
+            }
             Section {
                 visible: dialog.page === "desktop"
                 title: dialog.strings.t("desktopIcons")
@@ -682,22 +740,56 @@ LunaDialog {
                 }
             }
             Section {
+                id: releaseSettings
+                visible: dialog.page === "settingsSystem"
+                title: dialog.strings.t("themeUpdates")
+                art: "omarchy"
+                readonly property var updater: dialog.preferences.themeUpdater
+                contentItem: Column {
+                    spacing: Style.space(6)
+                    LabelText {
+                        width: parent.width
+                        wrapMode: Text.Wrap
+                        font.bold: true
+                        color: releaseSettings.updater.state === "failed" ? "#993300" : "#164b94"
+                        text: {
+                            const service = releaseSettings.updater
+                            const status = dialog.strings.t("release." + service.state)
+                            return "Luna " + (service.version || "—") + " · "
+                                + (service.state === "available" ? status.arg(service.report.latest) : status)
+                        }
+                    }
+                    Flow {
+                        width: parent.width
+                        spacing: Style.space(6)
+                        LunaButton {
+                            text: dialog.strings.t("themeCheck")
+                            enabled: releaseSettings.updater.active && !releaseSettings.updater.busy
+                            onClicked: releaseSettings.updater.check(false)
+                        }
+                        LunaButton {
+                            visible: releaseSettings.updater.available
+                            enabled: !releaseSettings.updater.busy && !dialog.savingDevice
+                            text: dialog.strings.t("themeInstall")
+                            onClicked: prompt.request("installThemeUpdate")
+                        }
+                    }
+                    UpdateFrequency { theme: true }
+                    Option { key: "themeAutoInstall"; enabled: dialog.preferences.themeUpdateMinutes > 0 }
+                    LabelText {
+                        width: parent.width
+                        wrapMode: Text.Wrap
+                        text: dialog.strings.t("themeUpdateHint")
+                    }
+                }
+            }
+            Section {
                 visible: dialog.page === "settingsSystem"
                 title: dialog.strings.t("updatesTitle")
                 art: "updates"
                 contentItem: Column {
                     spacing: Style.space(8)
-                    PreferenceChoice {
-                        caption: dialog.strings.t("updateInterval")
-                        selection: String(dialog.preferences.updateInterval)
-                        choices: dialog.preferences.updateIntervals.map(minutes => {
-                            const count = minutes < 60 ? minutes : minutes / 60
-                            const key = minutes < 60 ? "updateMinutes" : "updateHours"
-                            return {value: String(minutes), label: minutes === 0 ? dialog.strings.t("updateManual")
-                                : dialog.strings.tn(key, count).replace("%1", I18n.formatNumber(count))}
-                        })
-                        onPicked: value => dialog.preferences.update({updateInterval: Number(value)})
-                    }
+                    UpdateFrequency {}
                     LunaButton {
                         text: dialog.strings.t("openUpdates")
                         onClicked: prompt.request("updates")
@@ -719,6 +811,19 @@ LunaDialog {
                         onClicked: prompt.request("cables")
                     }
                 }
+            }
+            OmarchySettings { host: dialog }
+            OmarchyPlugins { host: dialog }
+            HotCornerSettings {
+                visible: dialog.page === "hotCorners"
+                preferences: dialog.preferences
+                strings: dialog.strings
+            }
+            Loader {
+                width: sections.width
+                active: dialog.page === "touchpadTab"
+                visible: active
+                sourceComponent: TouchpadSettings { host: dialog.preferences }
             }
             Section {
                 visible: dialog.page === "settingsSnap"
@@ -813,7 +918,7 @@ LunaDialog {
                     required property string modelData
                     readonly property bool paired: modelData === "both"
                     readonly property int gap: Style.space(12)
-                    readonly property int field: Math.floor((availableWidth - Style.space(106) - gap) / 2)
+                    readonly property int field: Math.floor((availableWidth - Style.space(174) - gap) / 2)
                     title: dialog.strings.t(paired ? "touchpadTab" : modelData + "Title")
                     art: paired ? "" : modelData === "button" ? "apps" : "desktop"
                     contentItem: Column {
@@ -846,8 +951,10 @@ LunaDialog {
                             delegate: Row {
                                 id: mapping
                                 required property string modelData
+                                property bool secondFocused: false
                                 width: targets.availableWidth
                                 spacing: targets.gap
+                                HoverHandler { id: mappingHover }
                                 Repeater {
                                     model: targets.paired ? ["button", "bar"] : [targets.modelData]
                                     delegate: Choice {
@@ -855,7 +962,8 @@ LunaDialog {
                                         required property int index
                                         width: !targets.paired ? mapping.width : index ? targets.field
                                             : mapping.width - targets.field - targets.gap
-                                        height: Style.space(targets.paired ? 32 : 28)
+                                        highlighted: mappingHover.hovered || mapping.secondFocused
+                                        onFocusedChanged: if (index === 1) mapping.secondFocused = focused
                                         fieldWidth: targets.paired ? targets.field : Math.round(width * 0.55)
                                         key: modelData + mapping.modelData
                                         scope: dialog.strings.t(modelData + "Title")
@@ -874,7 +982,7 @@ LunaDialog {
                 sourceComponent: TouchOperations {
                     strings: dialog.strings
                     preferences: dialog.preferences
-                    availableHeight: scroll.height
+                    viewport: scroll
                 }
             }
             Section {

@@ -291,8 +291,8 @@ Item {
                 anchors.centerIn: parent
                 text: numberButton.group?.label ?? ""
                 textFormat: Text.PlainText
-                font.family: "Tahoma"
-                font.pixelSize: Style.space(12)
+                font.family: Style.font.family
+                font.pixelSize: Style.font.body
                 font.bold: true
                 color: numberButton.active ? "#ffcc6d" : "#ffffff"
                 style: Text.Raised

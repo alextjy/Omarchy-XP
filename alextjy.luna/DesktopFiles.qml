@@ -4,19 +4,14 @@ import Qt.labs.folderlistmodel
 import Quickshell
 import Quickshell.Io
 import qs.Commons
+import "Artwork.js" as Artwork
 
 DropArea {
     id: files
     required property var strings
     required property string explorer
-    required property var archiveExtensions
-    onArchiveExtensionsChanged: if (ready) read()
-    required property var volumeExtensions
-    onVolumeExtensionsChanged: if (ready) read()
-    required property var ageExtensions
-    onAgeExtensionsChanged: if (ready) read()
-    required property var vaultMarkers
-    onVaultMarkersChanged: if (ready) read()
+    required property var fileTypes
+    onFileTypesChanged: if (ready) read()
     readonly property string directory: Quickshell.env("HOME") + "/Desktop"
     readonly property string helper: decodeURIComponent(Qt.resolvedUrl("desktop-files").toString().replace(/^(file|qs):\/\//, ""))
     property var items: []
@@ -56,23 +51,6 @@ DropArea {
         }
     }
 
-    function art(name, folder) {
-        if (folder) return "folder"
-        const lower = name.toLowerCase()
-        if (archiveExtensions.some(extension => lower.endsWith(extension))) return "archive"
-        if (ageExtensions.some(extension => lower.endsWith(extension))) return "age"
-        if (vaultMarkers.includes(name)) return "cryptomator"
-        if (volumeExtensions.some(extension => lower.endsWith(extension))) return "veracrypt"
-        const suffix = name.split(".").pop().toLowerCase()
-        if (/^(png|jpe?g|bmp|gif|tiff?|ico|webp|svg|avif|heic|heif|jxl)$/.test(suffix)) return "image"
-        if (/^(wav|mp3|m4a|flac|ogg|wma|aac|opus|mid)$/.test(suffix)) return "audio"
-        if (/^(mkv|mov|mp4|m4v|wmv|avi|webm|mpe?g|ogv|3gp|flv|ts|m2ts)$/.test(suffix)) return "video"
-        if (/^(txt|md|rtf|docx?|odt|pdf|csv|log)$/.test(suffix)) return "text"
-        if (/^(exe|com|desktop|appimage)$/.test(suffix)) return "app"
-        if (/^(ini|cfg|conf|toml|yaml|json|xml)$/.test(suffix)) return "config"
-        return "file"
-    }
-
     function read() {
         if (listing.status !== FolderListModel.Ready) return
         const rows = []
@@ -80,7 +58,7 @@ DropArea {
         for (let i = 0; i < listing.count; i++) {
             const name = listing.get(i, "fileName")
             const path = listing.get(i, "filePath")
-            const kind = art(name, listing.isFolder(i))
+            const kind = Artwork.fileArt(name, listing.isFolder(i), fileTypes)
             const item = {key: "file:" + name, name, path, art: kind,
                 size: listing.get(i, "fileSize"), modified: listing.get(i, "fileModified").getTime(),
                 type: kind === "folder" ? "" : listing.get(i, "fileSuffix").toLowerCase()}

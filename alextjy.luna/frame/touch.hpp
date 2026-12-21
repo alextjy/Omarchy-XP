@@ -1,6 +1,9 @@
 #pragma once
 
 #include <hyprland/src/Compositor.hpp>
+#include <hyprland/src/config/ConfigManager.hpp>
+#include <aquamarine/input/Input.hpp>
+#include <libinput.h>
 
 namespace Luna::Touch {
 
@@ -16,6 +19,71 @@ static std::vector<Rule> rules;
 static lua_Integer revision = 0;
 static std::set<uint32_t> pressedKeys, pressedButtons;
 static uint32_t hyperKey = 0;
+
+// Hyprland has a per-device speed, but no touchpad-only sensitivity key.
+// Leave its device configuration intact so reset also honors later changes.
+static std::optional<double> trackingSpeed;
+static int dragMode = 0;
+
+struct Touchpads {
+    int devices = 0, fingers = 0;
+    uint32_t reservedSwipe = 0;
+    double sensitivity = 0;
+    bool speedFailed = false;
+    bool operator==(const Touchpads&) const = default;
+};
+
+static Touchpads touchpads;
+
+static Touchpads applySpeed(std::optional<double> speed) {
+    Touchpads pads;
+    if (dragMode == LIBINPUT_CONFIG_3FG_DRAG_ENABLED_3FG) pads.reservedSwipe = 3;
+    if (dragMode == LIBINPUT_CONFIG_3FG_DRAG_ENABLED_4FG) pads.reservedSwipe = 4;
+    const auto previous = std::exchange(trackingSpeed, speed);
+    for (const auto& pointer : g_pInputManager->m_pointers) {
+        const auto backend = pointer->m_isTouchpad ? pointer->aq() : nullptr;
+        const auto device = backend ? backend->getLibinputHandle() : nullptr;
+        if (!device)
+            continue;
+        const double original = std::clamp(Config::mgr()->getDeviceFloat(pointer->m_hlName, "sensitivity", "input:sensitivity"), -1.f, 1.f);
+        if (pointer->m_connected) {
+            if (!pads.devices) pads.sensitivity = original;
+            ++pads.devices;
+            pads.fingers = std::max(pads.fingers, libinput_device_config_3fg_drag_get_finger_count(device));
+            // Hyprland's swipe event has no device ID. Reserve it only when
+            // all connected touchpads actually use the selected drag mode.
+            if (libinput_device_config_3fg_drag_get_enabled(device) != dragMode)
+                pads.reservedSwipe = 0;
+        }
+        const double current = libinput_device_config_accel_get_speed(device);
+        if (!speed && (!previous || std::abs(current - *previous) > 1e-6))
+            continue;
+        const double next = speed.value_or(original);
+        if (std::abs(current - next) > 1e-6 && libinput_device_config_accel_set_speed(device, next) != LIBINPUT_CONFIG_STATUS_SUCCESS)
+            pads.speedFailed = true;
+    }
+    return pads;
+}
+
+static void refreshTouchpads() {
+    const auto updated = applySpeed(trackingSpeed);
+    if (updated == touchpads) return;
+    touchpads = updated;
+    (void)Config::Actions::event("luna-touchpad-devices");
+}
+
+static int touchpad(lua_State* lua) {
+    std::optional<double> speed;
+    if (lua_type(lua, 1) == LUA_TNUMBER && std::abs(lua_tonumber(lua, 1)) <= 1)
+        speed = lua_tonumber(lua, 1);
+    dragMode = lua_tointeger(lua, 2);
+    touchpads = applySpeed(speed);
+    lua_pushinteger(lua, touchpads.devices);
+    lua_pushinteger(lua, touchpads.fingers);
+    lua_pushnumber(lua, touchpads.sensitivity);
+    lua_pushboolean(lua, touchpads.speedFailed);
+    return 4;
+}
 
 static PHLLS focusedLayer() {
     return layerForSurface(g_pSeatManager->m_state.keyboardFocus.lock());
@@ -485,6 +553,7 @@ static void watchPointers() {
             gesture = {};
             if (Snap::gesture.source == Snap::Gesture::Source::Fingers || Snap::gesture.source == Snap::Gesture::Source::Pinch)
                 Snap::gesture.reset();
+            (void)Config::Actions::event("luna-touchpad-devices");
         }));
         if (!holds)
             continue;
@@ -551,6 +620,10 @@ static int configure(lua_State* lua) {
 
 static void start() {
     auto& events = Event::bus()->m_events;
+    if (!HyprlandAPI::addLuaFunction(handle, "luna", "touchpad", touchpad))
+        throw std::runtime_error("Failed to register Luna touchpad settings");
+    // Hyprland reapplies all pointer configurations on input changes.
+    listeners.push_back(events.config.props_refreshed.listen([](bool) { refreshTouchpads(); }));
     timer = makeShared<CEventLoopTimer>(std::nullopt, [](auto, void*) {
         if (gesture.source == Source::Hold && !gesture.cancelled && gesture.context.valid())
             gesture.indicate(gesture.selected());
@@ -562,6 +635,15 @@ static void start() {
     listeners.push_back(events.input.mouse.button.listen(button));
     listeners.push_back(events.input.keyboard.key.listen(key));
     listeners.push_back(events.gesture.swipe.begin.listen([](auto event, auto& info) {
+        // libinput may still classify a fast start as a swipe. Keep Omarchy
+        // and custom swipe bindings intact, consuming just this finger count
+        // through release, even if the user changes modes mid-gesture.
+        if (touchpads.devices && touchpads.reservedSwipe == event.fingers && !Snap::forwarding) {
+            gesture.begin(Source::Swipe, event.fingers, event.timeMs, {});
+            gesture.cancel();
+            info.cancelled = true;
+            return;
+        }
         begin(Source::Swipe, event.fingers, event.timeMs, info);
     }));
     listeners.push_back(events.gesture.swipe.update.listen([](auto event, auto& info) {
@@ -600,13 +682,19 @@ static void start() {
             gesture.cancel();
     }));
     listeners.push_back(g_pCompositor->m_aqBackend->events.newPointer.listen([](auto) {
-        pendingDevices = g_pEventLoopManager->doLaterLock(watchPointers);
+        pendingDevices = g_pEventLoopManager->doLaterLock([] {
+            watchPointers();
+            refreshTouchpads();
+        });
     }));
     watchPointers();
 }
 
 static void stop() {
     reset();
+    if (trackingSpeed && g_pInputManager && Config::mgr()) applySpeed(std::nullopt);
+    dragMode = 0;
+    touchpads = {};
     if (timer) {
         g_pEventLoopManager->removeTimer(timer);
         timer.reset();

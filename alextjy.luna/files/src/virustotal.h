@@ -19,6 +19,7 @@ public:
 
 private:
     enum class Step { Lookup, UploadUrl, Upload, Analysis };
+    bool busy() const { return preparing || reply || timer.isActive(); }
     void prepare(bool upload);
     void request(Step step, const QUrl &url);
     void received(Step step, const QJsonObject &response);
@@ -30,7 +31,7 @@ private:
 
     QNetworkAccessManager *network;
     QNetworkReply *reply = nullptr;
-    QFutureWatcherBase *reading = nullptr;
+    QFutureWatcherBase *preparing = nullptr;
     QHttpMultiPart *form = nullptr;
     QTimer timer;
     QString folder, digest, analysis;

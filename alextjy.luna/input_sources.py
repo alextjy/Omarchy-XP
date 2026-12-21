@@ -1,5 +1,6 @@
 """One input-source session for all Luna taskbars. Commands and status use JSON lines."""
 from collections import Counter
+from dataclasses import dataclass
 import json
 import os
 import re
@@ -121,6 +122,13 @@ class Seat:
         return True
 
 
+@dataclass
+class Switch:
+    target: str
+    show_on_focus: bool
+    attempts_left: int = 3
+
+
 class Session:
     def __init__(self, seat):
         self.seat = seat
@@ -131,15 +139,21 @@ class Session:
         self.current = ""
         self.last = ""
         self.interval = 0
-        self.pending = ""
+        self.switch = None
         self.field_target = ""
-        self.retries = 0
-        self.show_pending = False
+
+    @property
+    def pending(self):
+        return self.switch.target if self.switch else ""
+
+    @property
+    def retrying(self):
+        # Zero attempts with no focused input context waits for a seat
+        # notification. Site and program polls still detect a new context.
+        return self.switch is not None and self.switch.attempts_left > 0
 
     def configure(self, options):
         self.options = options
-        self.context = None
-        self.pending = ""
 
     def target(self, action, current, sources):
         if action == "last":
@@ -156,17 +170,20 @@ class Session:
         return order[(order.index(selected) + step) % len(order)]
 
     def apply(self, sources, current):
-        if self.pending not in sources:
-            self.pending = ""
+        request = self.switch
+        if request.target not in sources:
+            self.switch = None
             return sources, current, "inputUnavailable"
-        if self.pending != current and self.seat.switch(sources[self.pending], self.window.get("address")):
+        if not request.attempts_left and not self.seat.ready:
+            return sources, current, ""
+        if request.target != current and self.seat.switch(sources[request.target], self.window.get("address")):
             sources, current = self.seat.read()
-        if self.pending == current:
-            self.pending = ""
+        if request.target == current:
+            self.switch = None
         else:
-            self.retries = max(0, self.retries - 1)
-            if not self.retries and self.seat.ready:
-                self.pending = ""
+            request.attempts_left = max(0, request.attempts_left - 1)
+            if not request.attempts_left and self.seat.ready:
+                self.switch = None
                 return sources, current, "inputFailed"
         return sources, current, ""
 
@@ -184,33 +201,30 @@ class Session:
         app = window.get("app", "")
         rule, self.interval = resolve(window, self.options.get("rules", [])) if app else (None, 0)
         scope = (rule["kind"], rule["match"]) if rule else ("app", app)
-        context = (window.get("address"), app, scope)
+        policy = rule["source"] if rule else self.options.get("fallback", "keep")
+        # A compositor reload resends the policy. Keep a manual selection
+        # until the focused window, matching rule or its source changes.
+        context = (window.get("address"), app, scope, policy)
         entering = context != self.context
-        if poll and not entering and not self.pending:
+        if poll and not entering:
             return None
         sources, current = self.seat.read()
         before = self.current or current
-        policy = rule["source"] if rule else self.options.get("fallback", "keep")
+        show_focus = self.switch.show_on_focus if self.switch else False
         if entering:
-            self.pending = ""
-            self.show_pending = bool(app and self.options.get("onFocus"))
-            if app and policy != "keep":
-                self.pending = self.memory.get(scope, "") if policy == "remember" else policy
-                self.retries = 3
+            show_focus = bool(app and self.options.get("onFocus"))
+            target = self.memory.get(scope, "") if policy == "remember" else policy
             # Fcitx can report the previous window's method until the first
             # text field is enabled. Recheck once when the compositor sees it.
-            self.field_target = self.pending
-        if field and self.field_target:
-            self.pending = self.field_target
+            self.field_target = target if app and policy != "keep" else ""
+        if action or entering or (field and self.field_target):
+            target = self.target(action, current, sources) if action else self.field_target
+            self.switch = Switch(target, show_focus) if target else None
+        if action or field:
             self.field_target = ""
-            self.retries = 3
-        if action:
-            self.pending = self.target(action, current, sources)
-            self.field_target = ""
-            self.retries = 3
 
         warning = ""
-        if self.pending:
+        if self.switch:
             sources, current, warning = self.apply(sources, current)
         elif current and current != before and not entering:
             self.field_target = ""
@@ -219,13 +233,14 @@ class Session:
             self.last = before
         if current:
             self.current = current
-            if app and policy == "remember" and self.seat.ready and not self.pending:
+            # A rejected switch can leave the previous window's source on
+            # the seat. A refresh alone must not replace a remembered choice.
+            if (app and policy == "remember" and self.seat.ready and not self.pending and not warning
+                    and (action or changed or scope not in self.memory)):
                 self.memory[scope] = current
         self.context = context
-        show = self.show_pending or (changed and self.options.get("onSwitch"))
-        if not self.pending:
-            self.show_pending = False
-        return self.status(sources, current, show and not self.pending, warning)
+        show = show_focus or (changed and self.options.get("onSwitch"))
+        return self.status(sources, current, show and not self.switch, warning)
 
 
 def watch():
@@ -249,7 +264,7 @@ def watch():
             state = session.update(command.get("action", ""), command.get("poll", False), command.get("field", False))
             # After focus settles, wait for Omarchy's input change signal
             # instead of polling a window with no active input context.
-            delay = 100 if session.pending and session.retries else session.interval
+            delay = 100 if session.retrying else session.interval
         except (GLib.Error, OSError, ValueError, KeyError, subprocess.SubprocessError):
             state = {"sources": [], "current": "", "warning": "inputFailed"}
             delay = 2000
@@ -262,7 +277,7 @@ def watch():
                 if state and state.get("warning") == "inputFailed":
                     update({"devices": ""})
                 else:
-                    update({"poll": not session.pending})
+                    update({"poll": not session.retrying})
                 return GLib.SOURCE_REMOVE
             timer = GLib.timeout_add(delay, wake)
 

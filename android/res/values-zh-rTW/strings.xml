@@ -1,0 +1,18 @@
+<resources>
+    <string name="app_name">Luna 隨行鎖</string>
+    <string name="instructions">先在系統藍牙設定中配對電腦。開啟電腦佈景主題設定裡的「Android 隨行鎖」，點選「綁定手機」。在這裡選擇這台電腦，啟動連線。</string>
+    <string name="computer">已配對的電腦</string>
+    <string name="grant">允許存取附近的裝置</string>
+    <string name="need_permission">請允許存取附近的裝置，以顯示已配對的電腦。</string>
+    <string name="unpaired">請先配對電腦。</string>
+    <string name="bluetooth">藍牙設定</string>
+    <string name="bluetooth_off">請開啟藍牙。</string>
+    <string name="start">啟動連線</string>
+    <string name="stop">停止連線</string>
+    <string name="compare">核對下方的公開金鑰指紋，兩端一致後在電腦上確認綁定。</string>
+    <string name="connecting">正在等候電腦連線…</string>
+    <string name="connected">正在傳送附簽章的訊號讀數</string>
+    <string name="retry">正在重新連線…請檢查藍牙配對和電腦的隨行鎖設定。</string>
+    <string name="key_error">無法使用裝置金鑰，請將手機解鎖後重試。</string>
+    <string name="stopped">連線已停止</string>
+</resources>

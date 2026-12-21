@@ -1,0 +1,135 @@
+schema:
+  schema_id: luna_abcm
+  name: 智能ABC · 改
+  version: "0.1.0"
+  author:
+    - 云风 <cloudwu@gmail.com>
+  description: |
+    基于原 ABC 输入法的改版。
+
+switches:
+  - name: ascii_mode
+    reset: 0
+    states: [ 中文, 西文 ]
+  - name: ascii_punct
+    reset: 0
+    states: [ 中文标点, 西文标点 ]
+  - name: simplification
+    reset: 1
+    states: [ 漢字, 汉字 ]
+
+engine:
+  processors:
+    - key_binder
+    - ascii_composer
+    - lua_processor@*luna_abcm_processor
+    - punctuator
+    - recognizer
+    - selector
+    - express_editor
+  segmentors:
+    - ascii_segmentor
+    - matcher
+    - abc_segmentor
+    - punct_segmentor
+    - fallback_segmentor
+  translators:
+    - lua_translator@*luna_abcm_translator
+    - punct_translator
+  filters:
+    - simplifier
+    - lua_filter@*luna_abcm_filter
+    - uniquifier
+
+speller:
+  alphabet: abcdefghijklmnopqrstuvwxyz12345678
+  initials: abcdefghjklmnopqrstwxyz
+  delimiter: "'"
+  algebra:
+    - xform/^zh/u/
+    - xform/^ch/v/
+    - xform/^sh/i/
+    - abbrev/^([a-z]).+$/$1/
+    - xform/^u/zh/
+    - xform/^v/ch/
+    - xform/^i/sh/
+
+recognizer:
+  import_preset: default
+  patterns:
+    inumber: "^[iI][0-9gsbqweznyrjd$kmflteohpcuaix+*/-]+$"
+    stroke: "^u[1-8]+$"
+    ascii: "^v.+$"
+
+punctuator:
+  digit_separators: ",.:"
+  half_shape:
+    ',' : { commit: ， }
+    '.' : { commit: 。 }
+    '<' : [ 《, 〈, «, ‹ ]
+    '>' : [ 》, 〉, », › ]
+    '/' : [ ／, ÷ ]
+    '?' : { commit: ？ }
+    ';' : { commit: ； }
+    ':' : { commit: ： }
+    '''' : { pair: [ '‘', '’' ] }
+    '"' : { pair: [ '“', '”' ] }
+    '\' : [ 、, ＼ ]
+    '|' : [ ·, ｜, '§', '¦' ]
+    '`' : ｀
+    '~' : ～
+    '!' : { commit: ！ }
+    '@' : ＠
+    '#' : ＃
+    '%' : [ ％, '°', '℃' ]
+    '$' : [ ￥, '$', '£', '¥', '¢', '¤' ]
+    '^' : { commit: …… }
+    '&' : ＆
+    '*' : [ ＊, ·, ×, ※ ]
+    '(' : （
+    ')' : ）
+    '-' : －
+    '_' : ——
+    '+' : ＋
+    '=' : ＝
+    '[' : [ 「, 【, 〔, ［ ]
+    ']' : [ 」, 】, 〕, ］ ]
+    '{' : [ 『, 〖, ｛ ]
+    '}' : [ 』, 〗, ｝ ]
+
+translator:
+  dictionary: luna_pinyin
+  prism: luna_abcm
+  enable_completion: true
+  enable_user_dict: true
+
+simplifier:
+  excluded_types:
+    - inumber
+
+key_binder:
+  bindings:
+    - { when: has_menu, accept: minus, send: Page_Up }
+    - { when: has_menu, accept: equal, send: Page_Down }
+
+menu:
+  page_size: 5
+  page_down_cycle: false
+
+ascii_composer:
+  good_old_caps_lock: true
+  switch_key:
+    Shift_L: inline_ascii
+    Shift_R: commit_text
+    Control_L: noop
+    Control_R: noop
+    Caps_Lock: clear
+    Eisu_toggle: clear
+
+abcm:
+  auto_ascii: true
+  stroke_hints: true
+  keywords: >-
+    and break do else elseif end false for function if in local global nil not or repeat return then true until while goto
+    dofile error loadfile loadstring require print assert
+    include

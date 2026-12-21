@@ -1,0 +1,114 @@
+<!doctype html>
+<html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LocalSend</title>
+<style>
+  body { margin: 0; background: #e7efff; color: #10285a; font: 1rem Tahoma, sans-serif; }
+  main { margin: 6vh auto; max-width: 32rem; padding: 1rem; }
+  h1 { font-size: 1.6rem; margin: .5rem 0; }
+  form { border: 1px solid #89a5d5; padding: 1rem; border-radius: .5rem; background: white; }
+  input, textarea, button { box-sizing: border-box; font: inherit; padding: .65rem; max-width: 100%; }
+  input, textarea, progress { width: 100%; margin: .5rem 0; }
+  button { background: #135bc4; color: white; border: 0; border-radius: .3rem; }
+  button:disabled { opacity: .6; }
+  a, output { display: block; overflow-wrap: anywhere; margin-top: 1rem; }
+</style>
+<main>
+  <h1>LocalSend</h1>
+  <form>
+    <h2></h2>
+    <section>
+      <label><span></span><input type="file" multiple></label>
+      <textarea rows="4"></textarea>
+    </section>
+    <input type="password" autocomplete="off">
+    <button type="submit"></button>
+    <button type="button" hidden></button>
+    <progress hidden></progress>
+    <output></output>
+  </form>
+</main>
+<script>
+const labels = /*LUNA*/;
+const element = selector => document.querySelector(selector);
+const picker = element('input[type=file]');
+const message = element('textarea');
+const pin = element('input[type=password]');
+const submit = element('button[type=submit]');
+const cancel = element('button[type=button]');
+const statusLine = element('output');
+const progress = element('progress');
+const api = '/api/localsend/v2/';
+element('h2').textContent = labels.download ? labels.share : labels.receive;
+element('section').hidden = labels.download;
+element('span').textContent = labels.choose;
+message.placeholder = labels.message;
+pin.placeholder = labels.pin;
+submit.textContent = labels.download ? labels.get : labels.send;
+cancel.textContent = labels.cancel;
+window.ondragover = event => event.preventDefault();
+window.ondrop = event => {
+  event.preventDefault();
+  if (!submit.disabled && !labels.download) picker.files = event.dataTransfer.files;
+};
+element('form').onsubmit = async event => {
+  event.preventDefault();
+  const controller = new AbortController();
+  const items = Array.from(picker.files);
+  if (message.value) items.push(new File([message.value], 'message.txt', {type: 'text/plain'}));
+  if (!labels.download && !items.length) return;
+  const files = {};
+  items.forEach((file, i) => {
+    files[i] = {id: String(i), fileName: file.name, size: file.size, fileType: file.type || 'application/octet-stream'};
+    if (message.value && items.length === 1 && file.size <= 16384) files[i].preview = message.value;
+  });
+  const info = {alias: 'Browser', deviceType: 'web', protocol: location.protocol.slice(0,-1),
+                version: '2.2', port: Number(location.port), fingerprint: ''};
+  const post = async (route, params, body) => {
+    const response = await fetch(api + route + '?' + new URLSearchParams(params),
+        {method: 'POST', signal: controller.signal, body, redirect: 'error'});
+    if (!response.ok) throw response.status;
+    return response;
+  };
+  let sessionId;
+  cancel.onclick = () => controller.abort();
+  submit.disabled = true;
+  cancel.hidden = false;
+  statusLine.textContent = labels.wait;
+  try {
+    const action = labels.download ? 'prepare-download' : 'prepare-upload';
+    const response = await post(action, pin.value ? {pin: pin.value} : {}, JSON.stringify({info, files}));
+    statusLine.textContent = '';
+    if (response.status !== 204) {
+      const result = await response.json();
+      sessionId = result.sessionId;
+      progress.max = Object.keys(result.files).length;
+      progress.value = 0;
+      progress.hidden = labels.download;
+      for (const [fileId, value] of Object.entries(result.files)) {
+        if (labels.download) {
+          const link = document.createElement('a');
+          link.href = api + 'download?' + new URLSearchParams({sessionId, fileId});
+          link.textContent = value.fileName;
+          link.download = value.fileName.split('/').pop();
+          statusLine.append(link);
+        } else {
+          await post('upload', {sessionId, fileId, token: value}, items[fileId]);
+          progress.value++;
+        }
+      }
+    }
+    if (!labels.download) statusLine.textContent = labels.done;
+  } catch (error) {
+    statusLine.textContent = error === 401 ? labels.retry : labels.error;
+    if (!labels.download && sessionId)
+      fetch(api + 'cancel?' + new URLSearchParams({sessionId}), {method: 'POST'}).catch(() => {});
+  } finally {
+    submit.disabled = false;
+    cancel.hidden = true;
+    progress.hidden = true;
+  }
+};
+</script>
+</html>

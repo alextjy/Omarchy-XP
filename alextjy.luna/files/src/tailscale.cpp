@@ -18,6 +18,7 @@
 #include <QGroupBox>
 #include <QHeaderView>
 #include <QHostAddress>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QLabel>
 #include <QLineEdit>
@@ -126,13 +127,22 @@ QToolButton *actionButton(const QString &text, const QString &icon) {
     return button;
 }
 
+constexpr int DeviceRole = Qt::UserRole + 2;
+const QString SelfKey = QStringLiteral("Self");
+
 QStringList localIPs(const QJsonObject &status) {
     const auto addresses = strings(status.value("Self").toObject().value("TailscaleIPs"));
     return addresses.isEmpty() ? strings(status.value("TailscaleIPs")) : addresses;
 }
 
 bool loginCommand(const QStringList &args) {
-    return args.contains("up") || args.contains("login");
+    const auto command = args.value(args.value(0) == "/usr/bin/tailscale" ? 1 : 0);
+    return command == "up" || command == "login";
+}
+
+bool signedIn(const QJsonObject &status) {
+    const auto state = status.value("BackendState").toString();
+    return state == "Running" || state == "Stopped" || state == "NeedsMachineAuth";
 }
 
 bool sameDevice(const QJsonObject &before, const QJsonObject &now) {
@@ -183,15 +193,13 @@ NetworkPlaces::NetworkPlaces() {
     connect(reload, &QPushButton::clicked, this, &NetworkPlaces::refresh);
     connect(new QShortcut(Qt::Key_F5, this), &QShortcut::activated, this, &NetworkPlaces::refresh);
     connect(toggle, &QPushButton::clicked, this, [this] {
-        if (process.state() != QProcess::NotRunning) {
-            cancelled = true;
-            process.kill();
-        } else {
+        if (process.state() != QProcess::NotRunning)
+            interrupt(Interruption::Cancelled);
+        else
             start({status.value("BackendState") == "Running" ? "down" : "up"});
-        }
     });
     timeout.setSingleShot(true);
-    connect(&timeout, &QTimer::timeout, &process, &QProcess::kill);
+    connect(&timeout, &QTimer::timeout, this, [this] { interrupt(Interruption::TimedOut); });
     connect(&process, &QProcess::readyReadStandardError, this, &NetworkPlaces::loginOutput);
     connect(&process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError problem) {
         if (problem == QProcess::FailedToStart)
@@ -280,8 +288,7 @@ QWidget *NetworkPlaces::taskPane() {
     auto *panel = Sidebar::panel(sidebar);
     auto *tasks = Sidebar::groupBox(panel, tr("Network Tasks"), nullptr, true);
     properties = Sidebar::link(tasks, tr("Change settings…"), "settings", [this] {
-        openRouting = false;
-        openSettings = true;
+        requestedPage = SettingsPage::General;
         refresh();
     });
     Sidebar::link(tasks, tr("Admin console"), "network-places", [this] {
@@ -396,7 +403,7 @@ QWidget *NetworkPlaces::localOverview() {
     routing = actionButton(tr("Choose…"), "network-places");
     routing->setToolTip(tr("Choose exit node…"));
     connect(routing, &QToolButton::clicked, this, [this] {
-        openRouting = openSettings = true;
+        requestedPage = SettingsPage::Routing;
         refresh();
     });
     info->addWidget(routing, 0, 6);
@@ -502,7 +509,7 @@ QWidget *NetworkPlaces::devicePane() {
         auto *item = devices->itemAt(point);
         if (!item || process.state() != QProcess::NotRunning) return;
         devices->setCurrentItem(item, 0, QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
-        const auto peer = status.value("Peer").toObject().value(item->data(0, Qt::UserRole).toString()).toObject();
+        const auto peer = item->data(0, DeviceRole).toJsonObject();
         QMenu menu(this);
         menu.setDefaultAction(menu.addAction(art("properties"), tr("Properties"), this, &NetworkPlaces::showDevice));
         if (copyDevice->isEnabled()) {
@@ -510,7 +517,8 @@ QWidget *NetworkPlaces::devicePane() {
             menu.addAction(art("copy"), tr("Copy IP address"), copyDevice, &QToolButton::click);
             for (const auto &ip : strings(peer.value("TailscaleIPs")).mid(1))
                 menu.addAction(tr("Copy %1").arg(ip), this, [this, ip] { copyAddress(ip); });
-            menu.addAction(art("broadband"), tr("Test connection"), this, &NetworkPlaces::testConnection);
+            if (test->isEnabled())
+                menu.addAction(art("broadband"), tr("Test connection"), this, &NetworkPlaces::testConnection);
         }
         menu.exec(devices->viewport()->mapToGlobal(point));
     });
@@ -600,7 +608,8 @@ void NetworkPlaces::present(bool settings) {
         dialog->activateWindow();
         return;
     }
-    openSettings |= settings;
+    if (settings && requestedPage == SettingsPage::None)
+        requestedPage = SettingsPage::General;
     refresh();
 }
 
@@ -702,10 +711,17 @@ void NetworkPlaces::start(const QStringList &args, bool elevated) {
     controls();
 }
 
+void NetworkPlaces::interrupt(Interruption reason) {
+    timeout.stop();
+    interruption = reason;
+    process.kill();
+    controls();
+}
+
 void NetworkPlaces::loginOutput() {
     // A bare "up" preserves the current profile's non-default settings.
     // The CLI prints a separate login URL line before waiting for the browser.
-    if (!loginCommand(process.arguments()))
+    if (interruption != Interruption::None || !loginCommand(process.arguments()))
         return;
     loginBuffer += process.readAllStandardError();
     while (loginBuffer.contains('\n')) {
@@ -726,7 +742,7 @@ void NetworkPlaces::loginOutput() {
 }
 
 void NetworkPlaces::finish(bool success) {
-    const bool expired = !timeout.isActive();
+    const auto stopped = std::exchange(interruption, Interruption::None);
     timeout.stop();
     if (!authorize.isEmpty()) {
         timeout.start(120000);
@@ -735,6 +751,7 @@ void NetworkPlaces::finish(bool success) {
         return;
     }
     const bool elevated = process.program() == "/usr/bin/pkexec";
+    success = success && stopped == Interruption::None;
     const auto args = process.arguments().mid(elevated ? 1 : 0);
     const auto command = args.first();
     const bool list = args.contains("--list");
@@ -742,7 +759,7 @@ void NetworkPlaces::finish(bool success) {
     const auto json = QJsonDocument::fromJson(process.readAllStandardOutput());
     auto problem = QString::fromUtf8(process.readAllStandardError()).trimmed();
     if (!success) {
-        if (expired)
+        if (stopped == Interruption::TimedOut)
             problem = tr("Tailscale timed out. Refresh to try again.");
         else if (process.error() == QProcess::FailedToStart)
             problem = elevated ? process.errorString() : tr("Install Tailscale for Linux, then refresh.");
@@ -752,7 +769,7 @@ void NetworkPlaces::finish(bool success) {
             problem = tr("Tailscale could not complete the request.");
         // An ordinary Linux user may have read-only access to tailscaled.
         // Only the requested operation is retried, never a permanent operator change.
-        if (!elevated && !cancelled && command != "status" && problem.contains("access denied", Qt::CaseInsensitive)
+        if (!elevated && stopped == Interruption::None && command != "status" && problem.contains("access denied", Qt::CaseInsensitive)
                 && QStandardPaths::findExecutable("tailscale") == "/usr/bin/tailscale" && QFile::exists("/usr/bin/pkexec")) {
             start(args, true);
             return;
@@ -768,7 +785,7 @@ void NetworkPlaces::finish(bool success) {
             status = {};
             clearProfiles();
             pendingChanges.clear();
-            openSettings = false;
+            requestedPage = SettingsPage::None;
             error = success ? tr("Invalid Tailscale status. Refresh to try again.") : problem;
         } else if (!pendingChanges.isEmpty()) {
             // A profile can change outside this window while the editor is open.
@@ -783,7 +800,9 @@ void NetworkPlaces::finish(bool success) {
         } else {
             setStatus(next);
             controls();
-            if (std::exchange(openSettings, false) && properties->isEnabled())
+            if (!signedIn(status))
+                requestedPage = SettingsPage::None;
+            else if (requestedPage != SettingsPage::None)
                 start({"get", "--json"});
             return;
         }
@@ -799,15 +818,15 @@ void NetworkPlaces::finish(bool success) {
             start({"debug", "prefs"});
             return;
         }
+        const auto page = std::exchange(requestedPage, SettingsPage::None);
         if (success && !json.object().isEmpty()) {
             controls();
-            editSettings(json.object());
+            editSettings(json.object(), page);
             return;
         }
         error = success ? tr("Tailscale returned invalid settings.") : problem;
     } else {
-        error = success || cancelled ? QString() : problem;
-        cancelled = false;
+        error = success || stopped == Interruption::Cancelled ? QString() : problem;
         profileAge.invalidate();
         start({"status", "--json"});
         return;
@@ -833,10 +852,10 @@ void NetworkPlaces::controls() {
     const bool busy = process.state() != QProcess::NotRunning;
     const bool login = busy && loginCommand(process.arguments());
     const bool running = state == "Running";
-    const bool signedIn = running || state == "Stopped" || state == "NeedsMachineAuth";
+    const bool canManage = !busy && signedIn(status);
     reload->setEnabled(!busy);
-    properties->setEnabled(!busy && signedIn);
-    routing->setEnabled(properties->isEnabled());
+    properties->setEnabled(canManage);
+    routing->setEnabled(canManage);
     tools->setEnabled(!busy && !QStandardPaths::findExecutable("tailscale").isEmpty());
     copy->setEnabled(!busy && !localIPs(status).isEmpty());
     const bool otherAccount = std::any_of(profiles.cbegin(), profiles.cend(), [](const QJsonValue &value) {
@@ -844,9 +863,10 @@ void NetworkPlaces::controls() {
         return !profile.value("id").toString().isEmpty() && !profile.value("selected").toBool();
     });
     accounts->setEnabled(!busy && !profileQuery && (profilesDenied || otherAccount));
-    add->setEnabled(!busy && signedIn);
-    logout->setEnabled(!busy && signedIn);
-    toggle->setEnabled(login || (!busy && (running || state == "Stopped" || state == "NeedsLogin")));
+    add->setEnabled(canManage);
+    logout->setEnabled(canManage);
+    toggle->setEnabled(busy ? login && interruption == Interruption::None
+                            : running || state == "Stopped" || state == "NeedsLogin");
     if (login)
         toggle->setText(tr("Cancel"));
     else if (state == "NeedsLogin")
@@ -890,7 +910,7 @@ void NetworkPlaces::updateSelection() {
     const bool available = item && !QHostAddress(item->text(2)).isNull();
     selection->display(item ? item->text(0) : tr("Select a device"));
     copyDevice->setEnabled(available);
-    test->setEnabled(available && process.state() == QProcess::NotRunning);
+    test->setEnabled(available && item->data(0, Qt::UserRole) != SelfKey && process.state() == QProcess::NotRunning);
     details->setEnabled(item && process.state() == QProcess::NotRunning);
 }
 
@@ -928,12 +948,12 @@ void NetworkPlaces::populate() {
     const auto state = status.value("BackendState").toString();
     const auto self = status.value("Self").toObject();
     const auto network = status.value("CurrentTailnet").toObject();
-    const auto peers = state == "Running" ? status.value("Peer").toObject() : QJsonObject{};
     version->setText(status.value("Version").toString().section('-', 0, 0).left(20));
+    const auto localAddresses = localIPs(status);
     const auto localName = tailscaleDeviceName(self);
-    overview->setVisible(state == "Running" || state == "Stopped" || !localName.isEmpty() || !localIPs(status).isEmpty());
+    overview->setVisible(state == "Running" || state == "Stopped" || !localName.isEmpty() || !localAddresses.isEmpty());
     computer->display(localName.isEmpty() ? tr("This computer") : localName);
-    addresses->display(localIPs(status).join("    "));
+    addresses->display(localAddresses.join("    "));
     networkDetails->setVisible(!overview->isHidden() || !network.isEmpty());
     QString dnsText = dnsName(self);
     if (dnsText.isEmpty())
@@ -960,14 +980,15 @@ void NetworkPlaces::populate() {
     devices->setSortingEnabled(false);
     devices->clear();
     online = 0;
-    for (auto it = peers.begin(); it != peers.end(); ++it) {
-        const auto peer = it.value().toObject();
-        if (peer.isEmpty()) continue;
+    const auto addDevice = [&](const QString &key, const QJsonObject &peer) {
+        if (peer.isEmpty()) return;
         const auto availability = peer.value("Online");
         const bool connected = availability.toBool();
         const bool active = peer.value("ExitNode").toBool() ||
             (!exit.isEmpty() && exit.value("ID").isString() && exit.value("ID") == peer.value("ID"));
-        const auto name = tailscaleDeviceName(peer);
+        auto name = tailscaleDeviceName(peer);
+        if (key == SelfKey)
+            name = name.isEmpty() ? tr("This computer") : name + " (" + tr("This computer") + ")";
         if (active && !name.isEmpty()) via = name;
         if (connected) ++online;
         const auto address = strings(peer.value("TailscaleIPs")).value(0);
@@ -981,11 +1002,23 @@ void NetworkPlaces::populate() {
         item->setForeground(1, QColor(connected ? "#14711e" : "#636b78"));
         if (active)
             item->setForeground(0, QColor("#003399"));
-        item->setData(0, Qt::UserRole, it.key());
+        item->setData(0, Qt::UserRole, key);
+        item->setData(0, DeviceRole, peer);
         item->setData(0, Qt::UserRole + 1, active || option);
         for (int col = 0; col < devices->columnCount(); ++col)
             item->setToolTip(col, Qt::convertFromPlainText(item->text(col)));
-        if (selected == it.key()) devices->setCurrentItem(item);
+        if (selected == key) devices->setCurrentItem(item);
+    };
+    if (state == "Running") {
+        if (!self.isEmpty() || !localAddresses.isEmpty()) {
+            auto local = self;
+            local.insert("TailscaleIPs", QJsonArray::fromStringList(localAddresses));
+            if (!local.value("Online").isBool()) local.insert("Online", true);
+            addDevice(SelfKey, local);
+        }
+        const auto peers = status.value("Peer").toObject();
+        for (auto it = peers.begin(); it != peers.end(); ++it)
+            addDevice(it.key(), it.value().toObject());
     }
     if (exit.value("Online") == false)
         via += " (" + tr("Offline") + ")";
@@ -1004,12 +1037,11 @@ void NetworkPlaces::populate() {
 
 void NetworkPlaces::filter() {
     const auto query = search->text().trimmed();
-    const auto peers = status.value("Peer").toObject();
     const int type = deviceFilter->currentIndex();
     int visible = 0;
     for (int i = 0; i < devices->topLevelItemCount(); ++i) {
         auto *item = devices->topLevelItem(i);
-        const auto peer = peers.value(item->data(0, Qt::UserRole).toString()).toObject();
+        const auto peer = item->data(0, DeviceRole).toJsonObject();
         const auto text = QStringList{item->text(0), item->text(3), item->text(4), dnsName(peer),
                                       peer.value("HostName").toString(), strings(peer.value("TailscaleIPs")).join(' ')}.join(' ');
         const auto availability = peer.value("Online");
@@ -1153,9 +1185,9 @@ void NetworkPlaces::showTools(const QString &command, const QString &arguments) 
 void NetworkPlaces::showDevice() {
     const auto *item = selectedDevice();
     if (!item || process.state() != QProcess::NotRunning) return;
-    const auto peer = status.value("Peer").toObject().value(item->data(0, Qt::UserRole).toString()).toObject();
+    const auto peer = item->data(0, DeviceRole).toJsonObject();
     QDialog dialog(this);
-    const auto name = tailscaleDeviceName(peer);
+    const auto name = item->text(0);
     dialog.setWindowTitle(tr("%1 Properties").arg(name));
     dialog.setWindowIcon(art("computer"));
     auto *layout = new QVBoxLayout(&dialog);
@@ -1190,7 +1222,7 @@ void NetworkPlaces::showDevice() {
     };
     auto *device = form(tr("Device"));
     const auto host = peer.value("HostName").toString();
-    if (host != name)
+    if (host != tailscaleDeviceName(peer))
         row(device, tr("System hostname"), host);
     row(device, tr("Owner"), item->text(4));
     row(device, tr("OS"), item->text(3));
@@ -1220,12 +1252,14 @@ void NetworkPlaces::showDevice() {
     addressRow("MagicDNS", dnsName(peer));
     if (peer.value("Online") != true)
         row(network, tr("Last seen"), localTime(peer.value("LastSeen")));
-    row(network, tr("Last handshake"), localTime(peer.value("LastHandshake")));
-    if (peer.value("Active").toBool())
-        row(network, tr("Connection"), peer.value("CurAddr").toString().isEmpty()
-            ? tr("Relay via %1").arg(peer.value("Relay").toString()) : tr("Direct"));
-    row(network, tr("Received / sent"), QLocale().formattedDataSize(peer.value("RxBytes").toInteger()) + " / " +
-                                         QLocale().formattedDataSize(peer.value("TxBytes").toInteger()));
+    if (item->data(0, Qt::UserRole) != SelfKey) {
+        row(network, tr("Last handshake"), localTime(peer.value("LastHandshake")));
+        if (peer.value("Active").toBool())
+            row(network, tr("Connection"), peer.value("CurAddr").toString().isEmpty()
+                ? tr("Relay via %1").arg(peer.value("Relay").toString()) : tr("Direct"));
+        row(network, tr("Received / sent"), QLocale().formattedDataSize(peer.value("RxBytes").toInteger()) + " / " +
+                                             QLocale().formattedDataSize(peer.value("TxBytes").toInteger()));
+    }
     groups->addStretch();
     layout->addWidget(scrollPage(content), 1);
     auto *footer = new QHBoxLayout;

@@ -6,7 +6,7 @@ import subprocess
 import time
 
 from . import read_json, run, tr, write_json
-from .journal import Journal
+from .journal import Journal, Phase
 
 
 def preferences(home):
@@ -21,18 +21,19 @@ def preferences(home):
 def verify_update(desktop, info):
     # Re-check under the install lock, including after a long native build.
     expected = os.getenv("LUNA_UPDATE_FROM")
-    if not expected:
+    if expected is None:
         return
-    if (info.get("version") != expected or desktop.current_theme() != desktop.theme.name
-            or (os.getenv("LUNA_UPDATE_AUTO") == "1" and not preferences(desktop.home)[1])):
+    # Only the taskbar requires Luna to remain the active theme.
+    auto = os.getenv("LUNA_UPDATE_AUTO")
+    if ((info.get("version") or "") != expected
+            or (auto is not None and desktop.current_theme() != desktop.theme.name)
+            or (auto == "1" and not preferences(desktop.home)[1])):
         raise RuntimeError(tr("Theme or update preferences changed. Check again."))
 
 
 def install_release(desktop, version, desktop_only, non_interactive, **env):
     # Only the verified package installer takes the installation lock.
-    command = ["bash", desktop.source / "install.sh"]
-    if version is not None:
-        command.extend(["--version", version])
+    command = ["bash", desktop.source / "install.sh", "--version", version]
     if desktop_only:
         command.append("--desktop-only")
     if non_interactive:
@@ -48,10 +49,38 @@ def check(desktop, current):
         raise RuntimeError(tr("Could not check for theme updates.")) from error
 
 
+def previous_report(path, current, now):
+    # Only a report the taskbar can display may delay a check or identify
+    # the version the user confirmed.
+    try:
+        data = read_json(path)
+    except ValueError:
+        return {}
+    if not isinstance(data, dict) or data.get("current") != current:
+        return {}
+    checked = data.get("checkedAt")
+    if type(checked) is not int or not 0 < checked <= now:
+        return {}
+    if data.get("status") not in ("available", "current", "checking", "installing", "failed"):
+        return {}
+    if not isinstance(data.get("latest", ""), str) or (data["status"] == "available" and not data.get("latest")):
+        return {}
+    return data
+
+
 def run_update(desktop, args):
-    if not (args.check or args.scheduled or args.apply):
+    if args.version is not None:
         return install_release(desktop, args.version, args.desktop_only, args.non_interactive)
-    current = (desktop.source / "VERSION").read_text().strip()
+    installed = Journal(desktop.home)
+    recorded = installed.load().get("version")
+    current = recorded or (desktop.source / "VERSION").read_text().strip()
+    if not (args.check or args.scheduled or args.apply):
+        latest = check(desktop, current)
+        if latest == current:
+            print(current)
+            return 0
+        return install_release(desktop, latest, args.desktop_only, args.non_interactive,
+                               LUNA_UPDATE_FROM=recorded or "")
     runtime = os.getenv("XDG_RUNTIME_DIR")
     if not runtime:
         if args.check:
@@ -65,14 +94,10 @@ def run_update(desktop, args):
         except BlockingIOError:
             return 0
         now = int(time.time() * 1000)
-        try:
-            previous = read_json(report)
-            last = int(previous.get("checkedAt", 0)) if previous.get("current") == current else 0
-        except (AttributeError, TypeError, ValueError, OverflowError):
-            previous, last = {}, 0
+        previous = previous_report(report, current, now)
         if args.scheduled:
             minutes, _ = preferences(desktop.home)
-            if not minutes or 0 <= now - last < minutes * 60000:
+            if not minutes or now - previous.get("checkedAt", 0) < minutes * 60000:
                 return 0
         if not args.check and (desktop.current_theme() != desktop.theme.name
                                or run("omarchy-shell", "lock", "isLocked", capture=True).strip() != "false"):
@@ -92,10 +117,10 @@ def run_update(desktop, args):
                     subprocess.run(["omarchy-notification-send", "Omarchy XP",
                                     tr("Theme update available: {0}", latest)], check=False)
                 return 0
-            if args.apply and (latest != previous.get("latest") or previous.get("current") != current):
+            if args.apply and latest != previous.get("latest"):
                 raise RuntimeError(tr("Theme or update preferences changed. Check again."))
-            info = Journal(desktop.home).load()
-            if info.get("version") != current or info.get("phase") != "installed":
+            info = installed.load()
+            if info.get("version") != current or info.get("phase") != Phase.INSTALLED:
                 raise RuntimeError(tr("Theme or update preferences changed. Check again."))
             data["status"] = "installing"
             write_json(report, data)

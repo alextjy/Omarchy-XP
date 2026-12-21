@@ -11,7 +11,7 @@ import tempfile
 # Installed helpers run from the plugin directory. Load their shared catalog
 # from this checkout or the managed theme when running the installer.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "alextjy.luna"))
-from luna_i18n import tr
+from luna_i18n import refresh_language, tr
 sys.path.pop(0)
 
 

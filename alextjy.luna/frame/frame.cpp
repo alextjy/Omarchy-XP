@@ -349,6 +349,7 @@ static void leavePanel(Vector2D point) {
 #include "gestures.hpp"
 #include "touch.hpp"
 #include "input.hpp"
+#include "selection.hpp"
 
 namespace Luna {
 
@@ -718,30 +719,32 @@ static void maximizeChanged(PHLWINDOW window) {
     }
 }
 
-static int taskMenu(lua_State* lua) {
+static PHLWINDOW taskWindow(lua_State* lua) {
     if (lua_type(lua, 1) != LUA_TSTRING || g_pSessionLockManager->isSessionLocked())
-        return 0;
+        return nullptr;
     const std::string_view address = lua_tostring(lua, 1);
     for (const auto& window : Desktop::windowState()->windows()) {
-        if (std::format("{:x}", window) != address)
-            continue;
-        if (const auto frame = frameOf(window))
-            showPopup(frame, "task", g_pInputManager->getMouseCoordsInternal());
-        break;
+        if (std::format("{:x}", window) == address && validMapped(window))
+            return window;
     }
+    return nullptr;
+}
+
+static int prepareTaskFocus(lua_State* lua) {
+    // Hyprland can transfer maximization to a covered tile before window.active.
+    if (const auto window = taskWindow(lua); window && !window->isFloating())
+        stackArrival(window, window->m_workspace);
     return 0;
 }
 
-static int menuAction(lua_State* lua) {
-    auto frame = menuFrame.lock();
-    if (!frame || !validMapped(frame->window()) || g_pSessionLockManager->isSessionLocked())
-        return 0;
+static int taskMenu(lua_State* lua) {
+    if (const auto frame = frameOf(taskWindow(lua)))
+        showPopup(frame, "task", g_pInputManager->getMouseCoordsInternal());
+    return 0;
+}
+
+static int applyFrameAction(const SP<Frame>& frame, std::string_view command, bool interactive, Snap::Grid grid = {}) {
     const auto window = frame->window();
-    if (lua_type(lua, 1) != LUA_TSTRING || lua_type(lua, 2) != LUA_TSTRING ||
-        std::format("{:x}", window) != lua_tostring(lua, 1))
-        return 0;
-    menuFrame.reset();
-    const std::string_view command = lua_tostring(lua, 2);
     if (command == "close")
         activate(frame, Part::Close);
     else if (command == "minimize")
@@ -762,19 +765,90 @@ static int menuAction(lua_State* lua) {
         if (command == "maximize" && !fullscreen->isFullscreen(window))
             activate(frame, Part::Maximize);
     } else if (const auto found = std::ranges::find(Snap::actionNames, command);
-               found != Snap::actionNames.end() && (frame->minimized || Snap::eligible(window))) {
-        const auto action = static_cast<Snap::Action>(found - Snap::actionNames.begin());
+               (found != Snap::actionNames.end() || (command == "middle" && grid.columns == 3)) &&
+               (frame->minimized || Snap::eligible(window))) {
+        const auto action = command == "middle" ? Snap::Action::Middle : static_cast<Snap::Action>(found - Snap::actionNames.begin());
         if (Snap::isCell(action) || action == Snap::Action::Center) {
             if (frame->minimized)
                 Snap::restoreTask(window, true);
             if (!Snap::eligible(window))
                 return 0;
             (void)Config::Actions::focus(window);
-            Snap::Destination{action, {}, window->m_monitor}.apply(frame);
+            Snap::Destination{action, grid, window->m_monitor}.apply(frame);
         }
-    } else if (Snap::eligible(window) && !Fullscreen::controller()->isFullscreen(window) && !pointer.grab.active() &&
+    } else if (interactive && Snap::eligible(window) && !Fullscreen::controller()->isFullscreen(window) && !pointer.grab.active() &&
                (command == "move" || (command == "size" && frame->enabled(Part::Maximize)))) {
         pointer.grab.beginMenuDrag(frame, command == "size");
+    }
+    return 0;
+}
+
+static int menuAction(lua_State* lua) {
+    auto frame = menuFrame.lock();
+    if (!frame || !validMapped(frame->window()) || g_pSessionLockManager->isSessionLocked())
+        return 0;
+    const auto window = frame->window();
+    if (lua_type(lua, 1) != LUA_TSTRING || lua_type(lua, 2) != LUA_TSTRING ||
+        std::format("{:x}", window) != lua_tostring(lua, 1))
+        return 0;
+    menuFrame.reset();
+    const std::string_view command = lua_tostring(lua, 2);
+    return applyFrameAction(frame, command, true);
+}
+
+// Unlike a menu selection, a headless command always names its own target.
+// Leave any open menu and pointer grab alone.
+static int controlAction(lua_State* lua) {
+    if (g_pSessionLockManager->isSessionLocked() || pointer.grab.active() ||
+        lua_type(lua, 1) != LUA_TSTRING || lua_type(lua, 2) != LUA_TSTRING)
+        return 0;
+    const std::string_view address = lua_tostring(lua, 1);
+    const std::string_view command = lua_tostring(lua, 2);
+    if (address.empty()) {
+        const auto monitor = Desktop::focusState()->monitor();
+        if (!monitor) return 0;
+        if (command == "switchPrev" || command == "switchNext") {
+            (void)Config::Actions::changeWorkspace(command == "switchPrev" ? "r-1" : "r+1");
+            return 0;
+        }
+        using Snap::Action;
+        Action action = Action::None;
+        if (command == "showDesktop" || command == "minimize") action = Action::Minimize;
+        else if (command == "restoreDesktop" || command == "restore") action = Action::Restore;
+        else if (command == "cycleBack") action = Action::CycleBack;
+        else if (command == "cycleForward") action = Action::CycleForward;
+        else if (command == "centerWindow") action = Action::Center;
+        else if (command == "expose") action = Action::Expose;
+        Snap::taskGesture(nullptr, monitor, action);
+        return 0;
+    }
+    const std::string_view shape = lua_type(lua, 3) == LUA_TSTRING ? lua_tostring(lua, 3) : "2x2";
+    const Snap::Grid grid{shape == "2x2" ? 2 : 3, shape == "3x3" ? 3 : 2};
+    if (shape != "2x2" && shape != "3x2" && shape != "3x3") return 0;
+    for (const auto& window : Desktop::windowState()->windows()) {
+        if (!validMapped(window) || std::format("{:x}", window) != address)
+            continue;
+        if (command == "toggleFloat") {
+            (void)Config::Actions::floatWindow(Config::Actions::TOGGLE_ACTION_TOGGLE, window);
+            return 0;
+        }
+        if (command == "togglePin") {
+            (void)Config::Actions::pinWindow(Config::Actions::TOGGLE_ACTION_TOGGLE, window);
+            return 0;
+        }
+        if (const auto frame = frameOf(window)) {
+            const auto found = std::ranges::find(Snap::actionNames, command);
+            if (found != Snap::actionNames.end()) {
+                const auto action = static_cast<Snap::Action>(found - Snap::actionNames.begin());
+                if (action == Snap::Action::Fullscreen || action >= Snap::Action::Previous) {
+                    if (const auto monitor = window->m_monitor.lock())
+                        Snap::taskGesture(frame, monitor, action);
+                    return 0;
+                }
+            }
+            return applyFrameAction(frame, command, false, grid);
+        }
+        break;
     }
     return 0;
 }
@@ -793,8 +867,11 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE plugin) {
         !HyprlandAPI::addLuaFunction(handle, "luna", "touch", Touch::configure) ||
         !HyprlandAPI::addLuaFunction(handle, "luna", "input", Sources::configure) ||
         !HyprlandAPI::addLuaFunction(handle, "luna", "inputPosition", Sources::position) ||
+        !HyprlandAPI::addLuaFunction(handle, "luna", "selection", Selection::command) ||
         !HyprlandAPI::addLuaFunction(handle, "luna", "dismissMenu", dismissMenu) ||
+        !HyprlandAPI::addLuaFunction(handle, "luna", "prepareTaskFocus", prepareTaskFocus) ||
         !HyprlandAPI::addLuaFunction(handle, "luna", "taskMenu", taskMenu) ||
+        !HyprlandAPI::addLuaFunction(handle, "luna", "control", controlAction) ||
         !HyprlandAPI::addLuaFunction(handle, "luna", "action", menuAction))
         throw std::runtime_error("Failed to register the Luna window menu");
     if (!HyprlandAPI::addLuaFunction(handle, "luna", "taskbar", taskbar) ||
@@ -807,6 +884,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE plugin) {
     Snap::start();
     Touch::start();
     Sources::start();
+    Selection::start();
     auto& events = Event::bus()->m_events;
     layerClosed = events.layer.closed.listen([](PHLLS layer) {
         if (menuPress && menuPress->owner == layer) {
@@ -888,9 +966,16 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE plugin) {
         Snap::keyEvent(event, info);
         pointer.key(event, info);
     });
-    touchDown = events.input.touch.down.listen([](ITouch::SDownEvent event, Event::SCallbackInfo& info) { pointer.touchDown(event, info); });
-    touchMove = events.input.touch.motion.listen([](ITouch::SMotionEvent event, Event::SCallbackInfo& info) { pointer.touchMove(event, info); });
+    touchDown = events.input.touch.down.listen([](ITouch::SDownEvent event, Event::SCallbackInfo& info) {
+        pointer.touchDown(event, info);
+        Selection::touchDown(event, info);
+    });
+    touchMove = events.input.touch.motion.listen([](ITouch::SMotionEvent event, Event::SCallbackInfo& info) {
+        pointer.touchMove(event, info);
+        Selection::touchMove(event);
+    });
     touchUp = events.input.touch.up.listen([](ITouch::SUpEvent event, Event::SCallbackInfo& info) {
+        Selection::touchUp(event, info);
         if (pointer.touch == event.touchID && pointer.grab.dragging() && !info.cancelled)
             Snap::drag.release();
         if (pointer.endContact(event.touchID, event.timeMs, info.cancelled))
@@ -914,6 +999,7 @@ APICALL EXPORT void PLUGIN_EXIT() {
     moved.reset();
     resized.reset();
     closed.reset();
+    Selection::stop();
     Sources::stop();
     Touch::stop();
     Snap::stop();

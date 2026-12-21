@@ -5,22 +5,29 @@
 #include "language.h"
 #include "scanjob.h"
 
+#include <QAccessible>
 #include <QClipboard>
 #include <QDialog>
 #include <QDropEvent>
 #include <QFile>
 #include <QFontDatabase>
+#include <QJsonDocument>
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QMimeData>
 #include <QProgressBar>
+#include <QProcess>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QSaveFile>
+#include <QSemaphore>
 #include <QSplitter>
 #include <QTemporaryDir>
 #include <QTextLayout>
+#include <QThreadPool>
 #include <QToolButton>
+#include <QTreeWidget>
+#include <QtConcurrentRun>
 #include <QtTest>
 
 using Files::Action;
@@ -33,6 +40,13 @@ class ExplorerTests : public QObject {
         QFile file(path);
         QVERIFY(file.open(QIODevice::WriteOnly));
         QCOMPARE(file.write(data), data.size());
+    }
+
+    static QPushButton *buttonWithText(QWidget *parent, const QString &text) {
+        for (auto *button : parent->findChildren<QPushButton *>())
+            if (button->text() == text)
+                return button;
+        return nullptr;
     }
 
     static void snapshot(Explorer &window, const QString &name) {
@@ -82,6 +96,9 @@ private slots:
         save(dst + "/draft", "my changes");
         QVERIFY(!Files::apply(copied.undo).error.isEmpty());
         QVERIFY(QFile::exists(dst + "/draft"));
+        QCOMPARE(Files::apply({{Action::Erase, dst, {}, Files::identity(dst)}}).completed, 1);
+        QVERIFY(!QFileInfo::exists(dst));
+        QVERIFY(QFileInfo::exists(src + "/document.txt"));
     }
 
     void trashAndRestore() {
@@ -193,6 +210,141 @@ private slots:
         QVERIFY(!QFile::exists(sandbox.filePath("invalid")));
     }
 
+    void pausedArchive_data() {
+        QTest::addColumn<bool>("cancel");
+        QTest::newRow("resume") << false;
+        QTest::newRow("cancel") << true;
+    }
+
+    void pausedArchive() {
+        QFETCH(bool, cancel);
+        const auto path = sandbox.filePath(QTest::currentDataTag());
+        const auto archive = path + ".zip";
+        save(path, "sample");
+        FileProgress progress(nullptr, {{Action::Compress, path, archive, {}, {}, {path}}});
+
+        // Request a pause before the first archive checkpoint, even for a tiny input.
+        auto *pool = QThreadPool::globalInstance();
+        const int threads = pool->maxThreadCount();
+        pool->setMaxThreadCount(1);
+        QSemaphore gate;
+        auto blocker = QtConcurrent::run([&gate] { gate.acquire(); });
+        const auto cleanup = qScopeGuard([&] {
+            progress.reject();
+            gate.release();
+            blocker.waitForFinished();
+            progress.job.waitForFinished();
+            pool->setMaxThreadCount(threads);
+        });
+        progress.start();
+        // Exercise both sides of the delayed progress display.
+        if (cancel)
+            QTRY_VERIFY(progress.isVisible());
+        auto *pause = buttonWithText(&progress, "Pause");
+        QVERIFY(pause);
+        auto *speed = progress.findChild<QLabel *>("archiveSpeed");
+        QVERIFY(speed);
+        pause->click();
+        QTRY_VERIFY(progress.isVisible());
+        QCOMPARE(pause->text(), "Resume");
+        QCOMPARE(speed->text(), "Paused");
+        gate.release();
+        QTRY_VERIFY(progress.job.isSuspended());
+        QVERIFY(!Files::exists(archive));
+        if (cancel) {
+            QTest::keyClick(&progress, Qt::Key_Escape);
+            QVERIFY(pause->isHidden());
+            QVERIFY(!pause->isEnabled());
+        } else {
+            pause->click();
+            QCOMPARE(pause->text(), "Pause");
+        }
+        QVERIFY(speed->text().isEmpty());
+        QTRY_VERIFY(progress.job.isFinished());
+        QVERIFY(!progress.job.isCanceled());
+        const auto result = progress.job.result();
+        QVERIFY2(result.error.isEmpty(), qPrintable(result.error));
+        QCOMPARE(result.completed, cancel ? 0 : 1);
+        QCOMPARE(Files::exists(archive), !cancel);
+    }
+
+    void retryArchiveRefresh() {
+        const auto folder = sandbox.filePath("refresh-folder");
+        const auto path = sandbox.filePath("refresh.zip");
+        QVERIFY(QDir().mkdir(folder));
+        save(folder + "/note.txt", "sample");
+        QCOMPARE(Files::apply({{Action::Compress, folder, path, {}, {}, {folder}}}).completed, 1);
+        Explorer window(path);
+        window.show();
+        QTRY_VERIFY(window.findChild<QDialog *>("archiveManager"));
+        auto *manager = window.findChild<QDialog *>("archiveManager");
+        auto *tree = manager->findChild<QTreeWidget *>();
+        auto *filter = manager->findChild<QLineEdit *>("archiveSearch");
+        QTRY_COMPARE(tree->topLevelItemCount(), 1);
+        QTRY_VERIFY(manager->isActiveWindow());
+        tree->collapseAll();
+        filter->setText("note");
+        QVERIFY(tree->topLevelItem(0)->isExpanded());
+
+        QVERIFY(QFile::rename(path, path + ".away"));
+        QTest::keyClick(tree, Qt::Key_F5);
+        QVERIFY(!filter->isEnabled());
+        QLabel *status = nullptr;
+        for (auto *label : manager->findChildren<QLabel *>())
+            if (label->text() == "Reading archive…")
+                status = label;
+        QVERIFY(status);
+        QTRY_VERIFY(status->text() != "Reading archive…");
+        QVERIFY(!filter->isEnabled());
+        QCOMPARE(tree->topLevelItemCount(), 0);
+        QVERIFY(QFile::rename(path + ".away", path));
+        QTest::keyClick(manager, Qt::Key_F5);
+        QTRY_VERIFY(filter->isEnabled());
+        QCOMPARE(tree->topLevelItemCount(), 1);
+        QVERIFY(tree->topLevelItem(0)->isExpanded());
+        QTest::keyClick(tree, Qt::Key_Escape);
+        QVERIFY(filter->text().isEmpty());
+        QVERIFY(!tree->topLevelItem(0)->isExpanded());
+    }
+
+    void retryArchiveUnlock() {
+        const auto file = sandbox.filePath("private.txt");
+        const auto path = sandbox.filePath("locked.7z");
+        save(file, "sample");
+        Files::Change pack{Action::Compress, file, path, {}, {}, {file}};
+        pack.passphrase = "example";
+        pack.archive.encryptNames = true;
+        const auto result = Files::apply({pack});
+        QVERIFY2(result.error.isEmpty(), qPrintable(result.error));
+
+        Explorer window(path);
+        window.show();
+        QTRY_VERIFY(window.findChild<QDialog *>("archiveManager"));
+        auto *manager = window.findChild<QDialog *>("archiveManager");
+        auto *unlock = buttonWithText(manager, "Unlock");
+        auto *extract = buttonWithText(manager, "Extract All");
+        auto *tree = manager->findChild<QTreeWidget *>();
+        QLineEdit *password = nullptr;
+        for (auto *edit : manager->findChildren<QLineEdit *>())
+            if (edit->echoMode() == QLineEdit::Password)
+                password = edit;
+        QVERIFY(unlock && extract && password);
+        QTRY_VERIFY(unlock->isVisible());
+        QVERIFY(!unlock->isEnabled());
+        password->setText("wrong");
+        unlock->click();
+        QVERIFY(!password->isEnabled());
+        QTRY_VERIFY(unlock->isEnabled());
+        QVERIFY(!extract->isEnabled());
+        QCOMPARE(tree->topLevelItemCount(), 0);
+        password->setText("example");
+        QTest::keyClick(password, Qt::Key_Return);
+        QTRY_VERIFY(extract->isEnabled());
+        QCOMPARE(tree->topLevelItemCount(), 1);
+        QVERIFY(password->isReadOnly());
+        QVERIFY(unlock->isHidden());
+    }
+
     void overlappingScans() {
         ScanJob scanner;
         QStringList progress;
@@ -246,6 +398,54 @@ private slots:
         QCOMPARE(scan({root, "*.txt", "hello"}, false).size(), 1);
         QCOMPARE(scan({root, "photo", {}, false}, false).size(), 0);
         QCOMPARE(scan({root, "*.txt", "hello"}, true).size(), 2);
+    }
+
+    void stopAndReplaceSearch() {
+        const auto root = sandbox.filePath("replace-search");
+        QVERIFY(QDir().mkdir(root));
+        save(root + "/before.txt", "old");
+        save(root + "/after.txt", "new");
+        Explorer window(root);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        auto *catalog = window.findChild<Catalog *>();
+        auto *count = window.findChild<QLabel *>("itemCount");
+        auto *pattern = window.findChild<QLineEdit *>("pattern");
+        auto *stop = buttonWithText(&window, "Stop");
+        QVERIFY(stop);
+        QTRY_COMPARE(catalog->rowCount(), 2);
+        QTest::keyClick(window.focusWidget(), Qt::Key_N, Qt::ControlModifier | Qt::ShiftModifier);
+        auto *icons = window.findChild<IconView *>();
+        QTRY_VERIFY(icons->findChild<QLineEdit *>());
+        QTest::keyClick(icons->findChild<QLineEdit *>(), Qt::Key_Escape);
+        QVERIFY(QFileInfo(root + "/New Folder").isDir());
+        QTest::keyClick(window.focusWidget(), Qt::Key_F3);
+        pattern->setText("before");
+        QTest::keyClick(pattern, Qt::Key_Return);
+        QVERIFY(stop->isEnabled());
+        stop->click();
+        QVERIFY(!stop->isEnabled());
+        QCOMPARE(count->text(), "Cancelling…");
+        QTRY_COMPARE(count->text(), "Search stopped.");
+        QCOMPARE(catalog->rowCount(), 0);
+
+        // Completing an undo in this pane must not restart a stopped search.
+        QTest::keyClick(window.focusWidget(), Qt::Key_Z, Qt::ControlModifier);
+        QTRY_VERIFY(!QFileInfo::exists(root + "/New Folder"));
+        QTRY_VERIFY(!window.findChild<QDialog *>("fileProgress"));
+        QCOMPARE(count->text(), "Search stopped.");
+
+        // Start a replacement before the cancelled scan can deliver its final event.
+        QTest::keyClick(window.focusWidget(), Qt::Key_F5);
+        QVERIFY(stop->isEnabled());
+        QTest::keyClick(window.focusWidget(), Qt::Key_Escape);
+        QVERIFY(!stop->isEnabled());
+        pattern->setText("after");
+        QTest::keyClick(pattern, Qt::Key_Return);
+        QVERIFY(stop->isEnabled());
+        QTRY_COMPARE(catalog->rowCount(), 1);
+        QCOMPARE(catalog->at(0).name, "after.txt");
+        QVERIFY(!stop->isEnabled());
     }
 
     void dragAndDrop() {
@@ -347,6 +547,7 @@ private slots:
         };
         auto *first = window.findChild<IconView *>();
         QTRY_COMPARE(first->model()->rowCount(), 2);
+        QVERIFY(first->hasFocus());
         choose({2, 1});
         auto panes = window.findChildren<IconView *>();
         QCOMPARE(panes.size(), 2);
@@ -427,6 +628,55 @@ private slots:
             QVERIFY(area->height() > 0);
         }
         snapshot(window, "panes-small");
+    }
+
+    void searchTracksOtherPaneRename() {
+        const auto root = sandbox.filePath("pane-search");
+        const auto child = root + "/child";
+        const auto before = child + "/before.txt";
+        const auto after = child + "/after.txt";
+        QVERIFY(QDir().mkpath(child));
+        save(before, "sample");
+        Explorer window(root);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        auto *first = window.findChild<IconView *>();
+        auto *results = window.findChild<Catalog *>();
+        auto *layout = window.findChild<QToolButton *>("layoutButton");
+        for (auto *action : layout->defaultAction()->menu()->actions())
+            if (action->data().toSize() == QSize(2, 1))
+                action->trigger();
+        auto views = window.findChildren<IconView *>();
+        QCOMPARE(views.size(), 2);
+        views.removeOne(first);
+        auto *second = views.first();
+        auto *folder = qobject_cast<Catalog *>(second->model());
+        QTRY_VERIFY(folder->find(child).isValid());
+
+        QTest::keyClick(first, Qt::Key_F3);
+        auto *pattern = window.findChild<QLineEdit *>("pattern");
+        pattern->setText("*.txt");
+        QTest::keyClick(pattern, Qt::Key_Return);
+        QTRY_VERIFY(results->find(before).isValid());
+        QTest::keyClick(window.focusWidget(), Qt::Key_F6);
+        QTRY_VERIFY(second->hasFocus());
+        second->setCurrentIndex(folder->find(child));
+        QTest::keyClick(second, Qt::Key_Return);
+        QTRY_VERIFY(folder->find(before).isValid());
+        second->setCurrentIndex(folder->find(before));
+        QTest::keyClick(second, Qt::Key_F2);
+        QTRY_VERIFY(second->findChild<QLineEdit *>());
+        auto *editor = second->findChild<QLineEdit *>();
+        editor->setText("after.txt");
+        QTest::keyClick(editor, Qt::Key_Return);
+        QTRY_VERIFY(folder->find(after).isValid());
+        QTRY_VERIFY(results->find(after).isValid());
+        QVERIFY(!results->find(before).isValid());
+        QVERIFY(second->hasFocus());
+        QTest::keyClick(second, Qt::Key_Z, Qt::ControlModifier);
+        QTRY_VERIFY(folder->find(before).isValid());
+        QTRY_VERIFY(results->find(before).isValid());
+        QVERIFY(!results->find(after).isValid());
     }
 
     void moveBetweenPanes() {
@@ -674,6 +924,159 @@ printf '%s\n' "$@" > "$XDG_RUNTIME_DIR/unmount"
         QCOMPARE(clipboard->text(), "copied during the move");
     }
 
+    void propertyRequestTargets_data() {
+        QTest::addColumn<bool>("present");
+        QTest::addColumn<bool>("filmstrip");
+        QTest::newRow("requested file") << true << false;
+        QTest::newRow("later selection") << false << false;
+        QTest::newRow("filmstrip selection") << false << true;
+    }
+
+    void propertyRequestTargets() {
+        QFETCH(bool, present);
+        QFETCH(bool, filmstrip);
+        const auto root = sandbox.filePath("properties-" + QString::fromLatin1(QTest::currentDataTag()));
+        const auto existing = root + "/existing.png";
+        QVERIFY(QDir().mkpath(root));
+        QVERIFY(art("folder").pixmap(48).save(existing));
+
+        Explorer window(root);
+        QStringList dialogs;
+        QTimer dismiss;
+        connect(&dismiss, &QTimer::timeout, &window, [&] {
+            auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            if (dialog && dialog->parentWidget() == &window) {
+                dialogs.append(dialog->windowTitle());
+                dialog->accept();
+            }
+        });
+        dismiss.start(10);
+        if (filmstrip)
+            for (auto *action : window.findChildren<QAction *>())
+                if (action->text() == "Filmstri&p")
+                    action->trigger();
+        // FileManager1 requests properties before the initial scan finishes.
+        window.reveal({present ? existing : root + "/missing.png"}, true);
+        window.show();
+        auto *icons = window.findChild<IconView *>();
+        auto *catalog = window.findChild<Catalog *>();
+        QTRY_COMPARE(catalog->rowCount(), 1);
+        QCOMPARE(icons->selectionModel()->hasSelection(), present || filmstrip);
+        window.activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        icons->setCurrentIndex(catalog->find(existing));
+        QSignalSpy refresh(catalog, &QAbstractItemModel::modelReset);
+        QTest::keyClick(icons, Qt::Key_F5);
+        QTRY_VERIFY(!refresh.isEmpty());
+        QCOMPARE(dialogs, present ? QStringList{"existing.png Properties"} : QStringList{});
+    }
+
+    void consecutiveQuickViews() {
+        const auto root = sandbox.filePath("quick-views");
+        QVERIFY(QDir().mkpath(root));
+        const QStringList files{"first.png", "second.png", "third.png"};
+        for (const auto &name : files)
+            QVERIFY(art("folder").pixmap(48).save(root + "/" + name));
+        Explorer window(root);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        auto *icons = window.findChild<IconView *>();
+        auto *catalog = window.findChild<Catalog *>();
+        QTRY_COMPARE(catalog->rowCount(), files.size());
+        // Open all three before Qt delivers the first viewer's deferred delete.
+        for (const auto &name : files) {
+            icons->setCurrentIndex(catalog->find(root + "/" + name));
+            QTest::keyClick(icons, Qt::Key_Return);
+        }
+        auto viewers = window.findChildren<QDialog *>("quickView");
+        viewers.removeIf([](QDialog *viewer) { return !viewer->isVisible(); });
+        QCOMPARE(viewers.size(), 1);
+        QVERIFY(viewers.first()->windowTitle().startsWith(files.last()));
+        QTRY_COMPARE(window.findChildren<QDialog *>("quickView").size(), 1);
+        QTest::keyClick(viewers.first(), Qt::Key_Escape);
+        QTRY_VERIFY(!window.findChild<QDialog *>("quickView"));
+    }
+
+    void queuedPictureNavigation() {
+        const auto root = sandbox.filePath("queued-pictures");
+        QVERIFY(QDir().mkdir(root));
+        for (int i = 1; i <= 3; ++i) {
+            QImage image(800 * i, 400, QImage::Format_RGB32);
+            image.fill(Qt::blue);
+            QVERIFY(image.save(root + "/" + QString::number(i) + ".png"));
+        }
+        Explorer window(root);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        auto *icons = window.findChild<IconView *>();
+        auto *catalog = window.findChild<Catalog *>();
+        QTRY_COMPARE(catalog->rowCount(), 3);
+        icons->setCurrentIndex(catalog->find(root + "/1.png"));
+        QTest::keyClick(icons, Qt::Key_Space);
+        auto *viewer = window.findChild<QDialog *>("quickView");
+        QVERIFY(viewer);
+        auto *picture = viewer->findChild<QLabel *>("picture");
+        QToolButton *next = nullptr;
+        for (auto *button : viewer->findChildren<QToolButton *>())
+            if (button->text() == "Next picture")
+                next = button;
+        QVERIFY(next);
+        // Both clicks precede publication of the sibling list and the first image.
+        next->click();
+        next->click();
+        QTRY_COMPARE(picture->pixmap().width(), 2400);
+        QVERIFY(viewer->windowTitle().startsWith("3.png"));
+        QTRY_VERIFY(viewer->isActiveWindow());
+        const auto fitted = picture->size();
+        QVERIFY(fitted.width() < 2400);
+        QTest::keyClick(viewer, Qt::Key_1, Qt::ControlModifier);
+        QTRY_COMPARE(picture->width(), 2400);
+        QTest::keyClick(viewer, Qt::Key_0, Qt::ControlModifier);
+        QTRY_COMPARE(picture->size(), fitted);
+        next->click();
+        next->click();
+        QTRY_COMPARE(picture->pixmap().width(), 1600);
+        QVERIFY(viewer->windowTitle().startsWith("2.png"));
+    }
+
+    void pictureZoomResetsOnNextImage_data() {
+        QTest::addColumn<bool>("multiple");
+        QTest::newRow("next-image") << true;
+        QTest::newRow("same-image") << false;
+    }
+
+    void pictureZoomResetsOnNextImage() {
+        QFETCH(bool, multiple);
+        const auto root = sandbox.filePath(QTest::currentDataTag());
+        QVERIFY(QDir().mkpath(root));
+        QImage image(160, 80, QImage::Format_RGB32);
+        image.fill(Qt::blue);
+        QVERIFY(image.save(root + "/first.png"));
+        const QSize secondSize(120, 90);
+        if (multiple)
+            QVERIFY(image.scaled(secondSize).save(root + "/second.png"));
+        Explorer window(root);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        auto *icons = window.findChild<IconView *>();
+        auto *catalog = window.findChild<Catalog *>();
+        QTRY_COMPARE(catalog->rowCount(), multiple ? 2 : 1);
+        icons->setCurrentIndex(catalog->find(root + "/first.png"));
+        QTest::keyClick(icons, Qt::Key_Space);
+        auto *viewer = window.findChild<QDialog *>("quickView");
+        QVERIFY(viewer);
+        QVERIFY(QTest::qWaitForWindowActive(viewer));
+        auto *picture = viewer->findChild<QLabel *>("picture");
+        QVERIFY(picture);
+        QTRY_COMPARE(picture->pixmap().size(), image.size());
+        QTest::keyClick(viewer, Qt::Key_Equal, Qt::ControlModifier);
+        QTest::keyClick(viewer, Qt::Key_R, Qt::ControlModifier);
+        QCOMPARE(picture->size(), image.size().transposed() * 1.25);
+        QTest::keyClick(viewer, Qt::Key_Right);
+        QTRY_COMPARE(picture->pixmap().size(), multiple ? secondSize : image.size());
+        QCOMPARE(picture->size(), multiple ? secondSize : image.size().transposed() * 1.25);
+    }
+
     void pictureTasks() {
         const auto root = sandbox.filePath("pictures");
         QVERIFY(QDir().mkpath(root));
@@ -782,6 +1185,51 @@ printf '%s\n' "$@" > "$XDG_RUNTIME_DIR/unmount"
         QTRY_VERIFY(segment(folder));
         choose(segment(root), {4, 4}, "Go to folder");
         QTRY_COMPARE(address->text(), root);
+    }
+
+    void headlessFolderViewMatchesExplorerActions() {
+        QTemporaryDir config;
+        QVERIFY(config.isValid());
+        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, config.path());
+        auto restore = qScopeGuard([this] {
+            QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, sandbox.path());
+        });
+        const auto folder = sandbox.filePath("folder-options");
+        QVERIFY(QDir().mkpath(folder));
+        auto control = [&](const QJsonObject &changes) {
+            QProcess worker;
+            auto env = QProcessEnvironment::systemEnvironment();
+            env.insert("XDG_CONFIG_HOME", config.path());
+            env.insert("QT_QPA_PLATFORM", "no-display");
+            worker.setProcessEnvironment(env);
+            worker.start(QCoreApplication::applicationDirPath() + "/luna-files", {"--control"});
+            const QJsonObject request{{"version", 1}, {"action", changes.isEmpty() ? "files.settings" : "files.configure"},
+                                      {"arguments", QJsonObject{{"path", folder}, {"changes", changes}}}};
+            worker.write(QJsonDocument(request).toJson());
+            worker.closeWriteChannel();
+            if (!worker.waitForFinished(10000) || worker.exitCode()) return QJsonObject{};
+            return QJsonDocument::fromJson(worker.readAllStandardOutput()).object()["result"].toObject();
+        };
+        const auto initial = control({{"view", int(View::Details)}});
+        QCOMPARE(initial["view"].toInt(), int(View::Details));
+        {
+            Explorer window(folder);
+            window.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&window));
+            QTRY_VERIFY(window.findChild<QTreeView *>("details")->isVisible());
+            QAction *icons = nullptr;
+            for (auto *action : window.findChildren<QAction *>())
+                if (action->text().remove('&') == "Icons") icons = action;
+            QVERIFY(icons);
+            icons->trigger();
+            QTRY_VERIFY(window.findChild<IconView *>("icons")->isVisible());
+        }
+        QCOMPARE(control({})["view"].toInt(), int(View::Icons));
+        QCOMPARE(control({{"rememberViews", false}, {"view", int(View::Details)}})["view"].toInt(), int(View::Details));
+        Explorer reopened(folder);
+        reopened.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&reopened));
+        QTRY_VERIFY(reopened.findChild<QTreeView *>("details")->isVisible());
     }
 
     void reorderButtons() {
@@ -954,6 +1402,11 @@ printf '%s\n' "$@" > "$XDG_RUNTIME_DIR/unmount"
         QTest::keyClick(details, Qt::Key_Backspace);
         QTRY_COMPARE(catalog->rowCount(), 3);
         QVERIFY(icons->isVisible());
+        const auto added = root + "/after-search.txt";
+        save(added, "external change");
+        QTRY_VERIFY(catalog->find(added).isValid());
+        QVERIFY(QFile::remove(added));
+        QTRY_COMPARE(catalog->rowCount(), 3);
         QTest::keyClick(icons, Qt::Key_E, Qt::ControlModifier | Qt::ShiftModifier);
         auto *tree = window.findChild<QTreeView *>("tree");
         QVERIFY(tree->isVisible());
@@ -1142,6 +1595,31 @@ printf '%s\n' "$@" > "$XDG_RUNTIME_DIR/unmount"
         QVERIFY((*empty)->isEnabled());
     }
 
+    void switchTabsDuringUp() {
+        const auto root = sandbox.filePath("up-and-switch");
+        const auto child = root + "/second";
+        QVERIFY(QDir().mkpath(root + "/first"));
+        QVERIFY(QDir().mkdir(child));
+        Explorer window(child);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        auto *icons = window.findChild<IconView *>();
+        auto *catalog = window.findChild<Catalog *>();
+        auto *tabs = window.findChild<QTabBar *>("locations");
+        QTest::keyClick(icons, Qt::Key_Backspace);
+        QCOMPARE(window.findChild<AddressEdit *>()->text(), root);
+        // Leave before the parent folder's scan can publish the selection.
+        QTest::keyClick(icons, Qt::Key_T, Qt::ControlModifier);
+        QCOMPARE(tabs->currentIndex(), 1);
+        QTRY_COMPARE(catalog->rowCount(), 2);
+        QVERIFY(!icons->selectionModel()->hasSelection());
+        QTest::keyClick(icons, Qt::Key_Tab, Qt::ControlModifier);
+        QCOMPARE(tabs->currentIndex(), 0);
+        QTRY_COMPARE(catalog->rowCount(), 2);
+        QVERIFY(icons->selectionModel()->isSelected(catalog->find(child)));
+        QCOMPARE(icons->currentIndex(), catalog->find(child));
+    }
+
     void tabHistory() {
         const auto root = sandbox.filePath("tabs");
         const auto child = root + "/Design & art";
@@ -1201,6 +1679,26 @@ printf '%s\n' "$@" > "$XDG_RUNTIME_DIR/unmount"
         QCOMPARE(tabs->count(), 1);
         QVERIFY(filter->text().isEmpty());
         QCOMPARE(address->text(), root);
+    }
+
+    void accessibleWindows() {
+        Explorer window(computer);
+        window.show();
+        auto *root = QAccessible::queryAccessibleInterface(&window);
+        QVERIFY(root);
+        QCOMPARE(root->role(), QAccessible::Window);
+        QCOMPARE(root->text(QAccessible::Name), window.windowTitle());
+        window.setWindowTitle("Documents");
+        QCOMPARE(root->text(QAccessible::Name), window.windowTitle());
+
+        QWidget child(&window);
+        auto *panel = QAccessible::queryAccessibleInterface(&child);
+        QVERIFY(panel);
+        QCOMPARE(panel->role(), QAccessible::Client);
+        QDialog dialog(nullptr, Qt::Window);
+        auto *prompt = QAccessible::queryAccessibleInterface(&dialog);
+        QVERIFY(prompt);
+        QCOMPARE(prompt->role(), QAccessible::Dialog);
     }
 
     void computerGroups() {

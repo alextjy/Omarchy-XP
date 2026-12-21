@@ -37,25 +37,34 @@ do
     return hl.get_config("input.touchpad." .. key)
   end
   local function apply(options)
-    local patch = {}
+    local patch, before = {}, {}
     for _, key in ipairs(keys) do
       local value, current, previous = options[key], read(key), owned[key]
       if value == nil then
-        if previous and current == previous.applied then patch[key] = previous.original end
-        owned[key] = nil
+        if previous and current == previous.applied then
+          patch[key] = previous.original
+        else
+          owned[key] = nil
+        end
       elseif current ~= nil and (not previous or previous.request ~= value) then
-        -- Preserve later runtime changes, including Omarchy's game overrides.
-        if not previous or current ~= previous.applied then owned[key] = { original = current } end
-        owned[key].request = value
         patch[key] = value
       end
+      before[key] = current
     end
     if next(patch) then
-      hl.config({ input = { touchpad = patch } })
-      -- A scroll factor has been rounded to a compositor float by this point.
+      -- An interrupted batch can already have applied some keys. Record
+      -- those writes, keeping the rest eligible for the same request again.
+      local ok, err = pcall(hl.config, { input = { touchpad = patch } })
       for key in pairs(patch) do
-        if owned[key] then owned[key].applied = read(key) end
+        local applied, previous = read(key), owned[key]
+        if ok or applied ~= before[key] then
+          -- Preserve later runtime changes, including Omarchy's game overrides.
+          local original = before[key]
+          if previous and original == previous.applied then original = previous.original end
+          owned[key] = options[key] ~= nil and { original = original, request = options[key], applied = applied } or nil
+        end
       end
+      if not ok then error(err) end
     end
     -- input.sensitivity would affect every mouse connected to this seat.
     if hl.plugin.luna and hl.plugin.luna.touchpad then
@@ -88,6 +97,38 @@ end
 -- Keep the Xcursor theme inside the plugin. New clients and the compositor
 -- at login can find it by name. Restore the launch environment on reload.
 local plugin = os.getenv("HOME") .. "/.config/omarchy/plugins/alextjy.luna"
+-- Keep Qt's existing search order. This directory contains only the generic
+-- scroll plugin, so platform themes and input methods keep their providers.
+local qt = plugin .. "/capture/qt"
+local scroll = io.open(qt .. "/generic/liblunascroll.so", "rb")
+if scroll then
+  scroll:close()
+  local function append(name, separator, value)
+    local previous = os.getenv(name) or ""
+    if (separator .. previous .. separator):find(separator .. value .. separator, 1, true) then return end
+    local applied = previous == "" and value or previous .. separator .. value
+    hl.env(name, applied)
+    hl.on("config.unload", function()
+      if os.getenv(name) == applied then hl.env(name, previous) end
+    end)
+  end
+  append("QT_PLUGIN_PATH", ":", qt)
+  append("QT_QPA_GENERIC_PLUGINS", ",", "luna-scroll")
+end
+
+-- Automatic input is authorized per compositor after the loader checks the
+-- running session. An old login's preference alone cannot activate a new one.
+if hl.get_config("plugin.cua.enabled") ~= nil then
+  local preference = io.open(os.getenv("HOME") .. "/.local/state/omarchy/luna-install/cua-input.json", "r")
+  if preference then
+    local saved = preference:read("*l")
+    preference:close()
+    local session = os.getenv("HYPRLAND_INSTANCE_SIGNATURE")
+    if saved == "true" or (session and saved == '"auto:' .. session .. '"') then
+      hl.config({ plugin = { cua = { enabled = true } } })
+    end
+  end
+end
 hl.on("hyprland.start", function()
   hl.exec_cmd("python3 -B " .. o.shell_quote(plugin .. "/sound.py") .. " startup")
 end)
@@ -125,7 +166,10 @@ if _G.omarchy_default_bindings ~= false then
     hl.dispatch(hl.dsp.event("luna-expose,next"))
   end)
   hl.define_submap(overview, function()
-    for key, action in pairs({ TAB = "next", ["SHIFT + TAB"] = "previous", LEFT = "left", RIGHT = "right" }) do
+    for key, action in pairs({
+      TAB = "next", ["SHIFT + TAB"] = "previous", LEFT = "left", RIGHT = "right",
+      PAGE_UP = "pageUp", PAGE_DOWN = "pageDown", HOME = "home", END = "end",
+    }) do
       hl.bind("SUPER + " .. key, hl.dsp.event("luna-expose," .. action), { dont_inhibit = true, repeating = true })
     end
     hl.bind("ESCAPE", function() finish("cancel") end, { ignore_mods = true, dont_inhibit = true })
@@ -146,7 +190,15 @@ if _G.omarchy_default_bindings ~= false then
   o.rebind("SUPER + SHIFT + code:201", "Luna Start menu", hl.dsp.event("luna-start"))
 end
 
-o.window({ class = "^org.quickshell$", title = "^(Resource Viewer|资源查看器|資源檢視器)$" }, { float = true })
+o.window({ class = "^org.quickshell$", title = "^(Resource Manager|资源管理器|資源管理員)$" }, { float = true })
+
+-- These application IDs belong only to the opt-in computer-use launchers.
+-- Put new tasks on their own workspace without taking the user's focus.
+o.window("^(org[.]omarchy[.]XP[.]Ghostty|omarchy-xp-browser)$", {
+  workspace = "name:xp-agent silent",
+  float = true,
+  no_initial_focus = true,
+})
 
 -- Both Omarchy shortcuts invoke Folio directly, even with a directory
 -- association. This toggle is unloaded along with Luna's window frame.
@@ -181,29 +233,42 @@ end
 
 -- Let the desktop repaint its icons immediately after a menu closes.
 hl.layer_rule({
-  match = { namespace = "^luna-(desktop|menu|start|selection|window-menu|window-tip|expose|task-preview|input|shelf)$" },
+  match = { namespace = "^luna-(desktop|menu|start|selection|window-menu|window-tip|expose|task-preview|input|shelf|clip)$" },
   no_anim = true,
   animation = "none",
 })
 
 -- A Hyprland update can leave the previous build on disk. Only request a
 -- matching library and let its initialization check the complete ABI hash.
-local directory = os.getenv("HOME") .. "/.local/state/omarchy/luna-frame/"
-local current = io.open(directory .. "current", "r")
-local native = false
-if current then
+local state = os.getenv("HOME") .. "/.local/state/omarchy/"
+local function frameName(directory)
+  local current = io.open(directory .. "current", "r")
+  if not current then return end
   local file = current:read("*l")
   current:close()
-  if file and file:match("^luna%-([%d.]+)%-%x+%.so$") == hl.version() then
-    local module = io.open(directory .. file, "r")
-    if module then
-      module:close()
-      hl.plugin.load(directory .. file)
-      for _, plugin in ipairs(hl.get_loaded_plugins()) do
-        if plugin.name == "luna-frame" then native = true end
-      end
-    end
+  if file and file:match("^luna%-[%d.]+%-%x+%.so$") then return file end
+end
+
+local function loadFrame(directory, file)
+  if not file or file:match("^luna%-([%d.]+)%-%x+%.so$") ~= hl.version() then return false end
+  local module = io.open(directory .. file, "r")
+  if not module then return false end
+  module:close()
+  hl.plugin.load(directory .. file)
+  for _, plugin in ipairs(hl.get_loaded_plugins()) do
+    if plugin.name == "luna-frame" then return true end
   end
+  return false
+end
+
+-- Cache each rebuild under its originating installation. A rollback must
+-- never pick up a module compiled from another version of Luna.
+local directory = state .. "luna-frame/"
+local installed = frameName(directory)
+local native = false
+if installed then
+  local cache = state .. "luna-install/frames/" .. installed .. "/"
+  native = loadFrame(cache, frameName(cache)) or loadFrame(directory, installed)
 end
 
 if native then
@@ -211,6 +276,9 @@ if native then
   -- extra grab area close to it so nearby desktop clicks reach the icons.
   hl.config({ general = { extend_border_grab_area = 2 } })
   if _G.omarchy_default_bindings ~= false then
+    o.bind("SUPER + ALT + V", "Luna selection toolbar", function()
+      if hl.plugin.luna and hl.plugin.luna.selection then hl.plugin.luna.selection("show") end
+    end)
     -- The stock Super+M action exits early while the dock is hidden.
     o.rebind("SUPER + M", "Minimize to taskbar", function()
       if hl.plugin.luna then hl.plugin.luna.minimize() end

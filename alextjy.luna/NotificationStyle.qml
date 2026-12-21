@@ -114,10 +114,12 @@ Item {
             onActivated: skin.dismissSelection()
         }
         MouseArea {
+            id: scrollArea
             anchors.fill: parent
             acceptedButtons: Qt.NoButton
+            LunaScrollInput { viewport: scrollArea }
             onWheel: event => {
-                const delta = Math.abs(event.angleDelta.y) < 120 && event.pixelDelta.y
+                const delta = event.phase === Qt.ScrollUpdate || (Math.abs(event.angleDelta.y) < 120 && event.pixelDelta.y)
                     ? event.pixelDelta.y : event.angleDelta.y * Style.space(60) / 120
                 skin.offset = Math.max(0, Math.min(skin.overflow, skin.offset - delta))
                 event.accepted = true

@@ -36,10 +36,16 @@ Item {
         if (background.suspended || background.incomingBackground || !background.ready) return ""
         return background.displayedBackground
     }
-    onSelectedChanged: {
-        path = ""
-        settle.stop()
-        if (selected) probe.restart()
+    // Omarchy can replace the image at the same path.
+    readonly property int reloadVersion: background?.reloadVersion ?? 0
+    onReloadVersionChanged: requestProbe()
+    onSelectedChanged: requestProbe()
+    function requestProbe() {
+        // A new request supersedes both a running lookup and an unrevealed
+        // result, even when the path returns to the previous selection.
+        probe.phase = selected ? "queued" : "idle"
+        if (background || !selected) path = ""
+        if (probe.running) probe.restart()
     }
     property string path: ""
     readonly property string sceneName: path.slice(path.lastIndexOf("/") + 4, -5)
@@ -54,49 +60,46 @@ Item {
         preload: false
         printErrors: false
         watchChanges: wallpaper.tracking && !wallpaper.background
-        onFileChanged: probe.restart()
+        onFileChanged: wallpaper.requestProbe()
     }
 
     // Coalesce directory events. Discard stale results during rapid switches.
     Timer {
         id: probe
         interval: 30
-        running: !!wallpaper.selected
+        property string phase: "idle"
+        running: phase === "queued" && !identify.running && !wallpaper.paused
         onTriggered: {
-            if (identify.running) restart()
-            else if (wallpaper.selected) identify.running = true
+            phase = "identifying"
+            identify.running = true
         }
     }
-    Process {
+    CommandProcess {
         id: identify
         command: ["bash", decodeURIComponent(Qt.resolvedUrl("wallpaper/identify").toString().slice(7)),
                   wallpaper.selected]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                if (probe.running || !wallpaper.selected) return
-                if (wallpaper.background) {
-                    wallpaper.path = text
-                    return
-                }
-                // Re-selecting the current photo can remap the shell's still.
-                // Keep the running scene and its clock through that handoff.
-                if (wallpaper.path !== text) wallpaper.path = ""
-                settle.stop()
-                settle.next = text
-                if (text) settle.start()
-            }
+        stdout: StdioCollector { waitForEnd: true }
+        onCompleted: (code, crashed) => {
+            if (probe.phase !== "identifying") return
+            settle.next = code || crashed ? "" : stdout.text
+            // Re-selecting the current photo can remap the shell's still.
+            // Keep the running scene and its clock through that handoff.
+            probe.phase = settle.next ? "settling" : "idle"
+            if (wallpaper.path !== settle.next) wallpaper.path = ""
         }
     }
 
-    // Allow time for the reveal when only the link is available.
+    // A completed lookup can wait for visibility without running again.
+    // Only the link fallback needs to wait for the shell's reveal.
     Timer {
         id: settle
         property string next
-        interval: 1200
+        interval: wallpaper.background ? 0 : 1200
+        running: probe.phase === "settling" && !wallpaper.paused
         onTriggered: {
-            if (probe.running || identify.running || !wallpaper.selected) return
+            probe.phase = "idle"
             wallpaper.path = next
-            wallpaper.selectionSettled(next)
+            if (!wallpaper.background) wallpaper.selectionSettled(next)
         }
     }
 
@@ -122,8 +125,8 @@ Item {
                 width: parent.screen.width
                 height: parent.screen.height
                 name: wallpaper.sceneName
-                imageUrl: wallpaper.stillPath ? Util.fileUrl(wallpaper.stillPath) + (wallpaper.background?.reloadVersion
-                    ? "?v=" + wallpaper.background.reloadVersion : "") : ""
+                imageUrl: wallpaper.stillPath ? Util.fileUrl(wallpaper.stillPath) + (wallpaper.reloadVersion
+                    ? "?v=" + wallpaper.reloadVersion : "") : ""
                 decodeSize: parent.pixelWidth > 3840 || parent.pixelHeight > 2160
                     ? Qt.size(3840, 2160) : Qt.size(parent.pixelWidth, parent.pixelHeight)
                 playing: wallpaper.animate && !wallpaper.paused

@@ -92,7 +92,7 @@ QUrl loopbackUrl(QString address, bool tls) {
 // Only the listener address and its public TLS certificate are needed here.
 Endpoint localGui(const QString &path) {
     QFile file(path);
-    if (!file.open(QIODevice::ReadOnly))
+    if (path.isEmpty() || !file.open(QIODevice::ReadOnly))
         return {};
     QXmlStreamReader xml(&file);
     if (!xml.readNextStartElement() || xml.name() != u"configuration")
@@ -283,28 +283,26 @@ public:
         connect(&monitor, &QTimer::timeout, this, [this] { check(); });
 
         serviceTimeout.setSingleShot(true);
-        connect(&serviceTimeout, &QTimer::timeout, &service, &QProcess::kill);
+        connect(&serviceTimeout, &QTimer::timeout, this, [this] {
+            state = ServiceState::StartTimedOut;
+            service.kill();
+        });
         connect(start, &QPushButton::clicked, this, [this] {
             monitor.stop();
-            busy(true);
+            state = ServiceState::Starting;
+            controls();
             message(tr("Starting Syncthing…"));
             serviceTimeout.start(15000);
             service.start("systemctl", {"--user", "start", "syncthing.service"});
         });
         connect(&service, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
             if (error == QProcess::FailedToStart)
-                startFailed();
+                startFinished(false);
         });
-        connect(&service, &QProcess::finished, this, [this](int code, QProcess::ExitStatus state) {
-            if (code || state != QProcess::NormalExit) {
-                startFailed();
-                return;
-            }
-            serviceTimeout.stop();
-            busy(false);
-            check(true);
+        connect(&service, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
+            startFinished(code == 0 && status == QProcess::NormalExit);
         });
-        browser->setEnabled(false);
+        controls();
         message(tr("Connecting to Syncthing…"));
     }
 
@@ -323,26 +321,44 @@ protected:
     }
     void hideEvent(QHideEvent *event) override {
         monitor.stop();
+        if (auto *previous = std::exchange(probe, nullptr)) {
+            previous->abort();
+            controls();
+        }
         QDialog::hideEvent(event);
     }
 
 private:
+    // A periodic probe may run while the verified GUI is still usable.
+    enum class ServiceState { Offline, Starting, StartTimedOut, Online };
+
     void message(const QString &text, bool canStart = false) {
         status->setText(text);
         status->setVisible(!text.isEmpty());
         start->setVisible(canStart);
     }
 
-    void busy(bool running) {
-        start->setEnabled(!running);
-        refresh->setEnabled(!running);
+    bool busy() const {
+        return probe || state == ServiceState::Starting || state == ServiceState::StartTimedOut;
     }
 
-    void startFailed() {
-        message(serviceTimeout.isActive() ? tr("Could not start the Syncthing user service.")
-                                          : tr("Starting Syncthing timed out."), true);
+    void controls() {
+        start->setEnabled(!busy());
+        refresh->setEnabled(!busy());
+        browser->setEnabled(state == ServiceState::Online);
+    }
+
+    void startFinished(bool success) {
         serviceTimeout.stop();
-        busy(false);
+        const bool expired = state == ServiceState::StartTimedOut;
+        state = ServiceState::Offline;
+        controls();
+        if (success && !expired) {
+            check(true);
+            return;
+        }
+        message(expired ? tr("Starting Syncthing timed out.")
+                        : tr("Could not start the Syncthing user service."), true);
         later(10000);
     }
 
@@ -352,63 +368,69 @@ private:
     }
 
     void check(bool reload = false) {
-        if (!refresh->isEnabled() || !isVisible() || isMinimized())
+        if (busy() || !isVisible() || isMinimized())
             return;
         monitor.stop();
         const auto path = configuration();
-        const bool missing = path.isEmpty() || !QFileInfo::exists(path);
-        const auto gui = missing ? Endpoint{} : localGui(path);
-        if (gui.url.isEmpty()) {
-            browser->setEnabled(false);
+        const auto gui = localGui(path);
+        if (gui != active)
             clearGui();
+        if (gui.url.isEmpty()) {
+            const bool missing = path.isEmpty() || !QFileInfo::exists(path);
             message(missing ? tr("Start the user service to create a local Syncthing configuration.")
                             : tr("Enable the Syncthing GUI on a local loopback address in config.xml."), missing);
             later(5000);
             return;
         }
 
-        busy(true);
         if (reload)
             message(tr("Connecting to Syncthing…"));
         QNetworkRequest request(gui.url.resolved(QUrl("/rest/noauth/health")));
         request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
         request.setTransferTimeout(std::chrono::seconds(4));
         auto *reply = network.get(request);
+        probe = reply;
+        controls();
         connect(reply, &QNetworkReply::sslErrors, this, [reply, gui](const QList<QSslError> &errors) {
             if (!gui.certificate.isNull() && reply->sslConfiguration().peerCertificate() == gui.certificate)
                 reply->ignoreSslErrors(errors);
         });
         connect(reply, &QNetworkReply::finished, this, [this, reply, gui, reload] {
             reply->deleteLater();
-            busy(false);
+            if (probe != reply)
+                return;
+            probe = nullptr;
+            controls();
             if (!isVisible() || isMinimized())
                 return;
+            // The service can change its listener or certificate during the probe.
+            if (gui != localGui(configuration())) {
+                check(true);
+                return;
+            }
             const bool healthy = !reply->error() && reply->attribute(QNetworkRequest::HttpStatusCodeAttribute) == 200
                 && reply->hasRawHeader("X-Syncthing-Version")
                 && QJsonDocument::fromJson(reply->read(1024)).object()["status"] == "OK";
-            const bool reconnect = !browser->isEnabled();
-            browser->setEnabled(healthy);
+            const bool reconnect = state != ServiceState::Online;
+            state = healthy ? ServiceState::Online : ServiceState::Offline;
+            controls();
             if (!healthy) {
-                if (gui != active)
-                    clearGui();
                 const bool offline = reply->error() == QNetworkReply::ConnectionRefusedError;
                 message(offline ? tr("The local Syncthing service is offline.")
                                 : tr("Could not verify the local Syncthing GUI."), offline);
                 later(3000);
                 return;
             }
-            const bool changed = gui != active;
-            if (changed) {
-                clearGui();
-                active = gui;
-            }
-            if (reload || reconnect || changed)
+            active = gui;
+            if (reload || reconnect)
                 openGui();
             later(10000);
         });
     }
 
     void clearGui() {
+        state = ServiceState::Offline;
+        controls();
 #ifdef QT_WEBENGINEWIDGETS_LIB
         view.reset();
         profile.reset();
@@ -442,8 +464,10 @@ private:
     }
 
     const QString folder;
+    ServiceState state = ServiceState::Offline;
     Endpoint active;
     QNetworkAccessManager network;
+    QNetworkReply *probe = nullptr;
     QTimer monitor;
     QProcess service;
     QTimer serviceTimeout;

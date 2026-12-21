@@ -1,5 +1,6 @@
 #include "skin.h"
 
+#include <QAccessibleWidget>
 #include <QApplication>
 #include <QAbstractSpinBox>
 #include <QDir>
@@ -279,6 +280,20 @@ QFont lunaFont(int pixelSize) {
 }
 
 void applySkin() {
+    // Plain QWidget windows default to AT-SPI "filler". Let clients such as
+    // Cua match each window to its controls by role and current title.
+    QAccessible::installFactory([](const QString &className, QObject *object) -> QAccessibleInterface * {
+        if (className != QStringLiteral("QWidget"))
+            return nullptr;
+        auto *widget = qobject_cast<QWidget *>(object);
+        if (!widget || widget->parentWidget() || widget->windowType() != Qt::Window)
+            return nullptr;
+#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
+        return new QAccessibleWidgetV2(widget, QAccessible::Window);
+#else
+        return new QAccessibleWidget(widget, QAccessible::Window);
+#endif
+    });
     QApplication::setStyle(new LunaStyle);
     QPalette colors(QColor("#ece9d8"));
     colors.setColor(QPalette::Window, QColor("#ece9d8"));

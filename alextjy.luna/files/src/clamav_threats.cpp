@@ -65,6 +65,7 @@ QSettings records() {
 QString location(const Detection &item) {
     return dataDirectory() + "/" + item.key();
 }
+}
 
 QList<Detection> isolatedItems() {
     QList<Detection> result;
@@ -81,6 +82,7 @@ QList<Detection> isolatedItems() {
     return result;
 }
 
+namespace {
 bool regular(const QString &path, struct stat &info) {
     return QDir::isAbsolutePath(path) && !path.contains(QChar::Null) &&
            !path.contains('\n') && !path.contains('\r') && QFileInfo(path).canonicalFilePath() == path &&
@@ -114,7 +116,6 @@ bool confirmDetection(const Detection &item, const std::function<bool()> &cancel
            check.readAllStandardOutput().split('\n').contains((item.path + ": " + item.threat + " FOUND").toUtf8());
 }
 
-namespace {
 QString handle(const Detection &item, const QString &action, bool isolated) {
     if (!prepareStorage())
         return QObject::tr("Cannot access the private ClamAV folder.");
@@ -169,7 +170,6 @@ QString handle(const Detection &item, const QString &action, bool isolated) {
         settings.setValue(key, action);
     settings.sync();
     return settings.status() == QSettings::NoError ? QString() : QObject::tr("Could not save the action history.");
-}
 }
 
 QString Detection::key() const {
@@ -243,12 +243,12 @@ Threats::Threats() {
     connect(filter, &QComboBox::currentIndexChanged, this, &Threats::populate);
     connect(table, &QTreeWidget::itemSelectionChanged, this, &Threats::controls);
     connect(virusTotal, &QPushButton::clicked, this, [this] {
-        const auto item = rows.at(table->indexOfTopLevelItem(table->currentItem()));
+        const auto item = rows.at(selectedRow());
         const bool isolated = filter->currentIndex() == Isolated || history.handled.value(item.key()) == "quarantine";
         emit checkFile(isolated ? location(item) + "/file" : item.path, item);
     });
     connect(agent, &QPushButton::clicked, this, [this] {
-        const auto item = rows.at(table->indexOfTopLevelItem(table->currentItem()));
+        const auto item = rows.at(selectedRow());
         const auto state = filter->currentIndex() == Isolated ? "quarantine" : history.handled.value(item.key(), "pending");
         askAgent(this, {{"source", "ClamAV"}, {"signature", detectionLabel(item.threat)},
                         {"time", item.time.toUTC().toString(Qt::ISODate)}, {"status", state}});
@@ -267,6 +267,10 @@ void Threats::setBusy(bool value) {
     controls();
 }
 
+int Threats::selectedRow() const {
+    return table->indexOfTopLevelItem(table->selectedItems().value(0));
+}
+
 void Threats::controls() {
     const auto selection = filter->currentIndex();
     quarantine->setVisible(selection == Pending);
@@ -274,13 +278,14 @@ void Threats::controls() {
     dismiss->setVisible(selection != Isolated);
     dismiss->setText(selection == Pending ? tr("Dismiss this alert") : tr("Reopen alert"));
     remove->setVisible(selection != Handled);
-    for (auto *button : {quarantine, restore, dismiss, remove, virusTotal, agent})
-        button->setEnabled(!busy && !table->selectedItems().isEmpty());
-    if (selection == Handled && table->currentItem()) {
-        const auto key = table->currentItem()->data(0, Qt::UserRole).toString();
-        dismiss->setEnabled(!busy && history.handled.value(key) == "dismiss");
-        virusTotal->setEnabled(virusTotal->isEnabled() && history.handled.value(key) != "delete");
-    }
+    const auto *item = table->selectedItems().value(0);
+    const bool ready = !busy && item;
+    for (auto *button : {quarantine, restore, remove, agent})
+        button->setEnabled(ready);
+    const bool handled = selection == Handled;
+    const auto action = handled && ready ? history.handled.value(item->data(0, Qt::UserRole).toString()) : QString();
+    dismiss->setEnabled(ready && (!handled || action == "dismiss"));
+    virusTotal->setEnabled(ready && action != "delete");
 }
 
 void Threats::showPending() {
@@ -294,6 +299,14 @@ void Threats::display(const History &data, bool logs, bool incomplete) {
     populate();
 }
 
+QList<Detection> History::filtered(bool includeHandled) const {
+    QList<Detection> result;
+    for (const auto &item : detections)
+        if (handled.contains(item.key()) == includeHandled)
+            result.append(item);
+    return result;
+}
+
 void Threats::populate() {
     const auto selection = filter->currentIndex();
     table->setColumnHidden(3, selection != Handled);
@@ -302,9 +315,7 @@ void Threats::populate() {
         next = isolatedItems();
         note->setText(tr("Only files quarantined by this panel can be restored here."));
     } else {
-        for (const auto &item : std::as_const(history.detections))
-            if (history.handled.contains(item.key()) == (selection == Handled))
-                next.append(item);
+        next = history.filtered(selection == Handled);
         QString message = next.isEmpty() ? tr("No matching detections.")
             : (next.size() == 1 ? tr("Showing %1 recent detection.") : tr("Showing %1 recent detections."))
                 .arg(QLocale().toString(next.size()));
@@ -315,18 +326,20 @@ void Threats::populate() {
         note->setText(message);
     }
     if (rows != next) {
-        const auto selected = table->currentItem() ? table->currentItem()->data(0, Qt::UserRole).toString() : QString();
+        const auto *current = table->selectedItems().value(0);
+        const auto selected = current ? current->data(0, Qt::UserRole).toString() : QString();
         table->clear();
         rows = next;
         for (const auto &item : std::as_const(rows)) {
             const auto time = item.time.isValid() ? displayTimestamp(item.time.toLocalTime()) : tr("Unknown");
             auto *row = new QTreeWidgetItem(table, {time, item.threat, item.path});
-            row->setData(0, Qt::UserRole, item.key());
+            const auto key = item.key();
+            row->setData(0, Qt::UserRole, key);
             const auto metrics = table->fontMetrics();
             row->setSizeHint(0, QSize(metrics.horizontalAdvance(time) + 12, metrics.height() + 6));
             for (int col : {1, 2})
                 row->setToolTip(col, "<qt>" + row->text(col).toHtmlEscaped() + "</qt>");
-            if (item.key() == selected)
+            if (key == selected)
                 table->setCurrentItem(row);
         }
     }
@@ -342,9 +355,10 @@ void Threats::populate() {
 }
 
 void Threats::apply(const QString &action) {
-    if (busy || table->selectedItems().isEmpty())
+    const int row = selectedRow();
+    if (busy || row < 0)
         return;
-    const auto item = rows.at(table->indexOfTopLevelItem(table->currentItem()));
+    const auto item = rows.at(row);
     const bool isolated = filter->currentIndex() == Isolated;
     QString prompt;
     if (action == "delete")
@@ -369,7 +383,6 @@ void Threats::apply(const QString &action) {
         const auto error = watcher->result();
         watcher->deleteLater();
         emit working(false);
-        emit changed();
         if (!error.isEmpty())
             QMessageBox::warning(this, tr("Threat"), error);
     });

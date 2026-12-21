@@ -1,8 +1,102 @@
 // Build with g++ -std=c++23 tests/snap.cpp -lhyprutils from the frame directory.
 #include "../snap.hpp"
+#include "../recognition.hpp"
 #include <cassert>
+#include <linux/input-event-codes.h>
 
 using namespace Luna::Snap;
+
+static void interruptedGestures() {
+    using Source = GestureInput::Source;
+    using Target = GestureInput::Target;
+    for (const auto source : {Source::Fingers, Source::Pinch, Source::Wheel, Source::Keyboard}) {
+        for (const auto target : {Target::Window, Target::TaskButton, Target::EmptyBar}) {
+            GestureInput input{source, target};
+            assert(input.onBar() == (target != Target::Window));
+            input.interrupt();
+            input.interrupt();
+            assert(input.target == Target::None && !input.onBar());
+            const bool waitForLift = source == Source::Fingers || source == Source::Pinch;
+            assert(input.source == (waitForLift ? source : Source::Idle));
+        }
+    }
+}
+
+static void modifierTaps() {
+    using namespace Luna::Sources;
+    const std::array bindings{Binding{0, 1, 128, false}, Binding{0, 4, 129, true}};
+    Taps taps;
+    auto key = [&](uint32_t code, bool pressed, uint32_t time) {
+        return taps.update(bindings, code, code == KEY_LEFTCTRL ? 4 : 1, pressed, time);
+    };
+    assert(!key(KEY_LEFTSHIFT, true, 0));
+    assert(!key(KEY_LEFTSHIFT, true, 1));
+    assert(!key(KEY_RIGHTSHIFT, true, 2));
+    assert(!key(KEY_LEFTSHIFT, false, 10));
+    assert(!key(KEY_LEFTSHIFT, false, 11));
+    const auto shift = key(KEY_RIGHTSHIFT, false, 300);
+    assert(shift && shift->binding.index == 128 && !shift->waiting);
+    assert(!key(KEY_RIGHTSHIFT, false, 310));
+    assert(!key(KEY_RIGHTSHIFT, true, 400));
+    assert(!key(KEY_RIGHTSHIFT, false, 701));
+
+    auto tap = [&](uint32_t time) {
+        assert(!key(KEY_LEFTCTRL, true, time));
+        return key(KEY_LEFTCTRL, false, time + 20);
+    };
+    assert(tap(800).value().waiting);
+    assert(tap(1201).value().waiting);
+    const auto pair = tap(1601);
+    assert(pair && pair->binding.index == 129 && !pair->waiting);
+    assert(tap(1700).value().waiting);
+    taps = {};
+    assert(tap(1800).value().waiting);
+}
+
+static void touchStreams() {
+    using namespace Luna::Touch;
+    using namespace std::chrono_literals;
+    GestureStream stream;
+    const auto start = GestureStream::Clock::now();
+    auto commit = [&](int elapsed) { return stream.canCommit(100 + elapsed, start + std::chrono::milliseconds(elapsed), 800, 350); };
+    assert(!stream.active() && !stream.is(Source::Swipe));
+    stream.begin(Source::Swipe, 100, start);
+    assert(!commit(20));
+    stream.decide(true);
+    assert(commit(800) && !commit(801));
+    stream.cancel();
+    stream.decide(true);
+    assert(stream.is(Source::Swipe) && !stream.active() && !commit(30));
+
+    // A forwarded scroll remains the client's, even across a focus change.
+    stream.begin(Source::Scroll, 100, start);
+    stream.axis(0, 1);
+    stream.axis(1, 10);
+    stream.decide(false);
+    stream.cancel();
+    stream.decide(true);
+    stream.axis(1, 0);
+    assert(stream.phase == Phase::Forwarding && stream.axes && !commit(40));
+    stream.axis(0, 0);
+    assert(!stream.axes && !commit(50));
+
+    stream.begin(Source::Scroll, 100, start);
+    stream.axis(0, 12);
+    stream.axis(1, 4);
+    stream.decide(true);
+    stream.axis(0, 0);
+    assert(!commit(20));
+    stream.axis(1, 0);
+    assert(commit(30));
+    stream.begin(Source::Hold, 100, start);
+    assert(!commit(349) && commit(350) && commit(1200));
+    stream.cancel();
+    assert(!commit(1200));
+    stream.begin(Source::Pinch, 100, start);
+    stream.cancel();
+    stream.decide(true);
+    assert(!commit(40) && !stream.is(Source::Hold));
+}
 
 static void dividers() {
     const auto pane = [](CBox box) { return Pane{box, {80, 60}, {1000, 1000}}; };
@@ -49,6 +143,9 @@ static void dividers() {
 }
 
 int main() {
+    interruptedGestures();
+    modifierTaps();
+    touchStreams();
     dividers();
     // Fractional pointer positions on a display to the left of the primary.
     const CBox output{-1440, -90, 1440, 900};

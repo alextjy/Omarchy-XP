@@ -1,5 +1,6 @@
 """Omarchy clock helper. Addresses arrive on stdin, never in the process list."""
 
+from contextlib import nullcontext, suppress
 import ctypes
 from datetime import date
 import json
@@ -33,24 +34,58 @@ def subscription_path():
     return folder / "luna-calendar.url"
 
 
-def save_url(url):
-    from holiday_feeds import atomic_write, cache_lock, cache_path, checked_url
-
-    path = subscription_path()
+def current_url(path):
     if path.is_symlink():
         raise OSError("link")
-    previous = path.read_text().strip() if path.exists() else ""
+    return path.read_text().strip() if path.exists() else ""
+
+
+def finish_replacement(pending, current):
+    """Under the cache lock, the published address decides which cache to keep."""
+    from holiday_feeds import cache_path
+
+    if not pending.exists():
+        return
+    if pending.is_symlink():
+        raise OSError("link")
+    name = pending.read_bytes()
+    if not re.fullmatch(rb"[0-9a-f]{64}\.json", name):
+        raise OSError("invalid calendar cache record")
+    old = pending.with_name(name.decode("ascii"))
+    if not current or old != cache_path(current):
+        old.unlink(missing_ok=True)
+    pending.unlink()
+
+
+def save_url(url):
+    from holiday_feeds import cache_directory, cache_lock, cache_path, checked_url
+    from luna_state import atomic_write
+
+    path = subscription_path()
     if url:
         checked_url(url)
         path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    directory = cache_directory()
+    with cache_lock(directory) if directory.exists() else nullcontext():
+        previous = current_url(path)
+        pending = directory / "retiring"
+        finish_replacement(pending, previous)
+        if not url:
+            if previous:
+                cache_path(previous).unlink(missing_ok=True)
+            path.unlink(missing_ok=True)
+            return
+        old = cache_path(previous) if previous and previous != url else None
+        if old and old.exists():
+            # The previous address may contain a token. Persist only the cache filename.
+            atomic_write(pending, old.name)
         atomic_write(path, url + "\n")
-    else:
-        path.unlink(missing_ok=True)
-    if previous and previous != url:
-        old = cache_path(previous)
-        if old.parent.exists():
-            with cache_lock(old.parent):
-                old.unlink(missing_ok=True)
+        try:
+            finish_replacement(pending, url)
+        except OSError:
+            if old and old.exists() and current_url(path) == url:
+                atomic_write(path, previous + "\n")
+            raise
 
 
 def publish(data):
@@ -67,7 +102,12 @@ def main(request):
         publish({"names": country_names(codes, language)})
         return
 
-    from holiday_feeds import holidays
+    from holiday_feeds import cache_directory, cache_lock, holidays
+    pending = cache_directory() / "retiring"
+    if pending.exists():
+        # Read-only caches can still supply events. Retry cleanup on the next visit.
+        with suppress(OSError), cache_lock(pending.parent):
+            finish_replacement(pending, current_url(subscription_path()))
     first = date.fromisoformat(request["start"])
     for report in holidays(codes, language, request.get("url"), first, subscription_path()):
         publish(report)

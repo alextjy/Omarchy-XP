@@ -56,7 +56,7 @@ Column {
             anchors { left: parent.left; right: parent.right; top: header.bottom; bottom: parent.bottom; margins: 1 }
             clip: true
             boundsBehavior: Flickable.StopAtBounds
-            model: page.rules
+            model: page.rows
             currentIndex: page.selected
             activeFocusOnTab: true
             keyNavigationEnabled: false
@@ -67,7 +67,8 @@ Column {
             Keys.onUpPressed: if (count) page.select(Math.max(0, page.selected - 1))
             Keys.onDownPressed: if (count) page.select(Math.min(count - 1, page.selected + 1))
             Keys.onSpacePressed: event => {
-                if (!event.isAutoRepeat && page.selected >= 0) page.toggle(page.selected, !page.rules[page.selected].enabled)
+                const rule = page.rules[page.selected]
+                if (!event.isAutoRepeat && rule) page.toggle(page.selected, !rule.enabled)
             }
             Keys.onPressed: event => {
                 if (event.modifiers & Qt.ControlModifier && !event.matches(StandardKey.Undo)) return
@@ -77,7 +78,7 @@ Column {
                     const rows = Math.max(1, Math.floor(height / table.rowHeight))
                     const offset = event.key === Qt.Key_PageDown ? rows : -rows
                     page.select(Math.max(0, Math.min(count - 1, page.selected + offset)))
-                } else if (event.key === Qt.Key_Insert && count < page.limit) page.select(-1)
+                } else if (event.key === Qt.Key_Insert && page.canAdd) page.select(-1)
                 else if (event.key === Qt.Key_Delete) {
                     if (!event.isAutoRepeat) page.remove()
                 } else if (event.matches(StandardKey.Undo)) page.undoRemove()
@@ -126,7 +127,7 @@ Column {
                     focusPolicy: Qt.NoFocus
                     Accessible.name: row.Accessible.name
                     checked: row.modelData.enabled
-                    enabled: !row.blocked
+                    enabled: row.index < table.editor.rules.length && !row.blocked
                     onPicked: next => table.editor.toggle(row.index, next)
                 }
                 LunaFocus { anchors.fill: parent; visible: row.selected && list.activeFocus; ink: "white" }
@@ -147,12 +148,12 @@ Column {
         spacing: Style.space(6)
         LunaButton {
             text: table.editor.strings.t("newTouch") + (table.editor.drafts.new ? " *" : "")
-            enabled: table.editor.rules.length < table.editor.limit
+            enabled: table.editor.canAdd
             onClicked: table.editor.select(-1)
         }
         LunaButton {
             text: table.editor.strings.t("removeTouch")
-            enabled: table.editor.selected >= 0 && table.editor.problem !== "touchRuleChanged"
+            enabled: table.editor.canRemove
             onClicked: table.editor.remove()
         }
         LunaButton {

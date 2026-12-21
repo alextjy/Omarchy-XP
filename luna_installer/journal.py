@@ -1,4 +1,5 @@
 """Durable checkpoints for installation, upgrade and removal."""
+from enum import Enum, StrEnum, auto
 from pathlib import Path
 import re
 import shutil
@@ -6,6 +7,29 @@ import tempfile
 from uuid import uuid4
 
 from . import copy_file, digest, read_json, write_json, tr
+
+
+class Phase(StrEnum):
+    PREPARING = "preparing"
+    APPLYING = "applying"
+    INSTALLED = "installed"
+    REMOVING = "removing"
+    ROLLING_BACK = "rolling_back"
+
+
+class UpgradeState(Enum):
+    ABSENT = auto()
+    INTERRUPTED = auto()
+    COMMITTED = auto()
+
+
+def upgrade_state(installed, pending):
+    """Only the atomic replacement of the main journal commits an upgrade."""
+    if not pending:
+        return UpgradeState.ABSENT
+    if pending["transaction"] == installed.get("transaction"):
+        return UpgradeState.COMMITTED
+    return UpgradeState.INTERRUPTED
 
 
 class Journal:
@@ -36,12 +60,12 @@ class Journal:
         record = self.rollback_record(info.get("rollback", ""))
         plan = record.load()
         previous = record._read_manifest(record.directory / "previous.json")
-        if (plan.get("transaction") != info["rollback"] or previous.get("phase") != "installed"
+        if (plan.get("transaction") != info["rollback"] or previous.get("phase") != Phase.INSTALLED
                 or any("original" not in data or "changes" not in data for data in (plan, previous))):
             raise RuntimeError(tr("No previous version available."))
         # Older same-version rebuilds could update the main record alone.
         # Never discard ownership of writes missing from the inverse plan.
-        if info["phase"] != "rolling_back" and (
+        if info["phase"] != Phase.ROLLING_BACK and (
                 previous["changes"] | plan["changes"] != info.get("changes")
                 or plan.get("boot", previous.get("boot", {})) != info.get("boot", {})):
             raise RuntimeError(tr("No previous version available."))
@@ -68,13 +92,17 @@ class Journal:
             raise RuntimeError(invalid)
         # Older main records used ready plus an optional pending snapshot.
         # Separate upgrade journals have always required a transaction.
-        info.setdefault("phase", "installed" if info.get("ready") else "applying")
-        if (info["phase"] not in ("preparing", "applying", "installed", "removing", "rolling_back")
-                or (self.upgrade and not info.get("transaction"))
-                or ("transaction" in info and not isinstance(info["transaction"], str))
+        legacy = Phase.INSTALLED if info.get("ready") else Phase.APPLYING
+        try:
+            info["phase"] = Phase(info.get("phase", legacy))
+        except ValueError:
+            raise RuntimeError(invalid) from None
+        if self.upgrade and (not info.get("transaction") or info["phase"] in (Phase.INSTALLED, Phase.ROLLING_BACK)):
+            raise RuntimeError(invalid)
+        if (("transaction" in info and not isinstance(info["transaction"], str))
                 or (info.get("version") is not None and not isinstance(info["version"], str))):
             raise RuntimeError(invalid)
-        fields = {"roots": list, "parents": list, "original": dict, "changes": dict, "mole": dict,
+        fields = {"roots": list, "parents": list, "original": dict, "changes": dict, "mole": dict, "image_host": dict,
                   "boot": dict, "boot_pending": dict, "boot_upgrade": (dict, list)}
         for field, expected in fields.items():
             if field not in info:
@@ -91,7 +119,7 @@ class Journal:
         return info
 
     def save(self, info):
-        info["ready"] = info["phase"] == "installed"
+        info["ready"] = info["phase"] == Phase.INSTALLED
         write_json(self.manifest, info)
 
     def snapshot(self, roots):
@@ -111,7 +139,7 @@ class Journal:
         if self.directory.exists() and any(self.directory.iterdir()):
             raise RuntimeError(tr("Unrelated state at {0}", self.directory))
         self.directory.mkdir(mode=0o700, exist_ok=True)
-        self.save({"phase": "preparing", "transaction": uuid4().hex})
+        self.save({"phase": Phase.PREPARING, "transaction": uuid4().hex})
         self.stage.mkdir()
 
     def staged(self, path):
@@ -155,7 +183,7 @@ class Journal:
                 copy_file(path, self.backup / name)
         if shell.is_file():
             shutil.copy2(shell, self.shell)
-        info = dict(settings, phase="applying", transaction=uuid4().hex, shell_path=str(shell.resolve()),
+        info = dict(settings, phase=Phase.APPLYING, transaction=uuid4().hex, shell_path=str(shell.resolve()),
                     shell_digest=digest(self.shell),
                     roots=[self.relative(p) for p in paths], parents=sorted(parents),
                     original=original, changes=changes)
@@ -220,6 +248,8 @@ class Journal:
                 copy_file(upgrade.backup / name, target)
             info["original"][name] = before
         info["changes"].update(applied["changes"])
+        if applied.get("packages"):
+            info.setdefault("packages", {}).update(applied["packages"])
         info["parents"] = sorted(set(info.get("parents", [])) | set(applied["parents"]))
         info.update(transaction=applied["transaction"], roots=applied["roots"],
                     shell_path=applied["shell_path"])
@@ -260,7 +290,7 @@ class Journal:
                 if before is not None:
                     copy_file(upgrade.directory / "boot" / name, record.directory / "boot" / name)
                 touched[name] = before
-        record.save(dict(plan, phase="installed"))
+        record.save(dict(plan, phase=Phase.INSTALLED))
         write_json(record.directory / "previous.json", previous)
         info["rollback"] = applied["transaction"]
 

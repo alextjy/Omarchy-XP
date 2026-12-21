@@ -30,17 +30,22 @@ Item {
             title: options.rules.some(rule => rule.enabled && rule.kind === "title") ? window.title : ""
         })
     }
-    onPolicyChanged: configure.restart()
-    onContextChanged: if (!focusDelay.running) focusDelay.start()
+    onPolicyChanged: if (worker.running) configure.restart()
+    onContextChanged: if (active && !focusDelay.running) focusDelay.start()
     onActiveChanged: {
+        focusDelay.stop()
+        focusDelay.fieldAddress = ""
         timeout.stop()
         locate.stop()
-        configure.restart()
     }
-    Component.onDestruction: worker.running = false
+    // A lock or a primary bar change can recreate this service with the same preferences.
+    Component.onCompleted: preferences.renewShortcuts()
 
     function send(command) {
-        if (worker.running) worker.write(JSON.stringify(command) + "\n")
+        if (!worker.running) return
+        // A shortcut or preview can arrive in the same turn as a policy edit.
+        if (configure.running) configure.flush()
+        worker.write(JSON.stringify(command) + "\n")
     }
 
     function accept(status) {
@@ -58,6 +63,7 @@ Item {
     }
 
     function indicate() {
+        locate.stop()
         if (!source) return
         if (options.position === "center" || options.position === "bottom") {
             indicator.place(Hyprland.focusedMonitor?.name)
@@ -105,8 +111,8 @@ Item {
             if (kind === "dimmer" || kind === "brighter")
                 Util.execArgv(["omarchy-brightness-keyboard", kind === "dimmer" ? "down" : "up"])
             if (kind === "key") {
-                const binding = inputs.options.shortcuts[Number(value)]
-                if (binding?.enabled) inputs.request(binding.source)
+                const action = inputs.preferences.inputAction(event.data)
+                if (action) inputs.request(action)
             }
         }
     }
@@ -124,7 +130,12 @@ Item {
     Timer {
         id: configure
         interval: 0
-        onTriggered: inputs.send({options: JSON.parse(inputs.policy), window: inputs.activeWindow(), devices: ""})
+        function flush() {
+            stop()
+            const command = {options: JSON.parse(inputs.policy), window: inputs.activeWindow(), devices: ""}
+            if (worker.running) worker.write(JSON.stringify(command) + "\n")
+        }
+        onTriggered: flush()
     }
     Timer {
         id: focusDelay
@@ -143,22 +154,21 @@ Item {
         interval: 40
         onTriggered: inputs.send({devices: typed})
     }
-    Timer { id: retry; interval: Helper.restartDelay; onTriggered: worker.running = true }
     Timer { id: locate; interval: 100; onTriggered: indicator.place(Hyprland.focusedMonitor?.name) }
     Timer { id: timeout; interval: inputs.options.duration }
 
-    Process {
+    PythonStream {
         id: worker
         command: Helper.command(Qt.resolvedUrl("input_sources.py"))
-        stdinEnabled: true
-        running: true
-        onRunningChanged: if (running) configure.restart()
+        onStarted: configure.restart()
         stdout: SplitParser {
             onRead: line => Helper.readLine(line, "Luna input sources", inputs.accept)
         }
-        onExited: {
+        onInterrupted: {
+            configure.stop()
+            locate.stop()
+            timeout.stop()
             inputs.preferences.inputStatus = {sources: [], current: "", warning: "inputFailed"}
-            retry.restart()
         }
     }
 

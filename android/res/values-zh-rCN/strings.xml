@@ -1,0 +1,18 @@
+<resources>
+    <string name="app_name">Luna 随行锁</string>
+    <string name="instructions">先在系统蓝牙设置中配对电脑。打开电脑主题设置里的「Android 随行锁」，点「绑定手机」。在这里选择这台电脑，启动连接。</string>
+    <string name="computer">已配对的电脑</string>
+    <string name="grant">允许访问附近的设备</string>
+    <string name="need_permission">请允许访问附近的设备，以显示已配对的电脑。</string>
+    <string name="unpaired">请先配对电脑。</string>
+    <string name="bluetooth">蓝牙设置</string>
+    <string name="bluetooth_off">请开启蓝牙。</string>
+    <string name="start">启动连接</string>
+    <string name="stop">停止连接</string>
+    <string name="compare">核对以下公钥指纹，两端一致后在电脑上确认绑定。</string>
+    <string name="connecting">正在等待电脑连接…</string>
+    <string name="connected">正在发送带签名的信号读数</string>
+    <string name="retry">正在重连…请检查蓝牙配对和电脑的随行锁设置。</string>
+    <string name="key_error">无法使用设备密钥，请解锁手机后重试。</string>
+    <string name="stopped">连接已停止</string>
+</resources>

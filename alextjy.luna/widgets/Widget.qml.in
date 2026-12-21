@@ -1,0 +1,18 @@
+import QtQuick
+import "Luna"
+
+Item {
+    id: widget
+    required property var api
+    WidgetText {
+        api: widget.api
+        anchors.centerIn: parent
+        width: parent.width
+        text: widget.api.t("greeting") + "  " + (widget.api.options.label || widget.api.title)
+        pixels: 22
+        wrapMode: Text.Wrap
+    }
+    TapHandler {
+        onTapped: widget.api.action("settings")
+    }
+}

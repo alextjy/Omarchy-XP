@@ -118,6 +118,9 @@ restore_bar() {
   if [[ -f $plugin/abc.py ]]; then
     python3 -B "$plugin/abc.py" off || integration_status=$?
   fi
+  if [[ -f $plugin/abcm.py && -f $HOME/.local/state/omarchy/luna-abcm.json ]]; then
+    python3 -B "$plugin/abcm.py" off || integration_status=$?
+  fi
   if [[ -f $plugin/files/integration.py ]]; then
     python3 -B "$plugin/files/integration.py" off || integration_status=$?
   fi
@@ -210,6 +213,7 @@ fi
 refresh_terminals || integration_status=$?
 python3 -B "$plugin/icons.py" on || integration_status=$?
 python3 -B "$plugin/abc.py" on || integration_status=$?
+python3 -B "$plugin/abcm.py" on || integration_status=$?
 python3 -B "$plugin/sound.py" on || integration_status=$?
 if [[ -x $explorer && -f $plugin/files/integration.py ]]; then
   python3 -B "$plugin/files/integration.py" on || integration_status=$?

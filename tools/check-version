@@ -25,8 +25,7 @@ if args.tag is not None and args.tag != "v" + version:
 
 for path, pattern in (
     (plugin / "frame/frame.cpp", r'return\s*\{\s*"luna-frame"[^{}]*,\s*"([^"]+)"\s*\}'),
-    (root / "luna_installer/desktop.py", r'item\["version"\]\s*==\s*"([^"]+)"'),
-    (root / "luna_installer/diagnostics.py", r'item\.get\("version"\)\s*==\s*"([^"]+)"'),
+    (root / "luna_installer/desktop.py", r'item\.get\("version"\)\s*==\s*"([^"]+)"'),
 ):
     if re.findall(pattern, path.read_text()) != [frame]:
         parser.error(f"{path.name} must use luna-frame interface {frame}")

@@ -38,6 +38,7 @@ private:
     QLineEdit *textField(const QString &key, const QString &hint);
     QLineEdit *listField(const QString &key, const QString &hint = {});
     QSpinBox *number(const QString &key);
+    bool ready() const { return connected && !pending; }
     void controls();
     void notice(const QString &message, bool error = false);
     void pageHint();
@@ -99,7 +100,7 @@ private:
     QMap<QString, QJsonValue> defaults;
     QJsonObject original;
     QString yamlDraft;
-    bool busy = false;
+    QNetworkReply *pending = nullptr;
     bool connected = false;
 };
 

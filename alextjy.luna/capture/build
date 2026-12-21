@@ -11,11 +11,25 @@ for name in ext-foreign-toplevel-list ext-image-capture-source ext-image-copy-ca
   wayland-scanner private-code "$xml" "$temp/$name.c"
   gcc -fPIC -c "$temp/$name.c" -o "$temp/$name.o"
 done
-flags=$(pkg-config --cflags Qt6Quick wayland-client)
-libs=$(pkg-config --libs Qt6Quick wayland-client)
+modules=(Qt6Quick wayland-client xcb xcb-damage xcb-xtest xcb-xfixes)
+flags=$(pkg-config --cflags "${modules[@]}")
+libs=$(pkg-config --libs "${modules[@]}")
 read -ra includes <<< "$flags"
 read -ra libraries <<< "$libs"
 "$(pkg-config --variable=libexecdir Qt6Core)/moc" "${includes[@]}" capture.cpp -o "$temp/capture.moc"
-g++ -std=c++20 -shared -fPIC -O2 -Wall -Wextra -I"$temp" "${includes[@]}" capture.cpp "$temp"/*.o \
+"$(pkg-config --variable=libexecdir Qt6Core)/moc" "${includes[@]}" logitech.cpp -o "$temp/logitech.moc"
+g++ -std=c++20 -shared -fPIC -O2 -Wall -Wextra -I"$temp" "${includes[@]}" capture.cpp logitech.cpp "$temp"/*.o \
   "${libraries[@]}" -Wl,-z,defs -o "$temp/liblunacapture.so"
+flags=$(pkg-config --cflags Qt6Gui)
+if [[ ${1:-} == --test ]]; then
+  flags+=" -DLUNA_SCROLL_TEST"
+fi
+libs=$(pkg-config --libs Qt6Gui)
+read -ra includes <<< "$flags"
+read -ra libraries <<< "$libs"
+"$(pkg-config --variable=libexecdir Qt6Core)/moc" "${includes[@]}" scroll.cpp -o "$temp/scroll.moc"
+g++ -std=c++20 -shared -fPIC -O2 -Wall -Wextra -I"$temp" "${includes[@]}" scroll.cpp \
+  "${libraries[@]}" -Wl,-z,defs -o "$temp/liblunascroll.so"
+mkdir -p qt/generic
+mv -fT -- "$temp/liblunascroll.so" qt/generic/liblunascroll.so
 mv -fT -- "$temp/liblunacapture.so" liblunacapture.so

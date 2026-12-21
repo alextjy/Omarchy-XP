@@ -5,7 +5,7 @@
 | 任务 | 章节 |
 | --- | --- |
 | 安装与维护 | [在线安装](#在线安装) · [源码安装](#安装或更新) · [系统与依赖](#系统与依赖) · [诊断与回滚](#诊断与回滚) · [卸载与恢复](#卸载与恢复) |
-| 桌面操作 | [快速上手](#快速上手) · [开始菜单与任务栏](#使用) · [主题设置](#主题设置) · [显示语言](#显示语言) · [壁纸](#壁纸) |
+| 桌面操作 | [快速上手](#快速上手) · [开始菜单与任务栏](#使用) · [主题设置](#主题设置) · [桌面小组件](#桌面小组件) · [显示语言](#显示语言) · [壁纸](#壁纸) |
 | 窗口与输入 | [窗口管理](#窗口管理) · [触控操作](#触控操作) · [装饰与动画](#窗口装饰与动画) · [输入法](#输入法自动切换) · [智能 ABC](#fcitx5-智能-abc-皮肤) |
 | 文件与应用 | [资源管理器](#xp-资源管理器) · [加密与隐私](#加密与隐私) · [压缩包](#压缩包管理器) · [软件包管理器](#软件包管理器) · [ClamAV](#clamav-控制面板) |
 | 监控与连接 | [任务栏读数](#任务栏资源监控) · [资源查看器](#资源查看器) · [网上邻居](#网上邻居) · [宽带连接](#宽带连接) · [罗技设备](#罗技设备) · [线材查看](#线材查看) |
@@ -44,16 +44,18 @@ bash install.sh --version 1.6.0-rc.2 --desktop-only
 ./luna install
 ```
 
-脚本先编译资源管理器、窗口装饰和实时预览组件，再切换到 omarchy-xp，启用任务栏、桌面、锁屏及主题切换钩子。首次安装的备份和变更记录保存在 `~/.local/state/omarchy/luna-install/`。更新沿用首次备份，应用失败时退回本次更新前的版本。若操作中断，重新运行命令会先恢复未完成的操作。Hyprland 升级后，重新运行安装命令以匹配本机版本。
+脚本先编译文件管理器、窗口装饰和实时预览组件，再切换到 omarchy-xp，启用任务栏、桌面、锁屏及主题切换钩子。首次安装的备份和变更记录保存在 `~/.local/state/omarchy/luna-install/`。更新沿用首次备份，应用失败时退回本次更新前的版本。若操作中断，重新运行命令会先恢复未完成的操作。Hyprland 升级后，重新运行安装命令以匹配本机版本。
+脚本先编译资源管理器、窗口装饰和实时预览组件，再切换到 omarchy-xp，启用任务栏、桌面、锁屏及主题切换钩子。首次安装的备份和变更记录保存在 `~/.local/state/omarchy/luna-install/`。更新沿用首次备份，应用失败时退回本次更新前的版本。若操作中断，重新运行命令会先恢复未完成的操作。Omarchy 更新、登录或切回 XP 时，钩子会检查窗口插件并按需重建。若升级替换了正在运行的 Hyprland 或依赖库，请重新登录，再用 `omarchy-xp doctor` 检查。
 
 运行 `./luna install --desktop-only` 可跳过启动镜像更新，安装或升级全部桌面组件。重启并登录后，Omarchy 会自动加载主题、动态壁纸和已保存的电量设置。
 
 ### 系统与依赖
 
 - 编译需要支持 C++23 的 GCC、pkg-config、匹配运行版本的 Hyprland 开发文件、libei（libeis-1.0）、GLib（gio-unix-2.0）、CMake 3.21 以上、Make 或 Ninja。资源管理器使用 C++20、Qt 6.8 以上的 Widgets、Concurrent、D-Bus、Network、Multimedia Widgets 和 PDF Widgets，以及 llhttp、libtsm 4.1 以上和 OpenSSL 3 以上。
-- 实时预览使用 Qt Quick、Wayland 客户端库、wayland-scanner 和 wayland-protocols（Arch 软件包 `qt6-declarative`、`wayland`、`wayland-protocols`）。Hyprland 提供窗口的 `stableId` 和 `ext-image-copy-capture-v1` 协议。窗口无法提供画面时，预览显示程序图标。
+- 预览组件使用 Qt Quick、Wayland 客户端库、wayland-scanner、wayland-protocols 和 libxcb（Arch 软件包 `qt6-declarative`、`wayland`、`wayland-protocols`、`libxcb`）。Hyprland 提供窗口的 `stableId` 和 `ext-image-copy-capture-v1` 协议。窗口无法提供画面时，预览显示程序图标。内嵌[罗技设备](#罗技设备)页面另需 OpenLogi 和 Xvfb。
 - 硬盘列表使用 util-linux 的 `lsblk`。图片格式由 Qt 图像插件提供，WebP 需要 qt6-imageformats。桌面视频缩略图使用 `ffmpegthumbnailer`，缺少该工具时显示视频文件图标。音视频播放需要 Qt Multimedia 后端。同步管理器复用本机 Syncthing，局域网收发由资源管理器内置的 LocalSend 实现。
-- 运行需要 Omarchy Shell、Python 3.11 以上和 GNU coreutils。剪贴板使用 wl-clipboard，自定义头像使用 Pillow。压缩包引擎和编解码器随资源管理器离线编译，直接在 `luna-files` 进程内运行。已安装 Fcitx5 的用户可使用智能 ABC 皮肤。
+- 运行需要 Omarchy Shell、Python 3.11 以上和 GNU coreutils。剪贴板使用 wl-clipboard，自定义头像使用 Pillow。压缩包引擎和编解码器随资源管理器离线编译，直接在 `luna-files` 进程内运行。
+- 智能 ABC·改随主题提供，使用 Omarchy 的 Fcitx5、Python GObject 绑定和 Arch 的 Rime 引擎。安装器通过 sudo 和 Pacman 补齐缺少的 `fcitx5-rime`、`rime-luna-pinyin` 和 `python-yaml`，桌面安装也包括这些依赖。离线安装前请先备齐。卸载时按[组件恢复规则](#卸载与恢复)处理。
 - 开机画面适用于使用 Quickshell 版 `omarchy-splash` 的系统。安装、更新或移除开机组件时，脚本通过 `sudo` 调用 `omarchy-update-boot-splash` 重建启动镜像。日常切换主题直接使用 Omarchy 写入的启动配色。
 
 ### 诊断与回滚
@@ -65,8 +67,8 @@ bash install.sh --version 1.6.0-rc.2 --desktop-only
 | `omarchy-xp doctor` | 检查当前安装和运行环境 |
 | `omarchy-xp doctor --json` | 输出供脚本读取的诊断结果 |
 | `omarchy-xp update --check` | 打印可升级版本，已是最新版时打印当前版本 |
-| `omarchy-xp update` | 使用默认发行版本更新 |
-| `omarchy-xp update --version 1.6.0-rc.2` | 指定要安装的版本 |
+| `omarchy-xp update` | 只安装检测到的更新版本。已是最新时打印当前版本。稳定版保持在稳定渠道 |
+| `omarchy-xp update --version 1.6.0-rc.2` | 指定发行版本，可用于重装同版或降级 |
 | `omarchy-xp rollback` | 有可用的上次版本时，撤回最近一次更新 |
 
 只更新桌面时使用 `omarchy-xp update --desktop-only`。若安装器提示上次启动镜像操作中断，请从源码目录运行完整的 `./luna install` 恢复。
@@ -101,7 +103,7 @@ bash install.sh --version 1.6.0-rc.2 --desktop-only
 | 管理网络与软件 | [网上邻居](#网上邻居)管理 Tailscale，[宽带连接](#宽带连接)管理 Mihomo。应用和更新见[软件包管理器](#软件包管理器) |
 | 调整输入方式 | 在「触控和输入」中设置[输入法自动切换](#输入法自动切换)和快捷键 |
 
-[首页预览图](../preview.png)截自 Omarchy 4.6.1 和 Hyprland 0.57.2 的隔离会话。工作区 1 的资源管理器正在浏览 Azul，工作区 2 打开了「我的电脑」。左上角的快捷方式用于演示。
+[首页预览图](../preview.png)截自 Omarchy 4.6.1 和 Hyprland 0.57.2 的隔离会话。工作区 1 的文件管理器正在浏览 Azul，工作区 2 打开了「我的电脑」。左上角的快捷方式用于演示。
 
 ## 使用
 
@@ -140,7 +142,7 @@ bash install.sh --version 1.6.0-rc.2 --desktop-only
 
 在「桌面」页点选壁纸缩略图，或按 Tab 进入缩略图列表，用左右方向键选择，按回车应用。调整图标大小、行列数和排序时，上方预览会同步显示桌面布局。
 
-一般设置即时生效。「触控操作」「切换规则」和「输入法快捷键」会保留每一条草稿，切换规则、切换页面或锁屏后仍可继续编辑。带星号的页面和规则有待保存的更改。按 Ctrl+S 或点「保存规则」保存当前一条，罗技设备的改动需点「应用」。关闭设置时如有草稿，点「取消」或回到输入框可继续编辑。主题偏好和图标位置保存在 `~/.config/omarchy/luna-settings.json`。
+一般设置即时生效。「触控操作」「切换规则」和「输入法快捷键」会保留每一条草稿，切换规则、切换页面或锁屏后仍可继续编辑。带星号的页面和规则有待保存的更改。按 Ctrl+S 或点「保存规则」保存当前一条。罗技设备的「快捷设置」需点「应用」。关闭设置时如有草稿，点「取消」或回到输入框可继续编辑。主题偏好和图标位置保存在 `~/.config/omarchy/luna-settings.json`。
 
 ### 随手栏
 
@@ -159,11 +161,28 @@ bash install.sh --version 1.6.0-rc.2 --desktop-only
 
 笔记和清单会自动保存，收起或切换前立即提交。编辑期间如果其他程序也改了文件，随手栏会将本次编辑另存为新文件。保存失败时，草稿会在当前桌面会话中保留，修复目录后点重试。
 
+### MCP 服务器
+
+1. 右键桌面，打开「Omarchy XP 主题设置 → MCP 服务器」，勾选「启用本机 MCP 访问」。默认关闭，首次开启时只能读取设置。
+2. 按需勾选「允许修改 Luna 主题」或「允许修改 Omarchy 系统设置」。这两项权限适用于本机当前用户连接的所有 MCP 客户端。
+3. 点「复制 JSON 配置」，将其中的 `omarchy-xp` 条目合并到客户端的 `mcpServers` 中。也可以选择 stdio，命令填 `omarchy-xp`，参数填 `mcp` 和 `--settings`。客户端找不到命令时，用复制内容中的绝对路径。
+
+客户端按需启动 `omarchy-xp mcp --settings`，通过标准输入输出通信。关闭访问、锁屏或切离 XP 后，已连接客户端的新调用也会被拒绝。解锁或切回 XP 后恢复原权限。若工具列表仍显示旧权限，重新连接客户端。
+
+| 工具 | 用法 |
+| --- | --- |
+| `get_theme_settings` | 查询桌面图标、内置壁纸、声音、资源监控、窗口吸附、手势和输入法提示。 |
+| `set_theme_setting` | 修改一项主题设置，例如把 `windows.gap` 设为 `8`，或把 `resources.items` 设为 `["cpu", "memory"]`。 |
+| `get_omarchy_settings` | 查询已安装主题、语言、字体、图标、显示、工作区、任务栏、Dock、默认应用和电源等。不可用的项目显示为 `null`。 |
+| `set_omarchy_setting` | 修改一项系统设置，例如把 `dockPosition` 设为 `"left"`。用 `theme` 切换主题会暂停 MCP 访问，语言切换可能需要在桌面授权。 |
+
+读取时可传入 `key` 查询单项，省略时返回全部可用设置及选项或范围。写入时传入 `key` 和 `value`，可加 `expected` 核对旧值。比如让智能体先读窗口间距，再用 `{"key":"windows.gap","value":8,"expected":0}` 仅在间距仍为 0 时改为 8。成功后返回原值和当前值。工具只接受列出的设置，访问权限由设置页管理。
+
 ### 显示语言
 
 在「开始 → Omarchy XP 主题设置 → 桌面 → 显示语言」点「更改语言…」，打开 Omarchy 的语言选择器。也可以按 Ctrl+F 搜索「语言」或 `language`。此处更改整个 Omarchy 会话的显示语言。Luna 支持中文（简体、繁体）、英语、印地语、西班牙语、阿拉伯语、法语、孟加拉语、葡萄牙语、印度尼西亚语和乌尔都语。西语地区共用墨西哥译文，葡语按巴西和其他地区分别匹配。可选地区取决于 Omarchy 版本，缺少译文时显示英文。
 
-桌面、开始菜单、任务栏、设置、资源查看器和锁屏随选择刷新。「我的电脑」及配套工具关闭窗口后重新打开即可切换。安装、更新和卸载命令在启动时读取当前语言，Omarchy 插件列表的静态说明在安装或更新时生成。文件和文件夹使用真实名称，第三方应用与命令输出使用各自提供的文本。
+桌面、开始菜单、任务栏、设置、资源管理器和锁屏随选择刷新。「我的电脑」及配套工具关闭窗口后重新打开即可切换。安装、更新和卸载命令在启动时读取当前语言，Omarchy 插件列表的静态说明在安装或更新时生成。文件和文件夹使用真实名称，第三方应用与命令输出使用各自提供的文本。
 
 ### 主题版本更新
 
@@ -175,13 +194,56 @@ bash install.sh --version 1.6.0-rc.2 --desktop-only
 
 点任务栏时钟查看日历。默认离线显示 1900 至 2100 年的农历日期，包含闰月。在「日历」中可以关闭农历，按名称或地区代码搜索并订阅多个国家或地区的 Google 节假日日历。列表有 250 个条目，部分地区的上游日历为空，界面会提示。
 
-也可添加一个 Apple 日历、Google 日历或其他提供方的公开 `https://` 或 `webcal://` iCalendar 地址。支持全天、跨日及常见的按年重复事件。打开日历时读取本机缓存，过期后每天刷新一次。失败时显示上次的结果，15 分钟后可重试。带标记的日期可悬停或点按查看节日。订阅地址保存在私有文件 `~/.config/omarchy/luna-calendar.url`，取消自定义订阅会删除地址及对应缓存。
+也可添加一个 Apple 日历、Google 日历或其他提供方的公开 `https://` 或 `webcal://` iCalendar 地址。支持全天、跨日及常见的按年重复事件。一个年度规则可以列出多个月份、日期或星期，例如每年 5 月和 9 月的第一个星期一。日历会计入补充日期，跳过排除和取消的日期。
+
+打开日历时读取本机缓存，过期后每天刷新一次。失败时显示上次的结果，15 分钟后可重试。带标记的日期可悬停或点按查看节日。订阅地址保存在私有文件 `~/.config/omarchy/luna-calendar.url`，取消自定义订阅会删除地址及对应缓存。
 
 ### Omarchy 设置和插件
 
 在「Omarchy 设置」中调整工作区布局、圆角、间距、透明度、系统动画、夜灯、文字大小、图标、任务栏、时钟、程序坞、通知、休眠、电源和默认应用。可用项随本机 Omarchy 命令和硬件变化。字体、键盘、地区、网络等设置可通过页面内的入口打开原生菜单。此处对 Omarchy 的更改作用于整个会话。
 
 在「Omarchy 插件」中按名称搜索，查看来源和启用状态。可通过 HTTPS Git 地址安装插件，确认后启用、停用、更新或移除。内置组件及 Luna 自身受保护。更新和移除前会核对插件路径、来源及本地改动。插件重新加载时设置窗口可能关闭。
+
+## 桌面小组件
+
+右键桌面选择「桌面小组件 → 添加小组件」，或打开「Omarchy XP 主题设置 → 桌面小组件」。点组件名称即可添加到当前屏幕。首次使用时桌面为空。每个实例分别保存显示器、位置、尺寸、外观、不透明度和内容。
+
+| 组件 | 操作 |
+| --- | --- |
+| 模拟时钟、数字时钟 | 选择本地时间或固定 UTC 偏移。数字时钟可设置 12 小时制和标签。 |
+| 日历 | 用箭头切换月份，点日期看农历和常见节日，点月份回到今天。可通过选项 `holidays` 补充以 YYYY-MM-DD 为键的节日名称。 |
+| 天气 | 点击卡片设置城市。允许联网时使用 [Open-Meteo](https://open-meteo.com/) 查询城市和天气，缓存 30 分钟。可切换摄氏度与华氏度。 |
+| 系统监控 | 与任务栏共享采样，点击读数打开资源查看器。 |
+| 便利贴 | 点击正文输入，停笔后自动保存。移除实例会一并移除该便笺。 |
+| 音乐播放器 | 控制正在播放的 MPRIS 播放器，按钮随播放器能力启用。 |
+| 倒计时 | 设置分钟数与标签，点击开始、暂停或重置。结束时发送通知，锁屏期间到期的提醒留到解锁。 |
+
+右键组件可改尺寸、外观、锁定、复制或移除。开启「编辑小组件布局」后拖动组件或右下角，按 Esc 结束。键盘可用 Tab 选中组件、方向键移动、Shift 加方向键缩放、Enter 打开设置。主题设置还可控制显示、网格吸附、避让图标、联网和电池节能。临时拔掉显示器时，组件回到主屏，重新连接后恢复。
+
+在此页点「一键安装 Agent 技能」，将 [luna-make-widget](../alextjy.luna/widgets/luna-make-widget/SKILL.md) 安装到 `~/.agents/skills/luna-make-widget/`。让支持该目录的 Agent 重新发现技能后，可以说「在主屏幕右上角做一个显示 CPU 和内存的玻璃风格小组件，先预览再放置」。设置页可以更新或卸载技能。手动修改的同名技能会保留。
+
+已安装环境使用 `omarchy-xp widget`，源码入口为 `./luna widget`。预览和包校验需要 `bubblewrap` 与 `qt6-declarative`。在工作目录创建、预览并放置一个独立组件的示例：
+
+```bash
+omarchy-xp widget create desk-load --template metrics
+omarchy-xp widget validate desk-load
+omarchy-xp widget preview desk-load --language zh-CN --style glass --output desk-load.png
+omarchy-xp widget install desk-load
+omarchy-xp widget place local.desk-load --screen primary --anchor top-right
+omarchy-xp widget list
+```
+
+在「已安装的组件包」中输入源码目录的绝对路径可安装本地组件，也可重新加载、回滚或卸载。重新安装同一 ID 会更新已有实例。卸载组件包会移除该包的所有实例。自定义 QML 默认由沙箱定期生成静态视图。已审阅且需要实时交互的组件可以用 `install 目录 --trust` 在桌面进程中运行，享有与桌面相同的用户权限。Python 数据脚本在独立离线沙箱里执行。在线数据源由宿主按联网偏好读取。
+
+### 在一个小组件里组合联网和本机数据
+
+可以让 Agent「做一个工作台，显示 GitHub 仓库的星标数、本机 CPU 使用率和构建队列，先用样例预览，再放在右上角」。小组件能订阅系统资源、显卡、网络流量、电池、正在播放的曲目和可用更新。其他应用可以将要分享的字段导出为 `~/.local/share/omarchy-xp/widget-data/queue.json`。宿主只按声明读取该目录中的普通 JSON 文件。
+
+安装时核对接口地址，勾选「允许宿主读取此包声明的 HTTPS 数据源」，或使用 `omarchy-xp widget install 目录 --allow-feeds`。每个包最多声明四个公开 HTTPS 接口、四个本机 JSON 文件，每份数据上限 64 KiB。宿主使用固定地址直接请求 JSON，组件可以在沙箱内组合数据。预览使用样例，支持 `preview 目录 --samples 样例.json`。声明格式和 Python 示例见 [Agent 技能](../alextjy.luna/widgets/luna-make-widget/SKILL.md#combine-local-and-online-data)。
+
+在「已放置的小组件」中选择实例，可以查看来源并单独开关本机读取和联网更新。关闭该实例的联网开关会同时隐藏缓存。底座的联网开关控制全局刷新，关闭后可以继续查看上次的缓存。关闭全局本机数据会暂停小组件的本机订阅和文件读取。这些开关管理宿主提供的数据，受信任的进程内 QML 拥有桌面权限。
+
+布局与便笺保存在 `~/.config/omarchy/luna-widgets.json`，组件包保存在 `~/.local/share/omarchy-xp/widgets/`。切出 XP 时桌面宿主随主题停用，切回后读取布局。卸载主题会移除由主题安装且未改动的技能，保留个人布局和组件包。
 
 ## 任务栏资源监控
 
@@ -199,11 +261,11 @@ bash install.sh --version 1.6.0-rc.2 --desktop-only
 
 交换空间、CPU 温度、GPU 使用率和温度等项目依赖系统及驱动提供的数据，读数缺失时显示 `--`。任务栏勾选显卡指标、显示悬停预览或查看器实时刷新时，才会读取 GPU 数据。AMD 卡优先读取驱动提供的繁忙比例。Intel Xe 和 i915 按当前用户可读的 DRM 客户端计数估算最忙的引擎，新客户端最长约 10 秒后纳入。NVIDIA 卡可通过本机的 `nvidia-smi` 提供读数。
 
-### 资源查看器
+### 资源管理器
 
-![资源查看器的总览、历史曲线与进程排行，使用模拟数据](../alextjy.luna/resource-viewer.png)
+![资源管理器的总览、历史曲线与进程排行，使用模拟数据](../alextjy.luna/resource-viewer.png)
 
-任务栏与查看器共用一个采样进程、刷新间隔、网卡和网速单位。在「网络」页切换网卡，任务栏同步切换。暂停查看器时，任务栏继续刷新。暂停或关闭查看器后，采样器停止读取进程列表。锁屏时停止采样。
+任务栏与资源管理器共用一个采样进程、刷新间隔、网卡和网速单位。在「网络」页切换网卡，任务栏同步切换。暂停资源管理器时，任务栏继续刷新。暂停或关闭窗口后，采样器停止读取进程列表。锁屏时停止采样。
 
 - 窗口较窄时，从顶部下拉列表选择页面。Ctrl+Tab 和 Ctrl+Shift+Tab 前后切换，F5 或 Pause 暂停和恢复采样。
 - 点击总览中的 CPU、内存、GPU、磁盘、网络或电源与温度，查看各核心负载、交换空间、磁盘余量、各网卡收发量和电池等详情。可切换最近 1、5、15 分钟的曲线，查看平均值、峰值，或悬停查看采样值。历史只保存在内存中。
@@ -225,7 +287,7 @@ bash install.sh --version 1.6.0-rc.2 --desktop-only
 
 窗口顶部显示连接状态和当前账户。点击本机名称旁的「复制 IP」可复制首个地址，点击下拉箭头可选择 IPv4、IPv6 或 MagicDNS 名称。左侧「网络详细信息」显示所属网络、MagicDNS 和密钥到期时间。窗口较窄时，点击左上角的「网络任务」或按 F9 可在任务和设备列表间切换。
 
-设备列表优先显示 Tailscale 管理控制台中的名称。可按在线状态或出口节点筛选，按 Ctrl+F 搜索设备名、系统主机名、IP 地址或用户。按回车进入列表，选中设备后按 Ctrl+C 复制 IP，也可用列表下方的按钮或右键菜单测试连接。双击设备可分别复制各个地址，查看连接方式、最近握手和收发流量。
+连接后，设备列表包含本机和其他设备，优先显示 Tailscale 管理控制台中的名称。本机名称后标有「本机」。可按在线状态或出口节点筛选，按 Ctrl+F 搜索设备名、系统主机名、IP 地址或用户。按回车进入列表，选中设备后按 Ctrl+C 复制 IP，双击设备可分别复制各个地址。选中其他设备时，可用列表下方的按钮或右键菜单测试连接，双击查看连接方式、最近握手和收发流量。
 
 面板每 5 秒读取一次本机 Tailscale 的设备状态，切回窗口时也会刷新。点击「刷新」或按 F5 可立即重读。底部显示上次成功读取的时间，有网络健康提示时点击「详细信息」可查看全文。网页上的更改同步到本机后会出现在面板中。
 
@@ -270,7 +332,26 @@ bash install.sh --version 1.6.0-rc.2 --desktop-only
 
 在「交互终端」输入密码和确认选项。运行中或结束后，点击「完整输出」可以从头查看并复制本次命令的标准输出和错误输出，包括清屏前的内容和进度变化。关闭密码回显时输入的内容不会进入记录。记录保留到下一次操作或关闭窗口。更新期间可以最小化，结束后自动重新读取安装清单并检测更新。按 F5 手动刷新。某个来源失败时，点击「错误详情」查看原因。
 
-在「开始 → Omarchy XP 主题设置 → 更新和线材 → 软件更新」里设置检测间隔。默认每小时检测一次，可选 15 分钟到 24 小时或「仅手动检测」。定时任务只检测版本。开始菜单底部显示待更新总数和来源，来源较多时会自动换行。编译内嵌终端需要 libtsm 4.1 以上，版本检测使用 pacman-contrib 的 `checkupdates`、`yay`、`mise`、`git` 和相应渠道的命令。
+在「开始 → Omarchy XP 主题设置 → 更新和线材 → 软件更新」里设置检测间隔。默认每小时检测一次，可选 15 分钟到 24 小时或「仅手动检测」。开始菜单底部显示待更新总数和来源，来源较多时会自动换行。编译内嵌终端需要 libtsm 4.1 以上，版本检测使用 pacman-contrib 的 `checkupdates`、`yay`、`mise`、`git` 和相应渠道的命令。
+
+### AppImage
+
+在「已安装」或「查找软件包」选择 **AppImage** 来源，点击「安装 AppImage…」并选择本地文件。通常只需核对名称和图标，点击「安装」。管理器保留原件，将可执行副本保存到 `$XDG_DATA_HOME/omarchy-xp/appimages`（默认在 `~/.local/share` 下），并添加到开始菜单。
+
+- **常规** 显示包内可用的名称、版本、图标和更新来源。可改名、换图标、创建桌面快捷方式或选择登录时自动启动。更新方式可跟随全局设置、检测后手动安装，或仅从文件更新。缺少受支持的更新源时，请选用「从文件更新…」。
+- **启动** 默认跟随应用的终端设置。可更改终端模式、工作目录、启动参数和环境变量。带空格的参数用引号括起来，例如 `--title "My Editor"`。环境变量每行一项，例如 `QT_QPA_PLATFORM=wayland`。启动器以明文保存这些值。
+- **预设** 勾选「安装成功后保存为通用预设」，下次安装自动填入桌面快捷方式、终端模式和更新方式。勾选「同时保存启动参数和环境变量」可以一起复用这两项。名称、图标、工作目录和登录启动由每个应用单独保存。
+
+在「已安装」或「可更新」中选中一个 AppImage，点击详情栏或右键菜单里的 **修改配置…**。窗口显示当前设置，可直接改名、换图标或修改启动和更新选项。打开「预设」并点击「应用通用预设」，再到「常规」和「启动」核对结果。只有预设里包含的项目会被替换。点击「保存」使更改生效，点击「取消」放弃本次修改。
+
+编辑时勾选「保存为通用预设」，也能用当前应用的设置更新通用预设。要清除通用预设，点击「恢复默认设置」，勾选保存为通用预设并完成保存。其他已安装的应用可按需重新应用预设。
+
+安装后的更新沿用该应用的配置。悬停在版本上可查看区分不同构建的短摘要。
+
+- 选中应用后，点击「从文件更新…」可以用另一份 AppImage 替换已安装的版本。点击「卸载」移除受管副本、快捷方式和登录启动项。切换或卸载主题后，另行安装的应用仍可使用。
+- 按 F5 或等待定时检测。应用内嵌 HTTPS `zsync` 或 `gh-releases-zsync` 时，管理器通过 curl 读取发布者的更新信息。检测到更新后，可单独更新、按来源更新或全部更新。缺少可用更新源时，使用「从文件更新…」。
+- 自动安装默认关闭。在「软件更新」里开启「接通电源时自动安装 AppImage 更新」后，定时检测会在桌面解锁且接通电源时安装受支持的更新。选择「仅手动检测」即可暂停。手动刷新只查版本。
+- 更新会下载完整文件，校验大小、zsync 摘要、架构和更新来源。GitHub 提供 SHA-256 时也会核对。下载或校验失败时保留当前版本，可在「错误详情」或「完整输出」中查看原因。
 
 ## ClamAV 控制面板
 
@@ -289,15 +370,19 @@ bash install.sh --version 1.6.0-rc.2 --desktop-only
 
 ## 罗技设备
 
-![罗技设备设置中的电量、指针速度和滚轮选项，使用模拟设备数据](../alextjy.luna/openlogi.png)
+打开「开始 → Omarchy XP 主题设置 → 桌面和系统 → 罗技设备」，或按 Ctrl+F 搜索 OpenLogi。此页嵌入本机的 OpenLogi 桌面客户端。OpenLogi 偏好设为跟随系统时，界面使用 Omarchy 的显示语言。
 
-打开「开始 → Omarchy XP 主题设置 → 桌面和系统 → 罗技设备」，或在主题设置中按 Ctrl+F 搜索 OpenLogi。此页通过本机的 `openlogi api` 命令和用户服务调用 OpenLogi 的设备控制代码。代码由 AprilNEA 提供，可选 MIT 或 Apache-2.0 许可。[OpenLogi 许可说明](https://github.com/AprilNEA/OpenLogi#license)
+首次使用可从页面打开「软件包管理器」，在 AUR 安装 `openlogi-bin`，在官方仓库安装 `xorg-server-xvfb`。回到罗技设备页，按提示点「启动服务」。OpenLogi 只允许一个客户端运行。如果它已单独打开，关闭该窗口后按 F5 重新载入。[OpenLogi 安装说明](https://github.com/AprilNEA/OpenLogi#linux)
 
-首次使用可从页面打开「软件包管理器」，选择 AUR，搜索并安装 `openlogi-bin`。回到罗技设备页，按提示点「启动服务」。连接或唤醒设备后按 F5 刷新列表和电量。[OpenLogi 安装说明](https://github.com/AprilNEA/OpenLogi#linux)
+设备页支持网格、列表和轮播视图。OpenLogi 默认会按型号获取外观图和按键位置，在「设置 → 资源」中可管理自动下载、刷新和清除缓存。离线时优先使用已有资源。选择设备后，可直接点图上的按键、编辑应用配置文件和操作环，或调整指针、滚轮、Easy-Switch、键盘、灯光、音频及摄像头等选项。可用页面由设备和 OpenLogi 的 Linux 支持情况决定。
 
-选中设备后，页面按设备支持的功能显示指针速度（DPI）、回报率、滚轮和键盘功能键。滚轮可选逐格滚动、自由滚动或自动切换（SmartShift）。选择自动切换时，可调整进入自由滚动的速度。
+要录制 Ctrl+F、Ctrl+Tab 或 F5 等主题设置快捷键，先勾选底部的「将所有快捷键发送到 OpenLogi」，再点「录制」。取消勾选即可恢复设置窗口的快捷键。
 
-点「应用」将改动写入设备并由 OpenLogi 保存，卸载主题后仍可沿用。点「撤销更改」可放弃当前草稿。「设置按键…」打开主题的「触控操作」，这里的中键和侧键规则适用于所有鼠标。
+在设备首页点「添加设备」进行接收器配对，点「Flow」管理跨电脑切换，点「设置」管理 OpenLogi 偏好。点底部「返回」可关闭子窗口。小屏可以切换「实际大小」和「适应窗口」。完整页面按 OpenLogi 自己的操作保存设置。切页或锁屏时关闭内嵌客户端，后台服务继续执行已保存的设置。
+
+右上角的「快捷设置」通过 `openlogi api` 读取电量、DPI、回报率、SmartShift 和 Fn 锁。点「应用」写入并回读，点「撤销更改」放弃草稿。此模式只需 OpenLogi 命令行和用户服务。「设置按键…」打开主题的「触控操作」，这里的中键和侧键规则适用于所有鼠标。OpenLogi 保存的设备配置在卸载主题后仍可沿用。
+
+![罗技设备快捷设置中的电量、指针速度和滚轮选项，使用模拟设备数据](../alextjy.luna/openlogi.png)
 
 ## 线材查看
 
@@ -336,9 +421,162 @@ bash install.sh --version 1.6.0-rc.2 --desktop-only
 - 按住 Shift 使用 3×2 网格，按住 Shift+Ctrl 使用 3×3 网格。中键单击标题栏默认还原并居中，在三列网格中选中间一列或中心格。
 - 鼠标滚轮和键盘操作默认关闭。启用快捷键后按住 Ctrl+Alt，用方向键、WASD 或 IJKL 选择位置。两个方向键一起按可选角落，退格键居中。
 
+## 无头配置与内置操作
+
+源码目录用 `./luna`，安装后用 `omarchy-xp`。CLI 输出 JSON。所有操作都可以用 `run 操作名 'JSON对象'`，也可以把最后一个参数写成 `-` 从标准输入读取。先查询本机支持的操作和参数。
+
+```bash
+omarchy-xp status
+omarchy-xp capabilities
+omarchy-xp capabilities files.search
+omarchy-xp config list
+omarchy-xp config get windows.gap
+omarchy-xp config set windows.gap 8 --dry-run
+omarchy-xp config set windows.gap 8 --expected 0
+omarchy-xp config get windows.gap
+```
+
+示例假设当前窗口间距为 0。`expected` 不匹配时返回 `conflict`。批量调整前可保存快照，用 `snapshot diff` 核对恢复范围。
+
+```bash
+omarchy-xp snapshot create before-layout
+omarchy-xp config apply '{"windows":{"gap":8},"resources.interval":2000}' --dry-run
+omarchy-xp config apply '{"windows":{"gap":8},"resources.interval":2000}'
+omarchy-xp snapshot diff before-layout
+omarchy-xp snapshot restore before-layout
+omarchy-xp snapshot delete before-layout
+```
+
+`config export` 可直接交给 `config apply -`。`config reset windows` 与窗口管理页的重置按钮一致，保留触控页的长按时长和转向角度。`config reset all` 重置全部已知主题偏好。手势、输入法规则、图标排序等数组按整体替换。头像、快捷方式、文件管理器选项和第三方服务各有自己的操作入口。主题快照只覆盖 `config list` 列出的偏好。
+
+| 任务 | 入口与使用方式 |
+| --- | --- |
+| 主题与系统 | `wallpaper.list`、`avatar.list`、`sounds.list`、`system.list`。用 `system.get` 查候选项，`system.set` 支持预览和条件更新。 |
+| 桌面 | 从 `desktop.icons` 取 key 交给 `desktop.open`。用 `desktop.action` 调节音量、亮度或控制媒体。用 `apps.list` 搜索应用，`shortcuts.edit` 按原 ids 增删快捷方式，`shortcuts.undo` 用最新 ids 和 removed 撤销移除。用 `tray.drawer` 展开托盘，`tray.set` 调整图标。 |
+| 窗口与工作区 | 从 `windows.list` 获取 id 和 pid，交给 `windows.action`。网格可选 `2x2`、`3x2`、`3x3`，中间格 `middle` 需要三列。用 `workspaces.action` 批量最小化、还原或切换工作区，用 `workspaces.reorder` 调整顺序。 |
+| 通知与剪贴板 | `notifications.list` 读取当前通知，传 `{"history":true}` 读取历史。按当前 id、revision 关闭或确认激活。用 `clipboard.copyText` 复制文本，`clipboard.copyPaths` 复制路径。粘贴前读取 `clipboard.list`，将 items 和 mode 作为 expected 和 mode 提交。 |
+| 开始菜单 | `menu.list` 列出当前可见项。用返回的 submenu 作为下一次的 parent。`menu.activate` 需要 parent、id、revision 和 `confirm: true`，执行前会重新检查菜单项。 |
+| 设备与资源 | `system.about`、`input.list`、`devices.list`、`cables.list`。罗技设备先读当前值，再提交 before 和 draft。`resources.snapshot` 用 `{"mode":"viewer"}` 读取详细采样。`resources.processes` 支持搜索、分组和排序。`resources.history` 可读最近 1、5、15 分钟已有采样。`resources.pause` 冻结或恢复已打开的查看器。 |
+| 文件 | `files.settings`、`files.configure`、`files.search`、`files.usage`、`files.properties`、`files.help`。使用绝对路径。目录视图按 path 或 location（`computer`、`trash`、`search`）设置。关闭 rememberViews 后统一读写全局视图。用 `files.open` 选择应用打开文件，`files.terminal` 在指定目录打开终端。 |
+| 预览与压缩 | `files.preview` 和 `archive.preview` 可读取文本、图片、PDF 页和音视频分块。图片用 step 选上一张或下一张，压缩包用 member 选成员。`files.compressImage` 指定输出路径，`files.compressImages` 批量在原图旁生成副本，maxEdge 为 0 时保留原尺寸。 |
+| 回收与撤销 | `trash.properties` 按文件系统显示数量和剩余空间。清空前调用无筛选的 `trash.list`，核对 items，将返回的 expected 原样连同 `confirm: true` 交给 `trash.empty`。只清理清单中身份相符的项目。把可逆操作返回的 undo 数组作为 `files.undo` 的 steps。永久删除和替换文件前用 `files.properties` 核对 identity。 |
+| 服务 | `tailscale.status` 可传 filter 搜索设备或用户，state 可选 all、online、offline、exit。用 `tailscale.settings` 查设置。`mihomo.groups`、`mihomo.connections`、`mihomo.rules` 和 `mihomo.providers` 支持 filter。修改规则使用返回的原始 index。Mihomo 从进程环境读取 MIHOMO_HOST、MIHOMO_PORT、MIHOMO_SECRET。用 `syncthing.folders` 读取本机同步目录，`localsend.discover` 发现接收设备。 |
+| 维护 | `packages.list` 支持按来源、安装类型和关键词筛选。用 `packages.updates` 查更新。`packages.change`、`packages.batch` 和 `packages.upgrade` 需要 `confirm: true`。批量提交 targets 中每项的 source、name 和可选 version。另有 `mole.settings`、`clamav.settings`、`clamd.settings`、`freshclam.settings`、`lifecycle.doctor`。修改服务配置先取 revision 作为 expected。系统命令沿用本机账户的授权。 |
+| 样本检测 | `clamav.reset` 恢复扫描选项默认值。`clamav.history` 的 view 可选 pending、quarantine、handled，省略时列出全部记录。`virustotal.hash` 只在本机计算 SHA-256。查询散列和上传完整样本分别授权，上传时再次核对摘要。服务密钥从进程环境 VT_API_KEY 读取。报告用 `virustotal.report` 按 id 查询。 |
+
+操作目录中的 `session` 表示需要已解锁的桌面。离线时 `system.list` 和 `system.get` 仍可查询本机可读的 Omarchy 设置。依赖桌面服务的条目会标注不可用，`system.set` 需要解锁的 Omarchy 会话。没有显示服务器时，主题偏好通过 Qt Core 校验和保存，返回 `pending_session`，XP 下次加载时生效。已连接 XP 时由主任务栏应用设置，返回 `live`。遇到锁屏、多个候选会话或版本失配时停止，分别检查会话、`status` 与 `doctor --json`。
+
+标记 `background` 的耗时操作可以用 `jobs.start`，例如 `{"action":"files.usage","arguments":{"path":"/absolute/folder"}}`。用 id 调用 `jobs.get`、`jobs.cancel`、`jobs.delete`。压缩包任务可用 `jobs.pause` 和 `jobs.resume`，状态从 `pausing` 变为 `paused` 表示工作线程已暂停。取消后核查已完成的项目。
+
+LocalSend 接收使用后台任务 `localsend.receive`，指定已有目标目录 destination。用 `jobs.get` 查看 progress，核对来源、文件及大小后，把 id、offer 和 `confirm: true` 交给 `localsend.accept`，这一步也可传新的 destination。拒绝时将 id 和 offer 交给 `localsend.reject`。发送先用 `localsend.info` 核对设备和证书指纹。
+
+### 接入 Agent
+
+```bash
+./luna install --agent-skill
+omarchy-xp mcp --print-config
+omarchy-xp mcp --allow theme --print-config --with-computer-use
+```
+
+两个 Skill 随主题发布。第一条命令把[无头操作](../skills/omarchy-xp/SKILL.md)和[图形操作](../skills/omarchy-xp-computer-use/SKILL.md)注册到 `~/.agents/skills`，升级和卸载沿用安装记录。后两条命令生成客户端配置，按需合并 `mcpServers`。最后一条需要可用的桌面操控工具和已解锁的 XP 会话。
+
+MCP 使用标准输入输出，默认只读公开偏好与能力。按任务重复指定 `--allow`。普通偏好用 `theme`，可触发脚本或启动应用的规则用 `rules`，窗口、托盘和读取开始菜单用 `desktop`。激活菜单项另需 `menu`，它允许执行当前菜单配置的命令，包括会话电源操作和打开外部程序。其余范围有 `system`、`devices`、`files`、`network`、`transfer`、`security`、`packages`、`lifecycle`。`files` 可以读写账户可访问的文件，包含用户配置。范围只约束该 MCP 进程，具有本机终端权限的 CLI 使用当前账户权限。
+
+用 `list_capabilities` 查看操作，传 name 查询参数结构。主题设置使用 `get_theme_settings`、`set_theme_setting`、`apply_config`、`reset_config`。其他操作用 `run_action`，例如 `{"action":"config.get","arguments":{"key":"windows.gap"}}`。实际画面、焦点和应用控件由 Cua 与 computer-use-linux 核对。
+
+读取通知内容需 `desktop` 和 `notifications`，激活另需 `menu`。通过 `tailscale.help` 查看本机子命令，运行 `tailscale.tool` 需 `network` 和 `tailscale-tools`。ClamAV 扫描可用 report 指定新报告路径。用 `clamav.analysis` 预览脱敏文本，确认后把相同 evidence 和返回的 prompt 作为 expected 交给 `clamav.askAgent`。调用默认 Agent 需 `security`、`transfer` 和 `agent`。激活通知、运行 Tailscale 子命令和调用 Agent 均需传 `confirm: true`。
+
+更新后重新连接 MCP，查询能力与版本。钩子根据本机 Hyprland 版本头与依赖版本预编译窗口插件。若合成器或其库已在运行期间被替换，下次登录后再加载新模块。遇到新的接口或 ABI 不兼容时，用 `omarchy-xp doctor --json` 查看诊断，待组件版本匹配后重建。
+
+## Cua 桌面操控
+
+### 双 MCP 协作
+
+在已解锁的 XP 桌面上，分别安装原版 Cua Driver 和 computer-use-linux，继续用原包管理器维护。需要让支持 `~/.agents/skills` 的 Agent 自动发现[操作技能](../skills/omarchy-xp-computer-use/SKILL.md)时，从源码目录执行第一条命令。已安装 XP 也能用它追加注册。第二条命令启用可选后台鼠标。
+
+```bash
+./luna install --desktop-only --agent-skill
+omarchy-xp cua --input auto
+omarchy-xp computer-use --status
+omarchy-xp computer-use --print-config
+```
+
+把最后一条命令输出的 `mcpServers` 条目合并到可信客户端。两条 stdio 连接分别启动官方程序，客户端需继承当前桌面的 PATH、Wayland、Hyprland、XDG 运行目录和 D-Bus 环境。重新加载技能后，可用 `$omarchy-xp-computer-use` 指定这套操作流程。源码和已安装主题的 `skills/omarchy-xp-computer-use/` 也可供其他客户端导入。
+
+生成器优先找 mise 的 `pipx:cua-driver`、`npm:@avifen/computer-use-linux` 和旧包 `npm:@agent-sh/computer-use-linux` 的稳定入口，再查 PATH。用 `--driver PATH` 或 `--linux PATH` 指定程序。自动发现时缺少一端，输出仍可用的条目，诊断写到标准错误。软件更新后重新连接并检查工具清单，变更包名、路径或启动参数时重新生成配置。
+
+| 用途 | 操作 |
+| --- | --- |
+| 现有应用 | 两端各自 `list_windows`，核对 PID、标题和工作区。Linux 端读控件树、执行语义动作或后台按键。Cua 读目标窗口截图并用 `delivery_mode: "background"` 操作鼠标。写入后读回实际结果。 |
+| 新应用 | `omarchy-xp computer-use --app 程序 参数` 为新进程指定 GTK 和 Qt 无障碍环境，首个窗口交给 Hyprland 放到 `xp-agent` 工作区。单实例应用可能转交已有窗口。 |
+| 终端 | `omarchy-xp computer-use --terminal report7 --cwd "$PWD"` 打开独立 Ghostty 和 tmux。Linux 端按窗口或 TTY 用 `delivery: "background"` 输入中文，检查返回的 tmux 通道和终端内容。用不同短名并行工作。退出 Shell 后释放目录，脱离的 tmux 会话继续运行。 |
+| 网页 | `omarchy-xp computer-use --browser https://example.org/` 启动独立访客窗口，按 Brave、Chromium、Google Chrome 顺序查找。在本机回环地址使用随机调试端口，Linux 端可用 `browser_tab` 指向唯一页面，在已聚焦的字段中输入。关闭浏览器后清理临时配置。 |
+| 窗口布局 | `omarchy-xp computer-use --windows` 显示十进制 ID、PID、逻辑像素、工作区域和前台。用 `--workspace ID PID N` 静默移动普通后台窗口，浮窗可用 `--resize ID PID 宽 高` 和 `--move ID PID X Y`。每个命令都回读结果。 |
+
+Cua 的 `launch_app` 可用 `{"name":"omarchy-xp","additional_arguments":["computer-use","--terminal","report7"]}` 发起上述启动操作。短命令交给 Hyprland 后，Cua 可能返回 `launch_handoff_timeout`。先复查窗口，避免重复操作。在 Hyprland 上让 Cua 处理后台指针。Linux 端的 `background.retry_to_continue` 在一次连接中可能只提示一次，后续无路由请求可能转到前台。严格后台任务遇到提示时停止使用有回退风险的投递方式。
+
+**浏览器授权。** 调试端口在访客窗口运行期间可由本机程序访问。Cua 也要绑定已有浏览器时，明确授权后用 `omarchy-xp computer-use --print-config --grant-existing-profile`。这项原生授权覆盖该 Cua 运行时可附加的已有浏览器配置，包括个人配置。连接后再按 Cua 的提示调用 `browser_prepare`。默认配置保留原有授权边界。
+
+XP 只在用户目录记录本次安装和可选技能。升级继承注册，卸载撤销受管副本，已有同名目录或后续修改会得到保护。切离 XP 会停用专属启动规则。独立应用和原版 MCP 的连接由使用者管理。Omarchy 更新和新登录会按安装记录补回缺失的启动规则，输入插件的兼容性检查见下文。新内核或桌面升级后可用 `--status`、Cua 的 `health_report` 和 Linux 端的 `doctor` 复核实际能力。
+
+### 可选的 Cua Live
+
+`omarchy-xp computer-use --status` 显示所选驱动版本（`cua_version`）、驱动是否声明 Live 支持（`cua_live_supported`）和当前输入插件状态（`cua_input_v3`）。连接后以实际工具列表为准。
+
+**从 0.73.7 升级到 0.79.3 或 0.81.1 时，请重新生成配置并重连。** 旧配置中的 `mcp --direct` 在这些版本上默认只列出分组工具。XP 会给 `cua` 加上 `--legacy-mcp`，保留跨工作区的 `list_windows`、带参数的 `launch_app` 和其他独立工具。
+
+如果 `cua_live_supported` 为真，还可以同时使用 Live。
+
+```bash
+omarchy-xp computer-use --print-config --cua-live
+```
+
+将输出的条目合并到客户端。除了 `cua` 和 `computer-use-linux`，客户端会用同一个官方驱动另开一条 `cua-live` 直连。两条 Cua 连接各自管理会话和令牌，`--grant-existing-profile` 仅授权 `cua`。仅需 Live 配置时可用 `omarchy-xp cua --print-config --live`，配合 `--driver PATH` 选择程序。要停用 Live，在客户端断开并移除 `cua-live` 条目。
+
+- **当前可见窗口**用 Live 的 `apps` 列出并选择 PID，`computer` 观察窗口。每个 `view` 可提交一次，最多 12 步。用 `expect` 等待文字，用 `wait_for` 等待画面或窗口变化。中断后检查已完成的步骤。任务结束调用 `computer({"stop":true})`。支持资源订阅的客户端可查看 `cua://live/preview`，输入坐标始终取自本次操作视图。
+- **其他工作区**用 `cua` 和 `computer-use-linux`。0.81.1 的 `apps` 只选择可见窗口，Hyprland 上的 Live 画面来源为 `sampled`。用 `--windows` 查看 `on_active_workspace`，再由 `apps` 确认可见性。需要让新应用在当前工作区显示时用 `omarchy-xp computer-use --on-screen --app 程序 参数`。XP 请求首窗浮动并禁止初始聚焦，启动后核实焦点。普通 `--app` 默认使用 `xp-agent`。
+
+### 直连原生 MCP
+
+启用 XP 并解锁后，在桌面终端运行 `omarchy-xp cua --print-config`。若安装了多个 Cua Driver，加上 `--driver /path/to/cua-driver` 指定客户端实际使用的版本。将输出的 `command`、`args`、`env` 填入可信客户端的 stdio 连接。客户端直接启动官方 Cua，XP 生成配置后就退出。客户端需要继承当前 Hyprland 会话的 Wayland 和 D-Bus 环境。
+
+如用 mise 管理 `pipx:cua-driver`，可用下列命令生成配置。配置指向官方包的稳定入口，mise 更新后重新连接 MCP 即可使用新版本。直接指向 `site-packages` 内部文件的旧配置可能随 Python 版本变化而失效。
+
+```bash
+omarchy-xp cua --print-config --driver "$HOME/.local/share/mise/installs/pipx-cua-driver/latest/bin/cua-driver"
+```
+
+驱动需要支持原生 Wayland 和 `mcp --direct`。配置仅为这个进程启用 `CUA_DRIVER_RS_ENABLE_WAYLAND=1`。Cua 本地守护进程的控制事件和共享内存图像传输由上游处理。XP 的直连使用标准 MCP stdio。
+
+### 启用 Hyprland 原生输入
+
+后台鼠标需要与当前 Hyprland 及依赖库匹配的可选 `cua-hyprland-plugin` 输入模块。XP 默认关闭此选项。选择一种方式启用后再启动目标应用。
+
+- 运行 `omarchy-xp cua --input auto` 开启**自动恢复**。XP 优先使用已加载的模块或发行版加载器。缺少可用模块时，XP 从 Cua 官方发行页下载 0.73.7 插件源码，校验 SHA-256，以普通用户身份编译。源码和构建结果保存在 `~/.local/state/omarchy/luna-install/cua-plugin/`。首次构建需要网络、curl、支持 C++26 的 GCC、CMake、Ninja 或 Make，以及当前 Hyprland 的开发文件。
+- 如需**手动加载**，在每次需要插件的图形会话中用 Omarchy 插件包提供的 `cua-hyprland-plugin-load` 加载，首次运行 `omarchy-xp cua --input on` 启用输入。
+
+自动模式在 Omarchy 更新后根据本机软件包、Hyprland 和头文件的变化准备本地构建。更新替换了正在运行的 Hyprland 或依赖库时，注销后再登录。登录和切回 XP 时会重新检查当前会话、锁屏、ABI 和 v3 输入通道。用 `hyprctl -j cua:status` 查看状态。若新版接口与插件源码不兼容，待兼容的插件包或 XP 版本发布后再运行 `omarchy-xp cua --input auto`。
+
+其他配置已启用的输入由原配置管理。切离 XP 后，主题钩子撤销 XP 启用的输入。运行 `omarchy-xp cua --input off` 关闭并取消自动恢复。卸载 XP 时清理受管钩子、偏好和本地构建。模块和停用的虚拟输入设备可以驻留到本次图形会话结束。
+
+**直连的生命周期由 MCP 客户端管理。** 锁屏时插件拒绝输入。切换主题、停用插件或卸载 XP 后，Cua 本身的桌面和无障碍能力仍由客户端持有。需要 XP 在检测到锁屏、切出或卸载时结束整个连接，可选用受监管的 stdio 入口，命令为 `omarchy-xp`，参数为 `["cua", "--driver", "/path/to/cua-driver"]`。解锁或切回 XP 后在客户端重连。
+
+### 操作与验证
+
+连接后，客户端可以看到整张桌面并操作当前会话的第三方应用。**前台操作会移动鼠标、改变焦点，按键会发送给当前焦点。** 使用时让出鼠标和键盘。
+
+1. 调用 `get_desktop_state`，从最新截图确认目标可见。开始菜单、任务栏等图层也在截图中。
+2. 对 `click`、`drag`、`scroll`、`press_key`、`type_text` 使用 `{"target":{"kind":"desktop","display_id":"primary"},"delivery_mode":"foreground"}` 指定主屏幕，省略 `pid` 和 `window_id`。点击使用主屏幕截图坐标。弹窗出现或焦点改变后重新截图定位。
+3. 操作后核对结果。Ghostty 批量输入中英文时可能丢字，可给 `type_text` 加上 `delay_ms=20`，提交前检查内容。
+
+用 `list_windows` 找到窗口，把 `pid` 和 `window_id` 传给 `get_window_state`，可加 `tree_format="elements"` 和 `timeout_ms=6000`。支持 AT-SPI 的按钮可以用 `element_token` 在后台操作，如「我的电脑」的「新建标签页」。同进程有同名窗口时，先让其中一个切换目录再读。
+
+启用 v3 后，`bring_to_front` 可以跨工作区激活目标。移动可见浮窗时用桌面 `drag` 拖动标题栏，允许拖边缩放时可拖右下角。后台坐标操作先读目标窗口截图，再传入窗口坐标和 `delivery_mode="background"`。后台按键要求应用绑定插件的虚拟输入设备。实测新开的 Ghostty 可收英文和回车，中文用前台输入。收到 `client_not_bound` 或 `client_drops_background_keys` 时，可改用控件操作。有些隐藏窗口截图会滞后，优先核对控件值或应用输出。
+
 ## 触控操作
 
 在「触控和输入 → 触摸板」分别调整指针和滚动速度、轻点单击、双指右键、打字时停用、自然滚动、轻点拖动和拖动锁定。支持多指拖动时可选三指或四指，滑动即可拖动窗口、文件或文字选区。可用项随设备和 libinput 的能力变化。点击「恢复系统触摸板设置」清除本页覆盖值。
+Luna 列表和通知区会自动校正触控板双指纵向滚动。通过 XP 桌面、开始菜单或继承主题环境的启动器新开的兼容 Qt 6 Wayland 应用，其标准 Qt Quick 列表也会自动启用校正。已运行的第三方应用需要完全退出后重新打开。沙箱或自带 Qt 的应用可能无法加载插件。切离 XP 后，插件从下一次手势起停用校正。
 
 打开「开始 → Omarchy XP 主题设置 → 触控和输入 → 触控操作」，勾选「启用自定义触控操作」。首次开启时，三指按住后松开模拟单击中键，四指上滑打开开始菜单，四指捏合显示桌面，四指张开恢复当前工作区的最小化窗口。
 
@@ -383,7 +621,22 @@ Luna 用 PipeWire 的 `pw-play` 播放 26 个 XP 原版 WAV。事件包括桌面
 
 设置保存在 `~/.config/omarchy/luna-settings.json` 的 `inputSources` 中。记住的输入源只保留在当前运行的输入法组件内。关闭功能、锁屏或离开 XP 时组件退出。使用 Omarchy 自带的 Python GObject 绑定和 Luna 窗口插件，安装和卸载随主题完成。
 
-## Fcitx5 智能 ABC 皮肤
+## 智能 ABC·改
+
+XP 默认使用云风的[智能 ABC·改](https://github.com/cloudwu/abcm)输入中文。进入 XP 时，主题在当前 Fcitx5 分组中启用 Rime，将 `luna_abcm` 放到 Rime 方案列表首位。保留直接键盘输入和其他输入源。已有日文等其他语言的默认引擎时，沿用原来的默认引擎。按 Super+I 或点击任务栏的语言按钮选用 Rime。
+
+| 操作 | 输入示例 |
+| --- | --- |
+| 拼音选词 | 输入 `nihao`，按空格显示候选，再按空格输入「你好」。也可以按数字选词，用 `-` 和 `=` 翻页。 |
+| 笔画筛选 | 在拼音或声母后加 1 至 8 的笔画码，如 `ni32`。只用笔画查字时先输入 `u`，如 `u32`。 |
+| 以词取字 | 输入 `zhongguo` 后按 `[` 取「中」，按 `]` 取「国」，再按空格确认。 |
+| 数字和临时英文 | 输入 `i123` 后按空格得到「一二三」。输入 `vhello world` 后按回车得到「hello world」。 |
+
+在「主题设置 → 触控和输入 → 智能 ABC·改」调整简繁体、默认中英文模式、标点、每页候选数、笔画提示、个人词库、自动补全、编程关键词和切换键。「设置分区」可以用 JSON 编辑完整的 Rime 方案，包括拼写规则、标点表、按键绑定、识别规则、词典和引擎组件。方案标识 `schema_id` 和拼写索引 `prism` 固定为 `luna_abcm`，与已有方案分开。
+
+点「应用」或按 Ctrl+S 保存并部署。点「撤销更改」放弃草稿，点「还原智能 ABC 默认设置」后再应用可恢复出厂设置。部署期间 Omarchy 会重新启动正在运行的 Fcitx5 服务。偏好保存在 `~/.config/omarchy/luna-abcm.json`。取消默认输入法勾选并应用、切离 XP 或卸载时，主题按 `~/.local/state/omarchy/luna-abcm.json` 恢复原分组和方案，保留个人词库及后续手动修改。切回 XP 时按已保存的偏好启用。
+
+### Fcitx5 智能 ABC 皮肤
 
 ![「我的电脑」中输入 jing 时的竖排候选框](../alextjy.luna/fcitx5/preview.png)
 
@@ -391,9 +644,9 @@ Luna 用 PipeWire 的 `pw-play` 播放 26 个 XP 原版 WAV。事件包括桌面
 
 切换时将原始 ClassicUI 配置和实际应用的值保存在 `~/.local/state/omarchy/luna-fcitx5.json`。离开 XP 时逐项恢复，保留使用期间手动修改的设置。
 
-## XP 资源管理器
+## XP 文件管理器
 
-![资源管理器中打开两个标签页，在图片目录筛选 WebP 文件并用幻灯片视图浏览壁纸](../alextjy.luna/files/preview.png)
+![文件管理器中打开两个标签页，在图片目录筛选 WebP 文件并用幻灯片视图浏览壁纸](../alextjy.luna/files/preview.png)
 
 切到 XP 后，「我的电脑」成为打开文件夹的默认程序。可从系统应用列表打开，桌面快捷方式选择器会略过已有的「我的电脑」入口。按 Super+Shift+F 打开主目录，按 Super+Alt+Shift+F 打开当前终端所在的目录。双击桌面上的「我的电脑」，上方显示收藏的路径，下方按物理硬盘显示设备和容量。
 
@@ -407,14 +660,14 @@ Luna 用 PipeWire 的 `pw-play` 播放 26 个 XP 原版 WAV。事件包括桌面
 - 工具栏上的压缩包、LocalSend、Syncthing、DiskTree、Mole 和「加密与隐私」可左右拖动排序，重新打开窗口时沿用上次的顺序。窗口较窄时会收起部分文字，保留图标。
 - 压缩包管理器、LocalSend 和 DiskTree 已内置。打开缺少的外部组件时，选择「是」会在窗口内安装并继续操作，选择「否」返回文件列表。Syncthing、age 和 VeraCrypt 通过 Pacman 安装，按提示输入管理员密码。Mole 使用独立的用户目录。
 - 在「查看」菜单或工具栏切换平铺、图标、列表、详细信息、缩略图和幻灯片。每个文件夹会记住自己的视图，也可以在「工具 → 文件夹选项」中统一设置。
-- 在工具栏点「DiskTree」分析当前目录，也可以右键文件夹、收藏路径或硬盘。多卷硬盘会先让你选择挂载点。内置树图移植了 [DiskTree](https://github.com/tobi/disktree) 的布局算法，随资源管理器一起编译。默认按磁盘块统计，硬链接只计算一次占用，符号链接只计链接本身。可切换表观大小、文件数量和修改时间，或勾选「值得检查」查找缓存、同步历史和项目构建目录。
-- 在树图中双击目录进入，Backspace 返回上层，右键在资源管理器中定位。按 / 筛选名称，按 [ 或 ] 调整层数，Ctrl 加滚轮缩放，中键拖动平移，Ctrl+0 复位。按空格标记，C 检查清单，确认后可移到回收站或永久删除。移到回收站后可在资源管理器中按 Ctrl+Z 撤销。
+- 在工具栏点「DiskTree」分析当前目录，也可以右键文件夹、收藏路径或硬盘。多卷硬盘会先让你选择挂载点。内置树图移植了 [DiskTree](https://github.com/tobi/disktree) 的布局算法，随文件管理器一起编译。默认按磁盘块统计，硬链接只计算一次占用，符号链接只计链接本身。可切换表观大小、文件数量和修改时间，或勾选「值得检查」查找缓存、同步历史和项目构建目录。
+- 在树图中双击目录进入，Backspace 返回上层，右键在文件管理器中定位。按 / 筛选名称，按 [ 或 ] 调整层数，Ctrl 加滚轮缩放，中键拖动平移，Ctrl+0 复位。按空格标记，C 检查清单，确认后可移到回收站或永久删除。移到回收站后可在文件管理器中按 Ctrl+Z 撤销。
 - 工具栏和右键菜单中的「Mole」调用 [Mole Linux 版](https://github.com/tw93/Mole/tree/linux#readme)，从 `PATH`、`~/.local/bin` 和 `~/.local/state/omarchy/luna-mole` 查找 `mole` 或 `mo`。清理、优化和项目清理的预演结果及操作历史直接显示在窗口内。目录分析、系统监视、应用卸载和其他交互命令在默认终端中运行。只有 `mo analyze` 接收所选目录或挂载点，清理范围由 Mole 自身的配置决定。
 - 双击图片进入图片查看器，按左右方向键翻图。滚轮以指针为中心缩放，放大后按住左键拖动，双击切换适应窗口和 100% 显示。按住 Ctrl 再按加号或减号缩放，Ctrl+0 适应窗口，Ctrl+1 查看原大。Ctrl+R 向右旋转，Ctrl+Shift+R 向左旋转，旋转只对当前预览生效。「图片任务」可启动全屏放映，空格暂停，Esc 退出。
-- 选择一张或多张图片，右键选「压缩图片」，设置 JPEG、WebP 或 PNG、最长边和有损编码质量。副本保存到原目录，文件名加 `-compressed`，重名时自动编号。动图只处理第一帧。
+- 选中文件后右键点「图床上传」「体积压缩」或「格式转换」。也可以从工具栏或「工具」菜单打开[图床上传、体积压缩和格式转换](#图床上传体积压缩和格式转换)，再点「添加文件」。
 - 选中文件按空格快速查看，再按空格或 Esc 关闭。支持图片、音视频播放与拖动进度、PDF 连续翻页和文本。DOCX、XLSX、PPTX、ODT、ODS、ODP 提取正文、单元格或幻灯片文字，复杂排版和嵌入对象需用办公软件查看。
 - 在工具栏点「Syncthing」，或右键文件夹打开同步管理器。启动本机用户服务后，窗口显示该版本 Syncthing 提供的官方控制面板。设备、共享、版本控制、连接、日志和高级配置按官方界面操作。从文件夹进入时可将路径带入添加目录表单。需在本机回环地址启用管理界面。内嵌显示需要编译时具备 Qt WebEngine Widgets，也可在浏览器中打开。
-- 选中文件后点工具栏「LocalSend」或右键「发送到 → LocalSend」，发送窗口会列出所选文件。选择附近的设备，也可手动输入 IP 和端口。XP 启用期间，关闭所有资源管理器窗口后仍可接收。请求弹窗显示发送方、文件清单和大小，点「接收」前可更改保存目录，默认使用下载目录。同名文件自动编号。接收使用 HTTPS，局域网发现和传输默认使用 UDP 和 TCP 53317。
+- 工具栏「LocalSend」打开[局域网收发面板](#localsend-局域网收发)。选中文件或文件夹再打开，或右键「发送到 → LocalSend」，会直接进入「发送」。
 - 单击地址栏中的任一级文件夹即可跳转，右键可以复制路径、在新标签页或终端中打开。单击空白处或按 Ctrl+L、Alt+D 编辑完整路径，回车跳转，Esc 取消。F4 展开地址列表，Alt+左/右方向键后退或前进，Backspace 向上一级。点击「文件夹」展开目录树。按 Ctrl+H 显示隐藏项目。
 - 选中文件后可以剪切、复制、粘贴，或拖到文件夹、收藏路径和其他目录标签上。按住 Ctrl 拖放可复制，Shift 可移动，Ctrl+Shift 可创建快捷方式。Ctrl+Shift+C 复制选中项的完整路径，每项一行，未选中时复制当前目录。F2 重命名时默认保留文件扩展名，Alt+Enter 打开属性，Ctrl+Z 撤销可恢复的操作。
 - 耗时的文件操作会弹出进度窗口，普通文件复制时显示已写入的大小，批量操作按项目计数。按 Esc 取消，已完成的可撤销项目仍可用 Ctrl+Z 恢复。复制替换同名文件时，原文件会保留到新副本写完。
@@ -459,9 +712,42 @@ XP 激活时，使用 XDG Desktop Portal 文件选择接口的应用可以在 Lu
 - **挂载与卸载**。控制面板可指定槽位、勾选只读、查看可用空间和卷属性。在「挂载选项」中可指定空文件夹作为挂载点、使用备用卷头或调整内核驱动选项。挂载时在 VeraCrypt 中设置 PIM、密钥文件和隐藏卷保护。用完后关闭正在使用卷内文件的程序，选中卷点「卸载」，也可确认后全部卸载。
 - **维护加密卷**。「加密卷」和「工具」菜单支持自动挂载设备、挂载收藏卷、更改密码、PIM 和密钥文件、备份或恢复卷头、生成密钥文件、管理安全令牌及运行自检。点「打开 VeraCrypt…」进入官方窗口，使用隐藏卷和设备加密向导、管理收藏卷、运行基准测试或更改偏好设置。返回控制面板后按 F5 刷新。
 
+### 图床上传、体积压缩和格式转换
+
+「图床上传」支持一次添加多个文件。先打开「图床设置」，选择连接方式。
+
+- **本机上传服务**使用已启动的图床服务，默认端口为 36677。访问密钥仅在当前窗口有效。留空图床标识和配置名称时使用服务默认值。
+- **按需启动引擎**适合没有运行本机服务时使用。点击「配置图床」，按提示安装引擎，选择服务商并保存账号配置。引擎使用自己的用户配置。每批文件共用一个进程，结束后退出。
+
+在「上传前处理」中勾选需要的操作。混选多种文件时，可以点列表中的文件，分别设置各类文件的参数。上传前可在「状态」列核对每个文件的处理方式。
+
+| 勾选项 | 上传内容 |
+| --- | --- |
+| 都不选（默认） | 直接上传原文件。 |
+| 体积压缩 | 支持的图片、音视频和 PDF 默认保留各自格式，也可逐个压成 ZIP 或 7z。其他文件可选 ZIP 或 7z。 |
+| 格式转换 | 转到指定的目标格式。已是目标格式的文件直接上传。 |
+| 体积压缩和格式转换 | 按目标格式支持的质量和尺寸设置，一次生成上传副本。已是目标格式的文件仍执行压缩。 |
+
+点「上传」后逐项处理，图床决定可接收的类型与大小。转换格式可能增大文件，音视频可选「体积优先」。处理失败或格式不支持的文件会留在列表里。完成、失败或取消后自动清理临时副本。PDF 分页输出请先用「格式转换」保存到本地，再选择要上传的页面。
+
+成功的网页链接按列表顺序自动复制，每行一个。选中结果行可查看完整链接或错误。部分失败时可以调整参数，再点「上传剩余文件」，跳过已取得链接的项目。取消会停止后续处理，已经送达的文件由图床管理。
+
+「格式转换」支持批量处理。混选图片、视频、PDF 等文件时，点列表中的文件或切换类型下拉框，分别设置「目标格式」。在「状态」列核对转换方向，点「开始转换」。已是目标格式和无法转换的文件会跳过。转换默认保留原始尺寸，文件沿用原名，例如 `旅行.png` 转为 `旅行.webp`。
+
+「体积压缩」也可以按类型设置格式和质量。点「开始压缩」后，副本名称加 `-compressed`。两种工具都把副本保存在原目录，重名自动编号，取消时保留已完成的副本。
+
+| 文件类型 | 可用操作 |
+| --- | --- |
+| 图片 | 输出 JPEG、WebP、PNG、AVIF、HEIC、TIFF、BMP、GIF 或 PDF。可限制最长边，动图只取第一帧，JPEG 使用白色背景。常用格式直接使用 Qt，其他格式按需调用 ImageMagick，HEIC 和 AVIF 可按提示补齐 libheif。 |
+| 视频、音频 | FFmpeg 输出 MP4、WebM、MKV 或 MOV，保留第一条画面和音轨。「格式转换」输出 MP4、MKV、MOV 时，选「质量优先」和「原始尺寸」可优先直接封装，编码不兼容时自动转码。可提取 MP3、M4A 或 WAV，音频还可转为 Opus、Ogg 或 FLAC。 |
+| PDF | Ghostscript 压缩 PDF，导出 TXT、DOCX，或在本地生成按页编号的 PNG、JPEG 图片文件夹。提取文字依赖文档中的文字层。 |
+| 文档、表格、演示文稿 | LibreOffice 按类型导出 PDF、DOCX、ODT、RTF、TXT、XLSX、ODS、CSV、PPTX 或 ODP。CSV 仅导出当前工作表。 |
+| 任意文件 | 用「体积压缩」逐个生成 ZIP 或 7z。要把多个文件放到同一压缩包，请用「添加到压缩包」。 |
+
 ### 压缩包管理器
 
-- 在桌面或资源管理器选中文件和文件夹，右键选择「添加到压缩包…」设置名称、保存位置、格式和压缩等级，或直接创建同名 ZIP、7z。工具栏「压缩包」在选中项目时打开创建窗口，未选择时打开已有压缩包。
+- 在桌面或资源管理器选中文件和文件夹，右键选择「添加到压缩包…」设置名称、保存位置、格式和压缩等级，或直接创建同名 ZIP、7z。工具栏「解压缩」在选中项目时打开创建窗口，未选择时打开已有压缩包。
+- 在桌面或文件管理器选中文件和文件夹，右键选择「添加到压缩包…」设置名称、保存位置、格式和压缩等级，或直接创建同名 ZIP、7z。工具栏「压缩包」在选中项目时打开创建窗口，未选择时打开已有压缩包。
 - 可创建 ZIP、7z、TAR、TAR.GZ、TAR.BZ2、TAR.XZ、TAR.ZST 和 TAR.LZ4。压缩等级从「快速」到「最高」，ZIP 和 7z 还可选「仅存储」。TAR 仅打包。勾选「压缩完成后测试」会在保存前读取并校验压缩包。
 - ZIP 和 7z 支持 AES-256。在「密码」或「密码和分卷」页输入并确认密码即可加密文件内容，至少需包含一个非空文件。7z 可勾选「加密文件名」和「创建固实压缩包」。设置分卷大小后，直接写入 `.7z.001`、`.7z.002` 等文件。将所有分卷放在同一目录，从第一卷打开或解压。
 - 双击压缩包浏览目录，按 Ctrl+F 查找，按 F5 刷新。在搜索框按回车定位到首个匹配项，按 Esc 清除搜索并恢复原来展开的目录。在文件列表按回车可展开或折叠文件夹、预览选中的文件。「测试」会读取压缩包并检查数据。
@@ -469,11 +755,24 @@ XP 激活时，使用 XDG Desktop Portal 文件选择接口的应用可以在 Lu
 - 编辑 ZIP 和 7z 时会尽量复用原压缩数据。修改固实压缩包时，部分数据块可能需要重压。编辑 TAR 系列或向使用中文等非 ASCII 密码的 ZIP 添加文件时，引擎会边读边写。保存前会校验新包，成功后原包移入回收站。
 - 进度窗口显示正在处理的文件、速度和当前阶段的预计剩余时间，可暂停、继续或取消。压缩时如果检测到源文件发生变化，会停止保存并提示文件名。
 - 也能浏览和解压 RAR、RAR5（含加密包）、ZIPX、CAB、CPIO、LHA、AR、TAR.LZ、TAR.LZMA，以及单文件 GZ、BZ2、XZ、ZST、LZ4、LZ 和 LZMA。
-- 右键一个或多个压缩包，可选「解压文件…」指定目录、「解压到此处」或分别解压到同名文件夹。在管理器中按 Ctrl 多选文件和子目录可只解压所选内容。遇到同名项目时默认保留两者并编号，也可跳过或替换同名普通文件。资源管理器内可按 Ctrl+Z 撤销创建、修改或解压。
+- 右键一个或多个压缩包，可选「解压文件…」指定目录、「解压到此处」或分别解压到同名文件夹。在管理器中按 Ctrl 多选文件和子目录可只解压所选内容。遇到同名项目时默认保留两者并编号，也可跳过或替换同名普通文件。文件管理器内可按 Ctrl+Z 撤销创建、修改或解压。
 
 XP 启用时，「我的电脑」会注册 Cryptomator 保险库、VeraCrypt、TrueCrypt 卷和 ZIP、7z、RAR、TAR 系列等压缩格式的系统文件关联。切出 XP 或卸载时，主题钩子撤销文件夹、保险库、加密卷和压缩包关联，保留期间手动更改的默认程序，停止 LocalSend 后台接收，恢复原有快捷键，并撤销 Luna 注册的 `org.freedesktop.FileManager1` 服务。已有用户级同名服务优先。资源管理器保存在 `~/.local/state/omarchy/luna-files/`，切换主题无需重新编译。
 
-资源管理器使用 Linux 的真实挂载路径、符号链接和回收站。Windows 专用的外壳扩展、注册表和控制面板由原系统提供。Omarchy 4.6.1 的 `omarchy launch files` 命令直接指定 Folio，使用该命令的入口仍会启动 Folio。
+文件管理器使用 Linux 的真实挂载路径、符号链接和回收站。Windows 专用的外壳扩展、注册表和控制面板由原系统提供。Omarchy 4.6.1 的 `omarchy launch files` 命令直接指定 Folio，使用该命令的入口仍会启动 Folio。
+
+### LocalSend 局域网收发
+
+- **后台接收**。登录 XP 或切回 XP 时，LocalSend 自动在后台启动。关闭资源管理器和面板后，收到文件请求仍会弹出独立窗口。在「接收」页点「停止」会记住暂停状态，点「启动」恢复接收。
+- **让其他设备收藏本机**。在对方的 LocalSend「发送」页选这台电脑并添加收藏，也可用本机「接收」页显示的 IP 和端口手动添加。升级前收藏过旧的临时身份时，删除旧条目再添加一次。之后重启或改名会沿用同一指纹。
+- **发送**。添加或拖入文件和文件夹，输入文本，或粘贴剪贴板中的文件、图片和文字。双击待发文本可编辑。文件夹保留相对路径，跳过内部符号链接，每批最多 4096 个文件。选择附近设备，或点「输入 IP」填写 IPv4、IP:端口或同网段的 `#编号`。勾选「多设备」可依次发送给多个目标。对方要求 PIN 时按提示输入。
+- **收藏**。选中 HTTPS 设备后点「收藏设备」。核对证书后，带星号的设备会排在前面，离线时仍会显示。「编辑」可设置本机备注或改地址，换地址时会再次核对指纹。对方重置身份后需重新收藏。
+- **接收请求**。默认每次询问。弹窗中可勾选、重命名、临时更换保存目录或拒绝。默认保存到下载目录，同名文件自动编号。单条短文本可直接复制。「历史」能打开文件、定位目录、查看消息、复制路径或移除记录。清空历史会保留接收的文件。
+- **自动接收收藏设备的文件**。先在本机「发送」页收藏对方，再到「设置 → 快速保存」选择「仅已验证的收藏设备」，点「应用」。对方通过 HTTPS 证书验证后，弹窗直接显示进度并自动保存，可以随时取消。其他设备和文本预览仍需确认。目录不可写或空间不足时，可在弹窗里改选位置。勾选「接收完成后自动关闭」后，窗口会短暂显示结果再关闭。
+- **浏览器收发**。从「接收」点「通过链接接收」，或在「发送」选好内容后点「通过链接分享」。选择局域网地址，复制链接或扫码（二维码使用本机 `qrencode`）。浏览器可能要求确认自签名证书。分享时可设下载 PIN，上传遵循接收 PIN。默认逐次确认，关闭分享窗口后链接失效。
+- **设置**。调整保存目录、接收 PIN、快速保存、历史、自动关闭、浏览器授权、SHA-256 校验、设备名称和型号、端口、网卡、发现超时、加密和多播组后点「应用」。设置了接收 PIN 时，收藏设备也要先输入 PIN。局域网默认用 UDP 53317 和 `224.0.0.167` 发现设备，以 HTTPS 在 TCP 53317 传输。修改端口或多播组后，其他设备也要使用相同设置才能自动发现。
+
+设备身份、偏好、收藏和最近 500 条接收记录保存在 `$XDG_CONFIG_HOME/alextjy.luna/localsend/`（默认 `~/.config/alextjy.luna/localsend/`）。`identity.pem` 含本机私钥。使用「恢复默认设置」后点「应用」可重置收发偏好。若需要彻底重置本机身份，先切离 XP，再移走该目录，切回后重新收藏设备。
 
 ## XP 开机画面
 
@@ -492,6 +791,22 @@ XP 启用时，「我的电脑」会注册 Cryptomator 保险库、VeraCrypt、T
 欢迎屏幕顶部显示本地时间和日期。密码框、指纹识别和验证服务沿用 Omarchy 的实现。可直接输入密码，按回车或单击绿色箭头解锁。Esc 和 Ctrl+U 可清空输入。蓝色问号显示输入提示，左下角的「关闭计算机」会提示先解锁再关机。
 
 升级时，若使用中的锁屏组件、任务栏界面代码或预览库有变化，安装器会自动重启一次 Omarchy Shell，再检查锁屏服务和任务栏响应。在已解锁的桌面可用 `omarchy-shell lock preview` 预览，单击任意位置退出。
+
+### Android 随行锁
+
+电脑需要 BlueZ、开启的蓝牙适配器和 BLE 外设广播能力，手机需要 Android 12 或更高版本。电脑端由 `./luna install` 随欢迎屏幕安装。手机端独立安装。
+
+1. 在仓库根目录运行 `bash android/build.sh`。需要 JDK 17 或更高版本、Android SDK Platform 35、Build Tools 35.0.0 和 `zip`。设置 `ANDROID_HOME` 指向 SDK 目录，按需设置 `JAVA_HOME`。把 `android/build/luna-nearby.apk` 复制到手机安装。保留本机的 `android/build/debug.p12`，以后用同一签名覆盖升级。
+2. 在系统蓝牙设置里配对电脑与手机，核对系统配对码。在电脑上打开「Omarchy XP 主题设置 → Android 随行锁」，点「绑定手机」。两分钟内打开手机上的「Luna 随行锁」，允许访问附近的设备，选择这台电脑并点「启动连接」。手机会通过前台服务维持连接，可从通知或应用中停止。
+3. 两端显示相同的四组公钥指纹后，在电脑点「指纹一致，确认绑定」。笔记本新绑定时默认选择「合盖锁屏，开盖时手机在附近就自动解锁」，其他电脑默认关闭。已有绑定可在本页切换模式。若一直等待读数，请检查两端蓝牙、选中的电脑和系统配对提示。连接需要支持加密认证的 BLE 链路和至少 167 字节的 ATT MTU。
+4. 坐在常用位置，按平时的方式携带手机。等读数稳定后点「用当前位置校准」。按「−3 dB」可放宽识别范围，按「+3 dB」要求手机信号更强。
+5. 在合盖模式下，合盖立即请求锁屏，手机离线时也会锁屏。开盖或随开盖从睡眠恢复后，电脑在 30 秒内重新验证绑定手机。连续三次信号达标且持续至少三秒就自动解锁，手机可以熄屏，无需移动鼠标。超时、手动锁屏、单独睡眠或开始输入密码后，使用原来的密码或指纹。开机登录和磁盘解锁沿用系统流程。
+
+手机约每两秒测量一次蓝牙信号。如果选择离开时锁屏，连续三次达到返回阈值且持续至少三秒后，电脑开始检测离开。信号中位数降到离开阈值并持续八秒，或二十秒没收到有效读数，电脑空闲满五秒后锁屏。停止手机连接也会触发失联计时。回来后同样要连续收到强信号，选择移动指针或按键解锁时，操作后五秒内还要收到新的有效读数。
+
+电脑只保存手机公钥的 SHA-256 指纹、模式和阈值。私钥由 Android Keystore 保管。RSSI 会受人体、桌板、显示器和天线朝向影响。手机留在桌旁或信号被中继时，别人也可能打开会话。在共用环境可选择仅锁屏。
+
+切出 XP 时检测暂停，切回时按已保存的偏好恢复。卸载 XP 会移除电脑端服务，主题偏好会保留。要撤销手机授权，先点「解除绑定」，再停止手机连接。系统蓝牙配对和手机应用分别在各自的系统设置中管理。更换手机或重装手机应用后须重新绑定。
 
 ## 鼠标指针
 
@@ -545,7 +860,7 @@ Luna 在桌面图层中用 Qt Quick 实时渲染当前场景，按场景以每�
 
 ## 开发与验证
 
-在仓库根目录运行 `./tools/check`。除上述编译依赖外，需要 Bubblewrap、Qt 6 测试工具和本机 Omarchy。脚本在仓库内建立隔离环境，检查安装与恢复逻辑、Shell 插件、窗口管理和资源管理器。模块入口、状态流转及并行开发边界见 [架构说明](../ARCHITECTURE.md) 和 [开发约定](../AGENTS.md)。
+在仓库根目录运行 `./tools/check`。除上述编译依赖外，需要 Bubblewrap、Qt 6 测试工具和本机 Omarchy。脚本在仓库内建立隔离环境，检查安装与恢复逻辑、Shell 插件、窗口管理和文件管理器。模块入口、状态流转及并行开发边界见 [架构说明](../ARCHITECTURE.md) 和 [开发约定](../AGENTS.md)。
 
 ## 许可与再分发
 
@@ -563,11 +878,11 @@ MITNC 排除 Anthropic 及第 2 条定义的相关方，因此属于源码可用
 - 桌面右键菜单参照 [Windows XP 教程第 19 页](https://computercca.com/wp-content/uploads/2025/02/windows.pdf#page=19) 和 [排列图标子菜单截图](https://www.freeemailtutorials.com/microsoftWindows/i/imgD.jpg)。
 - 任务栏窗口菜单的图标、排列和键盘操作参照 [X vs. XP 第 89 页](https://danpouliot.com/wp-content/uploads/2018/11/XvsXP.pdf#page=89)。
 - 任务栏资源监控的布局与交互参考 [TrafficMonitor](https://trafficmonitor.org/) 的[任务栏窗口设置](https://github.com/zhongyang219/TrafficMonitor/wiki/选项设置)。
-- 资源查看器的总览、硬件详情和进程检查界面参考 [Pulse](https://pulse.egoist.dev/)。
+- 资源管理器的总览、硬件详情和进程检查界面参考 [Pulse](https://pulse.egoist.dev/)。
 - 默认鼠标指针和四向滚动指针由 TaglesMalsto 从 Windows XP 的 `user32.dll` 提取，本项目将其转换为 Xcursor 格式。[Original Classic Win2000/XP Cursors](https://www.rw-designer.com/cursor-set/classic-1)
 - 「罗技设备」的指针图标取自主题自带的 XP 指针，鼠标和键盘图标取自 [WinXpIcons](https://github.com/holylance98/WinXpIcons/tree/271a1dd1363d6f8338b1320509854ea8c42430a9)。
 - 压缩包管理器静态链接 7-Zip 26.06 的部分代码（GNU LGPL 2.1 或后续版本，部分文件采用 BSD 等许可）。RAR 解码器另受 unRAR 条款约束，禁止用它开发兼容 RAR 的压缩程序。随附的源码包包含 7-Zip 的 `DOC/License.txt`、`DOC/copying.txt`、libarchive 3.8.11、zlib、bzip2、XZ、LZ4 和 Zstandard 的库源码及各自许可。可用仓库中的 CMake 构建文件重新编译和链接。[7-Zip](https://www.7-zip.org/) · [源码包](../alextjy.luna/files/vendor/sources.tar.xz) · [上游版本和校验值](../alextjy.luna/files/vendor/bundle.py)
-- Windows XP 的 Shell32 图标、文件操作动画和资源管理器工具栏位图取自 [Windows UI Assets](https://github.com/bartekl1/windows-ui-assets/tree/21970f48b8f66b4d44742cb30388c1454512d681)。
+- Windows XP 的 Shell32 图标、文件操作动画和文件管理器工具栏位图取自 [Windows UI Assets](https://github.com/bartekl1/windows-ui-assets/tree/21970f48b8f66b4d44742cb30388c1454512d681)。
 - 「宽带连接」图标和拨号横幅根据 `Remote Access Service` 和 `Computer to Computer connection` 两张图标改绘，布局参考 XP 拨号窗口。[WinXpIcons](https://github.com/holylance98/WinXpIcons/tree/271a1dd1363d6f8338b1320509854ea8c42430a9) · [中国海洋大学拨号教程（第 7 页）](https://nic.ouc.edu.cn/_upload/article/files/03/6d/55104a4c44fc96aec2c8ec632e33/3168efe5-a1d5-47be-b001-ebd63783fd71.pdf#page=7)
 - 系统音效取自 [BrycesPix 的 Windows XP 音效存档](https://lelegofrog.github.io/winwavxp.html)，按桌面事件命名，保留原始 WAV 数据。
 - Luna 标准蓝的颜色、字号和控件位图取自 [luna.msstyles](https://github.com/jewalky/lunatic/blob/2602b6c2e51e284a53a27ff21420ed5bc56012e5/luna.msstyles)。

@@ -7,6 +7,7 @@ import re
 import subprocess
 import tempfile
 import unittest
+from xml.etree import ElementTree
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -81,6 +82,27 @@ class TranslationTests(unittest.TestCase):
         for key in ("notes", "tasks", "clipboard", "files", "trash", "pin", "addTask", "conflict",
                     "newList", "newNote", "listTitle", "noteTitle", "error", "retry", "dropFiles", "dropClip"):
             self.assertIn("shelf." + key, labels)
+        for name in ("SettingsNavigation.qml", "ThemeSettings.qml", "OpenLogiDesktop.qml"):
+            for key in re.findall(r'"(logi(?:Feature)?\.\w+)"', (PLUGIN / name).read_text()):
+                self.assertIn(key, labels, name)
+        # The desktop view and OpenLogi helper return codes for the QML page to translate.
+        for message in re.findall(r'\bfail\((.*)\);', (PLUGIN / "capture/logitech.cpp").read_text()):
+            for key in re.findall(r'"(\w+)"', message):
+                self.assertIn("logi." + key, labels)
+        for key in re.findall(r'raise DeviceError\("(\w+)"\)', (PLUGIN / "openlogi.py").read_text()):
+            self.assertIn("logi." + key, labels)
+        builtins = json.loads((PLUGIN / "widgets/catalog.json").read_text())
+        widget_keys = {entry["template"] for entry in builtins}
+        widget_keys.update("source." + key for key in ("system", "media", "battery", "network", "gpu", "updates"))
+        widget_keys.update(("localData", "useLocal", "useNetwork", "allowFeeds"))
+        widget_keys.update(("sunny", "cloudy", "fog", "rain", "storm", "snow", "newYear", "christmas",
+                            "spring", "lantern", "dragon", "moon", "lunarDate", "leapDate", "missing",
+                            "ready", "outdated", "external", "installSkill", "updateSkill", "removeSkill",
+                            "classic", "glass", "minimal", "top-right", "top-left", "bottom-left", "bottom-right",
+                            "center", "play", "pause", "start", "error", "loading", "offline", "weatherError"))
+        for path in [PLUGIN / "WidgetSettings.qml", *(PLUGIN / "widgets").glob("*.qml")]:
+            widget_keys.update(re.findall(r'\b(?:api|panel)\.t\("([^"]+)"\)', path.read_text()))
+        self.assertFalse({"widget." + key for key in widget_keys} - labels.keys())
         key_codes = (PLUGIN / "TouchOptions.js").read_text().split("var codes = {")[1].split("}")[0]
         for name in re.findall(r"\b([A-Za-z]{2,}): \d+", key_codes):
             self.assertIn("key." + name, labels)
@@ -88,6 +110,33 @@ class TranslationTests(unittest.TestCase):
             self.assertIn("avatar." + photo.stem, labels)
         for image in (ROOT / "backgrounds").glob("*.webp"):
             self.assertIn("wallpaper." + image.name, labels)
+        for key in ("off", "lid", "lock", "touch", "auto", "armed", "arming", "pair", "trust"):
+            self.assertIn("nearby." + key, labels)
+
+    def test_android_labels(self):
+        def keys(locale):
+            file = ROOT / "android/res" / locale / "strings.xml"
+            strings = ElementTree.parse(file).findall("string")
+            for string in strings:
+                self.assertTrue((string.text or "").strip(), (file, string.get("name")))
+            return sorted(string.attrib["name"] for string in strings)
+
+        english = keys("values")
+        self.assertTrue(english)
+        for locale in ("values-zh-rCN", "values-zh-rTW"):
+            self.assertEqual(keys(locale), english)
+
+    def test_abcm_sections_and_controls(self):
+        labels = catalog(PLUGIN / "i18n", "en")
+        schema = (PLUGIN / "abcm/luna_abcm.schema.yaml").read_text()
+        page = (PLUGIN / "AbcmSettings.qml").read_text()
+        keys = re.findall(r"^(\w+):", schema, re.M)
+        keys.extend(re.findall(r'(?:panel\.t\(|\bkey: )"(\w+)"', page))
+        keys.extend(("inline_ascii", "commit_text", "commit_code", "clear", "noop", "set_ascii_mode",
+                     "unset_ascii_mode", "applying", "loading"))
+        for key in keys:
+            self.assertIn("abcm." + key, labels)
+        self.assertIn("abcmTab", labels)
 
     def test_native_tools(self):
         folder = PLUGIN / "files"
@@ -106,7 +155,12 @@ class TranslationTests(unittest.TestCase):
     def test_helper_messages(self):
         labels = catalog(PLUGIN / "i18n/cli", "zh-CN")
         self.assertIn(ast.get_docstring(ast.parse((ROOT / "luna").read_text())), labels)
-        paths = [ROOT / "luna", *(ROOT / "luna_installer").glob("*.py"), *PLUGIN.glob("*.py"),
+        from luna_installer.control.common import MESSAGES
+        from luna_installer.control.server import TOOLS
+
+        for key in [*MESSAGES.values(), *(description for _, description in TOOLS.values())]:
+            self.assertIn(key, labels)
+        paths = [ROOT / "luna", *(ROOT / "luna_installer").rglob("*.py"), *PLUGIN.glob("*.py"),
                  PLUGIN / "desktop-files", PLUGIN / "files/integration.py"]
         for path in paths:
             for call in ast.walk(ast.parse(path.read_text())):
@@ -159,14 +213,15 @@ class TranslationTests(unittest.TestCase):
             self.assertIn("Install or update", run(ROOT / "luna", "--help"))
             setting.write_text("zh-CN\n")
             self.assertIn("安装或更新", run(ROOT / "luna", "--help"))
-            self.assertIn("缺少必需参数：{install,uninstall,doctor,update,rollback,component}", run(ROOT / "luna", code=2))
-            self.assertIn("缺少必需参数：{clamav,syncthing,veracrypt,age,age-keygen,age-inspect,mole,cryptomator-cli,cryptomator}",
+            self.assertIn("缺少必需参数：{install,uninstall,cua,computer-use,doctor,update,rollback,component,widget,mcp,", run(ROOT / "luna", code=2))
+            self.assertIn("缺少必需参数：{clamav,syncthing,veracrypt,age,age-keygen,age-inspect,ffmpeg,ghostscript,imagemagick,libheif,libreoffice,mole,image-host,cryptomator-cli,cryptomator}",
                           run(ROOT / "luna", "component", code=2))
             self.assertIn("需要一个参数", run(ROOT / "luna", "install", "--adopt-legacy", code=2))
             override = Path(tmp) / "override"
             env["OMARCHY_LANGUAGE_FILE"] = str(override)
             override.write_text("zh-TW\n")
             self.assertIn("解除安裝", run(ROOT / "luna", "--help"))
+            self.assertIn("執行檔", run(ROOT / "luna", "cua", "--help"))
             self.assertIn("外掛程式", run("python3", "-B", PLUGIN / "luna_i18n.py", "Plugins"))
             self.assertIn("資料夾 {0}", run("python3", "-B", PLUGIN / "luna_i18n.py",
                                       "Kept user change at {0}", "資料夾 {0}"))

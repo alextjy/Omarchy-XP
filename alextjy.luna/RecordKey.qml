@@ -4,15 +4,16 @@ import "TouchOptions.js" as Touch
 LunaButton {
     required property var strings
     property bool recording: false
+    readonly property bool canRecord: activeFocus && enabled && visible
     acceptsReturn: !recording
     signal captured(string mods, string key)
     text: strings.t(recording ? "pressKey" : "recordKey")
     primary: recording
     onClicked: {
         forceActiveFocus()
-        recording = !recording
+        recording = canRecord && !recording
     }
-    onActiveFocusChanged: if (!activeFocus) recording = false
+    onCanRecordChanged: if (!canRecord) recording = false
     Keys.onPressed: event => {
         if (!recording) return
         event.accepted = true
@@ -28,7 +29,7 @@ LunaButton {
         if (event.modifiers & Qt.AltModifier) mods.push("Alt")
         if (event.modifiers & Qt.ShiftModifier) mods.push("Shift")
         if (event.modifiers & Qt.MetaModifier) mods.push("Super")
-        captured(mods.join("+"), key)
         recording = false
+        captured(mods.join("+"), key)
     }
 }

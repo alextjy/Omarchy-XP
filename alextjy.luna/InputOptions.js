@@ -70,6 +70,9 @@ function rules(saved, shortcut) {
     for (const value of saved.slice(0, maxRules)) {
         if (!value || typeof value !== "object") continue
         const row = Object.assign(create(shortcut), value)
+        // The editor suggests Ctrl+Alt+Space. Never fill in a missing physical
+        // trigger when loading a saved binding, as it could shadow a later one.
+        if (shortcut && (value.mods === undefined || (row.kind === "chord" && value.key === undefined))) continue
         if (!shortcut && typeof row.match === "string") row.match = pattern(row.kind, row.match)
         if (valid(row, shortcut) && !result.some(other => conflicts(row, other))) result.push(row)
     }
@@ -92,16 +95,33 @@ function normalize(saved) {
     }
 }
 
-// Only physical key codes and indices cross the compositor IPC boundary for
-// shortcuts. An unavailable engine should never consume a user's shortcut.
-function luaTable(options, sources) {
+function activeShortcuts(options, sources) {
+    if (!options.enabled) return []
+    return options.shortcuts.filter(rule => rule.enabled
+        && (actions.includes(rule.source) || sources.some(source => source.value === rule.source)))
+}
+
+// Frames echo a uint32 index. Share the counter across bars in this QML
+// engine, reserving 0..127 for events from pre-upgrade tables.
+var shortcutRevision = Date.now()
+function nextShortcutBase() {
+    const ranges = 0x100000000 / maxRules - 1
+    shortcutRevision = shortcutRevision % ranges + 1
+    return shortcutRevision * maxRules
+}
+
+function shortcutAction(shortcuts, base, event) {
+    const match = /^luna-input,key,([1-9]\d{0,9})$/.exec(event)
+    if (!match) return ""
+    return shortcuts[Number(match[1]) - base]?.source ?? ""
+}
+
+function luaTable(options, shortcuts, base) {
     if (!options.enabled) return "{}"
-    const bindings = []
-    options.shortcuts.forEach((rule, index) => {
-        if (!rule.enabled || (!actions.includes(rule.source) && !sources.some(s => s.value === rule.source))) return
+    const bindings = shortcuts.map((rule, index) => {
         const key = rule.kind === "chord" ? Touch.codes[rule.key] : 0
-        bindings.push("{index=" + index + ",key=" + key + ",mods=" + Touch.mask(rule.mods)
-                      + ",twice=" + (rule.kind === "double") + "}")
+        return "{index=" + (base + index) + ",key=" + key + ",mods=" + Touch.mask(rule.mods)
+            + ",twice=" + (rule.kind === "double") + "}"
     })
     const apps = options.rules.filter(rule => rule.enabled && rule.kind === "app"
         && (rule.punctuation || rule.top !== "system")).map(rule => {

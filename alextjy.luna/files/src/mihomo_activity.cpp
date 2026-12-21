@@ -97,14 +97,14 @@ QWidget *MihomoWindow::activityPage() {
     });
     connect(read, &QPushButton::clicked, this, &MihomoWindow::readActivity);
     connect(recordSearch, &QLineEdit::textChanged, this, &MihomoWindow::filterActivity);
-    connect(records, &QTreeWidget::currentItemChanged, this, &MihomoWindow::activityControls);
+    connect(records, &QTreeWidget::itemSelectionChanged, this, &MihomoWindow::activityControls);
     connect(recordAction, &QPushButton::clicked, this, [this] { runActivity(false); });
     connect(otherAction, &QPushButton::clicked, this, [this] { runActivity(true); });
     return page;
 }
 
 void MihomoWindow::readActivity() {
-    if (!connected || busy)
+    if (!ready())
         return;
     records->clear();
     const auto type = report->currentIndex();
@@ -157,11 +157,11 @@ void MihomoWindow::filterActivity() {
 
 void MihomoWindow::activityControls() {
     const auto type = report->currentIndex();
-    auto *item = records->currentItem();
-    const bool selected = connected && !busy && item && !item->isHidden() && !item->data(0, Qt::UserRole).toString().isEmpty();
+    const auto *item = records->selectedItems().value(0);
+    const bool selected = ready() && item && !item->isHidden() && !item->data(0, Qt::UserRole).toString().isEmpty();
     otherAction->setVisible(type == Connections || type == ProxyProviders);
     otherAction->setText(type == Connections ? tr("Close all connections…") : tr("Health check"));
-    otherAction->setEnabled(type == Connections ? records->topLevelItemCount() > 0 && !busy && connected : selected);
+    otherAction->setEnabled(type == Connections ? ready() && records->topLevelItemCount() > 0 : selected);
     const auto disabled = item ? item->data(0, Qt::UserRole + 1) : QVariant();
     recordAction->setEnabled(selected && (type != Rules || disabled.isValid()));
     if (type == Rules)
@@ -172,7 +172,7 @@ void MihomoWindow::activityControls() {
 
 void MihomoWindow::runActivity(bool secondary) {
     const auto type = report->currentIndex();
-    auto *item = records->currentItem();
+    const auto *item = records->selectedItems().value(0);
     const auto path = report->currentData().toByteArray();
     const auto id = item ? item->data(0, Qt::UserRole).toString() : QString();
     const auto target = path + "/" + QUrl::toPercentEncoding(id);

@@ -1,17 +1,20 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import Quickshell.Services.UPower
 import qs.Commons
 
 Item {
     id: status
     required property bool active
+    required property bool locked
+    required property bool autoUpdateAppImages
     required property int minutes
     required property string program
     property var report: ({})
     property double lastAttempt: 0
     readonly property var coreSources: ["Omarchy", "Pacman", "AUR", "mise", "Plugins"]
-    readonly property var optionalSources: ["npm", "uv", "Flatpak"]
+    readonly property var optionalSources: ["npm", "uv", "Flatpak", "AppImage"]
     readonly property var names: namesFor(report)
     readonly property var sources: names.filter(name => report[name]?.items?.length > 0)
     readonly property int count: sources.reduce((total, name) => total + report[name].items.length, 0)
@@ -21,10 +24,12 @@ Item {
     }
 
     function validReport(data) {
-        if (!Number.isFinite(data?.checkedAt) || data.checkedAt <= 0 || data.checkedAt > Date.now()) return false
+        if (!Number.isInteger(data?.checkedAt) || data.checkedAt <= 0 || data.checkedAt > Date.now()) return false
         return namesFor(data).every(name => {
-            const items = data[name]?.items
-            return Array.isArray(items) && items.every(row => Array.isArray(row) && row.length === 3)
+            const group = data[name]
+            return typeof group?.error === "string" && Array.isArray(group.items)
+                && group.items.every(row => Array.isArray(row) && row.length === 3
+                    && row.every(field => typeof field === "string"))
         })
     }
 
@@ -50,7 +55,7 @@ Item {
     }
 
     Timer {
-        running: status.active && status.minutes > 0
+        running: status.active && !status.locked && status.minutes > 0
         repeat: true
         interval: {
             const period = status.minutes * 60000
@@ -59,7 +64,9 @@ Item {
         }
         onTriggered: {
             status.lastAttempt = Date.now()
-            Util.execArgv([status.program, "--check-updates"])
+            const args = [status.program, "--check-updates"]
+            if (status.autoUpdateAppImages && !UPower.onBattery) args.push("--auto-update-appimages")
+            Util.execArgv(args)
         }
     }
 }

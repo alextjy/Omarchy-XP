@@ -273,6 +273,20 @@ bool emptyRecycleBin(QWidget *parent) {
     return true;
 }
 
+QList<TrashVolume> trashVolumes() {
+    QList<TrashVolume> volumes;
+    for (const auto &root : trashFolders()) {
+        int count = 0;
+        for (const auto &item : trashItems(root)) {
+            Q_UNUSED(item);
+            ++count;
+        }
+        const QStorageInfo drive(QFileInfo(root).exists() ? root : QDir::homePath());
+        volumes.append({root, drive.rootPath(), count, drive.bytesAvailable()});
+    }
+    return volumes;
+}
+
 void recycleProperties() {
     QDialog dialog;
     dialog.setWindowTitle(QObject::tr("Recycle Bin Properties"));
@@ -280,12 +294,7 @@ void recycleProperties() {
     auto *layout = new QVBoxLayout(&dialog);
     auto *tabs = new QTabWidget;
     layout->addWidget(tabs);
-    for (const auto &root : trashFolders()) {
-        int count = 0;
-        for (const auto &item : trashItems(root)) {
-            Q_UNUSED(item);
-            ++count;
-        }
+    for (const auto &[root, mount, count, free] : trashVolumes()) {
         auto *page = new QWidget;
         auto *form = new QFormLayout(page);
         auto *icon = new QLabel;
@@ -296,9 +305,8 @@ void recycleProperties() {
         path->setWordWrap(true);
         form->addRow(QObject::tr("Location:"), path);
         form->addRow(QObject::tr("Items:"), new QLabel(QLocale().toString(count)));
-        const QStorageInfo drive(QFileInfo(root).exists() ? root : QDir::homePath());
-        form->addRow(QObject::tr("Free space:"), new QLabel(prettySize(drive.bytesAvailable())));
-        tabs->addTab(page, drive.rootPath());
+        form->addRow(QObject::tr("Free space:"), new QLabel(prettySize(free)));
+        tabs->addTab(page, mount);
     }
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok);
     QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);

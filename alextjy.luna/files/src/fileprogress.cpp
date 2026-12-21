@@ -95,13 +95,11 @@ FileProgress::FileProgress(QWidget *parent, const QList<Files::Change> &items, b
     if (activity) {
         pause = new QPushButton(tr("Pause"));
         pause->setCheckable(true);
-        connect(pause, &QPushButton::toggled, this, [this](bool paused) {
-            pause->setText(paused ? tr("Resume") : tr("Pause"));
+        connect(pause, &QPushButton::clicked, this, [this] {
+            job.setSuspended(state() == State::Running);
             sample.invalidate();
-            speed->setText(paused ? tr("Paused") : QString());
-            job.setSuspended(paused);
+            updateControls();
         });
-        connect(&job, &QFutureWatcherBase::finished, pause, &QPushButton::hide);
         row->addWidget(pause);
     }
     row->addWidget(cancel);
@@ -115,8 +113,11 @@ FileProgress::FileProgress(QWidget *parent, const QList<Files::Change> &items, b
     timer->setInterval(100);
     connect(timer, &QTimer::timeout, this, &FileProgress::refresh);
     connect(&job, &QFutureWatcherBase::finished, timer, &QTimer::stop);
+    connect(&job, &QFutureWatcherBase::finished, this, &FileProgress::updateControls);
     QTimer::singleShot(450, this, [this, timer] {
-        if (job.isRunning() && !stopped->load()) {
+        // Synchronous archive dialogs can be paused before this delay expires.
+        const auto current = state();
+        if (current == State::Running || current == State::Paused) {
             refresh();
             show();
             timer->start();
@@ -124,19 +125,45 @@ FileProgress::FileProgress(QWidget *parent, const QList<Files::Change> &items, b
     });
 }
 
+FileProgress::State FileProgress::state() const {
+    if (!job.isRunning())
+        return State::Inactive;
+    if (stopped->load())
+        return State::Cancelling;
+    return job.isSuspending() || job.isSuspended() ? State::Paused : State::Running;
+}
+
+void FileProgress::updateControls() {
+    const auto current = state();
+    const bool paused = current == State::Paused;
+    const bool active = current == State::Running || paused;
+    cancel->setEnabled(active);
+    if (pause) {
+        pause->setEnabled(active);
+        pause->setVisible(active);
+        pause->setChecked(paused);
+        pause->setText(paused ? tr("Resume") : tr("Pause"));
+        speed->setText(paused ? tr("Paused") : QString());
+    }
+    if (current == State::Cancelling) {
+        status->setToolTip({});
+        status->setText(tr("Cancelling…"));
+    }
+}
+
 void FileProgress::reject() {
     if (!job.isRunning())
         return QDialog::reject();
     // Cancelling the future itself would discard undo records for completed items.
-    stopped->store(true);
-    if (pause)
-        pause->hide();
+    if (stopped->exchange(true))
+        return;
     job.resume();
-    cancel->setEnabled(false);
-    status->setText(tr("Cancelling…"));
+    updateControls();
 }
 
 void FileProgress::refresh() {
+    if (state() != State::Running)
+        return;
     // A synchronous archive dialog can appear before the worker sets its range.
     const int total = qMax<int>(job.progressMaximum(), changes.size());
     const int value = job.progressValue();
@@ -172,14 +199,12 @@ void FileProgress::refresh() {
     const int frames = sheet.height() / 60;
     if (frames > 0 && (animate || changed))
         clip->setPixmap(sheet.copy(0, frame % frames * 60, sheet.width(), 60));
-    if (animate && !(pause && pause->isChecked()))
+    if (animate)
         ++frame;
 
     const bool busy = changes.size() == 1 && value == 0;
     bar->setRange(0, busy ? 0 : total);
     bar->setValue(busy ? frame : value);
-    if (stopped->load())
-        return;
     if (item.isArchive() && activity) {
         refreshArchive(value, total, changed);
         return;
@@ -196,7 +221,7 @@ void FileProgress::refresh() {
 
 void FileProgress::refreshArchive(int value, int total, bool changed) {
     QMutexLocker lock(&activity->mutex);
-    if (activity->item != index || pause->isChecked())
+    if (activity->item != index)
         return;
     const auto stage = activity->phase;
     const auto path = activity->member;

@@ -4,9 +4,9 @@ import os
 from pathlib import Path
 import subprocess
 import sys
-import tempfile
 
 from luna_i18n import language, tr
+from luna_state import atomic_write
 
 home = Path.home()
 config = Path(os.getenv("XDG_CONFIG_HOME") or home / ".config") / "fcitx5/conf/classicui.conf"
@@ -34,16 +34,7 @@ def font_settings():
 
 
 def write(path, text):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(dir=path.parent, mode="w", delete=False) as output:
-        try:
-            output.write(text)
-            output.flush()
-            if path.exists():
-                os.fchmod(output.fileno(), path.stat().st_mode & 0o777)
-            os.replace(output.name, path)
-        finally:
-            Path(output.name).unlink(missing_ok=True)
+    atomic_write(path, text, mode=path.stat().st_mode & 0o777 if path.exists() else None)
 
 
 def fields(text):
@@ -96,8 +87,24 @@ def restore(text, saved):
     _, applied = fields(saved["applied"])
     for key, (index, current) in values.items():
         if key in applied and current == applied[key][1] and (key not in old or old[key][1] != current):
-            lines[index] = old_lines[old[key][0]] if key in old else ""
+            line = old_lines[old[key][0]] if key in old else ""
+            # A former last line can now precede settings added by the user.
+            if line and not line.endswith(("\r", "\n")) and index + 1 < len(lines):
+                line += "\r\n" if lines[index].endswith("\r\n") else "\n"
+            lines[index] = line
     return "".join(lines)
+
+
+def config_phase(saved, target):
+    if not saved:
+        return "inactive"
+    if str(target) != saved["path"] or target.resolve() != target:
+        return "redirected"
+    if saved.get("pending_activation"):
+        return "activating"
+    if "pending_fonts" in saved:
+        return "updating_fonts"
+    return "active"
 
 
 def switch(active):
@@ -107,11 +114,12 @@ def switch(active):
     if active and not (config.exists() or (data / "fcitx5").exists()
                        or Path("/usr/share/fcitx5").is_dir()):
         return
-    target = config.resolve()
-    if not active and str(target) != saved["path"]:
-        target = Path(saved["path"])
-    current = target.read_bytes().decode() if target.is_file() and not target.is_symlink() else ""
-    if saved and "pending_fonts" in saved and str(target) == saved["path"]:
+    # Follow a dotfiles link on entry, then restore only its original destination.
+    target = config.resolve() if active else Path(saved["path"])
+    phase = config_phase(saved, target)
+    readable = phase != "redirected" and target.is_file()
+    current = target.read_bytes().decode() if readable else ""
+    if phase == "updating_fonts":
         # A retry or uninstall can follow either side of the atomic file replacement.
         _, values = fields(current)
         installed = {key: value for key, value in saved.pop("pending_fonts").items()
@@ -122,23 +130,28 @@ def switch(active):
         if os.path.lexists(theme) and not (theme.is_symlink() and theme.readlink() == source):
             raise OSError(tr("Existing input theme at {0}", theme))
         fonts = font_settings()
-        if not saved:
+        if phase == "inactive":
             applied = activate(current, settings | fonts)
             saved = dict(original=current, applied=applied, path=str(target), existed=target.exists(),
-                         created=not theme.is_symlink())
+                         created=not theme.is_symlink(), pending_activation=True)
             write(state, json.dumps(saved))
+            phase = "activating"
         theme.parent.mkdir(parents=True, exist_ok=True)
         if not theme.is_symlink():
             theme.symlink_to(source, target_is_directory=True)
-        if str(target) == saved["path"]:
-            if current == saved["original"] and current != saved["applied"]:
+        if phase == "activating":
+            # A new empty file and an absent file have different owners.
+            if target.exists() == saved["existed"] and current == saved["original"] and current != saved["applied"]:
                 current = saved["applied"]
                 write(target, current)
+            del saved["pending_activation"]
+            write(state, json.dumps(saved))
+        if phase != "redirected":
             update_fonts(target, current, saved, fonts)
     else:
-        if target.is_file() and not target.is_symlink():
+        if readable:
             restored = restore(current, saved)
-            if not restored and not saved["existed"]:
+            if current and not restored and not saved["existed"]:
                 target.unlink()
             elif restored != current:
                 write(target, restored)

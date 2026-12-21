@@ -53,10 +53,11 @@ void Language::refresh() {
     if (catalog.open(QIODevice::ReadOnly))
         strings = QJsonDocument::fromJson(catalog.readAll()).object();
     if (controls.load(QLocale(), "qtbase", "_", QLibraryInfo::path(QLibraryInfo::TranslationsPath)))
-        qApp->installTranslator(&controls);
+        QCoreApplication::installTranslator(&controls);
     if (!strings.isEmpty())
-        qApp->installTranslator(this);
-    qApp->setApplicationDisplayName(locationName(computer));
+        QCoreApplication::installTranslator(this);
+    if (qobject_cast<QApplication *>(QCoreApplication::instance()))
+        QApplication::setApplicationDisplayName(locationName(computer));
     if (reloading) {
         applySkinFont();
         emit changed();

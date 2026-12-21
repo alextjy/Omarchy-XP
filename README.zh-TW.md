@@ -147,6 +147,8 @@ curl -fsSL https://raw.githubusercontent.com/alextjy/Omarchy-XP/main/install.sh 
 | --- | --- |
 | ![黑底 Omarchy 標誌和藍色捲動進度條](alextjy.luna/boot/preview.gif) | ![藍色歡迎螢幕上的時間、使用者頭像和密碼框](alextjy.luna/lock/preview.png) |
 
+在「佈景主題設定 → Android 隨行鎖」綁定 Android 12 以上的手機。筆電預設闔蓋鎖定，開蓋時偵測到已綁定的手機在附近就自動解鎖，無需移動滑鼠。也可選擇帶手機離開時鎖定。手動鎖定仍需密碼或指紋。[安裝手機端與校準訊號](docs/guide.md#android-随行锁)
+
 <details>
 <summary>查看 XP 滑鼠指標與終端機配色</summary>
 

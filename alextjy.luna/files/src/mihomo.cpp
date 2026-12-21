@@ -121,7 +121,7 @@ MihomoWindow::MihomoWindow() {
     new QShortcut(QKeySequence::Refresh, this, [this] { refreshButton->click(); });
     new QShortcut(QKeySequence(Qt::Key_Escape), this, [this] { close(); });
     connect(tabs, &QTabWidget::currentChanged, this, [this] {
-        if (busy || !connected)
+        if (!ready())
             return;
         if (tabs->currentWidget() == groups)
             readGroups();
@@ -310,7 +310,7 @@ QWidget *MihomoWindow::groupsPage() {
     actions->addWidget(switchButton);
     layout->addLayout(actions);
     connect(group, &QComboBox::currentIndexChanged, this, &MihomoWindow::listNodes);
-    connect(nodes, &QTreeWidget::currentItemChanged, this, &MihomoWindow::controls);
+    connect(nodes, &QTreeWidget::itemSelectionChanged, this, &MihomoWindow::controls);
     connect(nodes, &QTreeWidget::itemActivated, this, [this] { switchButton->click(); });
     connect(testButton, &QPushButton::clicked, this, &MihomoWindow::testLatency);
     connect(switchButton, &QPushButton::clicked, this, &MihomoWindow::switchNode);
@@ -349,6 +349,8 @@ QWidget *MihomoWindow::controllerPage() {
     connect(secret, &QLineEdit::returnPressed, this, [this] { refreshButton->click(); });
     auto edited = [this] {
         connected = false;
+        if (auto *previous = std::exchange(pending, nullptr))
+            previous->abort();
         yamlDraft.clear();
         delays.clear();
         group->clear();
@@ -379,25 +381,26 @@ void MihomoWindow::present() {
 }
 
 void MihomoWindow::controls() {
-    tabs->setEnabled(!busy);
+    tabs->setEnabled(!pending);
     for (int i = 0; i < tabs->count(); ++i)
         tabs->setTabEnabled(i, connected || tabs->widget(i) == controller);
     refreshButton->setText(connected ? tr("&Refresh") : tr("Connect"));
-    refreshButton->setEnabled(!busy);
-    okButton->setEnabled(connected && !busy);
-    applyButton->setEnabled(connected && !busy && !values(true).isEmpty());
-    reloadButton->setEnabled(connected && !busy);
-    yamlButton->setEnabled(connected && !busy);
+    refreshButton->setEnabled(!pending);
+    okButton->setEnabled(ready());
+    applyButton->setEnabled(ready() && !values(true).isEmpty());
+    reloadButton->setEnabled(ready());
+    yamlButton->setEnabled(ready());
     const auto proxy = group->currentData().toJsonObject();
     const auto current = proxy.value("now").toString();
     const auto type = proxy.value("type").toString();
     const bool automatic = type == "URLTest" || type == "Fallback";
     unpinButton->setVisible(automatic);
-    unpinButton->setEnabled(connected && !busy && automatic && !proxy.value("fixed").toString().isEmpty());
-    testButton->setEnabled(connected && !busy && nodes->topLevelItemCount() > 0);
+    unpinButton->setEnabled(ready() && automatic && !proxy.value("fixed").toString().isEmpty());
+    testButton->setEnabled(ready() && nodes->topLevelItemCount() > 0);
     const auto chosen = automatic ? proxy.value("fixed").toString() : current;
-    switchButton->setEnabled(connected && !busy && (type == "Selector" || automatic)
-                            && nodes->currentItem() && !nodes->currentItem()->isHidden() && nodes->currentItem()->text(0) != chosen);
+    const auto *node = nodes->selectedItems().value(0);
+    switchButton->setEnabled(ready() && (type == "Selector" || automatic)
+                            && node && !node->isHidden() && node->text(0) != chosen);
     activityControls();
 }
 
@@ -415,10 +418,8 @@ void MihomoWindow::pageHint() {
 
 void MihomoWindow::request(const QByteArray &method, const QByteArray &path, const QJsonObject &body,
                            std::function<void(const QJsonObject &)> done) {
-    if (busy)
+    if (pending)
         return;
-    busy = true;
-    controls();
     const auto address = host->currentText().toLatin1() + ":" + QByteArray::number(port->value());
     QNetworkRequest request(QUrl::fromEncoded("http://" + address + path));
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
@@ -427,6 +428,8 @@ void MihomoWindow::request(const QByteArray &method, const QByteArray &path, con
         request.setRawHeader("Authorization", "Bearer " + secret->text().toUtf8());
     const auto data = method == "GET" ? QByteArray{} : QJsonDocument(body).toJson(QJsonDocument::Compact);
     auto *reply = network.sendCustomRequest(request, method, data);
+    pending = reply;
+    controls();
     const int timeout = path.startsWith("/group/") ? testTimeout->value() + 3000 : method == "GET" ? 12000 : 30000;
     QTimer::singleShot(timeout, reply, &QNetworkReply::abort);
     connect(reply, &QNetworkReply::readyRead, reply, [reply] {
@@ -435,7 +438,9 @@ void MihomoWindow::request(const QByteArray &method, const QByteArray &path, con
     });
     connect(reply, &QNetworkReply::finished, this, [this, reply, method, path, done] {
         reply->deleteLater();
-        busy = false;
+        if (pending != reply)
+            return;
+        pending = nullptr;
         const auto code = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         const auto result = reply->isOpen() ? QJsonDocument::fromJson(reply->readAll()).object() : QJsonObject{};
         const bool auth = code == 401 || code == 403;
@@ -472,7 +477,7 @@ void MihomoWindow::request(const QByteArray &method, const QByteArray &path, con
 }
 
 void MihomoWindow::refresh() {
-    if (busy)
+    if (pending)
         return;
     if (!values(true).isEmpty() && QMessageBox::question(this, windowTitle(),
             tr("Discard pending edits and refresh the settings?"), QMessageBox::Yes | QMessageBox::No,
@@ -559,7 +564,7 @@ void MihomoWindow::listNodes() {
 
 void MihomoWindow::testLatency() {
     const auto name = group->currentText();
-    if (!connected || busy || name.isEmpty())
+    if (!ready() || name.isEmpty())
         return;
     const QUrl url(testUrl->text().trimmed(), QUrl::StrictMode);
     if (!url.isValid() || url.host().isEmpty() || (url.scheme() != "https" && url.scheme() != "http")) {
@@ -589,9 +594,10 @@ void MihomoWindow::showLatency() {
 }
 
 void MihomoWindow::switchNode() {
-    if (!nodes->currentItem())
+    const auto *node = nodes->selectedItems().value(0);
+    if (!node)
         return;
-    const auto selected = nodes->currentItem()->text(0);
+    const auto selected = node->text(0);
     const auto path = "/proxies/" + QUrl::toPercentEncoding(group->currentText());
     notice(tr("Switching proxy node…"));
     request("PUT", path, {{"name", selected}}, [this, selected](const auto &) { readGroups(selected); });

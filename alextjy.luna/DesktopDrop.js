@@ -20,7 +20,11 @@ function resolve(request, action, layout, items, autoArrange, directory) {
     const {anchor, keys, destination, dx, dy, paths} = request
     const point = layout.positions[anchor]
     if (!point || !keys.every(key => layout.cells[key])) return null
-    if (destination && !layout.cells[destination.key]) return null
+    if (destination) {
+        if (!layout.cells[destination.key]) return null
+        if (destination.key !== "trash" && !items.some(item =>
+            item.key === destination.key && item.path === destination.path && item.art === "folder")) return null
+    }
 
     const x = point.x + dx
     const y = point.y + dy
@@ -32,8 +36,16 @@ function resolve(request, action, layout, items, autoArrange, directory) {
         return {command, args: [destination?.path ?? directory].concat(paths), x, y}
     }
 
-    if (!autoArrange)
-        return {patch: {positions: DesktopLayout.move(layout, keys, dx, dy), sortMode: ""}}
+    if (!autoArrange) {
+        const positions = DesktopLayout.move(layout, keys, dx, dy)
+        // The group moves as one. Returning to the same visible slot must
+        // preserve both the sort mode and any saved larger-screen position.
+        const before = layout.cells[anchor]
+        const after = positions[anchor]
+        if (layout.align ? before.column === after.column && before.row === after.row
+                         : before.x === after.x && before.y === after.y) return null
+        return {patch: {positions, sortMode: ""}}
+    }
     const {column, row} = DesktopLayout.gridCell(layout, x, y)
     const order = DesktopLayout.reorder(items, keys, anchor, column * layout.rows + row)
     if (order.every((key, i) => items[i].key === key)) return null

@@ -12,8 +12,7 @@ Item {
     property string hint: ""
     property var snapshot: null
     property var job: null
-    property string error: ""
-    property bool applied: false
+    property string outcome: ""
     readonly property bool active: visible && !!Window.window?.visible
     readonly property bool busy: job !== null
     readonly property bool ready: active && !busy && !confirm.visible
@@ -27,16 +26,17 @@ Item {
             confirm.close()
             snapshot = null
             // A write already authorized by the user must finish.
-            if (job) job.cancelled = true
-            if (job?.action === "read") worker.running = false
+            if (job && job.phase !== "retiring") {
+                const reading = job.phase === "reading"
+                job = {phase: "retiring", operation: job.operation}
+                if (reading) worker.running = false
+            }
         }
     }
     Component.onCompleted: if (active) Qt.callLater(refresh)
 
     function refresh() {
         if (!ready) return
-        applied = false
-        error = ""
         start({action: "read"})
     }
 
@@ -54,7 +54,8 @@ Item {
     }
 
     function start(operation) {
-        job = operation
+        outcome = ""
+        job = {phase: operation.action === "read" ? "reading" : "running", operation}
         worker.command = Helper.command(Qt.resolvedUrl("omarchy_control.py"))
             .concat(JSON.stringify(Object.assign({page}, operation)))
         worker.running = true
@@ -62,14 +63,15 @@ Item {
 
     function finish(reply) {
         if (!job) return
-        const {action, key, cancelled} = job
+        const {phase, operation} = job
+        const {action, key} = operation
         job = null
         if (!active) return
-        if (cancelled) {
+        if (phase === "retiring") {
             Qt.callLater(refresh)
             return
         }
-        error = reply.error ?? ""
+        let error = reply.error ?? ""
         if (action === "read" || page === "plugins") {
             snapshot = reply.data ?? null
             if (!snapshot && !error) error = "invalid"
@@ -77,23 +79,18 @@ Item {
             snapshot = Object.assign({}, snapshot, {[key]: reply.value ?? null})
             if (!reply.value && !error) error = "invalid"
         }
-        applied = action !== "read" && !error
-        if (applied) completed(action, reply.added ?? "")
+        outcome = error || (action === "read" ? "" : "done")
+        if (outcome === "done") completed(action, reply.added ?? "")
         else if (error && action !== "read") refreshButton.forceActiveFocus(Qt.TabFocusReason)
     }
 
-    Process {
+    CommandProcess {
         id: worker
         stdout: StdioCollector { waitForEnd: true }
-        // A launch failure changes running without emitting exited.
-        onRunningChanged: if (!running) Qt.callLater(checkStart, control.job)
-        function checkStart(operation) {
-            if (!running && operation === control.job) control.finish({error: "failed"})
-        }
-        onExited: code => {
+        onCompleted: (code, crashed) => {
             let reply
             try {
-                if (code === 0) reply = JSON.parse(stdout.text)
+                if (code === 0 && !crashed) reply = JSON.parse(stdout.text)
             } catch (error) {}
             control.finish(reply ?? {error: "failed"})
         }
@@ -114,12 +111,11 @@ Item {
         textFormat: Text.PlainText
         font.family: Style.font.family
         font.pixelSize: Style.font.body
-        color: control.busy || !control.error ? "#3e567d" : "#aa1500"
+        color: !control.outcome || control.outcome === "done" ? "#3e567d" : "#aa1500"
         text: {
-            if (control.busy) return control.host.strings.t(control.job.action === "read"
+            if (control.busy) return control.host.strings.t(control.job.phase === "reading"
                 ? "omarchy.reading" : "omarchy.running")
-            if (control.error) return control.host.strings.t("omarchy." + control.error)
-            if (control.applied) return control.host.strings.t("omarchy.done")
+            if (control.outcome) return control.host.strings.t("omarchy." + control.outcome)
             return control.hint
         }
         Accessible.role: Accessible.StaticText

@@ -7,6 +7,8 @@ import Quickshell.Io
 import Quickshell
 import qs.Commons
 import qs.Ui
+import "TouchOptions.js" as TouchOptions
+import "McpOptions.js" as Mcp
 
 BarWidget {
     id: root
@@ -36,20 +38,168 @@ BarWidget {
     readonly property alias localPlaces: desktopPlaces
     readonly property var options: firstBar?.localOptions ?? preferences
     readonly property alias localOptions: preferences
+    readonly property alias localWidgets: widgetService
+    readonly property bool widgetMetrics: !!desktop.item?.widgetMetrics
+    readonly property bool widgetGpu: !!desktop.item?.widgetGpu
+    readonly property var widgetConsumers: primary ? bar.moduleWidgets(moduleName).filter(w => w.widgetMetrics) : []
     readonly property alias localUpdates: updateStatus
+    readonly property alias localTasks: tasks.item
     readonly property var systemTray: fullBar ? findTray(barWindow?.contentItem) : null
     readonly property var shellRoot: systemTray?.bar?.shell ?? null
     readonly property var appLibrary: shellRoot?.appLibrary ?? null
+
+    Component {
+        id: controlRequest
+        FileView {
+            printErrors: false
+            blockAllReads: true
+        }
+    }
 
     ShellIpc {
         id: lunaIpc
         target: root.primary ? "alextjy.luna" : ""
         function ping(): string { return "ok" }
+        function control(request: string): string {
+            if (!root.primary || root.bar?.sessionLocked !== false)
+                return JSON.stringify({error: "locked"})
+            try {
+                if (!/^luna-request-[a-z0-9_]{8,64}$/.test(request)) return JSON.stringify({error: "invalid"})
+                const path = Quickshell.env("XDG_RUNTIME_DIR") + "/" + request
+                const file = controlRequest.createObject(root, {path})
+                let data
+                try {
+                    data = JSON.parse(file.text())
+                } finally {
+                    file.destroy()
+                }
+                if (data.version !== 1) return JSON.stringify({error: "version"})
+                if (!data.instance || Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") !== data.instance)
+                    return JSON.stringify({error: "session"})
+                if (data.status) return JSON.stringify({version: 1, ready: preferences.ready,
+                    display: Quickshell.env("WAYLAND_DISPLAY"), instance: Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE")})
+                if (data.menu)
+                    return JSON.stringify(startPopup.item?.menuModel.control(data) ?? {error: "unavailable"})
+                if (data.notifications)
+                    return JSON.stringify(root.controlNotifications(data))
+                if (typeof data.pauseViewer === "boolean") {
+                    if (!viewer.item?.setPaused(data.pauseViewer)) return JSON.stringify({error: "unavailable"})
+                    return JSON.stringify({paused: viewer.item.paused})
+                }
+                if (data.history) {
+                    const history = viewer.item?.frozen?.timeline ?? sampler.item?.history
+                    if (!history?.length) return JSON.stringify({error: "unavailable"})
+                    const cutoff = history[history.length - 1].time - data.history * 60000
+                    return JSON.stringify({items: history.filter(sample => sample.time >= cutoff),
+                        interval: sampler.item.interval, paused: sampler.item.paused})
+                }
+                if (data.tray) {
+                    const tray = root.systemTray
+                    if (!tray?.allItems || !tray.pinnedIds || !tray.hiddenIds || typeof tray.persistTrayState !== "function")
+                        return JSON.stringify({error: "version"})
+                    const items = tray.allItems.map(item => ({id: String(item.id || ""), title: item.title}))
+                    if (data.tray === "list")
+                        return JSON.stringify({items, pinned: tray.pinnedIds, hidden: tray.hiddenIds, open: tray.drawerOpen})
+                    if (data.tray === "drawer" && typeof data.open === "boolean") {
+                        if (tray.managePopupOpen || tray.trayMenuOpen) tray.close()
+                        tray.expanded = data.open
+                        return JSON.stringify({requested: data.open})
+                    }
+                    if (!data.id || !["pinned", "hidden", "drawer"].includes(data.state)
+                            || !(items.some(item => item.id === data.id)
+                            || tray.pinnedIds.includes(data.id) || tray.hiddenIds.includes(data.id)))
+                        return JSON.stringify({error: "invalid"})
+                    const pinned = tray.pinnedIds.filter(id => id !== data.id)
+                    const hidden = tray.hiddenIds.filter(id => id !== data.id)
+                    if (data.state === "pinned") pinned.push(data.id)
+                    if (data.state === "hidden") hidden.push(data.id)
+                    tray.persistTrayState(pinned, hidden)
+                    return JSON.stringify({requested: data.state})
+                }
+                if (data.desktop === "action") {
+                    if (data.action === "start") lunaIpc.start()
+                    else if (Object.keys(TouchOptions.systemActions).includes(data.action))
+                        Hyprland.dispatch('hl.dsp.global("omarchy:' + TouchOptions.systemActions[data.action] + '")')
+                    else return JSON.stringify({error: "unknown"})
+                    return JSON.stringify({requested: data.action})
+                }
+                if (data.desktop === "resource" && data.viewer === true) {
+                    if (!viewer.available) return JSON.stringify({error: "unavailable"})
+                    preferences.showResourceViewer()
+                    return JSON.stringify({requested: "viewer"})
+                }
+                if (data.desktop) {
+                    const view = desktop.item
+                    if (!view?.iconGrid.ready) return JSON.stringify({error: "unavailable"})
+                    if (data.desktop === "icons") return JSON.stringify({
+                        icons: view.icons.map(item => ({key: item.key, name: item.name, path: item.path || item.link,
+                            system: item.system, app: item.entry?.id, position: view.iconGrid.layout.storedCells[item.key]})),
+                        columns: view.iconGrid.horizontal, rows: view.iconGrid.vertical
+                    })
+                    if (data.desktop === "shortcuts") return JSON.stringify(view.controlShortcuts(data))
+                    if (data.desktop === "open") {
+                        const icon = view.icons.find(item => item.key === data.key)
+                        if (!icon) return JSON.stringify({error: "unknown"})
+                        view.activate(icon)
+                        return JSON.stringify({requested: icon.key})
+                    }
+                    if (data.desktop === "refresh") {
+                        view.refresh()
+                        return JSON.stringify({requested: "refresh"})
+                    }
+                    if (data.desktop === "resource") {
+                        const app = preferences.resourceOptions.app
+                        if (!app) return JSON.stringify({error: "unavailable"})
+                        view.launchResource()
+                        return JSON.stringify({requested: app})
+                    }
+                    if (data.desktop === "launch") {
+                        const entry = DesktopEntries.applications.values.find(app => app.id === data.id)
+                        if (!entry) return JSON.stringify({error: "unknown"})
+                        view.launch(entry)
+                        return JSON.stringify({requested: data.id})
+                    }
+                    return JSON.stringify({error: "unknown"})
+                }
+                const canSwitch = !!inputService.item?.active && preferences.inputStatus.sources.length > 0
+                if (data.input === "list") return JSON.stringify(Object.assign({}, preferences.inputStatus, {
+                    enabled: preferences.inputOptions.enabled, available: canSwitch
+                }))
+                if (["next", "previous", "last", "show"].includes(data.input)
+                        || preferences.inputStatus.sources.some(source => source.value === data.input)) {
+                    if (!canSwitch)
+                        return JSON.stringify({error: "unavailable"})
+                    preferences.inputCommand(data.input)
+                    return JSON.stringify({requested: data.input})
+                }
+                return JSON.stringify(preferences.control(data, desktop.item))
+            } catch (error) {
+                return JSON.stringify({error: "invalid"})
+            }
+        }
+        function mcp(request: string): string {
+            const locked = !root.primary || root.bar?.sessionLocked !== false
+            return JSON.stringify(Mcp.handle(preferences, locked, request, desktop.item, {
+                WAYLAND_DISPLAY: Quickshell.env("WAYLAND_DISPLAY"),
+                HYPRLAND_INSTANCE_SIGNATURE: Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE")
+            }))
+        }
         function sound(name: string): void {
             sounds.item?.play(name)
         }
+        function appImageShortcut(id: string, action: string): string {
+            if (!/^luna-appimage-[a-f0-9]{32}$/.test(id) || !desktop.item) return "error"
+            if (action === "status") return desktop.item.shortcuts.includes(id) ? "yes" : "no"
+            if (action !== "add" && action !== "remove") return "error"
+            const added = action === "add" ? [id] : []
+            const removed = action === "remove" ? [id] : []
+            return desktop.item.editShortcuts(added, removed) ? "ok" : "error"
+        }
         function start(): void {
             root.toggleStart(Hyprland.focusedMonitor?.name)
+        }
+        function popclip(): void {
+            selection.item?.dispatch("show", 0)
         }
         function shelf(): void {
             const widgets = root.bar.moduleWidgets(root.moduleName)
@@ -63,6 +213,36 @@ BarWidget {
         const widgets = bar.moduleWidgets(moduleName)
         const widget = widgets.find(item => item.fullBar && item.barWindow?.screen?.name === screen) ?? root
         if (!widget.bar?.sessionLocked) widget.menuOpen = !widget.menuOpen
+    }
+
+    function controlNotifications(data) {
+        const service = shellRoot?.services?.["omarchy.notifications"]
+        if (data.notifications === "list" && data.history) {
+            if (typeof service?.currentHistory !== "function") return {error: "version"}
+            const items = service.currentHistory().map(row => ({
+                app: row.app, summary: row.summary, body: row.body, time: row.ts
+            }))
+            return {items}
+        }
+        if (!service?.layout?.decks || typeof service.deedsFor !== "function") return {error: "version"}
+        const items = []
+        for (const deck of service.layout.decks) {
+            for (const row of deck.rows) {
+                const id = String(row.key)
+                const deeds = service.deedsFor(id)
+                const revision = Qt.md5(JSON.stringify([id, row.app, row.summary, row.body, deeds, row.execArgv, row.execActions]))
+                const buttons = deeds.map((item, index) => ({index, kind: item.kind, label: item.label}))
+                items.push({id, revision, app: row.app, summary: row.summary, body: row.body, buttons})
+            }
+        }
+        if (data.notifications === "list") return {items}
+        const item = items.find(row => row.id === data.id && row.revision === data.revision)
+        if (!item) return {error: "conflict"}
+        if (data.notifications === "close") service.closeToast(item.id, "dismissed", true)
+        else if (data.notifications !== "activate" || data.confirm !== true) return {error: "invalid"}
+        else if (data.button === undefined) service.activate(item.id, true)
+        else if (!item.buttons[data.button] || !service.runDeed(item.id, data.button)) return {error: "invalid"}
+        return {requested: item.id}
     }
 
     DesktopLocations {
@@ -96,6 +276,8 @@ BarWidget {
     UpdateStatus {
         id: updateStatus
         active: root.primary
+        locked: !!root.bar?.sessionLocked
+        autoUpdateAppImages: root.options.ready && root.options.autoUpdateAppImages
         minutes: root.options.updateInterval
         program: desktopPlaces.explorer
     }
@@ -123,6 +305,14 @@ BarWidget {
         }
     }
 
+    WidgetService {
+        id: widgetService
+        primary: root.primary
+        locked: !!root.bar?.sessionLocked
+        strings: translations
+        updateStatus: root.localUpdates
+    }
+
     LunaPreferences {
         id: preferences
         themeUpdater: releases
@@ -147,11 +337,15 @@ BarWidget {
     }
 
     Loader {
+        id: sampler
         active: root.primary && !!root.barWindow && !root.bar?.sessionLocked
-            && (preferences.resourceOptions.enabled || viewer.active)
+            && (preferences.resourceOptions.enabled || viewer.active || root.widgetConsumers.length > 0)
         sourceComponent: ResourceSampler {
             preferences: root.options
             viewing: viewer.active
+            chartRequested: root.widgetConsumers.length > 0
+            gpuRequested: root.widgetConsumers.some(w => w.widgetGpu)
+            savingPower: widgetService.savingPower && !preferences.resourceOptions.enabled && !viewer.active
             paused: viewer.item?.paused ?? false
             previewing: root.bar.moduleWidgets(root.moduleName).some(widget => widget.showingResources)
         }
@@ -168,7 +362,7 @@ BarWidget {
             strings: translations
             appLibrary: root.appLibrary
             onDismiss: viewer.active = false
-            onSettings: if (desktop.item) desktop.item.mode = "resourceSettings"
+            onSettings: desktop.item?.openPage("resourceSettings")
         }
     }
 
@@ -192,6 +386,35 @@ BarWidget {
     }
 
     readonly property bool windowsReady: primary && !!Hyprland.focusedMonitor
+    readonly property bool selectionBlocked: !!bar?.activePopout || !!desktop.item?.mode || !!frameControls.item?.visible
+        || !!edgeShelf?.opened
+    Loader {
+        id: selection
+        active: root.windowsReady && preferences.ready && !!root.barWindow && !root.bar?.sessionLocked && !root.overviewOpen
+            && !root.bar.moduleWidgets(root.moduleName).some(widget => widget.fullBar && widget.selectionBlocked)
+        sourceComponent: SelectionBar {
+            strings: translations
+            options: preferences.selection
+            explorer: desktopPlaces.explorer
+            onSettings: output => {
+                const target = root.bar.moduleWidgets(root.moduleName).find(widget =>
+                    widget.fullBar && widget.barWindow?.screen?.name === output)
+                const widget = target ?? root
+                widget.openSelectionSettings()
+            }
+        }
+    }
+    function openSelectionSettings() {
+        if (desktop.item) desktop.item.openPage("clipTab")
+    }
+    readonly property string selectionConfig: [selection.active && preferences.selection.automatic,
+        preferences.selection.hold && preferences.selection.items.includes("paste")].join(",")
+    onSelectionConfigChanged: Qt.callLater(syncSelection)
+    function syncSelection() {
+        if (windowsReady)
+            Hyprland.dispatch('function() if hl.plugin.luna and hl.plugin.luna.selection then hl.plugin.luna.selection("configure",'
+                + selectionConfig + ') end end')
+    }
     function syncWindows() {
         if (windowsReady)
             Hyprland.dispatch("function() if hl.plugin.luna and hl.plugin.luna.configure then hl.plugin.luna.configure("
@@ -203,6 +426,7 @@ BarWidget {
                 + preferences.touchConfig + ") end end")
     }
     onWindowsReadyChanged: if (windowsReady) {
+        Qt.callLater(syncSelection)
         Qt.callLater(syncWindows)
         Qt.callLater(syncTouch)
         Qt.callLater(syncInput)
@@ -216,6 +440,7 @@ BarWidget {
                 overview.item.mapped = event.name === "openlayer"
             if (event.name === "configreloaded") {
                 overview.item?.dismiss()
+                Qt.callLater(root.syncSelection)
                 Qt.callLater(root.syncWindows)
                 Qt.callLater(root.syncTouch)
                 Qt.callLater(root.syncInput)
@@ -541,6 +766,7 @@ BarWidget {
         width: Math.max(0, (language.visible ? language.x : root.resourceEdge) - x)
         height: root.height
         sourceComponent: Tasks {
+            primaryTasks: root.firstBar?.localTasks ?? null
             appLibrary: root.appLibrary
             languageWidth: language.visible ? language.width : 0
             previewsEnabled: !root.bar?.sessionLocked && !root.bar?.activePopout
@@ -550,7 +776,7 @@ BarWidget {
         }
     }
 
-    readonly property bool overviewOpen: !!overview.item?.visible || !!overview.item?.held
+    readonly property bool overviewOpen: !!overview.item?.activeSession
     readonly property alias edgeShelf: shelfWindow.item
     Loader {
         id: shelfWindow
@@ -563,7 +789,7 @@ BarWidget {
             clipboard: root.shellRoot?.panelLoaders?.["omarchy.clipboard"]?.item ?? null
             blocked: !root.options.ready || !!root.bar?.sessionLocked || !!root.firstBar?.overviewOpen || !!root.bar?.activePopout
                 || !!desktop.item?.mode || !!frameControls.item?.visible
-            onSettings: if (desktop.item) desktop.item.mode = "shelfTab"
+            onSettings: if (desktop.item) desktop.item.openPage("shelfTab")
         }
     }
     Loader {
@@ -586,6 +812,7 @@ BarWidget {
         id: desktop
         active: tasks.active
         sourceComponent: Desktop {
+            widgets: root.firstBar?.localWidgets ?? widgetService
             appLibrary: root.appLibrary
             shelf: root.edgeShelf
             primary: root.primary
@@ -612,9 +839,11 @@ BarWidget {
     }
 
     Loader {
+        id: startPopup
         active: !root.tray && !!root.barWindow
         sourceComponent: PanelWindow {
             id: popup
+            readonly property alias menuModel: contents
             screen: root.barWindow?.screen ?? null
             anchors { left: true; right: true; top: true; bottom: true }
             exclusionMode: ExclusionMode.Normal
@@ -692,11 +921,11 @@ BarWidget {
                 }
                 onChangePicture: {
                     root.close()
-                    if (desktop.item) desktop.item.mode = "avatar"
+                    desktop.item?.openPage("avatar")
                 }
                 onOpenSettings: {
                     root.close()
-                    if (desktop.item) desktop.item.mode = "settings"
+                    desktop.item?.openPage("settings")
                 }
                 onLaunchApp: entry => {
                     root.close()

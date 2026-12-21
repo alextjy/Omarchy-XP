@@ -1,5 +1,8 @@
 #include "language.h"
 #include "virustotal.h"
+#include "control.h"
+#include <QEventLoop>
+#include <QJsonArray>
 
 #include <QCryptographicHash>
 #include <QDBusUnixFileDescriptor>
@@ -17,8 +20,10 @@
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QPlainTextEdit>
+#include <QPointer>
 #include <QPushButton>
 #include <QRegularExpression>
+#include <QScopeGuard>
 #include <QStandardPaths>
 #include <QtConcurrentRun>
 #include <algorithm>
@@ -126,6 +131,91 @@ QString requestError(int code, bool lookup) {
 }
 }
 
+static bool trustedUpload(const QUrl &url) {
+    return url.isValid() && url.scheme() == "https" && url.host() == "www.virustotal.com" &&
+           url.userInfo().isEmpty() && url.port(443) == 443 && !url.path().isEmpty();
+}
+
+static bool attachSample(QHttpMultiPart *form, Sample &sample) {
+    auto *body = new QFile(form);
+    const int fd = sample.snapshot.takeFileDescriptor();
+    if (!body->open(fd, QIODevice::ReadOnly, QFileDevice::AutoCloseHandle)) {
+        ::close(fd);
+        return false;
+    }
+    QHttpPart part;
+    part.setHeader(QNetworkRequest::ContentDispositionHeader, "form-data; name=\"file\"; filename=\"sample\"");
+    part.setHeader(QNetworkRequest::ContentTypeHeader, "application/octet-stream");
+    part.setBodyDevice(body);
+    form->append(part);
+    return true;
+}
+
+QJsonObject virusControl(const QString &operation, const QJsonObject &args) {
+    const auto path = args.value("path").toString();
+    if (operation == "virustotal.recent")
+        return {{"files", QJsonArray::fromStringList(newestFiles(path))}};
+    const auto digest = args.value("sha256").toString();
+    const bool upload = operation == "virustotal.upload";
+    Sample sample;
+    if (operation == "virustotal.hash" || upload) {
+        QPromise<Sample> job;
+        job.start();
+        const auto error = readSample(sample, path, {}, upload, job);
+        job.finish();
+        if (!error.isEmpty()) return {{"error", "invalid"}, {"detail", error}};
+        if (!upload) return {{"sha256", sample.digest}, {"size", sample.size}};
+        if (sample.digest != digest) return {{"error", "conflict"}};
+    }
+    const bool report = operation == "virustotal.report";
+    const auto id = args.value("id").toString();
+    if (report) {
+        if (!QRegularExpression(R"(^[A-Za-z0-9_-]{1,512}\z)").match(id).hasMatch()) return {{"error", "invalid"}};
+    } else if (!args.value("confirm").toBool() || !QRegularExpression(R"(^[a-f0-9]{64}\z)").match(digest).hasMatch())
+        return {{"error", "invalid"}};
+    const auto key = qgetenv("VT_API_KEY").trimmed();
+    if (key.isEmpty() || key.contains('\n') || key.contains('\r')) return {{"error", "permission"}};
+    QNetworkAccessManager manager;
+    auto request = [&](const QUrl &url, QHttpMultiPart *form = nullptr) -> QJsonObject {
+        QNetworkRequest req(url);
+        req.setRawHeader("x-apikey", key);
+        req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
+        req.setTransferTimeout(60000);
+        auto *reply = form ? manager.post(req, form) : manager.get(req);
+        QEventLoop loop;
+        QObject::connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
+        if (!reply->isFinished()) loop.exec();
+        const auto code = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        if (reply->error() || code < 200 || code >= 300)
+            return {{"error", "failed"}, {"detail", requestError(code, !upload && !report)}};
+        const auto response = QJsonDocument::fromJson(reply->readAll()).object();
+        return response.contains("data") ? response : QJsonObject{{"error", "version"}};
+    };
+    QJsonObject response;
+    if (upload) {
+        QUrl url(api + "files");
+        if (sample.size > 32 * MiB) {
+            const auto result = request(QUrl(api + "files/upload_url"));
+            if (result.contains("error")) return result;
+            url = QUrl(result.value("data").toString(), QUrl::StrictMode);
+            if (!trustedUpload(url)) return {{"error", "version"}};
+        }
+        QHttpMultiPart form(QHttpMultiPart::FormDataType);
+        if (!attachSample(&form, sample)) return {{"error", "failed"}};
+        response = request(url, &form);
+    } else {
+        response = request(QUrl(api + (report ? "analyses/" + id : "files/" + digest)));
+    }
+    if (response.contains("error")) return response;
+    const auto data = response.value("data").toObject();
+    const auto resultId = data.value("id").toString();
+    if (resultId.isEmpty() || (!upload && resultId != (report ? id : digest))) return {{"error", "version"}};
+    const auto attributes = data.value("attributes").toObject();
+    const auto prefix = report || upload ? QString() : QString("last_analysis_");
+    return {{"id", resultId}, {"status", attributes.value("status")}, {"stats", attributes.value(prefix + "stats")},
+            {"results", attributes.value(prefix + "results")}};
+}
+
 VirusTotal::VirusTotal(QNetworkAccessManager *manager)
     : network(manager ? manager : new QNetworkAccessManager(this)) {
     auto *body = new QVBoxLayout(this);
@@ -230,7 +320,7 @@ VirusTotal::~VirusTotal() {
 }
 
 void VirusTotal::setFile(const QString &path, const Detection &item) {
-    if (reading || reply || timer.isActive()) {
+    if (busy()) {
         QMessageBox::information(this, "VirusTotal", tr("Cancel the current check before selecting another file."));
         return;
     }
@@ -250,26 +340,24 @@ void VirusTotal::setFile(const QString &path, const Detection &item) {
 }
 
 void VirusTotal::controls() {
-    const bool busy = reading || reply || timer.isActive();
-    key->setEnabled(!busy);
-    file->setEnabled(!busy);
-    browse->setEnabled(!busy);
-    recent->setEnabled(!busy);
-    cancel->setEnabled(busy);
-    const bool ready = !busy && !key->text().trimmed().isEmpty() && !file->text().isEmpty();
+    const bool idle = !busy();
+    key->setEnabled(idle);
+    file->setEnabled(idle);
+    browse->setEnabled(idle);
+    recent->setEnabled(idle);
+    cancel->setEnabled(!idle);
+    const bool ready = idle && !key->text().trimmed().isEmpty() && !file->text().isEmpty();
     lookup->setEnabled(ready);
     upload->setEnabled(ready);
-    resume->setVisible(!analysis.isEmpty() && !busy);
+    resume->setVisible(!analysis.isEmpty() && idle);
     resume->setEnabled(ready);
-    agent->setEnabled(!busy && !report.isEmpty());
+    agent->setEnabled(idle && !report.isEmpty());
 }
 
 void VirusTotal::stop() {
     timer.stop();
-    if (reading) {
-        reading->cancel();
-        reading = nullptr;
-    }
+    if (auto *job = std::exchange(preparing, nullptr))
+        job->cancel();
     if (auto *pending = std::exchange(reply, nullptr)) {
         pending->disconnect(this);
         pending->abort();
@@ -293,16 +381,19 @@ void VirusTotal::prepare(bool uploading) {
     const auto path = file->text();
     const auto item = detection;
     auto *job = new QFutureWatcher<Sample>(this);
-    reading = job;
+    preparing = job;
     status->setText(tr("Checking the file and calculating SHA-256…"));
     controls();
     connect(job, &QFutureWatcherBase::finished, this, [this, path, item, job, uploading] {
-        job->deleteLater();
-        if (job != reading)
+        const auto release = qScopeGuard([watcher = QPointer(job)] {
+            if (watcher)
+                watcher->deleteLater();
+        });
+        if (job != preparing)
             return;
-        reading = nullptr;
         auto sample = job->result();
         if (!sample.error.isEmpty()) {
+            preparing = nullptr;
             finish(sample.error);
             return;
         }
@@ -317,7 +408,12 @@ void VirusTotal::prepare(bool uploading) {
             description = tr("Quarantine") + " · " + item.path + "\n" + path;
         confirm.setInformativeText(description + "\n" + QLocale().formattedDataSize(sample.size)
                                    + "\nSHA-256  " + sample.digest);
-        if (confirm.exec() != QMessageBox::Yes) {
+        // The modal event loop can cancel this preparation or start a new one.
+        const auto answer = confirm.exec();
+        if (job != preparing)
+            return;
+        preparing = nullptr;
+        if (answer != QMessageBox::Yes) {
             finish(tr("Check cancelled."));
             return;
         }
@@ -330,18 +426,10 @@ void VirusTotal::prepare(bool uploading) {
             return;
         }
         form = new QHttpMultiPart(QHttpMultiPart::FormDataType, this);
-        auto *body = new QFile(form);
-        const int fd = sample.snapshot.takeFileDescriptor();
-        if (!body->open(fd, QIODevice::ReadOnly, QFileDevice::AutoCloseHandle)) {
-            ::close(fd);
+        if (!attachSample(form, sample)) {
             finish(tr("Could not prepare the file for upload."));
             return;
         }
-        QHttpPart part;
-        part.setHeader(QNetworkRequest::ContentDispositionHeader, "form-data; name=\"file\"; filename=\"sample\"");
-        part.setHeader(QNetworkRequest::ContentTypeHeader, "application/octet-stream");
-        part.setBodyDevice(body);
-        form->append(part);
         if (sample.size > 32 * MiB)
             request(Step::UploadUrl, QUrl(api + "files/upload_url"));
         else
@@ -399,8 +487,7 @@ void VirusTotal::received(Step step, const QJsonObject &response) {
         QUrl url(data.toString(), QUrl::StrictMode);
         if (url.scheme() == "http")
             url.setScheme("https");
-        if (!url.isValid() || url.scheme() != "https" || url.host() != "www.virustotal.com" ||
-            !url.userInfo().isEmpty() || url.port(443) != 443 || url.path().isEmpty()) {
+        if (!trustedUpload(url)) {
             finish(tr("VirusTotal returned an untrusted upload address."));
             return;
         }

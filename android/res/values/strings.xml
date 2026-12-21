@@ -1,0 +1,18 @@
+<resources>
+    <string name="app_name">Luna Nearby</string>
+    <string name="instructions">Pair your computer in Bluetooth settings. Open Android lock in Luna theme settings and choose Pair phone. Select that computer here and start the connection.</string>
+    <string name="computer">Paired computer</string>
+    <string name="grant">Allow nearby devices</string>
+    <string name="need_permission">Allow access to nearby devices to see paired computers.</string>
+    <string name="unpaired">Pair your computer first.</string>
+    <string name="bluetooth">Bluetooth settings</string>
+    <string name="bluetooth_off">Turn on Bluetooth.</string>
+    <string name="start">Start connection</string>
+    <string name="stop">Stop connection</string>
+    <string name="compare">Confirm the pairing on your computer only if the fingerprints match.</string>
+    <string name="connecting">Waiting for the computer…</string>
+    <string name="connected">Sending verified signal readings</string>
+    <string name="retry">Reconnecting… Check the pairing and Android lock settings on your computer.</string>
+    <string name="key_error">Cannot use the device key. Unlock your phone and try again.</string>
+    <string name="stopped">Connection stopped</string>
+</resources>

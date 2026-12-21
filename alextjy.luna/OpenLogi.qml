@@ -17,9 +17,10 @@ Column {
     readonly property var dpi: snapshot.choices?.dpi ?? []
     readonly property var rates: snapshot.choices?.["report-rate"] ?? []
     readonly property bool hasSettings: Object.keys(draft).length > 0
-    readonly property bool busy: worker.running
-    readonly property bool changed: Object.keys(draft).some(key =>
+    readonly property bool busy: worker.request !== null
+    readonly property bool changed: busy ? !!worker.request.draft : Object.keys(draft).some(key =>
         (key !== "threshold" || draft.wheel === "auto") && draft[key] !== snapshot.values?.[key])
+    readonly property bool canRead: active && !busy && !changed
     readonly property string message: {
         if (busy) return changed ? "saving" : "reading"
         if (changed) return "pending"
@@ -30,25 +31,33 @@ Column {
         return snapshot.saved ? "saved" : ""
     }
     spacing: Style.space(7)
-    onActiveChanged: if (active) Qt.callLater(refresh)
+    onActiveChanged: {
+        if (active) Qt.callLater(refresh)
+        else retry.stop()
+    }
     Component.onCompleted: if (active) Qt.callLater(refresh)
 
     function edit(key, value) {
+        if (!active || busy || !(key in draft)) return
         draft = Object.assign({}, draft, {[key]: value})
     }
 
     function request(args) {
+        if (!active || busy || changed !== !!args.draft) return
         retry.stop()
+        // Process.running changes asynchronously. Own this request before
+        // another click or a deferred refresh can launch a second process.
+        worker.request = args
         worker.command = worker.helperCommand.concat(JSON.stringify(args))
         worker.running = true
     }
 
     function refresh() {
-        if (active && !busy && !changed) request({id: device?.id})
+        if (canRead) request({id: device?.id ?? snapshot.retryId})
     }
 
     function select(index) {
-        if (busy || changed || !devices[index] || index === snapshot.selected) return
+        if (!canRead || !devices[index] || index === snapshot.selected) return
         const target = devices[index]
         draft = {}
         snapshot = {devices, selected: index}
@@ -65,18 +74,23 @@ Column {
         interval: 1200
         onTriggered: panel.refresh()
     }
-    Process {
+    CommandProcess {
         id: worker
+        property var request: null
         readonly property var helperCommand: Helper.command(Qt.resolvedUrl("openlogi.py"))
         stdout: StdioCollector { waitForEnd: true }
-        onExited: code => {
+        onCompleted: (code, crashed) => {
+            let result
             try {
-                panel.snapshot = code === 0 ? JSON.parse(stdout.text) : {warning: "failed"}
-            } catch (error) {
-                panel.snapshot = {warning: "failed"}
-            }
-            panel.draft = panel.snapshot.values ?? {}
-            if (panel.active && panel.snapshot.warning === "scanning") retry.restart()
+                if (code === 0 && !crashed) result = JSON.parse(stdout.text)
+            } catch (error) {}
+            if (!result || typeof result !== "object" || Array.isArray(result)) result = {warning: "failed"}
+            // A scan may interrupt a save. Retry only a read for that device.
+            if (result.warning === "scanning") result.retryId = request.id
+            panel.snapshot = result
+            panel.draft = result.values ?? {}
+            request = null
+            if (panel.active && result.warning === "scanning") retry.restart()
             if (list.count) list.positionViewAtIndex(panel.snapshot.selected, ListView.Contain)
         }
     }
@@ -215,7 +229,7 @@ Column {
             boundsBehavior: Flickable.StopAtBounds
             model: panel.devices
             currentIndex: panel.snapshot.selected ?? -1
-            enabled: !panel.changed && !panel.busy && count > 0
+            enabled: panel.canRead && count > 0
             activeFocusOnTab: true
             keyNavigationEnabled: false
             Accessible.role: Accessible.List
@@ -298,7 +312,7 @@ Column {
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
             text: panel.strings.t("logi.refresh")
-            enabled: !panel.busy && !panel.changed
+            enabled: panel.canRead
             onClicked: panel.refresh()
         }
     }

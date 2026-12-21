@@ -174,6 +174,22 @@ class DiagnosticsTests(unittest.TestCase):
         self.assertIn("[Error] First backup", self.report(1))
         self.assertTrue(upgrade.manifest.exists())
 
+    def test_incomplete_rollback_is_reported_without_disclosing_paths(self):
+        info = self.install()
+        upgrade = Journal(self.home, upgrade=True)
+        upgrade.prepare()
+        self.write(upgrade.staged(self.desktop.hook), "next")
+        plan = upgrade.begin([self.desktop.hook], self.desktop.shell, info, version="1.7.0")
+        self.write(self.desktop.hook, "next")
+        self.journal.commit_upgrade(info, upgrade, plan)
+        self.assertIn("[OK] First backup", self.report())
+        record = self.journal.rollback_record(info["rollback"])
+        (record.backup / record.relative(self.desktop.hook)).unlink()
+        text = self.report(1)
+        self.assertIn("No previous version available", text)
+        self.assertIn("[OK] First backup", text)
+        self.assertTrue(record.manifest.exists())
+
     def test_bad_paths_and_config_never_echo_user_data(self):
         self.write(self.desktop.shell, '{"bar":"secret"}')
         self.write(self.desktop.shell.with_name("luna-settings.json"), "secret")

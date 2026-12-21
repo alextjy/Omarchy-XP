@@ -195,7 +195,7 @@ function processRows(processes, query, grouped, column, descending, scope = "all
         }
         rows = Array.from(groups.values())
         for (const row of rows) {
-            if (row.cpu !== undefined) row.cpu = Math.round(row.cpu * 10) / 10
+            if (row.cpu !== undefined) row.cpu = Math.min(100, Math.round(row.cpu * 10) / 10)
         }
     }
     rows.sort((a, b) => {

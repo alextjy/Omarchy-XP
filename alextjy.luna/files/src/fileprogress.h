@@ -21,6 +21,9 @@ public:
     void reject() override;
 
 private:
+    enum class State { Inactive, Running, Paused, Cancelling };
+    State state() const;
+    void updateControls();
     void refresh();
     void refreshArchive(int value, int total, bool changed);
 

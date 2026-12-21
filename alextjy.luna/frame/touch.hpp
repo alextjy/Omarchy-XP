@@ -4,6 +4,7 @@
 #include <hyprland/src/config/ConfigManager.hpp>
 #include <aquamarine/input/Input.hpp>
 #include <libinput.h>
+#include "recognition.hpp"
 
 namespace Luna::Touch {
 
@@ -254,16 +255,11 @@ static void perform(const Rule& rule, uint32_t time) {
 static SP<CEventLoopTimer> timer;
 
 struct Gesture {
-    enum class Source { Idle, Swipe, Pinch, Scroll, Hold };
-    Source source = Source::Idle;
+    GestureStream stream;
     Context context;
-    uint32_t fingers = 0, startTime = 0;
-    std::chrono::steady_clock::time_point last;
+    uint32_t fingers = 0;
     Vector2D delta;
     double rotation = 0, scale = 1;
-    int axes = 0;
-    bool cancelled = false, captured = false;
-    bool passScroll = false;
     std::vector<IPointer::SAxisEvent> pendingScroll;
     Snap::Direction sector = Snap::Neutral;
     std::optional<uint32_t> visibleRule;
@@ -286,21 +282,23 @@ struct Gesture {
         (void)Config::Actions::event(std::format("luna-touch-preview,{},{},{},{},{}", rule->index, output->m_name, local.x, local.y, revision));
     }
 
-    void cancel() {
-        cancelled = true;
+    void disarm() {
         indicate(nullptr);
         if (timer)
             timer->updateTimeout(std::nullopt);
     }
 
+    void cancel() {
+        stream.cancel();
+        disarm();
+    }
+
     void begin(Source kind, uint32_t count, uint32_t time, Context initial) {
-        cancel();
+        disarm();
         *this = {};
-        source = kind;
+        stream.begin(kind, time, GestureStream::Clock::now());
         fingers = count;
-        startTime = time;
         context = std::move(initial);
-        last = std::chrono::steady_clock::now();
         if (kind == Source::Hold)
             timer->updateTimeout(std::chrono::milliseconds(Snap::options.holdTime));
         else
@@ -308,25 +306,27 @@ struct Gesture {
     }
 
     void check() {
-        const auto now = std::chrono::steady_clock::now();
-        if (cancelled || (source != Source::Hold && now - last > std::chrono::milliseconds(Snap::options.timeout)) || !context.valid()) {
+        if (!stream.active())
+            return;
+        const auto now = GestureStream::Clock::now();
+        if (stream.expired(now, Snap::options.timeout) || !context.valid()) {
             cancel();
             return;
         }
-        last = now;
-        if (source != Source::Hold)
+        stream.last = now;
+        if (!stream.is(Source::Hold))
             timer->updateTimeout(std::chrono::milliseconds(Snap::options.timeout));
     }
 
     std::string_view direction(double distance) {
         constexpr std::array names{"swipeLeft", "swipeRight", "swipeUp", "swipeDown",
                                    "swipeTopLeft", "swipeTopRight", "swipeBottomLeft", "swipeBottomRight", ""};
-        if (source == Source::Hold)
+        if (stream.is(Source::Hold))
             return "holdRelease";
-        if (source == Source::Pinch)
+        if (stream.is(Source::Pinch))
             return Snap::pinch(scale, rotation, Snap::options.pinch, Snap::options.turnAngle, distance);
         const auto motion = Snap::options.invert ? -delta : delta;
-        sector = Snap::swipe(motion, distance * Snap::options.threshold, source == Source::Scroll, sector);
+        sector = Snap::swipe(motion, distance * Snap::options.threshold, stream.is(Source::Scroll), sector);
         return names[sector];
     }
 
@@ -342,10 +342,9 @@ struct Gesture {
     }
 
     void finish(uint32_t time, bool aborted) {
-        const bool timely = source == Source::Hold ? time - startTime >= static_cast<uint32_t>(Snap::options.holdTime)
-            : std::chrono::steady_clock::now() - last <= std::chrono::milliseconds(Snap::options.timeout);
-        const auto rule = !aborted && !cancelled && timely && context.valid() ? selected() : nullptr;
-        cancel();
+        const bool commit = !aborted && stream.canCommit(time, GestureStream::Clock::now(), Snap::options.timeout, Snap::options.holdTime);
+        const auto rule = commit && context.valid() ? selected() : nullptr;
+        disarm();
         *this = {};
         if (rule)
             perform(*rule, time);
@@ -353,7 +352,6 @@ struct Gesture {
 };
 
 static Gesture gesture;
-using Source = Gesture::Source;
 
 static void begin(Source kind, uint32_t fingers, uint32_t time, Event::SCallbackInfo& info) {
     if (Snap::forwarding || info.cancelled || !available() || (fingers == 2 && !overClientArea()))
@@ -374,39 +372,41 @@ static void begin(Source kind, uint32_t fingers, uint32_t time, Event::SCallback
 // motion. Forward the accumulated motion of an unbound direction once,
 // then leave the remaining updates and end to Hyprland and the client.
 static void update(uint32_t time, Event::SCallbackInfo& info) {
-    gesture.cancelled |= info.cancelled;
+    if (info.cancelled)
+        gesture.cancel();
     gesture.check();
     info.cancelled = true;
-    if (gesture.cancelled)
+    if (!gesture.stream.active())
         return;
-    if (!gesture.captured) {
+    if (gesture.stream.phase == Phase::Deciding) {
         const auto input = gesture.direction(.2);
         if (input.empty())
             return;
-        gesture.captured = gesture.context.match(input, gesture.fingers);
+        gesture.stream.decide(gesture.context.match(input, gesture.fingers));
     }
-    if (gesture.captured) {
+    if (gesture.stream.phase == Phase::Captured) {
         gesture.indicate(gesture.selected());
         return;
     }
-    gesture.cancel();
+    gesture.disarm();
     const auto pending = std::exchange(gesture, {});
     Snap::forwarding = true;
-    if (pending.source == Source::Swipe) {
-        g_pInputManager->onSwipeBegin({pending.startTime, pending.fingers});
+    if (pending.stream.is(Source::Swipe)) {
+        g_pInputManager->onSwipeBegin({pending.stream.startTime, pending.fingers});
         g_pInputManager->onSwipeUpdate({time, pending.fingers, pending.delta});
     } else {
-        g_pInputManager->onPinchBegin({pending.startTime, pending.fingers});
+        g_pInputManager->onPinchBegin({pending.stream.startTime, pending.fingers});
         g_pInputManager->onPinchUpdate({time, pending.fingers, pending.delta, pending.scale, pending.rotation});
     }
     Snap::forwarding = false;
 }
 
 static void axis(IPointer::SAxisEvent event, Event::SCallbackInfo& info) {
-    const bool scrolling = event.source == WL_POINTER_AXIS_SOURCE_FINGER && gesture.source == Source::Scroll;
+    auto& stream = gesture.stream;
+    const bool scrolling = event.source == WL_POINTER_AXIS_SOURCE_FINGER && stream.is(Source::Scroll);
     if (!scrolling)
         Snap::gesture.axis(event, info);
-    if (Snap::forwarding || info.cancelled || (rules.empty() && gesture.source != Source::Scroll))
+    if (Snap::forwarding || (!scrolling && (info.cancelled || rules.empty())))
         return;
     const bool horizontal = event.axis == WL_POINTER_AXIS_HORIZONTAL_SCROLL;
     const bool inverted = event.relativeDirection == WL_POINTER_AXIS_RELATIVE_DIRECTION_INVERTED;
@@ -431,47 +431,44 @@ static void axis(IPointer::SAxisEvent event, Event::SCallbackInfo& info) {
             return;
         gesture.begin(Source::Scroll, 2, event.timeMs, std::move(context));
     }
-    const int bit = 1 << event.axis;
-    if (value == 0)
-        gesture.axes &= ~bit;
-    else
-        gesture.axes |= bit;
-    if (gesture.passScroll) {
-        if (!gesture.axes)
+    stream.axis(event.axis, value);
+    if (stream.phase == Phase::Forwarding) {
+        if (!stream.axes)
             gesture = {};
         return;
     }
+    if (info.cancelled)
+        gesture.cancel();
     gesture.check();
     info.cancelled = true;
     if (horizontal) gesture.delta.x += value;
     else gesture.delta.y += value;
     // Horizontal and vertical samples arrive separately. Wait for enough
     // motion to distinguish a sideways gesture from ordinary scrolling.
-    if (!gesture.cancelled && !gesture.captured) {
+    if (stream.phase == Phase::Deciding) {
         const auto input = gesture.direction(std::min(.2, 4. / Snap::options.threshold));
-        if (input.empty() && gesture.axes && gesture.pendingScroll.size() < 8) {
+        if (input.empty() && stream.axes && gesture.pendingScroll.size() < 8) {
             gesture.pendingScroll.push_back(event);
             return;
         }
-        if (input.empty() || !gesture.context.match(input, 2)) {
-            gesture.cancel();
-            gesture.passScroll = true;
+        stream.decide(!input.empty() && gesture.context.match(input, 2));
+        if (stream.phase == Phase::Forwarding) {
+            gesture.disarm();
+            const auto pending = std::exchange(gesture.pendingScroll, {});
+            if (!stream.axes)
+                gesture = {};
             Snap::forwarding = true;
-            for (const auto& sample : gesture.pendingScroll)
+            for (const auto& sample : pending)
                 g_pInputManager->onMouseWheel(sample);
             Snap::forwarding = false;
-            gesture.pendingScroll.clear();
-            if (!gesture.axes)
-                gesture = {};
             info.cancelled = false;
             return;
         }
-        gesture.captured = true;
         gesture.pendingScroll.clear();
     }
-    if (!gesture.axes)
+    if (!stream.axes)
         gesture.finish(event.timeMs, false);
-    else if (!gesture.cancelled)
+    else if (stream.phase == Phase::Captured)
         gesture.indicate(gesture.selected());
 }
 
@@ -512,7 +509,7 @@ static void key(IKeyboard::SKeyEvent event, Event::SCallbackInfo& info) {
     }
     if (info.cancelled)
         return;
-    if (event.keycode == KEY_ESC && gesture.source != Source::Idle && !gesture.cancelled) {
+    if (event.keycode == KEY_ESC && gesture.stream.active()) {
         gesture.cancel();
         pressedKeys.insert(event.keycode);
         info.cancelled = true;
@@ -565,7 +562,7 @@ static void watchPointers() {
                 gesture.begin(Source::Hold, event.fingers, event.timeMs, std::move(context));
         }));
         pointers.push_back(device->m_pointerEvents.holdEnd.listen([](auto event) {
-            if (gesture.source == Source::Hold)
+            if (gesture.stream.is(Source::Hold))
                 gesture.finish(event.timeMs, event.cancelled);
         }));
     }
@@ -612,7 +609,7 @@ static int configure(lua_State* lua) {
     // captured stream without executing an action from the replacement list.
     hyperKey = 0;
     gesture.cancel();
-    if (gesture.source == Source::Hold)
+    if (gesture.stream.is(Source::Hold))
         gesture = {};
     watchPointers();
     return 0;
@@ -625,7 +622,7 @@ static void start() {
     // Hyprland reapplies all pointer configurations on input changes.
     listeners.push_back(events.config.props_refreshed.listen([](bool) { refreshTouchpads(); }));
     timer = makeShared<CEventLoopTimer>(std::nullopt, [](auto, void*) {
-        if (gesture.source == Source::Hold && !gesture.cancelled && gesture.context.valid())
+        if (gesture.stream.is(Source::Hold) && gesture.stream.active() && gesture.context.valid())
             gesture.indicate(gesture.selected());
         else
             gesture.cancel();
@@ -647,13 +644,13 @@ static void start() {
         begin(Source::Swipe, event.fingers, event.timeMs, info);
     }));
     listeners.push_back(events.gesture.swipe.update.listen([](auto event, auto& info) {
-        if (gesture.source == Source::Swipe) {
+        if (gesture.stream.is(Source::Swipe)) {
             gesture.delta += event.delta;
             update(event.timeMs, info);
         }
     }));
     listeners.push_back(events.gesture.swipe.end.listen([](auto event, auto& info) {
-        if (gesture.source == Source::Swipe) {
+        if (gesture.stream.is(Source::Swipe)) {
             gesture.finish(event.timeMs, event.cancelled || info.cancelled);
             info.cancelled = true;
         }
@@ -662,7 +659,7 @@ static void start() {
         begin(Source::Pinch, event.fingers, event.timeMs, info);
     }));
     listeners.push_back(events.gesture.pinch.update.listen([](auto event, auto& info) {
-        if (gesture.source == Source::Pinch) {
+        if (gesture.stream.is(Source::Pinch)) {
             gesture.rotation += event.rotation;
             gesture.scale = event.scale;
             gesture.delta += event.delta;
@@ -670,17 +667,14 @@ static void start() {
         }
     }));
     listeners.push_back(events.gesture.pinch.end.listen([](auto event, auto& info) {
-        if (gesture.source == Source::Pinch) {
+        if (gesture.stream.is(Source::Pinch)) {
             gesture.finish(event.timeMs, event.cancelled || info.cancelled);
             info.cancelled = true;
         }
     }));
     listeners.push_back(g_pSessionLockManager->m_events.lock.listen(reset));
     listeners.push_back(events.monitor.layoutChanged.listen([] { gesture.cancel(); }));
-    listeners.push_back(events.input.keyboard.focus.listen([](auto) {
-        if (gesture.source != Source::Idle)
-            gesture.cancel();
-    }));
+    listeners.push_back(events.input.keyboard.focus.listen([](auto) { gesture.cancel(); }));
     listeners.push_back(g_pCompositor->m_aqBackend->events.newPointer.listen([](auto) {
         pendingDevices = g_pEventLoopManager->doLaterLock([] {
             watchPointers();

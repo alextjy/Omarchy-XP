@@ -59,6 +59,24 @@ class OpenLogiTests(unittest.TestCase):
         self.assertEqual(openlogi.panel({"start": True}), {"warning": "scanning"})
         self.assertEqual(self.cli.call_args.args[0], ["systemctl", "--user", "start", "openlogi-agent.service"])
 
+    def test_desktop_waits_for_host_agent_even_before_inventory_is_ready(self):
+        self.cli.side_effect = [failure("agent_unavailable"), success(inventory="scanning")]
+        with patch("openlogi.shutil.which", return_value="/usr/bin/tool"):
+            with self.assertRaisesRegex(openlogi.DeviceError, "stopped"):
+                openlogi.panel({"desktop": True})
+            self.assertEqual(openlogi.panel({"desktop": True}), {"ready": True})
+        for call in self.cli.call_args_list:
+            self.assertEqual(call.args[0], ["openlogi", "api", "status"])
+
+    def test_missing_desktop_dependencies_do_not_disable_quick_settings(self):
+        self.cli.side_effect = [success(), success(), inventory()]
+        with patch("openlogi.shutil.which", side_effect=[None, "/usr/bin/openlogi-desktop", None]):
+            with self.assertRaisesRegex(openlogi.DeviceError, "missingDesktop"):
+                openlogi.panel({"desktop": True})
+            with self.assertRaisesRegex(openlogi.DeviceError, "missingDisplay"):
+                openlogi.panel({"desktop": True})
+            self.assertEqual(openlogi.panel({})["devices"], [])
+
     def test_offline_duplicate_and_missing_routes(self):
         offline = dict(MOUSE, online=False)
         self.cli.side_effect = [inventory(), inventory(offline), inventory(MOUSE, offline),
@@ -115,6 +133,24 @@ class OpenLogiTests(unittest.TestCase):
         self.assertEqual(state["warning"], "failed")
         self.assertNotIn("saved", state)
         self.assertEqual(state["values"], edit(dpi=400)["draft"])
+
+    def test_readback_conflict_reports_only_confirmed_partial_changes(self):
+        saved = success(device=MOUSE["id"], persistence="saved")
+        self.cli.side_effect = [
+            inventory(MOUSE), *mouse(), saved, saved, *mouse(dpi=400),
+            inventory(MOUSE), *mouse(), saved, *mouse(),
+        ]
+        state = openlogi.panel(edit(dpi=400, **{"report-rate": 1000}))
+        self.assertEqual(state["warning"], "conflict")
+        self.assertTrue(state.get("partial"))
+        self.assertNotIn("saved", state)
+        self.assertEqual(state["values"], edit(dpi=400)["draft"])
+
+        # The wheel stayed in auto mode. Only its threshold was edited.
+        state = openlogi.panel(edit(threshold=20))
+        self.assertEqual(state["warning"], "conflict")
+        self.assertFalse(state.get("partial"))
+        self.assertEqual([args[2] for args in self.writes()], ["dpi", "report-rate", "smartshift"])
 
     def test_disconnect_during_readback_clears_stale_controls(self):
         self.cli.side_effect = [

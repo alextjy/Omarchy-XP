@@ -14,24 +14,32 @@ PanelWindow {
     required property var background
     signal opening()
 
-    visible: false
+    visible: session.shown
+    onVisibleChanged: if (visible) {
+        Hyprland.refreshToplevels()
+        controls.forceActiveFocus()
+    }
     anchors { top: true; bottom: true; left: true; right: true }
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.namespace: "luna-expose"
     // During Super+Tab the compositor already routes the keys. Taking focus
     // too would restore the previous window when the layer disappears.
-    WlrLayershell.keyboardFocus: held ? WlrKeyboardFocus.None : WlrKeyboardFocus.Exclusive
+    WlrLayershell.keyboardFocus: session.phase === OverviewSession.Browsing ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
     color: "#3357ad"
     ShortcutInhibitor { window: overview; enabled: overview.visible && !overview.held }
 
-    property bool held: false
-    property bool mapped: false
-    property var pending: null
-    onMappedChanged: if (!mapped) commit()
+    property alias mapped: session.mapped
+    readonly property alias held: session.held
+    readonly property alias activeSession: session.active
+    OverviewSession {
+        id: session
+        onActiveChanged: if (!active) overview.selectedKey = null
+        onActivate: (task, space) => overview.commit(task, space)
+    }
     property int workspaceId: 0
     property var selectedKey: null
-    readonly property var spaces: visible || held ? TaskModel.spaces(Hyprland.workspaces.values, taskbar.liveOrder) : []
+    readonly property var spaces: session.active ? TaskModel.spaces(Hyprland.workspaces.values, taskbar.liveOrder) : []
     readonly property int spaceIndex: Math.max(0, spaces.findIndex(space => space.id === workspaceId))
     readonly property var windows: spaces[spaceIndex]?.tasks ?? []
     // Keep the choice by address, including while other applications open or close.
@@ -40,31 +48,26 @@ PanelWindow {
     function handle(action, output) {
         if (action !== "next" && action !== "open") {
             if (!held) return
-            if (action === "left" || action === "right") chooseSpace(spaceIndex + (action === "left" ? -1 : 1))
-            else if (action === "previous") stepWindow(-1)
-            else if (action === "cancel") dismiss()
+            if (action === "cancel") dismiss()
             else if (action === "release" || action === "accept") accept()
+            else navigate(action)
             return
         }
-        if (!visible && !held) {
-            pending = null
+        if (!session.active) {
             opening()
             const monitor = Hyprland.monitors.values.find(item => item.name === output) ?? Hyprland.focusedMonitor
             screen = Quickshell.screens.find(item => item.name === monitor?.name) ?? taskbar.output
             workspaceId = monitor?.activeWorkspace?.id ?? taskbar.activeWorkspace
-            held = action === "next"
-            if (held) reveal.start()
-            else showOverview()
+            session.begin(action === "next")
         }
-        if (action === "next") stepWindow(1)
+        if (action === "next") navigate(action)
     }
 
-    // A quick tap switches directly without mapping a full-screen surface.
-    Timer { id: reveal; interval: 70; onTriggered: overview.showOverview() }
-    function showOverview() {
-        Hyprland.refreshToplevels()
-        visible = true
-        controls.forceActiveFocus()
+    function navigate(action) {
+        if (action === "next" || action === "previous") stepWindow(action === "next" ? 1 : -1)
+        else if (action === "left" || action === "right") chooseSpace(spaceIndex + (action === "left" ? -1 : 1))
+        else if (action === "pageUp" || action === "pageDown") programs.turnPage(action === "pageUp" ? -1 : 1)
+        else if (action === "home" || action === "end") selectedKey = windows[action === "home" ? 0 : windows.length - 1]?.key ?? null
     }
 
     function stepWindow(delta) {
@@ -79,26 +82,14 @@ PanelWindow {
     }
 
     function dismiss() {
-        reveal.stop()
-        visible = false
-        held = false
-        selectedKey = null
-        pending = null
+        session.dismiss()
     }
 
     function accept(task = windows[windowIndex]) {
-        const choice = {task, space: spaces[spaceIndex]}
-        dismiss()
-        // Closing a mapped layer can restore both keyboard and monitor focus.
-        // A tap that ended before the first frame has no close event to wait for.
-        pending = choice
-        if (!mapped) commit()
+        session.accept(task, spaces[spaceIndex])
     }
 
-    function commit() {
-        if (!pending) return
-        const {task, space} = pending
-        pending = null
+    function commit(task, space) {
         // When crossing outputs, move the active monitor with the window.
         // Taskbar activation alone deliberately keeps the pointer in place.
         if (space?.workspace && (!task?.window || space.workspace.monitor !== Hyprland.focusedMonitor))
@@ -138,19 +129,19 @@ PanelWindow {
             switch (event.key) {
             case Qt.Key_Tab:
             case Qt.Key_Backtab:
-                overview.stepWindow(event.key === Qt.Key_Backtab || (event.modifiers & Qt.ShiftModifier) ? -1 : 1)
+                overview.navigate(event.key === Qt.Key_Backtab || (event.modifiers & Qt.ShiftModifier) ? "previous" : "next")
                 break
             case Qt.Key_Left:
             case Qt.Key_Right:
-                overview.chooseSpace(overview.spaceIndex + (event.key === Qt.Key_Left ? -1 : 1))
+                overview.navigate(event.key === Qt.Key_Left ? "left" : "right")
                 break
             case Qt.Key_PageUp:
             case Qt.Key_PageDown:
-                programs.turnPage(event.key === Qt.Key_PageUp ? -1 : 1)
+                overview.navigate(event.key === Qt.Key_PageUp ? "pageUp" : "pageDown")
                 break
             case Qt.Key_Home:
             case Qt.Key_End:
-                overview.selectedKey = overview.windows[event.key === Qt.Key_Home ? 0 : overview.windows.length - 1]?.key ?? null
+                overview.navigate(event.key === Qt.Key_Home ? "home" : "end")
                 break
             case Qt.Key_F4:
                 if (!(event.modifiers & Qt.AltModifier)) return
@@ -192,13 +183,14 @@ PanelWindow {
         Row {
             anchors.horizontalCenter: parent.horizontalCenter
             Repeater {
-                model: Math.max(0, Math.min(strip.capacity, strip.count - strip.first))
+                // Navigation can arrive during the reveal delay. Defer captures until visible.
+                model: overview.visible ? Math.max(0, Math.min(strip.capacity, strip.count - strip.first)) : 0
                 delegate: strip.delegate
             }
         }
 
         Repeater {
-            model: strip.count > strip.capacity ? 2 : 0
+            model: overview.visible && strip.count > strip.capacity ? 2 : 0
             delegate: MouseArea {
                 id: arrow
                 required property int index
@@ -259,7 +251,7 @@ PanelWindow {
         preferredWidth: Math.max(Style.space(114),
             Math.round(Math.min(overview.width * 0.36, thumbHeight * overview.width / Math.max(1, overview.height))) + Style.space(28))
         height: thumbHeight + Style.space(46)
-        count: overview.visible ? overview.spaces.length : 0
+        count: overview.spaces.length
         selection: overview.spaceIndex
         onStep: delta => overview.chooseSpace(selection + delta)
         delegate: WorkspacePreview {
@@ -280,7 +272,7 @@ PanelWindow {
         id: programs
         anchors.top: desktops.bottom
         anchors.bottom: hint.top
-        count: overview.visible ? overview.windows.length : 0
+        count: overview.windows.length
         selection: overview.windowIndex
         readonly property int columns: Math.max(1, Math.min(count, Math.floor(available / Style.space(212))))
         preferredWidth: Math.floor(Math.min(available / columns, overview.width * (count === 1 ? 0.62 : 0.8)))

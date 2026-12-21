@@ -5,20 +5,47 @@ import os
 from pathlib import Path
 import subprocess
 import sys
-import tempfile
 
 from luna_i18n import tr
+from luna_state import atomic_output, atomic_write, record_is_current
 
 
 state = Path.home() / ".local/state/omarchy"
 selection = state / "current/icons.name"
 record = state / "luna-icons.json"
+original_icons = b"original\n"
 
 
-def write(path, value):
-    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as output:
+def write_selection(value, activation=None):
+    with atomic_output(selection) as output:
         output.write(value)
-    os.replace(output.name, path)
+        if activation is not None:
+            # Record the new mtime before publishing the choice so a retry
+            # can distinguish our write from a later user pick.
+            output.flush()
+            activation["applied"] = os.fstat(output.fileno()).st_mtime_ns
+            atomic_write(record, json.dumps(activation))
+
+
+def selection_action(active, saved, current, stamp):
+    if saved is None:
+        return "select" if active else "keep"
+    managed = current == original_icons and saved.get("applied", stamp) == stamp
+    if not active:
+        return "restore" if managed else "release"
+    if saved.get("restoring"):
+        # Re-entering before the old choice was restored keeps the first backup.
+        return "render" if managed else "select"
+    if saved.get("rendered"):
+        return "keep"
+    if managed:
+        return "render"
+    # Older records acquired an applied stamp only after replacement.
+    original = current.hex() if current is not None else None
+    if original == saved["original"] and ("applied" not in saved or
+                                          ("before" in saved and saved["before"] == stamp)):
+        return "select"
+    return "keep"
 
 
 def switch(active):
@@ -31,31 +58,42 @@ def switch(active):
         saved = json.loads(record.read_text()) if record.exists() else None
         current = selection.read_bytes() if selection.exists() else None
         stamp = selection.stat().st_mtime_ns if current is not None else None
-        if active:
-            if saved is None:
-                saved = {"original": current.hex() if current is not None else None}
-                write(record, json.dumps(saved).encode())
-            elif "applied" in saved and (saved["applied"] != stamp or saved.get("rendered")):
-                return
-            if current != b"original\n":
-                write(selection, b"original\n")
-            saved["applied"] = selection.stat().st_mtime_ns
-            write(record, json.dumps(saved).encode())
-        elif saved is None:
+        action = selection_action(active, saved, current, stamp)
+        if action == "keep":
             return
-        elif current == b"original\n" and saved.get("applied", stamp) == stamp:
-            if saved["original"] is None:
-                selection.unlink()
+        if active:
+            if action == "select":
+                saved = {"original": current.hex() if current is not None else None, "before": stamp}
             else:
-                write(selection, bytes.fromhex(saved["original"]))
+                saved.pop("restoring", None)
+                saved.pop("rendered", None)
+            if current == original_icons:
+                saved["applied"] = stamp
+                atomic_write(record, json.dumps(saved))
+            else:
+                write_selection(original_icons, saved)
+        else:
+            saved.pop("rendered", None)
+            atomic_write(record, json.dumps(dict(saved, restoring=True)))
+            if action == "restore":
+                if saved["original"] is None:
+                    selection.unlink()
+                elif current.hex() != saved["original"]:
+                    write_selection(bytes.fromhex(saved["original"]))
 
-    # Rendering takes the same lock. Run it after releasing ours.
-    subprocess.run(["omarchy-theme-set-icons"], check=True)
-    if active:
-        saved["rendered"] = True
-        write(record, json.dumps(saved).encode())
-    else:
-        record.unlink()
+        # The renderer needs the same lock. Pin this record across the gap
+        # so a late completion cannot commit or remove a newer activation.
+        with record.open("rb") as pending:
+            fcntl.flock(guard, fcntl.LOCK_UN)
+            subprocess.run(["omarchy-theme-set-icons"], check=True)
+            fcntl.flock(guard, fcntl.LOCK_EX)
+            if not record_is_current(pending):
+                return
+            if active:
+                saved["rendered"] = True
+                atomic_write(record, json.dumps(saved))
+            else:
+                record.unlink()
 
 
 if __name__ == "__main__":

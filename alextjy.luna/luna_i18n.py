@@ -39,7 +39,17 @@ def load_catalog(code):
 
 
 # The installed copy can disappear while it is printing its own uninstall result.
-messages = load_catalog(language())
+current_language = language()
+messages = load_catalog(current_language)
+
+
+def refresh_language():
+    """Refresh a long-running helper's catalog on demand between requests."""
+    global current_language, messages
+    code = language()
+    if code != current_language:
+        messages = load_catalog(code)
+        current_language = code
 
 
 def tr(message, *args):

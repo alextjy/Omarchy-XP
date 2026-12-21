@@ -1,4 +1,5 @@
 import QtTest
+import ".." as Luna
 import "../ResourceStats.js" as Stats
 
 TestCase {
@@ -6,6 +7,35 @@ TestCase {
 
     readonly property var numbers: ({formatNumber: (value, digits) => value.toFixed(digits ?? 0)})
     readonly property var strings: ({t: id => id === "resource.ram" ? "RAM" : "Free"})
+
+    Luna.ResourceSnapshot { id: viewer; latest: ({}) }
+
+    function test_pauseUntilDetailedReply() {
+        viewer.latest = {time: 1}
+        viewer.togglePause()
+        compare(viewer.phase, "live")
+        viewer.latest = {time: 2, details: {processes: [{pid: 10}]}}
+        viewer.togglePause()
+        viewer.latest = {time: 3, details: {processes: []}}
+        compare(viewer.phase, "paused")
+        compare(viewer.reading.time, 2)
+        viewer.togglePause()
+        viewer.latest = {time: 4}
+        compare(viewer.phase, "resuming")
+        compare(viewer.reading.details.processes[0].pid, 10)
+        viewer.togglePause()
+        viewer.latest = {time: 5, details: {}}
+        compare(viewer.reading.time, 2)
+        viewer.togglePause()
+        viewer.latest = {time: 6, details: {}}
+        compare(viewer.phase, "live")
+        compare(viewer.reading.time, 6)
+        viewer.togglePause()
+        viewer.togglePause()
+        viewer.latest = {}
+        compare(viewer.phase, "live")
+        compare(viewer.reading, {})
+    }
 
     function test_preferences() {
         const defaults = Stats.normalize()
@@ -118,6 +148,17 @@ TestCase {
         compare(Stats.processSelection([first, other], identity), {index: 0, row: first})
         compare(Stats.processSelection([other, next], identity), {index: 1, row: next})
         compare(Stats.processSelection([other, {pid: 41, start: 990}], identity), {index: -1, row: null})
+    }
+
+    function test_group_cpu_stays_within_machine_capacity() {
+        // Six fully occupied cores, each rounded to 16.7% by the sampler.
+        const workers = []
+        for (let pid = 1; pid <= 6; ++pid)
+            workers.push({name: "worker", user: "sam", pid, cpu: 16.7})
+        const rows = Stats.processRows(workers, "", true, "cpu", true)
+        compare(rows[0].count, 6)
+        compare(rows[0].cpu, 100)
+        compare(workers[0].cpu, 16.7)
     }
 
     function test_scopes_and_columns() {

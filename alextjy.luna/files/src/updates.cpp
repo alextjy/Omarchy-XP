@@ -133,7 +133,6 @@ public:
             message.setText(browser->issues().join("\n\n"));
             message.exec();
         });
-        connect(browser, &PackageBrowser::summaryChanged, this, &UpdateWindow::controls);
         connect(browser, &PackageBrowser::packageRequested, this, &UpdateWindow::run);
         connect(browser, &PackageBrowser::statusChanged, this, [this] {
             controls();
@@ -201,11 +200,23 @@ public slots:
     }
 
     Q_SCRIPTABLE void check() {
+        startCheck(false);
+    }
+
+    Q_SCRIPTABLE void scheduledCheck() {
+        startCheck(barActive());
+    }
+
+private:
+    void startCheck(bool automatic) {
         if (installing || checking())
             return;
         checkState = CheckState::Running;
         controls();
-        checker.start("python3", {"-B", packageHelper("updates.py")}, QIODevice::ReadOnly);
+        QStringList args{"-B", packageHelper("updates.py")};
+        if (automatic)
+            args << "--auto-update-appimages";
+        checker.start("python3", args, QIODevice::ReadOnly);
     }
 
 protected:
@@ -289,6 +300,8 @@ private:
             if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit())
                 checkState = CheckState::Failed;
         }
+        if (opened && !result["AppImage"].toObject()["updated"].toArray().isEmpty())
+            browser->refresh();
         populate();
         quitWhenIdle();
     }
@@ -370,8 +383,18 @@ private:
         if (source == "all")
             args << "all";
         const auto selection = source == "all" ? pending : QStringList{source};
-        for (const auto &name : selection)
-            args << (name == "Omarchy" && devCheckoutOnly() ? "dev-only" : name);
+        for (const auto &name : selection) {
+            if (name != "AppImage")
+                args << (name == "Omarchy" && devCheckoutOnly() ? "dev-only" : name);
+        }
+        if (selection.contains("AppImage")) {
+            args << "package" << "update";
+            const auto items = report["AppImage"].toObject()["items"].toArray();
+            for (const auto &item : items) {
+                const auto row = item.toArray();
+                args << "AppImage" << row[0].toString() << row[1].toString() << row[2].toString();
+            }
+        }
         run(args, source == "all" ? tr("Installing all updates…") : tr("Updating %1…").arg(sourceTitle(source)));
     }
 
@@ -427,7 +450,7 @@ private:
 };
 }
 
-int runUpdates(bool showWindow) {
+int runUpdates(bool showWindow, bool autoUpdateAppImages) {
     // Reuse a check already in flight, including across Omarchy Shell restarts.
     QApplication::setQuitOnLastWindowClosed(false);
     QApplication::setDesktopFileName("luna-updates");
@@ -436,12 +459,15 @@ int runUpdates(bool showWindow) {
     if (bus.isConnected()) {
         bus.registerObject("/", &window, QDBusConnection::ExportScriptableSlots);
         if (!bus.registerService(service)) {
-            const auto message = QDBusMessage::createMethodCall(service, "/", service, showWindow ? "present" : "check");
+            const auto method = showWindow ? "present" : autoUpdateAppImages ? "scheduledCheck" : "check";
+            const auto message = QDBusMessage::createMethodCall(service, "/", service, method);
             return bus.call(message).type() == QDBusMessage::ErrorMessage ? 1 : 0;
         }
     }
     if (showWindow)
         window.present();
+    else if (autoUpdateAppImages)
+        window.scheduledCheck();
     else
         window.check();
     return QApplication::exec();

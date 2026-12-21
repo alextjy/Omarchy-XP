@@ -14,9 +14,9 @@ LunaDialog {
     property string choice: preview.saved
     readonly property bool modified: choice !== preview.saved
     property bool browsing: false
-    property bool saving: false
-    property bool saveError: false
-    onChoiceChanged: saveError = false
+    property string savePhase: "idle"
+    readonly property bool saving: savePhase === "converting" || savePhase === "writing"
+    onChoiceChanged: if (savePhase === "failed") savePhase = "idle"
     focus: true
     enabled: !saving
     Component.onCompleted: gallery.forceActiveFocus()
@@ -30,23 +30,21 @@ LunaDialog {
         else dismiss()
     }
 
-    function failed() {
-        saving = false
-        saveError = true
-    }
-
     function save(picture) {
         // FileView skips the write and its saved signal for identical bytes.
         if (picture === preview.saved) dismiss()
-        else account.setText(picture + "\n")
+        else {
+            savePhase = "writing"
+            account.setText(picture + "\n")
+        }
     }
 
     function apply() {
         if (saving || !modified || preview.status !== Image.Ready) return
-        saving = true
-        saveError = false
-        if (choice.startsWith("file:///")) convert.running = true
-        else save(choice)
+        if (choice.startsWith("file:///")) {
+            savePhase = "converting"
+            convert.running = true
+        } else save(choice)
     }
 
     function moveChoice(index) {
@@ -63,21 +61,19 @@ LunaDialog {
         onSaved: picker.dismiss()
         onSaveFailed: {
             reload()
-            picker.failed()
+            picker.savePhase = "failed"
         }
     }
 
     // Store a small self-contained picture so lock and Start always use
     // the same crop, even after the original file moves or is unmounted.
-    Process {
+    CommandProcess {
         id: convert
         command: ["python3", decodeURIComponent(Qt.resolvedUrl("avatar-image").toString().slice(7)), picker.choice]
-        stdout: StdioCollector {
-            waitForEnd: true
-            onStreamFinished: {
-                if (text.startsWith("data:image/png;base64,")) picker.save(text.trim())
-                else picker.failed()
-            }
+        stdout: StdioCollector { waitForEnd: true }
+        onCompleted: (code, crashed) => {
+            if (!code && !crashed && stdout.text.startsWith("data:image/png;base64,")) picker.save(stdout.text.trim())
+            else picker.savePhase = "failed"
         }
     }
 
@@ -109,13 +105,12 @@ LunaDialog {
             }
         }
         Text {
-            id: prompt
             anchors.left: sample.right
             anchors.leftMargin: Style.space(12)
             anchors.verticalCenter: sample.verticalCenter
             anchors.right: parent.right
             anchors.rightMargin: Style.space(10)
-            readonly property bool error: preview.status === Image.Error || picker.saveError
+            readonly property bool error: preview.status === Image.Error || picker.savePhase === "failed"
             text: error ? picker.strings.t("pictureError") : picker.saving ? picker.strings.t("pictureSaving")
                 : picker.choice.startsWith("file:///") ? decodeURIComponent(picker.choice.split("/").pop())
                 : picker.strings.t("pickPicture")

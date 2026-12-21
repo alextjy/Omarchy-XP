@@ -11,75 +11,63 @@ Column {
     required property var monitor
     required property var entry
     readonly property string identity: entry && !entry.members ? Stats.processId(entry) : ""
-    readonly property bool available: !!identity && !!entry?.canSignal && !monitor.frozen && !job.running
+    readonly property bool available: !!identity && !!entry?.canSignal && !monitor.frozen && !job.request
         && feedback !== "exited"
     property string feedback: ""
-    property string commandLine: ""
-    property bool truncated: false
+    property var details: null
+    readonly property string commandLine: details?.command ?? ""
+    readonly property bool truncated: !!details?.truncated
     spacing: Style.space(5)
     visible: !!entry?.canSignal
     onIdentityChanged: {
         prompt.close()
         feedback = ""
-        commandLine = ""
-        truncated = false
-        fetch.restart()
+        details = null
+        if (fetch.running) fetch.restart()
     }
     onAvailableChanged: if (!available) prompt.close()
-    Connections {
-        target: actions.monitor
-        function onFrozenChanged() {
-            if (!actions.monitor.frozen && !actions.commandLine) fetch.restart()
-        }
-    }
 
     // Only resolve command lines for the selected process. Rapid keyboard
     // navigation coalesces into a single read, outside the sampling loop.
     Timer {
         id: fetch
         interval: 180
-        onTriggered: {
-            if (!actions.identity || !actions.entry?.mine || actions.monitor.frozen) return
-            if (prompt.visible) return
-            if (job.running) restart()
-            else job.run("command")
-        }
+        running: !!actions.identity && !!actions.entry?.mine && !actions.monitor.frozen
+            && !actions.details && !actions.feedback && !job.request && !prompt.visible
+        onTriggered: job.run({action: "command", target: actions.identity})
     }
-    Process {
+    CommandProcess {
         id: job
-        property string target: ""
-        property string action: ""
-        function run(request) {
-            target = actions.identity
-            action = request
+        property var request: null
+        function run(operation) {
+            if (request || !operation || operation.target !== actions.identity || actions.monitor.frozen) return
+            request = operation
             command = Helper.command(Qt.resolvedUrl("resource_monitor.py")).concat(
-                request, String(actions.entry.pid), String(actions.entry.start))
+                operation.action, String(actions.entry.pid), String(actions.entry.start))
             running = true
-            timeout.restart()
         }
-        function finish(result) {
-            timeout.stop()
-            if (target && target === actions.identity) {
-                if (result.error) actions.feedback = result.error
-                else if (action === "command") {
-                    actions.commandLine = result.command
-                    actions.truncated = result.truncated
-                } else actions.feedback = "sent"
-            }
-            target = ""
+        function publish(result) {
+            if (result.error) actions.feedback = result.error
+            else if (request.action === "command") actions.details = result
+            else actions.feedback = "sent"
         }
         stdout: StdioCollector { waitForEnd: true }
-        onExited: code => {
-            if (code || !Helper.readLine(stdout.text, "Luna process inspector", finish))
-                finish({error: "requestFailed"})
+        onCompleted: (code, crashed) => {
+            if (request.target === actions.identity && !(request.action === "command" && actions.monitor.frozen)) {
+                if (request.expired || code || crashed || !Helper.readLine(stdout.text, "Luna process inspector", publish))
+                    actions.feedback = "requestFailed"
+            }
+            request = null
         }
     }
     Timer {
         id: timeout
         interval: 3500
+        running: !!job.request && !job.request.expired
         onTriggered: {
+            // Hold the slot until exit so a late reply cannot finish the next request.
+            job.request = Object.assign({}, job.request, {expired: true})
             job.running = false
-            job.finish({error: "requestFailed"})
         }
     }
 
@@ -94,8 +82,7 @@ Column {
                 enabled: actions.available
                 text: actions.monitor.t(modelData)
                 onClicked: {
-                    prompt.target = actions.identity
-                    prompt.action = modelData
+                    prompt.request = {target: actions.identity, action: modelData}
                     prompt.open()
                 }
             }
@@ -109,8 +96,7 @@ Column {
     }
     Popup {
         id: prompt
-        property string target: ""
-        property string action: ""
+        property var request: null
         parent: Overlay.overlay
         anchors.centerIn: parent
         width: Math.min(Style.space(384), (parent?.width ?? 420) - Style.space(24))
@@ -119,14 +105,14 @@ Column {
         focus: true
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
         onOpened: cancel.forceActiveFocus(Qt.TabFocusReason)
-        onClosed: if (actions.identity && !actions.commandLine && !actions.feedback) fetch.restart()
+        onClosed: request = null
         background: Rectangle { color: "#ece9d8"; border.color: "#164696"; border.width: 2 }
         contentItem: Column {
             spacing: Style.space(16)
             ResourceLabel {
                 id: question
                 width: parent.width
-                text: actions.monitor.t(prompt.action === "quit" ? "confirmQuit" : "confirmForceQuit")
+                text: actions.monitor.t(prompt.request?.action === "quit" ? "confirmQuit" : "confirmForceQuit")
                     .arg(actions.entry?.name ?? "").arg(actions.entry?.pid ?? "")
                 wrapMode: Text.Wrap
                 elide: Text.ElideNone
@@ -135,12 +121,13 @@ Column {
                 anchors.right: parent.right
                 spacing: Style.space(8)
                 LunaButton {
-                    text: prompt.action ? actions.monitor.t(prompt.action) : ""
+                    text: prompt.request ? actions.monitor.t(prompt.request.action) : ""
                     width: Math.min(implicitWidth, (question.width - parent.spacing) / 2)
                     Accessible.description: question.text
                     onClicked: {
+                        const request = prompt.request
                         prompt.close()
-                        if (actions.available && actions.identity === prompt.target) job.run(prompt.action)
+                        if (actions.available) job.run(request)
                     }
                 }
                 LunaButton {

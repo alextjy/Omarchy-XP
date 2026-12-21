@@ -127,12 +127,12 @@ void Explorer::warning(const QString &text) {
 }
 
 void Explorer::reveal(const QStringList &paths, bool showProperties) {
-    active->pendingSelection = paths;
-    active->pendingProperties = showProperties;
+    page().place().pendingSelection = paths;
+    active->pendingProperties = showProperties ? QSet<QString>(paths.cbegin(), paths.cend()) : QSet<QString>();
     for (const auto &path : paths) {
         if (QFileInfo(path).isHidden() && !showHidden->isChecked()) {
             showHidden->setChecked(true);
-            active->refresh(true);
+            active->refresh();
             break;
         }
     }
@@ -239,13 +239,6 @@ void Explorer::slideShow() {
     QTimer::singleShot(0, &dialog, [&] { step(0); });
     advance.start();
     dialog.exec();
-}
-
-bool Explorer::cancelSearch() {
-    if (!current.searching() || !active->scanner.isRunning())
-        return false;
-    active->scanner.cancel();
-    return true;
 }
 
 void Explorer::filterChanged(const QString &text) {
@@ -418,11 +411,11 @@ void Explorer::updateSelection() {
     const bool trash = current.path == recycleBin;
     openAction->setEnabled(has && !trash);
     quickView->setEnabled(current.folder() && entries.size() == 1 && entries.first().file.isFile());
-    compressAction->setEnabled(change && std::all_of(entries.begin(), entries.end(), [](const Entry &entry) {
-        return entry.icon == "image";
-    }));
+    compressAction->setEnabled(!busy);
+    formatConverter->setEnabled(!busy);
+    imageUpload->setEnabled(!busy);
     archives->setEnabled(!busy);
-    archives->setToolTip(change ? tr("Create Archive…") : tr("Archive Manager"));
+    archives->setToolTip(change ? tr("Create Archive…") : archives->text());
     createArchiveAction->setEnabled(change);
     privacy->setEnabled(!busy);
     privacyMenu->setEnabled(!busy);

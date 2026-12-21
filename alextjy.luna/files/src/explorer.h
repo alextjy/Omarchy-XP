@@ -14,6 +14,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenuBar>
+#include <QSet>
 #include <QSettings>
 #include <QScrollArea>
 #include <QPushButton>
@@ -30,6 +31,13 @@ class QToolButton;
 
 void playSound(const QString &name);
 bool emptyRecycleBin(QWidget *parent = nullptr);
+struct TrashVolume {
+    QString folder;
+    QString mount;
+    int items;
+    qint64 free;
+};
+QList<TrashVolume> trashVolumes();
 void recycleProperties();
 int watchDesktop(Language &language);
 int desktopAction(const QString &action, const QStringList &arguments);
@@ -50,6 +58,11 @@ public:
     void showFolders() { setPane(Folders); }
     void reveal(const QStringList &paths, bool showProperties);
     static int runPrivacy(Privacy::Action action, const QString &folder, const QStringList &paths = {});
+    struct ShortcutGroup {
+        QString title;
+        QList<QPair<QString, QString>> rows;
+    };
+    static QList<ShortcutGroup> shortcutGroups();
 
 protected:
     bool eventFilter(QObject *object, QEvent *event) override;
@@ -60,6 +73,8 @@ private:
     struct History {
         Location location;
         QStringList selection = {};
+        // A tab can lose its visible pane before the scan reveals these paths.
+        QStringList pendingSelection = {};
         QString focus = {};
         QPoint scroll = {};
         QString filter = {};
@@ -93,8 +108,10 @@ private:
         QString restore();
         QString displayName() const;
         void updateHeader();
-        void refresh(bool navigating = false);
-        void applyScan(QList<Entry> rows, bool navigating, Catalog::Order order);
+        void refresh();
+        void applyScan(QList<Entry> rows, Catalog::Order order);
+        bool cancelSearch();
+        bool searchStopped() const { return scanPhase == ScanPhase::Stopping || scanPhase == ScanPhase::Stopped; }
         void fitNameColumn();
         void setView(View value);
         QString viewKey() const;
@@ -121,16 +138,18 @@ private:
         QWidget *preview = new QWidget;
         QLabel *emptyState = new QLabel;
         bool hasPictures = false;
-        bool searchStopped = false;
-        ScanJob scanner;
         QFutureWatcher<QImage> *previewJob = nullptr;
         QFileSystemWatcher monitor;
         QTimer reload;
         QTimer selectionDelay;
         QTimer previewDelay;
-        QStringList pendingSelection;
         QString pendingEdit;
-        bool pendingProperties = false;
+        QSet<QString> pendingProperties;
+
+    private:
+        enum class ScanPhase { Ready, Scanning, Stopping, Stopped };
+        ScanPhase scanPhase = ScanPhase::Ready;
+        ScanJob scanner;
     };
     Tab &tab() { return tabs[activeTab]; }
     Page &page() { return tab().page(); }
@@ -175,7 +194,7 @@ private:
     QString resolvePath(QString path) const;
     void addressEntered();
     void refresh() { active->refresh(); }
-    bool cancelSearch();
+    bool cancelSearch() { return active->cancelSearch(); }
     void open(const QString &path);
     void buildPrivacyMenu(QMenu *tools);
     void managePrivacy(Privacy::Action action, const QStringList &paths = {});
@@ -272,6 +291,8 @@ private:
     QAction *showHidden;
     QAction *openAction;
     QAction *compressAction;
+    QAction *formatConverter;
+    QAction *imageUpload;
     QAction *archives;
     QAction *createArchiveAction;
     QAction *extractAction;

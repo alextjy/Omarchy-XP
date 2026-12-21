@@ -248,7 +248,9 @@ private:
     int selection = 0;
     QList<int> history;
     int position = -1;
+    enum class ScanIntent { Refresh, ChangeRoot, Superseded };
     ScanJob scanner;
+    ScanIntent scanIntent = ScanIntent::Refresh;
     QTimer delay;
     UsageList *model = new UsageList(this);
     Treemap *map = new Treemap;
@@ -271,10 +273,11 @@ private:
     QProgressBar *meter = new QProgressBar;
     QPushButton *refresh = new QPushButton;
     QPushButton *mark = new QPushButton;
-    QPushButton *reveal = new QPushButton(tr("Show in Explorer"));
+    QPushButton *reveal = new QPushButton(tr("Show in File Manager"));
     QPushButton *review = new QPushButton;
 
     void scanFolder(const QString &path) {
+        scanIntent = tree && root == path ? ScanIntent::Refresh : ScanIntent::ChangeRoot;
         if (!tree) {
             root = path;
             address->setText(root);
@@ -284,7 +287,10 @@ private:
             if (result)
                 promise.addResult(result);
         };
-        auto progress = [this](const QString &text) { status->setText(text); };
+        auto progress = [this](const QString &text) {
+            if (scanIntent != ScanIntent::Superseded)
+                status->setText(text);
+        };
         scanner.start(QtConcurrent::run(read), progress, [this](std::optional<Snapshot> result) {
             applyScan(result.value_or(nullptr));
         });
@@ -295,12 +301,15 @@ private:
 
     void applyScan(const Snapshot &result) {
         refresh->setText(tr("Rescan"));
-        if (!result || !result->error.isEmpty()) {
-            status->setText(result ? result->error : tr("Scan stopped."));
+        const bool superseded = scanIntent == ScanIntent::Superseded;
+        if (superseded || !result || !result->error.isEmpty()) {
+            if (!superseded)
+                status->setText(result ? result->error : tr("Scan stopped."));
             if (tree) {
                 const QSignalBlocker block(hidden);
                 hidden->setChecked(tree->hidden);
-                address->setText(tree->path(folder));
+                if (!superseded)
+                    address->setText(tree->path(folder));
             }
             updateButtons();
             return;
@@ -333,6 +342,12 @@ private:
     }
 
     void navigate(int id, int step = -1) {
+        // A refresh can follow navigation within this snapshot. A different
+        // root must be discarded even if its result is already queued.
+        if (scanner.isRunning() && scanIntent == ScanIntent::ChangeRoot) {
+            scanIntent = ScanIntent::Superseded;
+            scanner.cancel();
+        }
         if (step < 0) {
             history.resize(++position);
             history.append(id);

@@ -1,5 +1,6 @@
 #include "language.h"
 #include "clamav.h"
+#include "control.h"
 #include "components.h"
 #include "skin.h"
 #include "terminal.h"
@@ -14,6 +15,7 @@
 #include <QDir>
 #include <QGroupBox>
 #include <QJsonDocument>
+#include <QJsonArray>
 #include <QLabel>
 #include <QListWidget>
 #include <QMessageBox>
@@ -22,6 +24,7 @@
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QTimer>
+#include <QTemporaryFile>
 #include <QTabWidget>
 #include <QVBoxLayout>
 #include <QtConcurrentRun>
@@ -371,11 +374,12 @@ public:
         refresh->setShortcut(Qt::Key_F5);
         connect(&timer, &QTimer::timeout, this, &Panel::updateReport);
         connect(&watcher, &QFutureWatcher<Report>::finished, this, [this] {
-            refresh->setEnabled(true);
             if (!watcher.isCanceled())
                 display(watcher.result());
-            if (std::exchange(refreshAgain, false))
+            if (std::exchange(reportPhase, ReportPhase::Idle) == ReportPhase::RefreshQueued)
                 updateReport();
+            else
+                refresh->setEnabled(true);
         });
     }
 
@@ -400,6 +404,8 @@ public slots:
     }
 
 private:
+    enum class ReportPhase { Idle, Reading, RefreshQueued };
+
     struct Service {
         QString unit, label;
         QLabel *state = new QLabel;
@@ -552,10 +558,12 @@ private:
     }
 
     void updateReport() {
-        if (watcher.isRunning()) {
-            refreshAgain = true;
+        // Ownership lasts through delivery of finished(), even after the worker exits.
+        if (reportPhase != ReportPhase::Idle) {
+            reportPhase = ReportPhase::RefreshQueued;
             return;
         }
+        reportPhase = ReportPhase::Reading;
         refresh->setEnabled(false);
         watcher.setFuture(QtConcurrent::run(collect, true));
     }
@@ -615,7 +623,8 @@ private:
 
     QFutureWatcher<Report> watcher;
     QTimer timer;
-    bool busy = false, refreshAgain = false, scannerRunning = false, updaterRunning = false;
+    ReportPhase reportPhase = ReportPhase::Idle;
+    bool busy = false, scannerRunning = false, updaterRunning = false;
     QLabel *headline = new QLabel, *version = new QLabel;
     QLabel *database = new QLabel, *updated = new QLabel, *lastRead = new QLabel;
     QPushButton *refresh = new QPushButton(tr("&Refresh")), *closeButton = new QPushButton(tr("&Close"));
@@ -632,6 +641,97 @@ private:
     QList<Service> units{{daemonUnit, tr("Scan engine (clamd)")}, {scannerUnit, tr("On-access scanner (clamonacc)")},
                          {updaterUnit, tr("Automatic updates (FreshClam)")}, {timerUnit, tr("Daily update timer")}};
 };
+}
+
+QJsonObject control(const QString &operation, const QJsonObject &args) {
+    if (operation == "clamav.analysis") return analysis(args.value("evidence").toObject());
+    if (operation == "clamav.settings") return controlScan({});
+    if (operation == "clamav.reset") return controlScan({}, true);
+    if (operation == "clamav.configure") return controlScan(args.value("changes").toObject());
+    if (operation == "clamav.scan" || operation == "clamav.quick") {
+        const auto paths = operation == "clamav.quick" ? quickFolders() : QStringList{args.value("path").toString()};
+        if (paths.isEmpty()) return {{"error", "unavailable"}};
+        for (const auto &path : paths)
+            if (!QDir::isAbsolutePath(path) || !QFileInfo::exists(path) || QFileInfo(path).isSymLink())
+                return {{"error", "invalid"}};
+        const auto destination = args.value("report").toString();
+        if (args.contains("report") && !QDir::isAbsolutePath(destination)) return {{"error", "invalid"}};
+        if (!destination.isEmpty() && QFileInfo::exists(destination)) return {{"error", "conflict"}};
+        QProcess scan;
+        scan.setProcessChannelMode(QProcess::MergedChannels);
+        auto options = scanOptions();
+        options << "--infected" << "--exclude-dir=^/(dev|proc|sys|run)(/|$)"
+                << "--exclude-dir=^" + QRegularExpression::escape(dataDirectory()) + "(/|$)" << "--" << paths;
+        scan.start("clamscan", options, QIODevice::ReadOnly);
+        if (!scan.waitForFinished(-1) || scan.exitStatus() != QProcess::NormalExit || scan.exitCode() > 1)
+            return {{"error", "failed"}};
+        History hits;
+        const auto output = scan.readAllStandardOutput();
+        for (const auto &line : output.split('\n'))
+            hits.readLine(QString::fromUtf8(line), QDateTime::currentDateTime());
+        if (!hits.detections.isEmpty() && !saveDetections(hits.detections)) return {{"error", "save"}};
+        if (!destination.isEmpty()) {
+            QTemporaryFile file(QFileInfo(destination).dir().filePath(".luna-report-XXXXXX"));
+            if (!file.open() || file.write(output) != output.size() || !file.flush() || !file.rename(destination))
+                return {{"error", "save"}};
+            file.setAutoRemove(false);
+        }
+        QJsonArray signatures;
+        for (const auto &item : hits.detections) {
+            if (signatures.size() == 25) break;
+            const auto label = detectionLabel(item.threat);
+            if (!signatures.contains(label)) signatures.append(label);
+        }
+        return {{"detections", hits.detections.size()}, {"infected", scan.exitCode() == 1},
+                {"signatures", signatures}, {"report", QString::fromUtf8(output)}};
+    }
+    const auto report = QtConcurrent::run(collect, true).result();
+    if (operation == "clamav.status") {
+        QJsonObject services;
+        const QStringList labels{"unknown", "missing", "stopped", "starting", "running", "failed"};
+        for (const auto &unit : {daemonUnit, scannerUnit, updaterUnit, timerUnit, onceUnit}) {
+            services.insert(unit, QJsonObject{{"state", labels.value(int(report.state(unit)))},
+                                               {"startup", report.startup.value(unit)}});
+        }
+        return {{"services", services}, {"installed", report.installed}, {"version", report.version}, {"database", report.databaseVersion},
+                {"paths", QJsonArray::fromStringList(report.paths)}, {"log", report.journal},
+                {"partial", report.partial}, {"detections", report.history.detections.size()},
+                {"readable", report.readable}, {"protection", labels.value(int(report.protection()))},
+                {"recent", report.history.recentDetections(QDateTime::currentDateTime())},
+                {"updated", report.history.updated.toString(Qt::ISODate)}};
+    }
+    QJsonArray items;
+    const auto view = args.value("view").toString();
+    const auto quarantine = isolatedItems();
+    QList<Detection> detections;
+    if (view == "quarantine") detections = quarantine;
+    else if (view == "pending" || view == "handled") detections = report.history.filtered(view == "handled");
+    else if (view.isEmpty()) detections = report.history.detections;
+    else return {{"error", "invalid"}};
+    QSet<QString> quarantined;
+    for (const auto &item : quarantine) {
+        quarantined.insert(item.key());
+        if (view.isEmpty() && !detections.contains(item)) detections.append(item);
+    }
+    for (const auto &item : std::as_const(detections)) {
+        const auto status = quarantined.contains(item.key()) ? QString("quarantine") : report.history.handled.value(item.key());
+        if (operation == "clamav.handle" && args.value("id").toString() == item.key()) {
+            const auto action = args.value("operation").toString();
+            const bool isolated = status == "quarantine";
+            const bool allowed = isolated ? action == "restore" || action == "delete"
+                : status == "dismiss" ? action == "reopen"
+                : status.isEmpty() && (action == "dismiss" || action == "quarantine" || action == "delete");
+            if (!allowed) return {{"error", "conflict"}};
+            const auto error = handle(item, action, isolated);
+            if (!error.isEmpty()) return {{"error", "failed"}, {"detail", error}};
+            return {{"completed", action}};
+        }
+        items.append(QJsonObject{{"id", item.key()}, {"path", item.path}, {"threat", item.threat},
+                                 {"sample", quarantined.contains(item.key()) ? dataDirectory() + "/" + item.key() + "/file" : item.path},
+                                 {"status", status}, {"time", item.time.toString(Qt::ISODate)}});
+    }
+    if (operation != "clamav.history") return {{"error", "unknown"}};
+    return {{"items", items}};
 }
 
 int printStatus() {

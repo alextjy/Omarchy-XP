@@ -1,10 +1,10 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
-import Quickshell.Io
 import Quickshell.Wayland
 import qs.Commons
 import "DesktopShortcuts.js" as Shortcuts
+import "Settings.js" as Settings
 
 PanelWindow {
     id: desktop
@@ -17,15 +17,20 @@ PanelWindow {
     required property DesktopLocations locations
     signal openUpdates()
     required property var preferences
-    required property bool primary
-    property point menuPoint: Qt.point(-1, -1)
-    property string mode: ""
     property var shelf
-    property string settingsPicker: ""
+    readonly property bool widgetMetrics: widgetBoard.metrics
+    readonly property bool widgetGpu: widgetBoard.gpu
+    required property bool primary
+    required property var widgets
+    property var route: null
+    readonly property string mode: route?.mode ?? ""
+    readonly property var target: route?.target ?? null
+    readonly property string settingsPicker: route?.picker ?? ""
     readonly property bool pickerBusy: !!shortcutsPicker.item?.modified || !!picturePicker.item?.modified
         || !!picturePicker.item?.saving
-    property var target: null
-    property var shortcuts: []
+    readonly property bool editing: pickerBusy || !!settings.item?.modified
+    readonly property var shortcuts: [...new Set(file.values.filter(id => typeof id === "string" && id.length > 0))]
+    readonly property alias iconGrid: grid
     readonly property string filePrefix: Shortcuts.filePrefix
     property var removed: []
     readonly property var icons: {
@@ -47,53 +52,19 @@ PanelWindow {
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
     // Both surfaces are hidden while locked. Keep unfinished edits in
     // their loaders so the user can resume them after unlocking.
-    onLockedChanged: if (locked && !pickerBusy && !settings.item?.modified) dismiss()
+    onLockedChanged: if (locked && !editing) dismiss()
 
-    FileView {
+    SettingsFile {
         id: file
-        property bool ready: false
-        property bool writeFailed: false
+        defaults: []
         path: I18n.configHome + "/omarchy/luna-shortcuts.json"
-        printErrors: false
-        watchChanges: true
-        blockAllReads: true
-        blockWrites: true
-        atomicWrites: true
-        onFileChanged: {
-            writeFailed = false
-            reload()
-        }
-        onLoadFailed: error => {
-            ready = error === FileViewError.FileNotFound
-            if (ready) desktop.shortcuts = []
-        }
-        onLoaded: {
-            try {
-                const values = JSON.parse(text())
-                ready = Array.isArray(values)
-                if (ready)
-                    desktop.shortcuts = [...new Set(values.filter(id => typeof id === "string" && id.length > 0))]
-            } catch (error) {
-                ready = false
-                console.warn("Luna: invalid shortcuts file", error)
-            }
-        }
-        onSaveFailed: {
-            writeFailed = true
-            file.reload()
-        }
     }
 
     function save(ids) {
-        file.writeFailed = !file.ready
-        if (file.ready) file.setText(JSON.stringify(ids, null, 2) + "\n")
-        if (file.writeFailed) {
-            if (!shortcutsPicker.active)
-                Util.execArgv(["omarchy-notification-send", "Luna", strings.t("writeError")])
-            return false
-        }
-        shortcuts = ids
-        return true
+        if (file.commit(ids)) return true
+        if (!shortcutsPicker.active)
+            Util.execArgv(["omarchy-notification-send", "Luna", strings.t("writeError")])
+        return false
     }
 
     function revealIcons() {
@@ -112,6 +83,53 @@ PanelWindow {
             else grid.selectItems(keys)
         }
         return true
+    }
+
+    function undoShortcuts() {
+        const {restored, positions, keys} = Shortcuts.restore(shortcuts, removed, preferences.positions)
+        if (keys.length) {
+            const previous = shortcuts
+            if (!save(restored)) return false
+            const changes = preferences.autoArrange ? {} : {positions}
+            if (!preferences.showIcons) changes.showIcons = true
+            if (Object.keys(changes).length && !preferences.update(changes)) {
+                save(previous)
+                return false
+            }
+            grid.selectItems(keys)
+        }
+        removed = []
+        return true
+    }
+
+    function controlShortcuts(data) {
+        if (!file.ready || !preferences.ready) return {error: "unavailable"}
+        const previous = shortcuts.slice()
+        const deleted = removed.map(item => item.id)
+        if (data.action === "list") return {ids: previous, removed: deleted}
+        if (pickerBusy) return {error: "busy"}
+        if (data.expected && !Settings.same(data.expected, previous)) return {error: "conflict"}
+        if (data.action === "set") {
+            if (!Settings.same(previous, data.ids)) {
+                if (!save(data.ids)) return {error: "save"}
+                removed = []
+            }
+        } else if (data.action === "undo") {
+            if (!deleted.length || !Settings.same(data.removed, deleted)) return {error: "conflict"}
+            if (!undoShortcuts()) return {error: "save"}
+        } else if (data.action === "edit") {
+            const additions = data.add ?? []
+            const removals = data.remove ?? []
+            if (!Settings.same(availableShortcuts(additions), additions)
+                    || removals.some(id => !previous.includes(id))) return {error: "conflict"}
+            if (!editShortcuts(additions, removals)) return {error: "save"}
+        } else if (data.action === "paste") {
+            const ids = data.mode === "shortcuts" ? availableShortcuts(data.items)
+                : unlinkedFiles(data.items).map(name => filePrefix + name)
+            if (!ids.length) return {error: "conflict"}
+            if (!editShortcuts(ids)) return {error: "save"}
+        } else return {error: "invalid"}
+        return {previous, ids: shortcuts, removed: removed.map(item => item.id)}
     }
 
     function activate(item) {
@@ -149,16 +167,29 @@ PanelWindow {
     function launch(entry) {
         if (!entry) return
         if (entry.runInTerminal) {
-            const command = entry.command.filter(word => !/^%[a-zA-Z]$/.test(word))
+            const command = entry.id.startsWith("luna-appimage-")
+                ? entry.command.map(word => word.replace(/%%/g, "%"))
+                : entry.command.filter(word => !/^%[a-zA-Z]$/.test(word))
             if (command.length) {
                 Util.execArgv(["omarchy-launch-tui"].concat(command))
                 return
             }
         }
-        const launch = ["uwsm-app", "--"]
+        // The shell can predate the theme switch, and uwsm may start a
+        // service with a different environment from the compositor.
+        const launch = ["uwsm-app", "--", "env"]
+        const plugin = Quickshell.env("HOME") + "/.config/omarchy/plugins/alextjy.luna"
+        const append = (name, separator, value) => {
+            const current = Quickshell.env(name)
+            const values = current ? current.split(separator) : []
+            if (!values.includes(value)) values.push(value)
+            launch.push(name + "=" + values.join(separator))
+        }
+        append("QT_PLUGIN_PATH", ":", plugin + "/capture/qt")
+        append("QT_QPA_GENERIC_PLUGINS", ",", "luna-scroll")
         if (!Quickshell.env("FONTCONFIG_FILE")) {
             const fonts = decodeURIComponent(Qt.resolvedUrl("fonts.conf").toString().slice(7))
-            launch.push("env", "FONTCONFIG_FILE=" + fonts)
+            launch.push("FONTCONFIG_FILE=" + fonts)
         }
         Util.execArgv(launch.concat(["gtk-launch", "--", entry.id + ".desktop"]))
     }
@@ -178,15 +209,21 @@ PanelWindow {
         if (entry) launch(entry)
         else {
             Util.execArgv(["omarchy-notification-send", strings.t("resource.title"), strings.t("resource.missing")])
-            mode = "resourceSettings"
+            openPage("resourceSettings")
         }
+    }
+
+    // A taskbar or start-menu request must not unload an unfinished editor.
+    function openPage(name, point = null, entry = null) {
+        if (locked || editing) return false
+        context.trim(0)
+        route = {mode: name, point, target: entry}
+        return true
     }
 
     function dismiss() {
         context.trim(0)
-        settingsPicker = ""
-        mode = ""
-        target = null
+        route = null
     }
 
     function closePicker() {
@@ -194,46 +231,43 @@ PanelWindow {
             dismiss()
             return
         }
-        settingsPicker = ""
+        route = {mode}
         settings.item?.focusPage()
     }
 
     function sortIcons(key, descending) {
-        if (key) {
-            preferences.update({sortMode: key, descending, order: [], positions: {}})
-            grid.scrollX = 0
-        } else {
-            preferences.update({sortMode: "", descending: false, order: icons.map(item => item.key)})
-        }
+        if (!preferences.update(Settings.sortChanges(key, descending, icons.map(item => item.key)))) return false
+        if (key) grid.scrollX = 0
+        return true
     }
 
     // Let a switch finish even if the user closes Settings. Only the last
     // selection needs applying while the shell is changing backgrounds.
-    Process {
+    CommandProcess {
         id: wallpaperChange
+        property string current: ""
         property string pending: ""
+        command: ["omarchy-theme-bg-set", current]
         function select(path) {
-            if (running) {
+            if (current) {
                 pending = path
                 return
             }
             pending = ""
-            wallpaperChange.command = ["omarchy-theme-bg-set", path]
+            current = path
             running = true
         }
-        onExited: code => {
+        onCompleted: (code, crashed) => {
+            current = ""
             if (pending) select(pending)
-            else if (code !== 0)
+            else if (code !== 0 || crashed)
                 Util.execArgv(["omarchy-notification-send", "Luna", desktop.strings.t("wallpaperFailed")])
         }
     }
 
     function showMenu(kind, entry, point, fromKeys = false) {
+        if (!openPage(kind, point, entry)) return
         if (kind === "desktop" || entry?.art === "folder") files.checkClipboard()
-        menuPoint = point
-        target = entry
-        mode = kind
-        context.trim(0)
         context.show(0, kind, Math.round(point.x), Math.round(point.y), Math.round(point.x), fromKeys)
         outside.forceActiveFocus()
     }
@@ -248,6 +282,24 @@ PanelWindow {
         }
         function row(id, options = {}) {
             return Object.assign({id, label: strings.t(id), accelerator: accelerators[id]}, options)
+        }
+        if (kind === "widget") {
+            const fixed = !!target?.locked || !!widgets.settings.locked
+            return [row("widget.edit", {bold: true}),
+                row("widget.layout", {check: widgets.editing, disabled: fixed}),
+                row("widget.resize", {submenu: "widgetSize", disabled: fixed || widgets.find(target?.id)?.resizable === false}),
+                row("widget.style", {submenu: "widgetStyle"}), separator,
+                row("widget.lock", {check: !!target?.locked}), row("widget.duplicate",
+                    {disabled: widgets.find(target?.id)?.allowMultiple === false}), separator, row("widget.remove")]
+        }
+        if (kind === "widgetSize")
+            return ["small", "medium", "large"].map(key => row("widget." + key))
+        if (kind === "widgetStyle")
+            return ["default", "classic", "glass", "minimal"].map(key =>
+                row("widget." + key, {radio: (target?.style || "default") === key}))
+        if (kind === "widgets") {
+            return [row("widget.add"), row("widget.layout", {check: widgets.editing, disabled: !!widgets.settings.locked}),
+                row("widget.enabled", {check: !!widgets.settings.enabled}), row("widget.lockAll", {check: !!widgets.settings.locked})]
         }
         if (kind === "resources") {
             const app = preferences.resourceOptions.app
@@ -339,8 +391,7 @@ PanelWindow {
             return []
         }
         if (kind === "arrange") {
-            const sorts = ["sort", "sortSize", "sortType", "sortModified"]
-            return sorts.map(id => row(id, {radio: preferences.sortMode === id})).concat([
+            return preferences.sortModes.map(id => row(id, {radio: preferences.sortMode === id})).concat([
                 separator,
                 row("autoArrange", {check: preferences.autoArrange}),
                 row("alignToGrid", {check: preferences.alignToGrid}),
@@ -354,6 +405,7 @@ PanelWindow {
         return [row("arrange", {submenu: "arrange"}), row("refresh"), separator,
             row("paste", {disabled: !canPaste && !files.clipboard.paste}), row("pasteShortcut", {disabled: !canPaste && !canLink}),
             separator, row("new", {submenu: "new"}),
+            row("widget.tab", {submenu: "widgets", art: "apps"}),
             row("privacyPanel", {label: strings.t("privacy"), art: "lock"}), separator,
             row("themeSettings", {art: "appearance"}), row("properties")]
     }
@@ -365,12 +417,44 @@ PanelWindow {
         repaint.restart()
     }
 
+    function configureWidget(key) {
+        widgets.selected = key
+        openPage("widgetSettings")
+    }
+
     function invoke(action) {
+        if (action.startsWith("widget.")) {
+            const item = target
+            dismiss()
+            switch (action) {
+            case "widget.add": configureWidget(""); break
+            case "widget.edit": configureWidget(item.key); break
+            case "widget.layout": widgets.editing = !widgets.editing; break
+            case "widget.enabled": widgets.configure({enabled: !widgets.settings.enabled}); break
+            case "widget.lockAll": widgets.configure({locked: !widgets.settings.locked}); break
+            case "widget.lock": widgets.patch(item.key, {locked: !item.locked}); break
+            case "widget.duplicate": widgets.run(["duplicate", item.key]); break
+            case "widget.small":
+            case "widget.medium":
+            case "widget.large": {
+                const spec = widgets.find(item.id)
+                if (spec) widgets.patch(item.key, {size: action === "widget.small" ? spec.minimumSize
+                    : action === "widget.medium" ? spec.defaultSize : spec.defaultSize.map(n => Math.min(4096, Math.round(n * 1.5)))})
+                break
+            }
+            case "widget.default":
+            case "widget.classic":
+            case "widget.glass":
+            case "widget.minimal": widgets.patch(item.key, {style: action === "widget.default" ? "" : action.slice(7)}); break
+            case "widget.remove": widgets.run(["remove", item.key]); break
+            }
+            return
+        }
         if (mode === "resources" && action.startsWith("resource.")) {
             dismiss()
             if (action === "resource.viewer") preferences.showResourceViewer()
             else if (action === "resource.open") launchResource()
-            else if (action === "resource.settings") mode = "resourceSettings"
+            else if (action === "resource.settings") openPage("resourceSettings")
             else if (action === "resource.hide") preferences.setResourceOptions({enabled: false})
             else preferences.toggleResource(action.slice("resource.".length))
             return
@@ -387,7 +471,7 @@ PanelWindow {
         const apps = grid.chosen.filter(item => item.entry || item.alias).map(item => item.alias || item.entry.id)
         const paths = grid.chosen.filter(item => item.path).map(item => item.path)
         const folder = target?.art === "folder" ? target.path : ""
-        const point = mode === "desktop" ? menuPoint : Qt.point(-1, -1)
+        const point = mode === "desktop" ? route.point : Qt.point(-1, -1)
         const fileAction = paths.length && (!target || target.path)
         dismiss()
         switch (action) {
@@ -455,22 +539,13 @@ PanelWindow {
             files.transfer(action, folder ? [folder] : [], point)
             break
         case "undo":
-            if (removed.length) {
-                const {restored, positions, keys} = Shortcuts.restore(shortcuts, removed, preferences.positions)
-                if (keys.length) {
-                    if (!save(restored)) break
-                    if (!preferences.autoArrange) preferences.update({positions})
-                    revealIcons()
-                    grid.selectItems(keys)
-                }
-                removed = []
-            }
+            if (removed.length) undoShortcuts()
             break
         case "show": preferences.update({showIcons: !preferences.showIcons}); break
         case "autoArrange": preferences.update({autoArrange: !preferences.autoArrange}); break
         case "alignToGrid": preferences.update({alignToGrid: !preferences.alignToGrid}); break
-        case "add": mode = "picker"; break
-        case "avatar": mode = "avatar"; break
+        case "add": openPage("picker", point); break
+        case "avatar": openPage("avatar"); break
         case "language": Util.execArgv(["omarchy-menu", "summon", "setup.region.language"]); break
         case "wallpaper": Util.execArgv(["omarchy-theme-bg-switcher"]); break
         case "updates": openUpdates(); break
@@ -486,7 +561,7 @@ PanelWindow {
             sortIcons(action, action === preferences.sortMode && !preferences.descending)
             break
         case "refresh": refresh(); break
-        case "themeSettings": mode = "settings"; break
+        case "themeSettings": openPage("settings"); break
         case "properties": Util.execArgv(["omarchy-launch-about"]); break
         }
     }
@@ -505,6 +580,7 @@ PanelWindow {
     DesktopIcons {
         id: grid
         shelf: desktop.shelf
+        onEscapePressed: desktop.widgets.editing = false
         overlayKeyTarget: desktop.mode ? outside : null
         locations: desktop.locations
         appLibrary: desktop.appLibrary
@@ -523,12 +599,26 @@ PanelWindow {
         onLinkFiles: (paths, position) => desktop.linkFiles(paths, position)
     }
 
+    DesktopWidgets {
+        id: widgetBoard
+        anchors.fill: parent
+        service: desktop.widgets
+        preferences: desktop.preferences
+        output: desktop.screen
+        primary: desktop.primary
+        covered: desktop.covered || desktop.locked
+        grid: grid
+        onMenu: (item, position) => desktop.showMenu("widget", item, position)
+        onConfigure: key => desktop.configureWidget(key)
+    }
+
     DesktopFiles {
         id: files
         anchors.fill: parent
         strings: desktop.strings
         explorer: desktop.locations.explorer
         fileTypes: desktop.locations.fileTypes
+        thumbnailsEnabled: desktop.visible && !desktop.covered && grid.showing
         onPasteShortcuts: (data, position) => {
             if (data.shortcuts.length) desktop.editShortcuts(desktop.availableShortcuts(data.shortcuts), [], position)
             else desktop.linkFiles(data.desktopCopies, position)
@@ -611,12 +701,14 @@ PanelWindow {
 
         Loader {
             id: settings
-            active: ["settings", "resourceSettings", "shelfTab"].includes(desktop.mode)
+            active: ["settings", "resourceSettings", "shelfTab", "widgetSettings", "clipTab"].includes(desktop.mode)
             visible: !desktop.settingsPicker
             anchors.centerIn: parent
             sourceComponent: ThemeSettings {
                 initialTab: desktop.mode === "resourceSettings" ? "resourceTab"
-                    : desktop.mode === "shelfTab" ? "shelfTab" : "desktop"
+                    : desktop.mode === "widgetSettings" ? "widget.tab" : desktop.mode === "settings" ? "desktop" : desktop.mode
+                widgets: desktop.widgets
+                outputName: desktop.screen?.name ?? "primary"
                 workHeight: desktop.height
                 desktopGrid: grid
                 strings: desktop.strings
@@ -626,7 +718,7 @@ PanelWindow {
                 onSortIcons: (key, descending) => desktop.sortIcons(key, descending)
                 onChooseWallpaper: path => wallpaperChange.select(path)
                 onConfigure: action => {
-                    if (action === "add" || action === "avatar") desktop.settingsPicker = action
+                    if (action === "add" || action === "avatar") desktop.route = {mode: desktop.mode, picker: action}
                     else if (action === "close") desktop.dismiss()
                     else desktop.invoke(action)
                 }
@@ -646,7 +738,7 @@ PanelWindow {
                 width: Math.min(overlay.width - 12, preferredWidth)
                 height: Math.min(desktop.height - 12, preferredHeight)
                 onChosen: (additions, removals) => {
-                    const point = desktop.mode === "picker" ? desktop.menuPoint : null
+                    const point = desktop.mode === "picker" ? desktop.route.point : null
                     if (desktop.editShortcuts(additions, removals, point)) desktop.closePicker()
                 }
                 onDismiss: desktop.closePicker()

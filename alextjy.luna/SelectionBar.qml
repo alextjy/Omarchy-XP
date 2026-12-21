@@ -1,0 +1,263 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Controls
+import Quickshell
+import Quickshell.Io
+import Quickshell.Hyprland
+import Quickshell.Wayland
+import qs.Commons
+import "PythonHelper.js" as Helper
+import "SelectionOptions.js" as Clip
+
+PanelWindow {
+    id: bar
+    required property var strings
+    required property var options
+    required property string explorer
+    signal settings(string output)
+    property var request: null
+    property var result: null
+    property int cursor: -1
+    readonly property var actions: result ? Clip.available(options, result, request.clipboard) : []
+    readonly property var client: Hyprland.activeToplevel
+    readonly property string address: String(client?.address ?? "").replace(/^0x/, "")
+    readonly property string app: client?.wayland?.appId || client?.lastIpcObject?.class || ""
+    readonly property int cell: Style.space(40)
+    readonly property int padding: Style.space(4)
+    readonly property int tail: Style.space(7)
+    readonly property int columns: Math.min(actions.length + 1, Math.max(1, Math.floor(((screen?.width ?? 0) - padding * 2) / cell)))
+    readonly property var position: Clip.placement(request?.x ?? 0, request?.y ?? 0, !!request?.below,
+        implicitWidth, implicitHeight, screen?.width ?? 0, screen?.height ?? 0, Style.space(14))
+
+    visible: actions.length > 0
+    anchors { left: true; top: true }
+    margins.left: position.left
+    margins.top: position.top
+    implicitWidth: columns * cell + 2 * padding
+    implicitHeight: Math.ceil((actions.length + 1) / columns) * cell + 2 * padding + tail
+    exclusionMode: ExclusionMode.Ignore
+    WlrLayershell.namespace: "luna-clip"
+    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+    mask: Region { item: face }
+    color: "transparent"
+
+    function dispatch(action, serial) {
+        Hyprland.dispatch('function() if hl.plugin.luna and hl.plugin.luna.selection then hl.plugin.luna.selection("'
+            + action + '",' + serial + ') end end')
+    }
+
+    function dismiss(action = "dismiss") {
+        if (request && action) dispatch(action, request.serial)
+        delay.stop()
+        timeout.stop()
+        reader.active = false
+        tip.dismiss()
+        cursor = -1
+        result = null
+        request = null
+    }
+
+    function show(fields) {
+        dismiss("")
+        const [, , serial, output, windowId, x, y, below, keyboard, selection, clipboard, field, terminal, pid] = fields
+        const target = Quickshell.screens.find(item => item.name === output)
+        if (!target || !/^\d+$/.test(serial) || windowId !== address || Clip.blocked(options, app)
+                || (keyboard !== "true" && !options.automatic)) return
+        screen = target
+        request = {serial, x: Number(x), y: Number(y), below: below === "true", keyboard: keyboard === "true",
+            selection: selection === "true", clipboard: clipboard === "true", field: field === "true",
+            terminal: terminal === "true", app, pid: Number(pid)}
+        delay.restart()
+    }
+
+    function accept(query, reply) {
+        if (request !== query) return
+        timeout.stop()
+        if (typeof reply?.text === "string") result = reply
+        if (!actions.length) {
+            if (query.keyboard) notify("clip.unavailable")
+            dismiss()
+            return
+        }
+        cursor = query.keyboard ? 0 : -1
+    }
+
+    function notify(key) {
+        Util.execArgv(["omarchy-notification-send", strings.t("clipTab"), strings.t(key)])
+    }
+
+    function invoke(id) {
+        if (!visible || !request || !result) return
+        const value = result
+        const output = screen.name
+        if (id === "cut" || id === "paste") {
+            dismiss(id === "paste" && value.terminal ? "terminalPaste" : id)
+            return
+        }
+        dismiss()
+        if (id === "settings") settings(output)
+        else if (id === "folder") Util.execArgv([explorer, "--", value.folder])
+        else if (["copy", "upper", "lower", "join"].includes(id)) Quickshell.clipboardText = Clip.copied(id, value.text)
+        else if (!Qt.openUrlExternally(Clip.url(id, options, value, strings.language))) notify("clip.failed")
+    }
+
+    onAddressChanged: if (request) dismiss()
+    onOptionsChanged: if (request) dismiss()
+    Connections {
+        target: Hyprland
+        function onRawEvent(event) {
+            if (["workspace", "movewindow", "fullscreen", "configreloaded", "monitorremoved"].includes(event.name)) {
+                if (bar.request) bar.dismiss()
+                return
+            }
+            if (event.name !== "custom" || !event.data.startsWith("luna-clip,")) return
+            const fields = event.data.split(",")
+            const action = fields[1]
+            if (action === "show") bar.show(fields)
+            else if (action === "hide") bar.dismiss("")
+            else if (bar.visible && bar.request?.keyboard && fields[2] === bar.request.serial) {
+                if (action === "accept") bar.invoke(bar.actions[bar.cursor] ?? "settings")
+                else {
+                    const back = action === "previous" || action === (I18n.rightToLeft ? "right" : "left")
+                    const count = bar.actions.length + 1
+                    bar.cursor = (bar.cursor + (back ? -1 : 1) + count) % count
+                    expiry.restart()
+                }
+            }
+        }
+    }
+
+    Timer { id: delay; interval: bar.request?.keyboard ? 0 : 60; onTriggered: reader.active = true }
+    Timer { id: timeout; interval: 1500; onTriggered: bar.accept(bar.request, null) }
+    Timer {
+        id: expiry
+        interval: bar.request?.keyboard ? 12000 : 5500
+        running: bar.visible && !hover.hovered
+        onTriggered: bar.dismiss()
+    }
+    Loader {
+        id: reader
+        active: false
+        sourceComponent: Process {
+            id: worker
+            property var query
+            command: Helper.command(Qt.resolvedUrl("selection.py"))
+            stdinEnabled: true
+            Component.onCompleted: {
+                query = bar.request
+                timeout.restart()
+                running = true
+            }
+            onStarted: write(JSON.stringify(query) + "\n")
+            stdout: StdioCollector {
+                waitForEnd: true
+                onStreamFinished: {
+                    let reply = null
+                    if (text) Helper.readLine(text, "Luna selection", data => reply = data)
+                    bar.accept(worker.query, reply)
+                }
+            }
+        }
+    }
+    TipWindow { id: tip; screen: bar.screen; locked: !bar.visible }
+
+    Rectangle {
+        id: face
+        y: bar.position.below ? bar.tail : 0
+        width: bar.implicitWidth
+        height: bar.implicitHeight - bar.tail
+        radius: Style.space(7)
+        border.color: "#00399f"
+        gradient: Gradient {
+            GradientStop { position: 0; color: "#6caaff" }
+            GradientStop { position: 0.35; color: "#2874ee" }
+            GradientStop { position: 1; color: "#1054c9" }
+        }
+        Rectangle {
+            width: bar.tail * 2
+            height: width
+            x: bar.position.tip - bar.tail
+            y: bar.position.below ? -bar.tail + 3 : face.height - bar.tail - 3
+            rotation: 45
+            color: bar.position.below ? "#619eff" : "#1054c9"
+            border.color: face.border.color
+        }
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: 2
+            radius: Math.max(2, face.radius - 2)
+            border.color: "white"
+            gradient: Gradient {
+                GradientStop { position: 0; color: "#fffef8" }
+                GradientStop { position: 1; color: "#e5e2d1" }
+            }
+        }
+        HoverHandler { id: hover }
+        Grid {
+            x: bar.padding
+            y: bar.padding
+            columns: bar.columns
+            layoutDirection: I18n.rightToLeft ? Qt.RightToLeft : Qt.LeftToRight
+            Repeater {
+                model: bar.visible ? bar.actions.concat("settings") : []
+                delegate: AbstractButton {
+                    id: button
+                    required property string modelData
+                    required property int index
+                    readonly property bool selected: bar.cursor === index
+                    readonly property bool highlight: hovered || selected
+                    width: bar.cell
+                    height: bar.cell
+                    hoverEnabled: true
+                    focusPolicy: Qt.NoFocus
+                    text: bar.strings.t(Clip.label(modelData))
+                    Accessible.name: text
+                    Accessible.focused: selected
+                    onClicked: bar.invoke(modelData)
+                    onHighlightChanged: {
+                        if (!highlight) tip.dismiss(button)
+                        else {
+                            const above = !bar.position.below && bar.position.top > Style.space(36)
+                            tip.showAt(button, () => button.text, bar.position.left + x + width / 2,
+                                bar.position.top + (above ? -3 : bar.implicitHeight + 3), above)
+                        }
+                    }
+                    background: Rectangle {
+                        radius: Style.space(3)
+                        border.color: button.highlight || button.down ? "#3668a9" : "transparent"
+                        color: button.down ? "#bad5fb" : button.highlight ? "#fff2c6" : "transparent"
+                        Rectangle {
+                            visible: button.modelData === "settings" && !button.highlight
+                            width: 1
+                            height: parent.height * 0.65
+                            anchors.verticalCenter: parent.verticalCenter
+                            x: I18n.rightToLeft ? parent.width - 1 : 0
+                            color: "#b7b6a6"
+                        }
+                    }
+                    contentItem: Item {
+                        Image {
+                            anchors.centerIn: parent
+                            anchors.verticalCenterOffset: button.down ? 1 : 0
+                            width: Style.space(22)
+                            height: width
+                            mipmap: true
+                            source: Clip.icons[button.modelData] ?? ""
+                        }
+                        Text {
+                            anchors.centerIn: parent
+                            anchors.verticalCenterOffset: button.down ? 1 : 0
+                            textFormat: Text.PlainText
+                            text: Clip.glyphs[button.modelData] ?? ""
+                            font.family: Style.font.family
+                            font.pixelSize: Style.space(button.modelData === "translate" ? 15 : 19)
+                            font.bold: true
+                            color: "#134b93"
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

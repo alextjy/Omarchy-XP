@@ -16,10 +16,41 @@ class ResourceTests(unittest.TestCase):
         self.assertIsNone(monitor.cpu_usage(None, (100, 45)))
         self.assertIsNone(monitor.cpu_usage((100, 45), (100, 45)))
 
+    def test_cpu_counter_rollback_resets_the_baseline_for_the_viewer(self):
+        stat = "cpu 20 0 10 65 5 0 0 0"
+        with (patch.object(monitor, "cpu_sensors", return_value=[]),
+              patch.object(monitor, "read", side_effect=lambda path: stat if path == "/proc/stat" else ""),
+              patch.object(monitor, "processes", return_value=([], {})) as processes,
+              patch.object(monitor, "batteries", return_value=[]),
+              patch.object(monitor, "graphics", return_value=[])):
+            sampler = monitor.Sampler()
+            sampler.sample(detailed=True)
+            # The total still increases, even though iowait went backwards.
+            stat = "cpu 24 0 10 65 4 0 0 0"
+            reset = sampler.sample(detailed=True)
+            self.assertIsNone(reset["cpu"])
+            self.assertNotIn("user", reset)
+            self.assertNotIn("system", reset)
+            self.assertEqual(processes.call_args.args[1], 0)
+            stat = "cpu 26 0 14 69 4 0 0 0"
+            sample = sampler.sample(detailed=True)
+            self.assertEqual((sample["cpu"], sample["user"], sample["system"]), (60, 20, 40))
+
     def test_memory_uses_available_and_handles_no_swap(self):
         meminfo = "MemTotal:  100 kB\nMemFree: 5 kB\nMemAvailable:  30 kB\nSwapTotal: 0 kB\nSwapFree: 0 kB"
         with patch.object(monitor, "read", return_value=meminfo):
             self.assertEqual(monitor.memory(), {"memory": 70, "memoryUsed": 71680, "memoryTotal": 102400})
+
+    def test_battery_power_accepts_signed_discharge_readings(self):
+        values = {"type": "Battery", "status": "Discharging", "voltage_now": "12000000"}
+        with (patch.object(Path, "glob", return_value=[Path("/sys/class/power_supply/BAT0")]),
+              patch.object(monitor, "read", side_effect=lambda path: values.get(path.name, ""))):
+            for power, current, watts in (("-12500000", "-2000000", 12.5), ("", "-2000000", 24),
+                                          ("0", "-2000000", 0), ("", "", None)):
+                with self.subTest(power=power, current=current):
+                    values.update(power_now=power, current_now=current)
+                    battery = next(monitor.batteries())
+                    self.assertEqual((battery["status"], battery["watts"]), ("Discharging", watts))
 
     def test_network_direction_elapsed_time_and_reset(self):
         counters = "lo: 100 0 0 0 0 0 0 0 200\nwlan0: 1300 0 0 0 0 0 0 0 750"
@@ -97,6 +128,24 @@ class ResourceTests(unittest.TestCase):
             query.side_effect = monitor.subprocess.TimeoutExpired("nvidia-smi", 0.8)
             self.assertEqual(monitor.nvidia_readings("gpu0"), {})
 
+    def test_gpu_preview_reopens_after_an_empty_client_scan(self):
+        def graphics(intel, now):
+            return [{"gpu": intel.sample(now).get("gpu0"), "gpuTemperature": None, "frequency": None}]
+
+        info = "drm-driver: i915\ndrm-pdev: gpu0\ndrm-client-id: 7\ndrm-engine-render: {} ns"
+        ticks = 0
+        with (patch.object(monitor.time, "monotonic", side_effect=range(5)),
+              patch.object(monitor, "cpu_sensors", return_value=[]),
+              patch.object(monitor, "graphics", graphics),
+              patch.object(monitor, "graphics_descriptors", side_effect=[[], ["fd"]]),
+              patch.object(monitor, "read", side_effect=lambda path: info.format(ticks) if path == "fd" else "")):
+            sampler = monitor.Sampler()
+            self.assertIsNone(sampler.sample(gpu=True)["gpu"])
+            sampler.sample()
+            self.assertIsNone(sampler.sample(gpu=True)["gpu"])
+            ticks = 500000000
+            self.assertEqual(sampler.sample(gpu=True)["gpu"], 50)
+
     def test_selected_command_is_bounded_and_identity_checked(self):
         stat = "12 (app) S 1 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 1 0 500 10 1"
         with (patch.object(monitor.os, "pidfd_open", return_value=19),
@@ -107,6 +156,9 @@ class ResourceTests(unittest.TestCase):
             self.assertEqual(monitor.process_request("command", 12, 500),
                              {"command": "app 'two words'", "truncated": False})
             close.assert_called_once_with(19)
+            with patch.object(Path, "open", mock_open(read_data=b"app\0--title\0\0")):
+                self.assertEqual(monitor.process_request("command", 12, 500),
+                                 {"command": "app --title ''", "truncated": False})
             with patch.object(Path, "open", mock_open(read_data=b"x" * 9000)):
                 result = monitor.process_request("command", 12, 500)
                 self.assertTrue(result["truncated"])
@@ -156,6 +208,15 @@ class ResourceTests(unittest.TestCase):
             ])
             self.assertEqual(disk_usage.call_count, 2)
             self.assertEqual(disk_usage.call_args_list[0].args, ("/data drive",))
+
+    def test_volume_paths_preserve_unicode_spaces_and_mount_escapes(self):
+        mounts = "/dev/sda1 /media/Photos\u30002026\\040A\\012B\\134012 ext4 rw 0 0\n"
+        path = "/media/Photos\u30002026 A\nB\\012"
+        usage = SimpleNamespace(total=4096, free=1024)
+        with (patch.object(monitor, "read", return_value=mounts),
+              patch.object(monitor.shutil, "disk_usage", return_value=usage) as disk_usage):
+            self.assertEqual([volume["path"] for volume in monitor.volumes()], [path])
+            disk_usage.assert_called_once_with(path)
 
     def test_details_only_while_viewing(self):
         stats = ["cpu 20 0 10 70 0 0 0 0\ncpu2 10 0 5 35 0 0 0 0",

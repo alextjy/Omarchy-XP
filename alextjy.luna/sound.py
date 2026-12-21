@@ -3,9 +3,9 @@ import json
 import os
 from pathlib import Path
 import sys
-import tempfile
 
 from luna_i18n import tr
+from luna_state import atomic_write
 
 home = Path.home()
 source = Path(__file__).resolve().with_name("sounds")
@@ -33,6 +33,18 @@ def startup_enabled():
     return not isinstance(config, dict) or config.get("eventSounds") is not False
 
 
+def user_theme(settings):
+    value = settings.get_user_value("theme-name") if settings else None
+    return value.unpack() if value is not None else None
+
+
+def preference_phase(saved):
+    # The theme link has its own lifetime, even without writable GSettings.
+    if not saved["managed"] or saved["original"] == theme.name:
+        return "unmanaged"
+    return "applying" if saved.get("pending") else "active"
+
+
 def switch(active):
     saved = json.loads(state.read_text()) if state.exists() else None
     if not active and not saved:
@@ -41,30 +53,35 @@ def switch(active):
     if active:
         if os.path.lexists(theme) and not (theme.is_symlink() and theme.readlink() == source):
             raise OSError(tr("Existing sound theme at {0}", theme))
-        first = saved is None
-        if first:
-            previous = settings.get_user_value("theme-name") if settings else None
-            saved = dict(original=previous.unpack() if previous is not None else None,
-                         managed=bool(settings and settings.is_writable("theme-name")),
+        if saved is None:
+            original = user_theme(settings)
+            managed = bool(settings and settings.is_writable("theme-name") and original != theme.name)
+            saved = dict(original=original, managed=managed, pending=managed,
                          created=not theme.is_symlink(), parent=not theme.parent.exists(),
                          new_keyfile=os.getenv("GSETTINGS_BACKEND") == "keyfile" and not keyfile.exists())
-            state.parent.mkdir(parents=True, exist_ok=True)
-            with tempfile.NamedTemporaryFile(dir=state.parent, mode="w", delete=False) as output:
-                json.dump(saved, output)
-            os.replace(output.name, state)
+            atomic_write(state, json.dumps(saved))
         theme.parent.mkdir(parents=True, exist_ok=True)
         if not theme.is_symlink():
             theme.symlink_to(source, target_is_directory=True)
-        if first and saved["managed"]:
-            if not settings.set_string("theme-name", theme.name):
+        if preference_phase(saved) == "applying":
+            if not settings:
                 raise OSError(tr("Cannot set the desktop sound theme"))
-            settings.sync()
+            current = user_theme(settings)
+            if current == saved["original"]:
+                if not settings.set_string("theme-name", theme.name):
+                    raise OSError(tr("Cannot set the desktop sound theme"))
+                settings.sync()
+            elif current != theme.name:
+                saved["managed"] = False
+            del saved["pending"]
+            atomic_write(state, json.dumps(saved))
         return
 
-    if saved["managed"]:
+    if preference_phase(saved) != "unmanaged":
         if not settings:
             raise OSError(tr("GSettings is required to restore the previous sound theme"))
-        if settings.get_string("theme-name") == theme.name:
+        # A reset can expose the same effective default as our explicit value.
+        if user_theme(settings) == theme.name:
             if not settings.is_writable("theme-name"):
                 raise OSError(tr("The desktop sound theme is read-only"))
             if saved["original"] is None:
@@ -72,13 +89,15 @@ def switch(active):
             elif not settings.set_string("theme-name", saved["original"]):
                 raise OSError(tr("Cannot restore the previous sound theme"))
             settings.sync()
-            if (saved.get("new_keyfile") and keyfile.is_file() and not keyfile.is_symlink()
-                    and keyfile.read_bytes().strip() == b"[org/gnome/desktop/sound]"):
-                keyfile.unlink()
+        # A retry can arrive after reset but before the empty keyfile was removed.
+        if (saved.get("new_keyfile") and keyfile.is_file() and not keyfile.is_symlink()
+                and keyfile.read_bytes().strip() == b"[org/gnome/desktop/sound]"):
+            keyfile.unlink()
     if saved["created"] and theme.is_symlink() and theme.readlink() == source:
         theme.unlink()
-        if saved["parent"] and not any(theme.parent.iterdir()):
-            theme.parent.rmdir()
+    if (saved["parent"] and theme.parent.is_dir() and not theme.parent.is_symlink()
+            and not any(theme.parent.iterdir())):
+        theme.parent.rmdir()
     state.unlink()
 
 

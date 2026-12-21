@@ -1,0 +1,245 @@
+#pragma once
+
+#include <hyprland/src/protocols/types/DataDevice.hpp>
+
+namespace Luna::Selection {
+
+using namespace std::chrono_literals;
+
+// Only gesture metadata crosses Hyprland's public event socket. The shell
+// requests the text directly from Wayland after the gesture has settled.
+static std::vector<CHyprSignalListener> listeners;
+static std::set<uint32_t> consumed;
+static bool automatic = false, holdPaste = false;
+static uint64_t generation = 0, serial = 0;
+static PHLWINDOWREF owner;
+
+struct Gesture {
+    PHLWINDOWREF window;
+    Vector2D start, point;
+    Time::steady_tp pressed, released;
+    uint64_t initial = 0;
+    std::optional<int32_t> contact;
+    bool multiple = false, extended = false;
+    bool waiting = false, offered = false, keyboard = false;
+};
+static Gesture gesture;
+
+static void dismiss() {
+    if (gesture.offered)
+        (void)Config::Actions::event("luna-clip,hide");
+    gesture = {};
+}
+
+static bool current() {
+    const auto window = gesture.window.lock();
+    return validMapped(window) && window == Desktop::focusState()->window() && Sources::available()
+        && g_pSeatManager->m_state.keyboardFocus == window->wlSurface()->resource();
+}
+
+static bool hasText(const WP<IDataSource>& source, bool primary) {
+    const auto data = source.lock();
+    if (!data)
+        return false;
+    bool text = false;
+    for (const auto& mime : data->mimes()) {
+        if (primary && (mime == "x-kde-passwordManagerHint" || mime == "text/uri-list" || mime == "x-special/gnome-copied-files"))
+            return false;
+        if (mime.starts_with("text/plain") || mime == "UTF8_STRING" || mime == "STRING" || mime == "TEXT")
+            text = true;
+    }
+    return text;
+}
+
+static void offer(bool selection) {
+    if (!current())
+        return dismiss();
+    const auto window = gesture.window.lock();
+    const auto monitor = State::monitorState()->query().vec(gesture.point).run();
+    if (!monitor)
+        return dismiss();
+    const auto& seat = g_pSeatManager->m_selection;
+    if (selection && (owner != window || !hasText(seat.currentPrimarySelection, true)))
+        return;
+    const bool paste = hasText(seat.currentSelection, false);
+    if (!selection && !paste)
+        return;
+    const auto input = g_pInputManager->m_relay.getFocusedTextInput();
+    const bool field = input && input->isEnabled() && input->focusedSurface() == g_pSeatManager->m_state.keyboardFocus.lock();
+    const bool terminal = window->m_ruleApplicator->m_tagKeeper.isTagged("terminal");
+    const auto local = (gesture.point - monitor->m_position).round();
+    gesture.offered = true;
+    (void)Config::Actions::event(std::format("luna-clip,show,{},{},{:x},{},{},{},{},{},{},{},{},{}", ++serial,
+        monitor->m_name, window, local.x, local.y, gesture.point.y > gesture.start.y + 10, gesture.keyboard,
+        selection, paste, field, terminal, window->backend().pid()));
+}
+
+static void changed() {
+    ++generation;
+    owner = g_pSeatManager->m_selection.currentPrimarySelection ? Desktop::focusState()->window() : nullptr;
+    if (!gesture.waiting && !gesture.offered)
+        return;
+    // Clients publish PRIMARY either while dragging or just after button-up.
+    // Coalesce late offers from the same release, never an older selection.
+    if (gesture.waiting && Time::steadyNow() - gesture.released < 300ms) {
+        if (gesture.offered) {
+            (void)Config::Actions::event("luna-clip,hide");
+            gesture.offered = false;
+        }
+        offer(true);
+    } else
+        dismiss();
+}
+
+static void press(Vector2D point, bool left, std::optional<int32_t> contact = {}) {
+    const auto monitor = State::monitorState()->query().vec(point).run();
+    const auto layer = monitor ? panelAt(point, monitor) : nullptr;
+    if (layer && layer->m_namespace == "luna-clip" && gesture.offered)
+        return;
+    const auto previous = gesture;
+    dismiss();
+    const auto mods = g_pInputManager->getModsFromAllKBs() & Touch::modifiers;
+    if (!automatic || !left || !monitor || layer || (mods & ~Input::HL_MODIFIER_SHIFT) || !Sources::available() || hitTest(point).frame)
+        return;
+    const auto window = Desktop::viewState()->hitTest().windowAt(point, Desktop::View::ALLOW_FLOATING);
+    if (!validMapped(window))
+        return;
+    gesture.window = window;
+    gesture.start = gesture.point = point;
+    gesture.pressed = Time::steadyNow();
+    gesture.initial = generation;
+    gesture.contact = contact;
+    gesture.extended = !!(mods & Input::HL_MODIFIER_SHIFT);
+    gesture.multiple = previous.window == window && gesture.pressed - previous.released < 400ms && point.distance(previous.point) <= 6;
+}
+
+static void release(Vector2D point, bool cancelled) {
+    if (!gesture.window || gesture.offered || gesture.released != Time::steady_tp{})
+        return;
+    if (cancelled || !current())
+        return dismiss();
+    gesture.point = point;
+    gesture.released = Time::steadyNow();
+    const bool held = gesture.released - gesture.pressed >= 500ms;
+    if (gesture.extended || gesture.multiple || point.distance(gesture.start) >= 4 || (held && gesture.contact)) {
+        gesture.waiting = true;
+        if (generation != gesture.initial)
+            offer(true);
+    } else if (held && holdPaste && !Sources::hold)
+        offer(false);
+}
+
+static void touchDown(const ITouch::SDownEvent& event, const Event::SCallbackInfo& info) {
+    if (info.cancelled || pointer.contacts.size() != 1 || !pointer.contacts.contains(event.touchID))
+        return dismiss();
+    press(pointer.touchPoint, true, event.touchID);
+}
+
+static void touchMove(const ITouch::SMotionEvent& event) {
+    if (gesture.contact == event.touchID && !gesture.offered)
+        gesture.point = pointer.touchPosition(event.pos);
+}
+
+static void touchUp(const ITouch::SUpEvent& event, const Event::SCallbackInfo& info) {
+    if (gesture.contact == event.touchID)
+        release(gesture.point, info.cancelled || !pointer.contacts.contains(event.touchID));
+}
+
+static void key(IKeyboard::SKeyEvent event, Event::SCallbackInfo& info) {
+    if (event.state == WL_KEYBOARD_KEY_STATE_RELEASED) {
+        if (consumed.erase(event.keycode))
+            info.cancelled = true;
+        return;
+    }
+    if (!gesture.window || Sources::modifier(event.keycode))
+        return;
+    // A manually opened bar can be navigated without taking the client's
+    // focus. Only consume navigation keys while its surface is actually up.
+    if (gesture.keyboard && gesture.offered && !info.cancelled && current()
+        && std::ranges::any_of(Desktop::viewState()->layers(), [](const auto& layer) {
+            return validMapped(layer) && layer->m_namespace == "luna-clip";
+        })) {
+        std::string_view action;
+        switch (event.keycode) {
+            case KEY_LEFT: action = "left"; break;
+            case KEY_RIGHT: action = "right"; break;
+            case KEY_TAB: action = g_pInputManager->getModsFromAllKBs() & Input::HL_MODIFIER_SHIFT ? "previous" : "next"; break;
+            case KEY_KPENTER: case KEY_ENTER: case KEY_SPACE: action = "accept"; break;
+            case KEY_ESC: action = "hide"; break;
+        }
+        if (!action.empty()) {
+            consumed.insert(event.keycode);
+            info.cancelled = true;
+            (void)Config::Actions::event(std::format("luna-clip,{},{}", action, serial));
+            return;
+        }
+    }
+    dismiss();
+}
+
+static int command(lua_State* lua) {
+    const std::string_view action = luaL_checkstring(lua, 1);
+    if (action == "configure") {
+        dismiss();
+        automatic = lua_toboolean(lua, 2);
+        holdPaste = lua_toboolean(lua, 3);
+    } else if (action == "show") {
+        dismiss();
+        gesture.window = Desktop::focusState()->window();
+        gesture.keyboard = true;
+        gesture.start = gesture.point = g_pInputManager->getMouseCoordsInternal();
+        offer(owner && owner == gesture.window && g_pSeatManager->m_selection.currentPrimarySelection);
+    } else if (gesture.offered && lua_tointeger(lua, 2) == static_cast<lua_Integer>(serial)) {
+        if (current() && (action == "cut" || action == "paste" || action == "terminalPaste")) {
+            const bool terminal = gesture.window->m_ruleApplicator->m_tagKeeper.isTagged("terminal");
+            const bool cut = action == "cut";
+            const auto mods = Input::HL_MODIFIER_CTRL | (!cut && (terminal || action == "terminalPaste") ? Input::HL_MODIFIER_SHIFT : Input::HL_MODIFIER_NONE);
+            if (cut ? !terminal && owner == gesture.window : hasText(g_pSeatManager->m_selection.currentSelection, false))
+                Touch::send(cut ? KEY_X : KEY_V, static_cast<uint32_t>(mods), Time::millis(Time::steadyNow()));
+        }
+        dismiss();
+    }
+    return 0;
+}
+
+static void start() {
+    auto& input = Event::bus()->m_events.input;
+    listeners.push_back(g_pSeatManager->m_events.setPrimarySelection.listen(changed));
+    listeners.push_back(g_pSessionLockManager->m_events.lock.listen([] {
+        owner.reset();
+        dismiss();
+    }));
+    listeners.push_back(input.keyboard.focus.listen([](auto) {
+        if (gesture.offered || gesture.waiting)
+            dismiss();
+    }));
+    listeners.push_back(input.keyboard.key.listen(key));
+    listeners.push_back(input.mouse.axis.listen([](auto, auto&) { dismiss(); }));
+    listeners.push_back(input.mouse.button.listen([](auto event, auto& info) {
+        const auto point = g_pInputManager->getMouseCoordsInternal();
+        if (event.state == WL_POINTER_BUTTON_STATE_PRESSED)
+            press(point, !info.cancelled && event.button == BTN_LEFT);
+        else if (event.button == BTN_LEFT && !gesture.contact)
+            release(point, info.cancelled);
+    }));
+    listeners.push_back(input.mouse.move.listen([](Vector2D point, auto&) {
+        if (!gesture.offered || gesture.keyboard || point.distance(gesture.point) < 95)
+            return;
+        for (const auto& layer : Desktop::viewState()->layers()) {
+            if (validMapped(layer) && layer->m_namespace == "luna-clip") {
+                if (auto box = layer->surfaceLogicalBox(); box && box->expand(54).containsPoint(point))
+                    return;
+            }
+        }
+        dismiss();
+    }));
+}
+
+static void stop() {
+    listeners.clear();
+    dismiss();
+    owner.reset();
+    consumed.clear();
+}
+
+} // namespace Luna::Selection

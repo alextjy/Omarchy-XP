@@ -15,6 +15,8 @@ T.ScrollBar {
     minimumSize: Math.min(1, Style.space(12) / Math.max(1, availableHeight))
     stepSize: lineHeight * size / Math.max(1, height)
 
+    LunaScrollInput { viewport: bar.parent }
+
     component Arrow: Image {
         id: arrow
         required property bool up

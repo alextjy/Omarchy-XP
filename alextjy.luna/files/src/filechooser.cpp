@@ -152,6 +152,7 @@ FileChooser::FileChooser(Mode mode, const QString &title, const QVariantMap &opt
     fields->addWidget(cancel, 1, 2);
     connect(confirm, &QPushButton::clicked, this, &FileChooser::submit);
     connect(cancel, &QPushButton::clicked, this, &QDialog::reject);
+    connect(this, &QDialog::finished, &scanner, &ScanJob::cancel);
 
     auto start = decodePath(options.value("current_folder").toByteArray());
     if (mode == Save) {
@@ -169,8 +170,6 @@ FileChooser::FileChooser(Mode mode, const QString &title, const QVariantMap &opt
     if (mode == Save) {
         name->setFocus();
         name->setSelection(0, QFileInfo(name->text()).completeBaseName().size());
-    } else {
-        view->setFocus();
     }
     resizeForScreen(this, {780, 510});
 }
@@ -191,15 +190,17 @@ void FileChooser::buildBrowser(QVBoxLayout *layout, bool multiple) {
     back = tool(tr("Back"), "back", QKeySequence("Alt+Left"));
     up = tool(tr("Up"), "up", QKeySequence("Alt+Up"));
     connect(back, &QToolButton::clicked, this, [this] {
-        if (!history.isEmpty())
-            navigate(history.takeLast(), false);
+        if (history.size() < 2 || !canEnter(history.at(history.size() - 2)))
+            return;
+        history.removeLast();
+        showFolder();
     });
-    connect(up, &QToolButton::clicked, this, [this] { navigate(QFileInfo(folder).absolutePath()); });
+    connect(up, &QToolButton::clicked, this, [this] { navigate(QFileInfo(currentFolder()).absolutePath()); });
     address = new AddressEdit;
     address->setAccessibleName(tr("Address"));
     bar->addWidget(address, 1);
-    connect(address, &AddressEdit::navigate, this, [this](const QString &path) { navigate(path); });
-    connect(address, &AddressEdit::openTab, this, [this](const QString &path) { navigate(path); });
+    connect(address, &AddressEdit::navigate, this, &FileChooser::navigate);
+    connect(address, &AddressEdit::openTab, this, &FileChooser::navigate);
     new QShortcut(QKeySequence("Ctrl+L"), this, address, &AddressEdit::editPath);
     for (const auto key : {Qt::Key_Return, Qt::Key_Enter}) {
         auto *enter = new QShortcut(key, address);
@@ -208,7 +209,7 @@ void FileChooser::buildBrowser(QVBoxLayout *layout, bool multiple) {
             auto path = address->text();
             if (path == "~" || path.startsWith("~/"))
                 path.replace(0, 1, QDir::homePath());
-            navigate(QDir(folder).absoluteFilePath(path));
+            navigate(QDir(currentFolder()).absoluteFilePath(path));
         });
     }
     connect(tool(tr("New Folder"), "newfolder", QKeySequence("Ctrl+Shift+N")),
@@ -279,9 +280,10 @@ void FileChooser::buildBrowser(QVBoxLayout *layout, bool multiple) {
     status->setTextFormat(Qt::PlainText);
     status->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     strip->addWidget(status, 1);
-    readOnly = new QCheckBox(tr("Open read-only"));
-    readOnly->setVisible(mode == Open);
-    strip->addWidget(readOnly);
+    if (mode == Open) {
+        readOnly = new QCheckBox(tr("Open read-only"));
+        strip->addWidget(readOnly);
+    }
     hidden = new QCheckBox(tr("Hidden files"));
     hidden->setChecked(QSettings(QSettings::IniFormat, QSettings::UserScope, "alextjy.luna", "files")
                        .value("hidden", false).toBool());
@@ -341,24 +343,32 @@ void FileChooser::addChoices(QVBoxLayout *layout, const QVariant &value) {
     layout->addWidget(area);
 }
 
-void FileChooser::navigate(QString path, bool remember) {
+bool FileChooser::canEnter(const QString &path) {
+    if (accessible(path))
+        return true;
+    warning(tr("Cannot open %1.").arg(path));
+    return false;
+}
+
+void FileChooser::navigate(QString path) {
     path = QDir::cleanPath(path);
-    if (!accessible(path)) {
-        warning(tr("Cannot open %1.").arg(path));
+    if (!canEnter(path))
         return;
-    }
-    if (remember && path != folder && !folder.isEmpty())
-        history.append(folder);
-    folder = path;
-    address->setLocation(path);
-    back->setEnabled(!history.isEmpty());
-    up->setEnabled(path != "/");
+    if (path != currentFolder())
+        history.append(path);
+    showFolder();
+}
+
+void FileChooser::showFolder() {
+    address->setLocation(currentFolder());
+    back->setEnabled(history.size() > 1);
+    up->setEnabled(currentFolder() != "/");
     view->setFocus();
     refresh();
 }
 
 void FileChooser::refresh() {
-    const Location location{folder};
+    const Location location{currentFolder()};
     const auto order = catalog->order();
     const auto rules = types ? filters.value(types->currentIndex()).second : QList<Rule>{};
     catalog->resetLocation(location, {}, order);
@@ -415,8 +425,12 @@ void FileChooser::newFolder() {
     prompt->setAttribute(Qt::WA_DeleteOnClose);
     prompt->setWindowTitle(tr("New Folder"));
     prompt->setLabelText(tr("Folder name"));
+    const auto folder = currentFolder();
     prompt->setTextValue(QFileInfo(Files::availableName(QDir(folder).filePath(tr("New Folder")))).fileName());
-    connect(prompt, &QDialog::accepted, this, [this, prompt] {
+    connect(prompt, &QDialog::accepted, this, [this, prompt, folder] {
+        // Request.Close can finish the chooser before Qt deletes its child dialogs.
+        if (!isVisible() || folder != currentFolder())
+            return;
         const auto text = prompt->textValue();
         if (!Files::validName(text))
             return warning(tr("Invalid destination."));
@@ -456,6 +470,7 @@ void FileChooser::warning(const QString &message) {
 }
 
 void FileChooser::submit() {
+    const auto folder = currentFolder();
     auto paths = selection();
     if (paths.isEmpty()) {
         auto text = name->text();
@@ -504,8 +519,8 @@ void FileChooser::submit() {
     box->setAttribute(Qt::WA_DeleteOnClose);
     auto *replace = box->addButton(tr("Replace"), QMessageBox::AcceptRole);
     box->setDefaultButton(QMessageBox::Cancel);
-    connect(box, &QMessageBox::finished, this, [this, box, replace, path, stamp = Files::identity(path)] {
-        if (box->clickedButton() != replace)
+    connect(box, &QMessageBox::finished, this, [this, box, replace, folder, path, stamp = Files::identity(path)] {
+        if (!isVisible() || folder != currentFolder() || box->clickedButton() != replace)
             return;
         if (stamp.isEmpty() || stamp != Files::identity(path))
             return warning(tr("This item has changed since the operation."));
@@ -522,7 +537,7 @@ void FileChooser::complete(const QStringList &paths) {
 
 QVariantMap FileChooser::results() const {
     QVariantMap result{{"uris", uris}};
-    if (mode == Open)
+    if (readOnly)
         result.insert("writable", !readOnly->isChecked());
     if (!filters.isEmpty())
         result.insert("current_filter", QVariant::fromValue(filters.at(types->currentIndex())));

@@ -1,6 +1,6 @@
 """Public, all-day holiday subscriptions for the 42 civil dates in the clock."""
 
-from calendar import monthrange
+from calendar import isleap, monthrange
 from contextlib import contextmanager
 from datetime import date, timedelta
 import fcntl
@@ -14,10 +14,11 @@ import os
 from pathlib import Path
 import re
 import socket
-import tempfile
 import time
 from urllib.parse import quote, urljoin, urlsplit
 import zlib
+
+from luna_state import atomic_write
 
 # The other Google public holiday calendars use lowercase ISO alpha-2.
 # Checked against the calendars' X-WR-CALNAME, including SA / ZA.
@@ -41,6 +42,7 @@ GOOGLE_LANGUAGES = {
 }
 
 MAX_BYTES = 2 * 1024 * 1024
+MAX_TITLES_PER_DAY = 24
 DAY = 86400
 RETRY = 15 * 60
 PROXY_RANGE = ipaddress.ip_network("198.18.0.0/15")
@@ -120,8 +122,12 @@ def parse_calendar(data):
     stack = []
     fields = {}
     for line in lines:
-        key, _, value = line.partition(":")
-        key = key.split(";", 1)[0].upper()
+        # A colon inside a quoted parameter (e.g. ALTREP="https://…") is
+        # part of the parameter, not the start of the property value.
+        field = re.match(r'([^;:]+)(?:;(?:[^":]|"[^"]*")*)?:(.*)', line)
+        if not field:
+            continue
+        key, value = field[1].upper(), field[2]
         if key == "BEGIN":
             stack.append(value.upper())
             if len(stack) > 8:
@@ -163,55 +169,128 @@ def parse_calendar(data):
     return [fields for _, fields in events]
 
 
-def anniversary(start, year, rule):
-    """The fixed-date and nth-weekday yearly rules used by Apple holidays."""
-    month = int(rule.get("BYMONTH", start.month))
-    last = monthrange(year, month)[1]
+def yearly_selectors(rule, start):
+    months = set(map(int, rule["BYMONTH"].split(","))) if "BYMONTH" in rule else set()
+    month_days = set(map(int, rule["BYMONTHDAY"].split(","))) if "BYMONTHDAY" in rule else set()
+    if any(not 1 <= m <= 12 for m in months) or any(not 1 <= abs(d) <= 31 for d in month_days):
+        raise ValueError("month or day")
+    weekdays = {}
     if "BYDAY" in rule:
-        weekday = re.fullmatch(r"(-?[1-5])(MO|TU|WE|TH|FR|SA|SU)", rule["BYDAY"])
-        if not weekday:
-            return None
-        number = int(weekday[1])
-        target = ("MO", "TU", "WE", "TH", "FR", "SA", "SU").index(weekday[2])
-        if number > 0:
-            day = 1 + (target - date(year, month, 1).weekday()) % 7 + (number - 1) * 7
-        else:
-            day = last - (date(year, month, last).weekday() - target) % 7 + (number + 1) * 7
-    else:
-        day = int(rule.get("BYMONTHDAY", start.day))
-        if day < 0:
-            day += last + 1
-    return date(year, month, day) if 1 <= day <= last else None
+        for token in rule["BYDAY"].split(","):
+            match = re.fullmatch(r"([+-]?[0-9]{1,2})?(MO|TU|WE|TH|FR|SA|SU)", token)
+            if not match:
+                raise ValueError("weekday")
+            ordinal = int(match[1] or 0)
+            if match[1] and not 1 <= abs(ordinal) <= 53:
+                raise ValueError("weekday ordinal")
+            weekday = ("MO", "TU", "WE", "TH", "FR", "SA", "SU").index(match[2])
+            weekdays.setdefault(weekday, set()).add(ordinal)
+    if not month_days and not weekdays:
+        months = months or {start.month}
+        month_days = {start.day}
+    return months, month_days, weekdays
 
 
-def occurrences(event, start, first, last):
-    yield start
-    for included in event.get("RDATE", []):
-        yield date.fromisoformat(included)
-    rule = dict(pair.split("=", 1) for pair in event.get("RRULE", "").upper().split(";") if "=" in pair)
-    if rule.get("FREQ") != "YEARLY" or rule.keys() - {
-        "FREQ", "BYMONTH", "BYMONTHDAY", "BYDAY", "INTERVAL", "UNTIL", "COUNT", "WKST"
-    }:
+def year_offsets(january, months, month_days, weekdays):
+    """Combine the selectors as sets of zero-based days within the year."""
+    dates = set()
+    spans = []
+    if months or month_days:
+        for month in months or range(1, 13):
+            first = (date(january.year, month, 1) - january).days
+            end = first + monthrange(january.year, month)[1]
+            spans.append((first, end))
+            for day in month_days:
+                offset = first + day - 1 if day > 0 else end + day
+                if first <= offset < end:
+                    dates.add(offset)
+    if not weekdays:
+        return sorted(dates)
+
+    # RFC 5545 §3.3.10: ordinal weekdays apply to each specified month,
+    # or to the entire year in the absence of BYMONTH.
+    if not months:
+        spans = [(0, 365 + isleap(january.year))]
+    matches = set()
+    for first, end in spans:
+        first_weekday = (january.weekday() + first) % 7
+        for weekday, ordinals in weekdays.items():
+            days = range(first + (weekday - first_weekday) % 7, end, 7)
+            if 0 in ordinals:
+                matches.update(days)
+            else:
+                for index, day in enumerate(days):
+                    if index + 1 in ordinals or index - len(days) in ordinals:
+                        matches.add(day)
+    return sorted(dates & matches if month_days else matches)
+
+
+def yearly_occurrences(recurrence, start, first, last):
+    if not recurrence or start >= last:
         return
-    interval = max(1, int(rule.get("INTERVAL", 1)))
-    until = date.fromisoformat(rule.get("UNTIL", "99991231")[:8])
-    # Missing dates (e.g. February 29) do not consume COUNT. Unbounded
-    # rules only need to check years that can overlap the visible grid.
-    remaining = int(rule.get("COUNT", 9999)) - 1
-    year = start.year + interval
-    if "COUNT" not in rule and year < first.year - 1:
-        earliest = first.year - 1
-        year = earliest + (start.year - earliest) % interval
-    while remaining > 0 and year <= min(last.year, until.year):
-        current = anniversary(start, year, rule)
-        if current and current <= until:
-            remaining -= 1
-            yield current
-        year += interval
+    try:
+        rule = dict(pair.split("=", 1) for pair in recurrence.upper().split(";"))
+        if rule.get("FREQ") != "YEARLY" or rule.keys() - {
+            "FREQ", "BYMONTH", "BYMONTHDAY", "BYDAY", "INTERVAL", "UNTIL", "COUNT", "WKST"
+        }:
+            return
+        interval = int(rule.get("INTERVAL", 1))
+        if "UNTIL" in rule:
+            last = min(last, date.fromisoformat(rule["UNTIL"][:8]))
+        possible_days = (last - start).days
+        remaining = int(rule["COUNT"]) - 1 if "COUNT" in rule else possible_days
+        if interval < 1 or remaining < 1 or last < first:
+            return
+        selectors = yearly_selectors(rule, start)
+    except ValueError:
+        # Keep explicit dates and other events, including in existing caches.
+        return
+
+    years = range(start.year, last.year + 1, interval)
+    skipped = len(range(start.year, first.year, interval))
+    if skipped >= len(years):
+        return
+
+    # A year has only 14 possible layouts, regardless of the age of the feed.
+    layouts = {}
+
+    def matches(year):
+        january = date(year, 1, 1)
+        layout = january.weekday(), isleap(year)
+        if layout not in layouts:
+            layouts[layout] = year_offsets(january, *selectors)
+        offsets = layouts[layout]
+        if year == start.year:
+            # DTSTART already counted, even if an old feed disagrees with its rule.
+            elapsed = (start - january).days
+            return [offset for offset in offsets if offset > elapsed]
+        return offsets
+
+    if skipped and remaining < possible_days:
+        remaining -= len(matches(start.year))
+        # After the partial first year, every 400 interval steps repeat
+        # the same Gregorian calendar, even for a non-unit INTERVAL.
+        history = years[1:skipped]
+        for index, year in enumerate(history[:400]):
+            if remaining <= 0:
+                return
+            remaining -= len(matches(year)) * len(history[index::400])
+
+    for year in years[skipped:]:
+        if remaining <= 0:
+            return
+        january = date(year, 1, 1)
+        lower, upper = (first - january).days, (last - january).days
+        offsets = matches(year)
+        for offset in offsets[:remaining]:
+            if lower <= offset <= upper:
+                yield january + timedelta(days=offset)
+        remaining -= len(offsets)
 
 
 def visible_events(events, first):
     last = first + timedelta(days=41)
+    grid = [(first + timedelta(days=i)).isoformat() for i in range(42)]
     result = {}
     for event in events:
         if not isinstance(event, dict) or not isinstance(event.get("SUMMARY"), str):
@@ -225,27 +304,43 @@ def visible_events(events, first):
             length = int(duration[1]) * (7 if duration[2] == "W" else 1) if duration else 1
         if length < 1 or length > 366:
             raise ValueError("duration")
+        # A start before the grid can still cover its first day.
+        earliest = date.fromordinal(max(1, first.toordinal() - length + 1))
+        included = map(date.fromisoformat, event.get("RDATE", []))
+        starts = {day for day in included if earliest <= day <= last}
         excluded = set(event.get("EXDATE", []))
-        for occurrence in occurrences(event, start, first, last):
-            if occurrence > last or occurrence.strftime("%Y%m%d") in excluded:
+        # Validate explicit dates even when a full grid needs no more expansion.
+        if len(result) == len(grid) and all(len(names) == MAX_TITLES_PER_DAY for names in result.values()):
+            continue
+        if earliest <= start <= last:
+            starts.add(start)
+        starts.update(yearly_occurrences(event.get("RRULE"), start, earliest, last))
+        covered = 0
+        for occurrence in sorted(starts):
+            if excluded and occurrence.isoformat().replace("-", "") in excluded:
                 continue
-            end = min(last, occurrence + timedelta(days=length - 1))
-            day = max(first, occurrence)
-            while day <= end:
-                names = result.setdefault(day.isoformat(), [])
+            # Overlapping spans of this event need only visit each cell once.
+            offset = (occurrence - first).days
+            for day in grid[max(covered, offset):offset + length]:
+                names = result.setdefault(day, [])
                 title = event["SUMMARY"]
-                if title not in names and len(names) < 24:
+                if len(names) < MAX_TITLES_PER_DAY and title not in names:
                     names.append(title)
-                day += timedelta(days=1)
+            covered = offset + length
+            if covered >= len(grid):
+                break
     return result
 
 
+def cache_directory():
+    return Path(os.getenv("XDG_CACHE_HOME") or Path.home() / ".cache") / "alextjy.luna-calendar"
+
+
 def cache_path(url):
-    root = Path(os.getenv("XDG_CACHE_HOME") or Path.home() / ".cache") / "alextjy.luna-calendar"
-    return root / (hashlib.sha256(url.encode()).hexdigest() + ".json")
+    return cache_directory() / (hashlib.sha256(url.encode()).hexdigest() + ".json")
 
 
-def read_cache(path, now, first):
+def read_cache(path, now, first, previous=None):
     try:
         if path.parent.is_symlink() or path.is_symlink() or path.stat().st_size > 2 * MAX_BYTES:
             raise ValueError("size")
@@ -254,21 +349,11 @@ def read_cache(path, now, first):
             raise ValueError("cache")
         if not 0 <= record["saved"] <= record["checked"] <= now:
             raise ValueError("age")
+        if previous and record == previous[0]:
+            return previous
         return record, visible_events(record["events"], first)
     except (OSError, ValueError, AttributeError, KeyError, TypeError, OverflowError, RecursionError):
-        return {"saved": 0, "checked": 0, "events": []}, {}
-
-
-def atomic_write(path, content):
-    temporary = None
-    try:
-        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as handle:
-            temporary = Path(handle.name)
-            handle.write(content)
-        temporary.replace(path)
-    finally:
-        if temporary:
-            temporary.unlink(missing_ok=True)
+        return previous or ({"saved": 0, "checked": 0, "events": []}, {})
 
 
 @contextmanager
@@ -284,10 +369,19 @@ def cache_lock(directory):
         os.close(fd)
 
 
-def save_cache(path, record, days, first, subscription=None):
+def subscribed(subscription, path):
+    if subscription is None:
+        return True
+    try:
+        return cache_path(subscription.read_text().strip()) == path
+    except (OSError, ValueError):
+        return False
+
+
+def save_cache(path, record, days, first, subscription):
     with cache_lock(path.parent):
-        if subscription and (not subscription.exists() or cache_path(subscription.read_text().strip()) != path):
-            return {"saved": 0, "checked": 0, "events": []}, {}
+        if not subscribed(subscription, path):
+            return None
         if path.exists():
             current, cached = read_cache(path, time.time(), first)
             if (current["saved"], current["checked"]) > (record["saved"], record["checked"]):
@@ -296,21 +390,29 @@ def save_cache(path, record, days, first, subscription=None):
     return record, days
 
 
-def report(feeds, pending):
+def feed_status(record, now):
+    saved, checked = record["saved"], record["checked"]
+    if now - saved >= DAY and now - checked >= RETRY:
+        return "loading"
+    if saved < checked:
+        return "stale" if saved else "failed"
+    return "empty" if saved and not record["events"] else ""
+
+
+def report(feeds, now):
     days = {}
-    issues = {"failed": [], "stale": [], "empty": []}
+    issues = {"loading": [], "failed": [], "stale": [], "empty": []}
     for code, (record, events) in feeds.items():
-        if record["saved"] < record["checked"]:
-            issues["stale" if record["saved"] else "failed"].append(code)
-        elif record["saved"] and not record["events"]:
-            issues["empty"].append(code)
+        status = feed_status(record, now)
+        if status:
+            issues[status].append(code)
         for day, names in events.items():
             target = days.setdefault(day, [])
             for name in names:
                 label = f"{code} · {name}" if code and len(feeds) > 1 else name
                 if label not in target and len(target) < 64:
                     target.append(label)
-    if pending:
+    if issues["loading"]:
         return {"events": days, "status": "loading"}
     for status, codes in issues.items():
         if codes:
@@ -318,34 +420,43 @@ def report(feeds, pending):
     return {"events": days, "status": ""}
 
 
+def refresh(address, first, previous, subscription):
+    path = cache_path(address)
+    if not subscribed(subscription, path):
+        return None
+    # Another screen may have refreshed this source while earlier feeds were downloading.
+    checked = time.time()
+    record, days = read_cache(path, checked, first, previous)
+    if feed_status(record, checked) != "loading":
+        return record, days
+    try:
+        events = parse_calendar(download(address))
+        days = visible_events(events, first)
+        record = {"events": events, "saved": checked, "checked": checked}
+    except (OSError, ValueError, OverflowError, EOFError, http.client.HTTPException, zlib.error):
+        record = {**record, "checked": checked}
+    try:
+        return save_cache(path, record, days, first, subscription)
+    except OSError:
+        # A read-only cache still allows a live result for a current subscription.
+        return (record, days) if subscribed(subscription, path) else None
+
+
 def holidays(codes, language, url, first, subscription=None):
     sources = {code: google_url(code, language) for code in codes}
     if url:
         sources[""] = url
-    now = time.time()
-    feeds = {}
-    pending = []
+    # One expiry cutoff per grid. A source already shown as fresh cannot become
+    # pending halfway through the request while other sources finish.
+    opened = time.time()
+    feeds = {code: read_cache(cache_path(address), opened, first) for code, address in sources.items()}
+    yield report(feeds, opened)
     for code, address in sources.items():
-        record, days = read_cache(cache_path(address), now, first)
-        feeds[code] = (record, days)
-        if now - record["saved"] >= DAY and now - record["checked"] >= RETRY:
-            pending.append(code)
-    # Publish every cached calendar before the first network operation.
-    yield report(feeds, pending)
-    for index, code in enumerate(pending):
-        address = sources[code]
-        checked = time.time()
-        record, days = feeds[code]
-        try:
-            events = parse_calendar(download(address))
-            current = visible_events(events, first)
-            record = {"events": events, "saved": checked, "checked": checked}
-            days = current
-        except (OSError, ValueError, OverflowError, EOFError, http.client.HTTPException, zlib.error):
-            record["checked"] = checked
-        try:
-            record, days = save_cache(cache_path(address), record, days, first, subscription if not code else None)
-        except OSError:
-            pass  # A read-only cache still allows a live result.
-        feeds[code] = (record, days)
-        yield report(feeds, index + 1 < len(pending))
+        if feed_status(feeds[code][0], opened) != "loading":
+            continue
+        result = refresh(address, first, feeds[code], subscription if not code else None)
+        if result is None:
+            del feeds[code]
+        else:
+            feeds[code] = result
+        yield report(feeds, opened)

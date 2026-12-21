@@ -57,6 +57,8 @@ prepare_lock() {
   jq --arg id "$id" '.id = $id | .omarchy.clonedFrom = "omarchy.lock"' \
     "$stock/manifest.json" | python3 -B "$luna/luna_i18n.py" --manifest >"$stage/manifest.json"
   cp "$luna/lock/"{Luna,LunaWelcome}.qml "$stage/"
+  cp "$luna/lock/"{NearbyLock.qml,NearbyRadio.qml,Nearby.js} "$stage/"
+  bash "$luna/lock/proximity/build" "$stage/luna-nearby"
   cp "$luna/"{Avatar,BalloonTail,LunaFonts,LunaTranslations}.qml "$stage/"
   cp -R "$luna/lock/i18n" "$luna/avatars" "$luna/fonts" "$stage/"
   mkdir -p "$stage/art"
@@ -85,6 +87,39 @@ prepare_lock() {
       if (fields != 1 || labels != 1 || notices != 1 || length(ids) != 4) exit 1
     }
   ' "$stock/LockView.qml" >"$stage/LockView.qml" || fail "Unsupported Omarchy LockView.qml"
+
+  # One verifier for all displays. Forward real lock view input, never IPC wake
+  # requests. The settings page only needs read access to the signal status.
+  awk '
+    /^  WlSessionLock \{$/ {
+      print "  NearbyLock {"
+      print "    id: nearby"
+      print "    host: root"
+      print "    secure: sessionLock.secure && sessionLock.locked"
+      print "  }"
+      locks++
+    }
+    /^        onWakeRequested: root.runWake\(\)$/ {
+      print "        onWakeRequested: { nearby.input(); root.runWake() }"
+      wakes++
+      next
+    }
+    /^    function status\(\): string \{$/ {
+      print "    function nearbyStatus(): string { return JSON.stringify(nearby.status()) }"
+      statuses++
+    }
+    /^  function (beginLock|finishUnlock|currentlyLocked|hasRealScreen)\(\) \{$/ { methods[$2]++ }
+    /^  property bool (lockRequested|authenticatingPassword|passwordPamConfigured|strandedLock|previewVisible):/ { flags[$3]++ }
+    /^  property string enteredPassword:/ { passwords++ }
+    /^    id: sessionLock$/ { surfaces++ }
+    /^        onPasswordTextEdited: function\(password\) \{ root.enteredPassword = password \}$/ { edits++ }
+    /^  readonly property bool sessionLocked:/ { states++ }
+    { print }
+    END {
+      if (locks != 1 || wakes != 1 || statuses != 1 || length(methods) != 4 || states != 1 ||
+          length(flags) != 5 || passwords != 1 || edits != 1 || surfaces != 1) exit 1
+    }
+  ' "$stock/Service.qml" >"$stage/Service.qml" || fail "Unsupported Omarchy Service.qml"
 }
 
 if [[ $1 == prepare ]]; then

@@ -6,8 +6,8 @@ Item {
     required property var strings
     required property bool modified
     required property bool saving
-    property string action: ""
-    property Item previousFocus
+    property var pending: null
+    readonly property string action: pending?.action ?? ""
     readonly property bool resetting: action === "reset"
     readonly property bool uninstalling: action === "uninstall"
     readonly property bool stacked: width - buttons.width < Style.space(240)
@@ -24,23 +24,23 @@ Item {
     // Leaving with drafts needs consent. Reset and uninstall always need it,
     // even when the last draft is saved while the question is on screen.
     function request(next) {
-        if (saving && next !== "reset") return
+        if (!next || (saving && next !== "reset")) return
         if (!modified && next !== "reset" && next !== "uninstall") {
+            clear()
             leave(next)
             return
         }
-        if (!action) previousFocus = Window.activeFocusItem
-        action = next
+        pending = {action: next, focus: pending ? pending.focus : Window.activeFocusItem}
         cancelButton.forceActiveFocus(Qt.TabFocusReason)
     }
 
     function clear() {
-        action = ""
-        previousFocus = null
+        pending = null
     }
 
     function cancel() {
-        const item = previousFocus
+        if (!pending) return
+        const item = pending.focus
         clear()
         if (item?.visible && item.enabled) item.forceActiveFocus(Qt.TabFocusReason)
         else restorePageFocus()

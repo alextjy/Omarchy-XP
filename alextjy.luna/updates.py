@@ -6,9 +6,11 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 
+import appimages
 from luna_i18n import tr
 
 
@@ -19,7 +21,7 @@ PACKAGE = re.compile(r"([\w@.+-]+)\s+(\S+)\s+->\s+(\S+)")
 
 
 def sources():
-    return (*SOURCES, *(name for name, program in OPTIONAL.items() if shutil.which(program)))
+    return (*SOURCES, *(name for name, program in OPTIONAL.items() if shutil.which(program)), "AppImage")
 
 
 def query(*args, env=None, seconds=60, empty_code=None, json_code=None, limit=4_000_000):
@@ -106,12 +108,19 @@ def flatpaks():
         yield f"{scope}:{ref}", version or commit, runtime, description, commit
 
 
-def flatpak_updates():
+def validate_rows(rows, previous=0):
+    if previous + len(rows) > 10000 or any(not isinstance(field, str) or not field or len(field) > 256
+                                          for row in rows for field in row):
+        raise ValueError(tr("Invalid update list"))
+
+
+def flatpak_updates(*, errors=None):
     installed = {name: (version, commit) for name, version, _, _, commit in flatpaks()}
-    rows = []
-    for scope in sorted({name.partition(":")[0] for name in installed}):
+
+    def lookup(scope):
         flag = "--" + scope if scope in ("user", "system") else "--installation=" + scope
         text = query("flatpak", "remote-ls", flag, "--updates", "--columns=ref,version,commit")
+        rows = []
         for line in text.splitlines():
             ref, version, commit = line.split("\t")
             ref = ref.removeprefix("app/").removeprefix("runtime/")
@@ -119,6 +128,18 @@ def flatpak_updates():
             if name in installed:
                 current, active = installed[name]
                 rows.append([name, current, version] if version and version != current else [name, active, commit])
+        return rows
+
+    rows = []
+    for scope in sorted({name.partition(":")[0] for name in installed}):
+        try:
+            scoped = lookup(scope)
+            validate_rows(scoped, len(rows))
+            rows.extend(scoped)
+        except (ValueError, OSError) as error:
+            if errors is None:
+                raise
+            errors.append(f"{scope}: {error}")
     return rows
 
 
@@ -153,7 +174,7 @@ def checkout(path, development=False):
     return [["omarchy-dev-checkout" if development else path.name, current[:10], target[:10]]]
 
 
-def check():
+def check(automatic=False):
     result = {name: {"items": [], "error": ""} for name in sources()}
     root = Path.home() / ".config/omarchy/plugins"
     development = Path(os.environ.get("OMARCHY_PATH", "/usr/share/omarchy"))
@@ -170,9 +191,13 @@ def check():
     with ThreadPoolExecutor(max_workers=8) as pool:
         jobs = [("Pacman", pool.submit(repository)), ("AUR", pool.submit(aur)),
                 ("mise", pool.submit(tools))]
-        for name, scan in (("npm", npm_updates), ("uv", lambda: list(uv_tools(True))), ("Flatpak", flatpak_updates)):
+        images = pool.submit(appimages.check, automatic)
+        for name, scan in (("npm", npm_updates), ("uv", lambda: list(uv_tools(True)))):
             if name in result:
                 jobs.append((name, pool.submit(scan)))
+        flatpak_errors = []
+        if "Flatpak" in result:
+            jobs.append(("Flatpak", pool.submit(flatpak_updates, errors=flatpak_errors)))
         if development != Path("/usr/share/omarchy"):
             jobs.append(("Omarchy", pool.submit(checkout, development, True)))
         for path in sorted(root.glob("*/.git")):
@@ -182,9 +207,10 @@ def check():
         for source, job in jobs:
             try:
                 rows = job.result()
-                if len(rows) > 10000 or any(not isinstance(field, str) or not field or len(field) > 256
-                                            for row in rows for field in row):
-                    raise ValueError(tr("Invalid update list"))
+                if source == "Flatpak":
+                    result[source]["error"] = "\n".join(flatpak_errors)[:1000]
+                else:
+                    validate_rows(rows)
                 for row in rows:
                     name = "Omarchy" if source == "Pacman" and row[0] in SYSTEM else source
                     result[name]["items"].append(row)
@@ -193,9 +219,10 @@ def check():
                 group["error"] = "\n".join(filter(None, [group["error"], str(error)]))[:1000]
                 if source == "Pacman":
                     result["Omarchy"]["error"] = str(error)[:300]
+        result["AppImage"] = images.result()
     return result
 
 
 if __name__ == "__main__":
     os.chdir(Path.home())
-    print(json.dumps(check(), ensure_ascii=False))
+    print(json.dumps(check(sys.argv[1:] == ["--auto-update-appimages"]), ensure_ascii=False))

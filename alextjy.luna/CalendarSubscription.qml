@@ -9,9 +9,9 @@ FileView {
     id: subscription
     required property bool primary
     property string url: ""
-    property bool saving: false
-    property bool failed: false
-    property string pendingUrl: ""
+    property var attempt: ({phase: "idle"})
+    readonly property bool saving: attempt.phase === "saving" || attempt.phase === "stopping"
+    readonly property bool failed: attempt.phase === "failed"
     signal savedUrl()
 
     path: primary ? I18n.configHome + "/omarchy/luna-calendar.url" : ""
@@ -26,35 +26,40 @@ FileView {
 
     function store(value) {
         if (!primary || saving) return
-        failed = false
-        saving = true
-        pendingUrl = value
+        attempt = {phase: "saving", url: value}
         writer.running = true
     }
 
     function finish(success) {
         if (!saving) return
-        if (success) url = pendingUrl
-        pendingUrl = ""
-        saving = false
-        failed = !success
-        if (success) {
-            reload()
-            savedUrl()
+        if (!success || attempt.phase === "stopping") {
+            attempt = {phase: "failed"}
+            return
         }
+        url = attempt.url
+        attempt = {phase: "idle"}
+        reload()
+        savedUrl()
     }
 
     property Timer deadline: Timer {
         interval: 5000
-        running: subscription.saving
-        onTriggered: subscription.writer.running = false
+        running: subscription.attempt.phase === "saving"
+        onTriggered: {
+            if (!subscription.writer.running) {
+                subscription.finish(false)
+                return
+            }
+            subscription.attempt = {phase: "stopping"}
+            subscription.writer.running = false
+        }
     }
 
-    property Process writer: Process {
+    property CommandProcess writer: CommandProcess {
         command: Helper.command(Qt.resolvedUrl("luna_calendar.py"))
         stdinEnabled: true
-        onStarted: write(JSON.stringify({saveUrl: subscription.pendingUrl}) + "\n")
-        onExited: code => subscription.finish(code === 0)
-        onRunningChanged: if (!running) Qt.callLater(subscription.finish, false)
+        onStarted: if (subscription.attempt.phase === "saving")
+            write(JSON.stringify({saveUrl: subscription.attempt.url}) + "\n")
+        onCompleted: (code, crashed) => subscription.finish(!code && !crashed)
     }
 }

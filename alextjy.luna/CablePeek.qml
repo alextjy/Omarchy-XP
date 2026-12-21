@@ -19,28 +19,25 @@ PanelWindow {
     readonly property var monitors: Hyprland.monitors.values.map(m => m.lastIpcObject)
     property var ports: []
     readonly property var portIds: ports.map(port => port.id)
-    property var selection: []
+    property var popup: null
+    readonly property var selection: popup?.ids ?? []
     property bool ready: false
-    property bool showEmpty: false
+    readonly property bool showEmpty: popup?.mode === "empty"
     readonly property int hoverDelay: 300
-    property bool fromEdge: false
+    readonly property bool fromEdge: popup?.mode === "edge"
     property string feedback: ""
     readonly property var shown: selection.map(id => ports.find(p => p.id === id)).filter(p => !!p)
     readonly property bool left: (shown[0] ?? ports[0])?.side === "left"
 
     function dismiss() {
-        fromEdge = false
         timeout.stop()
         negotiation.stop()
-        selection = []
-        showEmpty = false
+        popup = null
         feedback = ""
     }
 
     function reveal(ids, byHover = false) {
-        fromEdge = byHover
-        selection = ids
-        showEmpty = !ids.length
+        popup = {mode: !ids.length ? "empty" : byHover ? "edge" : "devices", ids}
         feedback = ""
         scroll.contentY = 0
         timeout.restart()
@@ -63,7 +60,8 @@ PanelWindow {
         ports = snapshot.ports
         ready = true
         if (change.reveal) reveal(change.selection)
-        else selection = change.selection
+        else if (popup && !showEmpty)
+            popup = change.selection.length ? {mode: popup.mode, ids: change.selection} : null
     }
 
     Connections {
@@ -76,27 +74,33 @@ PanelWindow {
         else dismiss()
     }
 
-    Process {
+    PythonStream {
         id: watcher
         command: peek.helperCommand.concat("--watch")
-        stdinEnabled: true
-        running: true
         stdout: SplitParser {
             onRead: line => Helper.readLine(line, "Luna cable viewer", peek.accept)
         }
-        onExited: {
+        onInterrupted: {
             peek.dismiss()
             peek.ready = false
             peek.ports = []
-            retry.restart()
         }
     }
-    Timer { id: retry; interval: Helper.restartDelay; onTriggered: watcher.running = true }
 
-    Process {
+    CommandProcess {
         id: eject
-        onExited: code => {
-            peek.feedback = code === 0 ? "cableEjected" : "cableBusy"
+        property string mount: ""
+        command: peek.helperCommand.concat("--eject", mount)
+        function start(path) {
+            if (!path || mount) return
+            mount = path
+            peek.feedback = "cableEjecting"
+            running = true
+        }
+        onCompleted: (code, crashed) => {
+            mount = ""
+            if (peek.feedback !== "cableEjecting") return
+            peek.feedback = code === 0 && !crashed ? "cableEjected" : "cableBusy"
             timeout.restart()
         }
     }
@@ -111,7 +115,7 @@ PanelWindow {
         id: timeout
         interval: 4000
         onTriggered: {
-            if (hover.hovered || eject.running || (peek.fromEdge && !peek.feedback)) restart()
+            if (hover.hovered || eject.mount || (peek.fromEdge && !peek.feedback)) restart()
             else if (peek.resident && peek.shown.length) peek.feedback = ""
             else peek.dismiss()
         }
@@ -119,7 +123,7 @@ PanelWindow {
     Timer {
         interval: peek.hoverDelay
         running: peek.visible && peek.fromEdge && !atEdge.hovered && !hover.hovered
-            && !peek.resident && !eject.running && !peek.feedback
+            && !peek.resident && !eject.mount && !peek.feedback
         onTriggered: peek.dismiss()
     }
 
@@ -309,13 +313,9 @@ PanelWindow {
                                     visible: active
                                     anchors.right: parent.right
                                     sourceComponent: LunaButton {
-                                        enabled: !eject.running
+                                        enabled: !eject.mount
                                         text: peek.strings.t("cableEject")
-                                        onClicked: {
-                                            peek.feedback = "cableEjecting"
-                                            eject.command = peek.helperCommand.concat("--eject", line.info.mount)
-                                            eject.running = true
-                                        }
+                                        onClicked: eject.start(line.info.mount)
                                     }
                                 }
                             }

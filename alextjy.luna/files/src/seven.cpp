@@ -3,6 +3,7 @@
 #include <Common/MyCom.h>
 #include <Windows/PropVariant.h>
 #include <7zip/Archive/IArchive.h>
+#include <7zip/Common/LimitedStreams.h>
 #include <7zip/IPassword.h>
 
 #include <unistd.h>
@@ -558,6 +559,70 @@ QString openSeven(const Files::Change &change, unsigned char format, CMyComPtr<I
 
     return {};
 }
+}
+
+// Read only the AppDir metadata. Resolve links inside the image, never on disk.
+QJsonObject appImageMetadata(const QString &path, qint64 offset) {
+    Task task;
+    const auto size = QFileInfo(path).size();
+    auto *input = new Input(task);
+    CMyComPtr<IInStream> stream(input);
+    if (offset <= 0 || offset >= size || !input->open(path))
+        return {};
+    auto *part = new CLimitedInStream;
+    CMyComPtr<IInStream> image(part);
+    part->SetStream(stream);
+    const auto id = handler(0xD2); // SquashFS
+    CMyComPtr<IInArchive> reader;
+    CMyComPtr<IInArchiveGetStream> files;
+    UInt32 count;
+    if (part->InitAndSeek(offset, size - offset) != S_OK
+        || CreateArchiver(&id, &IID_IInArchive, reinterpret_cast<void **>(&reader)) != S_OK
+        || reader->Open(image, nullptr, nullptr) != S_OK
+        || reader.QueryInterface(IID_IInArchiveGetStream, &files) != S_OK
+        || reader->GetNumberOfItems(&count) != S_OK || count > 500000)
+        return {};
+
+    QHash<QString, UInt32> entries;
+    QString desktop, icon;
+    for (UInt32 index = 0; index < count; ++index) {
+        CPropVariant value;
+        if (reader->GetProperty(index, kpidPath, &value) != S_OK || value.vt != VT_BSTR)
+            continue;
+        const auto name = stringValue(value.bstrVal);
+        entries.insert(name, index);
+        if (!name.contains('/')) {
+            if (name.endsWith(".desktop"))
+                desktop = name;
+            if (name.endsWith(".png"))
+                icon = name;
+        }
+    }
+    auto read = [&](QString name, UInt64 limit) -> QByteArray {
+        for (int depth = 0; depth < 6 && entries.contains(name); ++depth) {
+            const auto index = entries.value(name);
+            CPropVariant size, mode;
+            CMyComPtr<ISequentialInStream> data;
+            if (reader->GetProperty(index, kpidSize, &size) != S_OK || size.vt != VT_UI8
+                || size.uhVal.QuadPart > limit || reader->GetProperty(index, kpidPosixAttrib, &mode) != S_OK
+                || mode.vt != VT_UI4 || files->GetStream(index, &data) != S_OK || !data)
+                return {};
+            QByteArray bytes(size.uhVal.QuadPart, Qt::Uninitialized);
+            if (ReadStream_FALSE(data, bytes.data(), bytes.size()) != S_OK)
+                return {};
+            if (S_ISREG(mode.ulVal))
+                return bytes;
+            if (!S_ISLNK(mode.ulVal))
+                return {};
+            name = QDir::cleanPath(QFileInfo(name).dir().filePath(QString::fromUtf8(bytes)));
+        }
+        return {};
+    };
+    auto png = read(".DirIcon", 2097152);
+    if (!png.startsWith("\x89PNG"))
+        png = read(icon, 2097152);
+    return {{"desktop", QString::fromUtf8(read(desktop, 65536))},
+            {"icon", QString::fromLatin1(png.toBase64())}};
 }
 
 QString writeSeven(const Files::Change &change, const QList<Source> &sources, const QString &output,

@@ -19,7 +19,9 @@ PanelWindow {
     property bool movable: false
     property bool minimized: false
     property bool snapped: false
-    property bool hoverSnap: false
+    enum SnapMode { Hidden, Waiting, Hover, Explicit }
+    property int snapMode: FrameControls.Hidden
+    readonly property bool hoverSnap: snapMode === FrameControls.Waiting || snapMode === FrameControls.Hover
     property bool overButton: false
 
     visible: !locked && (context.depth > 0 || picker.active)
@@ -36,12 +38,10 @@ PanelWindow {
 
     function dismiss(keepTip = false) {
         context.trim(0)
-        snapDelay.stop()
         leaveDelay.stop()
-        picker.active = false
-        hoverSnap = false
+        snapMode = FrameControls.Hidden
         overButton = false
-        outside.pendingKey = 0
+        outside.pending = null
         iconClick.stop()
         if (!keepTip) tip.dismiss()
         address = ""
@@ -134,12 +134,11 @@ PanelWindow {
                 menu.snapped = snapped === "true"
                 if (action === "snap" || action === "snapHover") {
                     if (!menu.resizable || !menu.movable || menu.minimized) return
-                    menu.hoverSnap = action === "snapHover"
-                    if (menu.hoverSnap) {
+                    if (action === "snapHover") {
                         menu.overButton = true
-                        snapDelay.restart()
+                        menu.snapMode = FrameControls.Waiting
                     } else {
-                        picker.active = true
+                        menu.snapMode = FrameControls.Explicit
                         outside.forceActiveFocus()
                     }
                     return
@@ -154,7 +153,11 @@ PanelWindow {
         }
     }
 
-    Timer { id: snapDelay; interval: 500; onTriggered: picker.active = true }
+    Timer {
+        interval: 500
+        running: menu.snapMode === FrameControls.Waiting
+        onTriggered: menu.snapMode = FrameControls.Hover
+    }
     // Allow the pointer to cross the gap between the caption and picker.
     Timer {
         id: leaveDelay
@@ -167,8 +170,7 @@ PanelWindow {
     Timer { id: iconClick; interval: 400 }
     MenuBackdrop {
         id: outside
-        property int pendingKey: 0
-        property string pendingAction: ""
+        property var pending: null
         panel: menu
         focus: true
         onOutsidePress: event => {
@@ -192,16 +194,16 @@ PanelWindow {
             // Start Move/Size only after it has processed that release.
             else if ((row && !row.disabled && (row.id === "move" || row.id === "size"))
                      || [Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space].includes(event.key)) {
-                pendingKey = event.key
-                pendingAction = row?.id ?? ""
+                pending = {key: event.key, action: row?.id ?? ""}
             } else if (row && !row.disabled && !row.submenu) menu.invoke(row.id)
             else if (!context.handleKey(event)) return
             event.accepted = true
         }
         Keys.onReleased: event => {
-            if (event.isAutoRepeat || event.key !== pendingKey) return
-            pendingKey = 0
-            if (pendingAction) menu.invoke(pendingAction)
+            if (event.isAutoRepeat || event.key !== pending?.key) return
+            const action = pending.action
+            pending = null
+            if (action) menu.invoke(action)
             else context.handleKey(event)
             event.accepted = true
         }
@@ -220,7 +222,7 @@ PanelWindow {
 
     Loader {
         id: picker
-        active: false
+        active: menu.snapMode === FrameControls.Hover || menu.snapMode === FrameControls.Explicit
         width: Math.min(parent.width, Style.space(155))
         height: Math.min(parent.height, Style.space(133))
         x: Math.max(0, Math.min(parent.width - width, Math.round(menu.origin.x - width / 2)))

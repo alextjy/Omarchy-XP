@@ -1,0 +1,47 @@
+---
+name: omarchy-xp
+description: "Discover, inspect and automate Omarchy XP (Luna) settings and built-in desktop operations via the omarchy-xp CLI or local MCP. Use for theme preferences, snapshots, window and input rules, files, devices, networks, security and maintenance, including headless hosts. 用于无头读取和配置 XP 主题、桌面与内置工具，按需联动图形界面。"
+---
+
+# Omarchy XP
+
+已安装时使用 `omarchy-xp`。在源码目录开发时使用 `./luna`。两个入口和 MCP 共享操作名、参数、校验和错误码。按本次安装实际返回的能力工作。
+
+## 发现和选择入口
+
+1. 先用 `omarchy-xp status` 或 MCP `get_status` 查看版本、桌面连接和原生文件工具。用 `capabilities` 或 `list_capabilities` 查看当前授权。一次任务选一个入口写入。
+2. 用 `omarchy-xp capabilities files.search` 或 `list_capabilities({"name":"files.search"})` 查询参数、所需权限、是否需要会话和后台支持。CLI 通用语法为 `omarchy-xp run 操作名 'JSON对象'`，也可把最后一个参数写成 `-` 从标准输入读取。MCP 通用语法为 `run_action({"action":"files.search","arguments":{"path":"/absolute/directory","pattern":"*.txt"}})`。路径用绝对路径。
+3. 先读取当前值和选项。主题配置用 `config list`、`config get windows` 或 `get_theme_settings({"key":"windows"})`。按返回的类型、范围、候选值、示例和 writable 填写。系统设置用 `system list` 或 `get_omarchy_settings`。离线读取时检查 available 和 reason，写入系统设置需要已解锁的 Omarchy 会话。涉及软件包、外发、永久删除或系统维护时，确认用户指定的对象和范围。只在已授权时传 `confirm: true`。
+4. 仅在需要辨认实际画面、操作应用控件、验证焦点或截图时使用 `omarchy-xp-computer-use` Skill。按窗口 PID、标题和工作区重新匹配 Cua 与 computer-use-linux 的窗口标识。配置写入用本 Skill 读回，避免通过两个连接重复操作。
+
+## 变更和恢复
+
+```sh
+omarchy-xp config get windows.gap
+omarchy-xp config set windows.gap 8 --expected 0 --dry-run
+omarchy-xp config set windows.gap 8 --expected 0
+omarchy-xp config get windows.gap
+```
+
+将示例的 0 换成读取到的当前值。批量变更前可用 `snapshot create before-layout` 保存主题偏好，选择未使用的名字。用 `config apply - --dry-run` 输入 JSON，如 `{"windows":{"gap":8},"resources.interval":2000}`。核对返回的所有联动项后去掉 `--dry-run`。用 `snapshot diff before-layout` 检查回退影响，确需回退才执行 `snapshot restore before-layout`。快照范围为主题偏好。图标位置、触控规则和自定义启动项需要相应授权。
+
+MCP 可用 `set_theme_setting({"key":"windows.gap","value":8,"expected":0,"preview":true})` 或 `apply_config({"changes":{"windows.gap":8},"expected":{"windows.gap":0},"preview":true})`。核对后以相同条件提交并读回。用 `reset_config` 重置指定键、组或 `all`。`windows` 重置与窗口管理页一致，保留触控页的 holdTime 和 turnAngle。完整数组会替换原数组，编辑规则时保留无关项。
+
+## 按目标选择操作
+
+- 桌面图标用 `desktop.icons` 获取 key 和格位，用 `desktop.open` 打开。先查 `shortcuts.list`，将 ids 作为 expected 交给 `shortcuts.edit`。撤销移除时把最新 ids 作为 expected，连同 removed 传给 `shortcuts.undo`。用 `tray.drawer` 和 `tray.set` 控制托盘，用 `desktop.action` 调用音量、亮度和媒体动作。
+- 窗口用 `windows.list` 取 id 和 pid，核对后调用 `windows.action`。吸附可传 grid，`middle` 需要三列。工作区操作用 `workspaces.action`。用 `resources.processes` 查询分组、排序和筛选后的进程，`resources.history` 查询已有采样。需要冻结已打开的查看器时用 `resources.pause`。
+- 目录设置先查 `files.settings`。关闭 rememberViews 时写入 view 会影响全部目录。用 `files.preview` 或 `archive.preview` 读取预览，PDF 从第 1 页开始，音视频按 nextOffset 续读。用 `files.compressImages` 在原图旁生成多份压缩副本。粘贴前从 `clipboard.list` 读取 items 和 mode 作为 expected 和 mode。
+- 永久删除或替换文件前核对 `files.properties` 的 identity。清空回收站先读取无筛选的 `trash.list`，核对项目后原样提交 expected 和 `confirm: true` 给 `trash.empty`。发现冲突后重新核对。可逆操作返回的 undo 数组可作为 `files.undo` 的 steps。
+- 软件包先查 `packages.list` 或 `packages.updates`。多选使用 `packages.batch`，每个 target 包含 source、name 和可选 version。网络设置查询 `mihomo.settings`、`tailscale.settings`，再查对应 configure 的参数结构。通过 `tailscale.help` 发现本机命令，执行 `tailscale.tool` 需要 network、tailscale-tools 和明确确认。
+- 搜索设备或用户用 `tailscale.status` 的 filter，state 可选 all、online、offline、exit。Mihomo 的 groups、connections、rules、providers 支持 filter。调用 `mihomo.rule` 时使用返回的原始 index，将对应记录作为 expected。用 `clamav.history` 的 view 查询 pending、quarantine 或 handled。用户要求重置扫描选项时调用 `clamav.reset`。
+- 读取通知正文需要 desktop 和 notifications。用 `notifications.list` 取 id 和 revision。读取历史传 `{"history":true}`。执行 `notifications.activate` 另需 menu 和明确确认。ClamAV 扫描可传新文件路径 report。用 `clamav.analysis` 预览脱敏文本，得到发送授权后向 `clamav.askAgent` 提交原 evidence、以 prompt 为值的 expected 和 `confirm: true`，需要 security、transfer 和 agent。
+
+## 状态和权限
+
+- `pending_session` 表示已保存，待 XP 会话加载。需要活动桌面的操作等待目标会话解锁。遇到 `locked`、`session`、`permission` 时说明缺少的会话或授权，尊重当前客户端范围。
+- `conflict` 时重读并合并用户的新值。`timeout`、`save` 或操作中断后先核对实际状态。`version` 时重新查询能力，运行 `omarchy-xp doctor --json` 并报告失配接口。更新后重新连接 MCP。
+- 开始菜单用 `menu.list` 查看可见项，沿 submenu 逐层传 parent。优先使用专用无头操作。需要运行用户指定的现有菜单命令时，核对 label、id、revision 与实际用途，向 `menu.activate` 传同一 parent、id、revision、`confirm: true`。激活需要 `desktop` 和 `menu` 两项权限，可以启动外部程序或执行电源操作。
+- 耗时任务先检查 `background`。例如 `jobs.start` 参数为 `{"action":"files.usage","arguments":{"path":"/absolute/directory"}}`。用返回的 `id` 调用 `jobs.get`、`jobs.cancel` 或 `jobs.delete`。压缩包任务可用 `jobs.pause` 和 `jobs.resume`，等状态变为 paused 再报告已暂停。取消后检查终态及已完成的文件。
+- 接收文件用 `jobs.start` 启动 `localsend.receive`，核对 progress 中的来源、文件和大小。将任务 id 和本次 offer 交给 `localsend.reject`，或在获准接收后连同 `confirm: true` 交给 `localsend.accept`，可在确认时另传已有目录 destination。
+- 配置 MCP 时用 `omarchy-xp mcp --print-config` 生成只读入口。按用户授权追加 `--allow theme` 等范围，重复该参数可组合范围。需要图形协作且已有解锁的 XP 会话时，追加 `--with-computer-use`。保留已有客户端条目。私密值用受保护的输入传递，报告中省略密钥、口令和个人路径。

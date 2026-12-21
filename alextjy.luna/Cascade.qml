@@ -307,6 +307,7 @@ Item {
             }
             ListView {
                 id: list
+                LunaScrollInput { viewport: list }
                 anchors.fill: parent
                 anchors.margins: 3
                 anchors.topMargin: panel.arrowHeight + 3

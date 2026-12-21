@@ -17,6 +17,7 @@ add_library(explorer STATIC
     src/catalog.cpp
     src/filechooser.cpp
     src/fileportal.cpp
+    src/control.cpp
     src/app_properties.cpp
     src/desktop.cpp
     src/operations.cpp
@@ -39,6 +40,9 @@ add_library(explorer STATIC
     src/preview.cpp
     src/documents.cpp
     src/pictures.cpp
+    src/conversion.cpp
+    src/conversion_dialog.cpp
+    src/image_host.cpp
     src/syncthing.cpp
     src/privacy.cpp
     src/age.cpp
@@ -60,11 +64,15 @@ add_library(explorer STATIC
     src/mole.cpp
     src/updates.cpp
     src/package_browser.cpp
+    src/appimage_dialog.cpp
     src/terminal.cpp
     src/diskusage.cpp
     src/treemap.cpp
     src/disktree.cpp
     src/localsend.cpp
+    src/localsend_profile.cpp
+    src/localsend_web.cpp
+    src/localsend_panel.cpp
     src/receive.cpp
     src/send.cpp
 )
@@ -93,7 +101,7 @@ endif()
 
 file(GLOB artwork CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" art/*.png)
 file(GLOB catalogs CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" i18n/*.json)
-qt_add_resources(explorer "luna" PREFIX "/" FILES ${artwork} ${catalogs})
+qt_add_resources(explorer "luna" PREFIX "/" FILES ${artwork} ${catalogs} src/upload.mjs src/localsend.html)
 qt_add_resources(explorer "shared" PREFIX "/" BASE ".." FILES
     ../art/lock.png ../art/download.png ../art/app.png ../art/desktop.png ../art/button-normal.png ../art/button-down.png
     ../art/button-hot.png ../art/button-default.png ../art/button-disabled.png
@@ -107,7 +115,7 @@ if(BUILD_TESTING)
     enable_testing()
     find_package(Qt6 REQUIRED COMPONENTS Test)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
-    foreach(suite IN ITEMS explorer_tests tools_tests storage_tests age_tests cryptomator_tests)
+    foreach(suite IN ITEMS explorer_tests tools_tests storage_tests conversion_tests age_tests cryptomator_tests)
         add_executable(${suite} tests/${suite}.cpp)
         target_link_libraries(${suite} PRIVATE explorer Qt6::Test)
         add_test(NAME ${suite} COMMAND ${suite})
@@ -117,6 +125,7 @@ if(BUILD_TESTING)
     target_link_libraries(filechooser_tests PRIVATE explorer Qt6::Test)
     add_test(NAME filechooser_tests COMMAND dbus-run-session -- $<TARGET_FILE:filechooser_tests>)
     set_tests_properties(filechooser_tests PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
+    add_test(NAME control_tests COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/control_tests.py" "$<TARGET_FILE:luna-files>")
     add_test(NAME integration_tests COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration_tests.py")
     add_test(NAME component_tests COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/component_tests.py")
     add_test(NAME update_tests COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/update_tests.py")

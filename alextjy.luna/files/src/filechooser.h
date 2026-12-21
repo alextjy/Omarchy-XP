@@ -35,7 +35,10 @@ private:
 
     void buildBrowser(QVBoxLayout *layout, bool multiple);
     void addChoices(QVBoxLayout *layout, const QVariant &choices);
-    void navigate(QString path, bool remember = true);
+    QString currentFolder() const { return history.value(history.size() - 1); }
+    bool canEnter(const QString &path);
+    void navigate(QString path);
+    void showFolder();
     void refresh();
     void newFolder();
     QStringList selection() const;
@@ -48,7 +51,6 @@ private:
     const bool folders;
     Catalog *catalog = new Catalog(this);
     ScanJob scanner;
-    QString folder;
     QStringList history;
     QStringList files;
     QStringList uris;
@@ -60,7 +62,7 @@ private:
     QScrollArea *places;
     QTreeView *view;
     QCheckBox *hidden;
-    QCheckBox *readOnly;
+    QCheckBox *readOnly = nullptr;
     QComboBox *types = nullptr;
     QLineEdit *name;
     QLabel *status;

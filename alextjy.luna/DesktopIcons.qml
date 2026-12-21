@@ -43,12 +43,7 @@ Item {
         font.pixelSize: Style.font.body
         font.hintingPreference: Font.PreferVerticalHinting
     }
-    onLayoutChanged: {
-        remember.restart()
-        surface.hideTip()
-    }
-    onReadyChanged: if (ready) remember.restart()
-    onPrimaryChanged: if (primary) remember.restart()
+    onLayoutChanged: surface.hideTip()
     onShowingChanged: if (!showing) {
         surface.cancel()
         surface.hideTip()
@@ -61,23 +56,28 @@ Item {
     // Save new arrivals too. Otherwise deleting a file or inserting an
     // alphabetically earlier one would shift every unsaved desktop icon.
     Timer {
-        id: remember
         interval: 100
+        readonly property var next: view.primary && view.ready && !view.preferences.autoArrange
+            && view.width > 0 && view.height > 0 ? view.layout.storedCells : null
+        property bool pending: false
+        running: pending && !surface.selecting && !view.fileModel.busy && !view.incoming
+        onNextChanged: {
+            pending = !!next
+            if (running) restart()
+        }
         onTriggered: {
-            if (!view.primary || !view.ready || view.preferences.autoArrange || !view.width || !view.height) return
-            if (surface.selecting || view.fileModel.busy || view.incoming) {
-                restart()
-                return
-            }
+            if (needsSave()) view.preferences.update({positions: next})
+            // A write rebuilds the layout synchronously. A click alone should
+            // never retry a failed write.
+            pending = false
+        }
+        function needsSave() {
+            // A pristine desktop has deterministic system slots.
+            if (view.preferences.values.positions === undefined && view.items.every(item => item.system)) return false
             const saved = view.preferences.positions
-            const next = view.layout.storedCells
-            // A pristine desktop has deterministic system slots. Delay the
-            // settings file until a user item arrives or a slot is moved.
-            if (view.preferences.values.positions === undefined && view.items.every(item => item.system)) return
-            if (Object.keys(saved).length !== view.items.length || view.items.some(({key}) =>
-                    saved[key]?.column !== next[key].column || saved[key]?.row !== next[key].row
-                    || saved[key]?.x !== next[key].x || saved[key]?.y !== next[key].y))
-                view.preferences.update({positions: next})
+            return Object.keys(saved).length !== view.items.length || view.items.some(({key}) =>
+                saved[key]?.column !== next[key].column || saved[key]?.row !== next[key].row
+                || saved[key]?.x !== next[key].x || saved[key]?.y !== next[key].y)
         }
     }
     readonly property int scrollEnd: Math.max(0, layout.width + 2 * margin - width)
@@ -85,6 +85,7 @@ Item {
     onScrollXChanged: surface.hideTip()
     onScrollEndChanged: scrollX = Math.min(scrollX, scrollEnd)
     signal activate(var item)
+    signal escapePressed()
     signal menu(var item, point position, bool fromKeys)
     signal dropMenu(var request, point position)
     signal linkFiles(var paths, point position)
@@ -150,18 +151,17 @@ Item {
         const {keys, position, sources} = incoming
         incoming = null
         expire.stop()
-        if (preferences.autoArrange || (position.x < 0 && !sources.length)) {
-            selectItems(keys)
-            return
+        if (!preferences.autoArrange && (position.x >= 0 || sources.length)) {
+            const x = Math.round(position.x - grid.x - cellWidth / 2)
+            const y = Math.round(position.y - grid.y - iconSize / 2)
+            const source = layout.positions[sources[0]]
+            const positions = sources.length === keys.length && sources.every(key => layout.cells[key])
+                ? DesktopLayout.move(layout, keys, x - source.x, y - source.y, sources)
+                : DesktopLayout.insert(layout, keys, x, y)
+            preferences.update({positions, sortMode: ""})
         }
-        const x = Math.round(position.x - grid.x - cellWidth / 2)
-        const y = Math.round(position.y - grid.y - iconSize / 2)
-        const source = layout.positions[sources[0]]
-        const positions = sources.length === keys.length && sources.every(key => layout.cells[key])
-            ? DesktopLayout.move(layout, keys, x - source.x, y - source.y, sources)
-            : DesktopLayout.insert(layout, keys, x, y)
-        preferences.update({positions, sortMode: ""})
-        selectItems(keys)
+        // A transfer finishing during another grab must not replace its sources.
+        if (!surface.selecting && showing) selectItems(keys)
     }
 
     onItemsChanged: {
@@ -169,7 +169,7 @@ Item {
         selection = selection.filter(key => keys.has(key))
         if (!keys.has(surface.focusKey)) surface.focusKey = ""
         if (!keys.has(surface.mark)) surface.mark = ""
-        if (surface.anchor && !keys.has(surface.anchor)) surface.cancel()
+        if (surface.gesture) surface.reconcile(keys)
         if (incoming) Qt.callLater(selectIncoming)
     }
 
@@ -198,7 +198,7 @@ Item {
             required property var modelData
             readonly property bool selected: view.selection.includes(modelData.key)
             readonly property var position: view.layout.positions[modelData.key]
-            readonly property bool highlighted: selected || surface.destination?.key === modelData.key
+            readonly property bool highlighted: selected || surface.destinationKey === modelData.key
             readonly property bool current: surface.focusKey === modelData.key
             readonly property bool active: surface.activeFocus || !!view.overlayKeyTarget || surface.pressed
             readonly property bool expanded: active && current && selected && !surface.dragging && !surface.rubberBand
@@ -312,8 +312,8 @@ Item {
             Loader {
                 parent: grid
                 active: surface.dragging && cell.selected
-                x: cell.x + icon.x + surface.delta.x
-                y: cell.y + icon.y + surface.delta.y
+                x: cell.x + icon.x + (surface.gesture?.dx ?? 0)
+                y: cell.y + icon.y + (surface.gesture?.dy ?? 0)
                 z: 3
                 sourceComponent: ShaderEffectSource {
                     width: icon.width
@@ -334,22 +334,19 @@ Item {
         focus: true
         hoverEnabled: view.showing
         preventStealing: true
-        // Keep the selection and its mark together until the grab ends. A
-        // right press on the background opens a menu without starting a band.
-        property var pressState: null
-        readonly property point origin: pressState?.origin ?? Qt.point(0, 0)
-        readonly property string anchor: pressState?.anchor ?? ""
-        readonly property bool rubberBand: !!pressState && !pressState.right && !anchor
-        readonly property bool selecting: !!anchor || rubberBand
-        property var openOnRelease: null
-        property bool dragging: false
-        property point delta
+        // A grab owns its selection snapshot. Only a press on an icon
+        // can turn a click, double-click or context menu into a drag.
+        property var gesture: null
+        readonly property bool selecting: gesture !== null
+        readonly property point origin: gesture?.origin ?? Qt.point(0, 0)
+        readonly property string anchor: gesture?.anchor ?? ""
+        readonly property bool rubberBand: gesture?.phase === "band"
+        readonly property bool dragging: gesture?.phase === "drag"
+        readonly property string destinationKey: gesture?.destination?.key ?? ""
         property string mark: ""
         property string focusKey: ""
-        property var destination: null
-        property string dropAction: "moveHere"
-        cursorShape: dropAction === "copyHere" ? Qt.DragCopyCursor
-                   : dropAction === "linkHere" ? Qt.DragLinkCursor : Qt.ArrowCursor
+        cursorShape: gesture?.action === "copyHere" ? Qt.DragCopyCursor
+                   : gesture?.action === "linkHere" ? Qt.DragLinkCursor : Qt.ArrowCursor
 
         DesktopTip { id: tip; strings: view.fileModel.strings }
         Timer { id: warm; interval: 500 }
@@ -397,7 +394,7 @@ Item {
         }
 
         function updateSelection(x, y) {
-            const {control, shift, initial} = pressState
+            const {control, shift, initial} = gesture
             const left = Math.min(x, origin.x)
             const right = Math.max(x, origin.x)
             const top = Math.min(y, origin.y)
@@ -417,50 +414,49 @@ Item {
             const dx = Math.round(event.x - origin.x)
             const dy = Math.round(event.y - origin.y)
             if (!dragging && Math.max(Math.abs(dx), Math.abs(dy)) < Style.space(4)) return
-            dragging = true
-            delta = Qt.point(dx, dy)
-            if (!pressState.right && view.shelf?.visible && view.chosen.every(item => !!item.path)
+            const target = hit(event.x, event.y)
+            const right = event.button === Qt.RightButton || (event.buttons & Qt.RightButton)
+            if (!right && view.shelf?.visible && view.chosen.every(item => !!item.path)
                     && view.shelf.desktopDrag(event.x, event.y)) {
-                destination = null
-                dropAction = "copyHere"
+                gesture = Object.assign({}, gesture, {phase: "drag", dx, dy, destination: null, action: "copyHere"})
                 return
             }
-            const target = hit(event.x, event.y)
-            const drop = Drop.preview(view.chosen, view.selection, target, pressState.right, event.modifiers)
-            destination = drop.destination
-            dropAction = drop.action
+            const preview = Drop.preview(view.chosen, view.selection, target, right, event.modifiers)
+            gesture = Object.assign({}, gesture, {phase: "drag", dx, dy}, preview)
         }
 
         function drop(event) {
             // A menu may outlive the grab. Capture the source and the offset now.
+            const {anchor, destination, dx, dy, action} = gesture
             const first = view.chosen.find(item => item.key === anchor)
             if (!first) return
             const group = [first].concat(view.chosen.filter(item => item.key !== anchor))
             const request = {
-                anchor, destination, dx: delta.x, dy: delta.y,
+                anchor, destination, dx, dy,
                 keys: group.map(item => item.key),
                 paths: group.every(item => !!item.path) ? group.map(item => item.path) : []
             }
             if (view.shelf?.desktopTarget && request.paths.length) view.shelf.receiveFiles(request.paths)
             else if (event.button === Qt.RightButton) view.dropMenu(request, Qt.point(event.x, event.y))
-            else view.finishDrop(request, dropAction)
+            else view.finishDrop(request, action)
+        }
+
+        function reconcile(keys) {
+            // A refresh can remove part of a Ctrl range while the button is down.
+            gesture.initial = gesture.initial.filter(key => keys.has(key))
+            if (!keys.has(gesture.initialFocus)) gesture.initialFocus = ""
+            if (!keys.has(gesture.initialMark)) gesture.initialMark = ""
+            if (anchor && !keys.has(anchor)) cancel(true)
         }
 
         function cancel(restore = false) {
             if (dragging) view.shelf?.endDesktopDrag()
             if (restore && selecting) {
-                const {initial, initialFocus, initialMark} = pressState
-                const points = view.layout.positions
-                view.selection = initial.filter(key => points[key])
-                focusKey = points[initialFocus] ? initialFocus : ""
-                mark = points[initialMark] ? initialMark : ""
+                view.selection = gesture.initial
+                focusKey = gesture.initialFocus
+                mark = gesture.initialMark
             }
-            pressState = null
-            openOnRelease = null
-            dragging = false
-            destination = null
-            dropAction = "moveHere"
-            delta = Qt.point(0, 0)
+            gesture = null
         }
 
         function navigate(event) {
@@ -578,7 +574,10 @@ Item {
             else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && (event.modifiers & Qt.AltModifier))
                 view.command("fileProperties")
             else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) view.command("open")
-            else if (event.key === Qt.Key_Escape) view.selection = []
+            else if (event.key === Qt.Key_Escape) {
+                view.selection = []
+                view.escapePressed()
+            }
             else return
             event.accepted = true
         }
@@ -587,7 +586,7 @@ Item {
             prefix = ""
             forceActiveFocus()
             const item = hit(event.x, event.y)
-            if (pressState) {
+            if (selecting) {
                 cancel(true)
                 event.accepted = false
                 return
@@ -595,12 +594,13 @@ Item {
             const control = !!(event.modifiers & Qt.ControlModifier)
             const shift = !!(event.modifiers & Qt.ShiftModifier)
             const initial = view.selection
-            pressState = {
+            const right = event.button === Qt.RightButton
+            gesture = {
+                phase: right ? "context" : item ? "icon" : "band",
                 origin: Qt.point(event.x, event.y), anchor: item?.key ?? "",
-                right: event.button === Qt.RightButton, control, shift,
-                initial, initialFocus: focusKey, initialMark: mark
+                control, shift, initial, initialFocus: focusKey, initialMark: mark
             }
-            if (pressState.right) {
+            if (right) {
                 if (!item) view.selection = []
                 else if (!view.selection.includes(item.key)) view.selection = [item.key]
                 focusKey = anchor
@@ -640,11 +640,11 @@ Item {
             hideTip()
         }
         onReleased: event => {
-            if (!pressState) return
-            const {right, control, shift, initial} = pressState
+            if (!gesture) return
             if (anchor) moveIcons(event)
-            if (dragging) drop(event)
-            else if (right) {
+            const {phase, control, shift, initial} = gesture
+            if (phase === "drag") drop(event)
+            else if (phase === "context") {
                 const target = hit(event.x, event.y)
                 if ((target?.key ?? "") === anchor) view.menu(target, Qt.point(event.x, event.y), false)
             } else if (rubberBand && (event.x !== origin.x || event.y !== origin.y)) {
@@ -654,8 +654,8 @@ Item {
                     if (!shift) mark = focusKey
                 }
             } else if (anchor) {
-                if (openOnRelease?.key === anchor && hit(event.x, event.y)?.key === anchor)
-                    view.activate(openOnRelease)
+                const target = phase === "activate" ? hit(event.x, event.y) : null
+                if (target?.key === anchor) view.activate(target)
                 else if (shift) selectRange(anchor, control ? initial : null)
                 else if (!control) view.selection = [anchor]
                 else if (initial.includes(anchor)) view.selection = initial.filter(key => key !== anchor)
@@ -667,10 +667,10 @@ Item {
             // Keep receiving the second press and release. A fast second
             // press can also start a drag immediately after selecting.
             event.accepted = false
-            const item = hit(event.x, event.y)
-            if (event.button === Qt.LeftButton && item && view.selection.includes(item.key)
+            if (gesture?.phase === "icon" && event.button === Qt.LeftButton
+                    && hit(event.x, event.y)?.key === anchor && view.selection.includes(anchor)
                     && !(event.modifiers & (Qt.ControlModifier | Qt.ShiftModifier)))
-                openOnRelease = item
+                gesture = Object.assign({}, gesture, {phase: "activate"})
         }
         onWheel: event => {
             const delta = event.angleDelta.y || event.angleDelta.x

@@ -36,6 +36,7 @@ curl -fsSL https://raw.githubusercontent.com/alextjy/Omarchy-XP/main/install.sh 
 ```
 
 </details>
+The source build uses [Smart ABC · Mod](docs/guide.en.md#smart-abc) by default for Chinese. The installer uses sudo to add missing input method packages. A full install also rebuilds the boot image on supported systems. To skip that step, follow the [desktop-only instructions](docs/guide.en.md#install-options). With the source and [dependencies](docs/guide.en.md#requirements) on hand, run `./luna install` or `./luna install --desktop-only` offline from the source directory.
 
 | After installation | Command |
 | --- | --- |
@@ -43,12 +44,15 @@ curl -fsSL https://raw.githubusercontent.com/alextjy/Omarchy-XP/main/install.sh 
 | Check for or install a release | `omarchy-xp update --check` or `omarchy-xp update` |
 | Restore the previous backed-up version | `omarchy-xp rollback` |
 | Uninstall | `omarchy-xp uninstall` or `./luna uninstall` from the checkout |
+| [Cua and computer-use-linux](docs/guide.en.md#cua-desktop-control) | `omarchy-xp computer-use --print-config` · [Agent skill](skills/omarchy-xp-computer-use/SKILL.md) |
 
 Uninstalling while XP is active restores your previous theme and wallpaper. Files you edited stay in place. [Diagnostics and recovery](docs/guide.en.md#diagnostics-and-recovery)
 
 ## First steps
 
 ### Desktop and Start menu
+
+- Right-click the desktop and choose **Desktop widgets → Add a widget**. In [Desktop widgets](docs/guide.en.md#desktop-widgets), choose from eight built-ins, manage packages or install the Agent skill.
 
 Right-click an empty spot on the desktop and open **Omarchy XP Theme Settings**. Press **Ctrl+F** to search and **Enter** to jump to a setting. Start and My Computer share your favorites. Right-click the desktop to add shortcuts, then drag a selection box around icons to move them together. [Start and taskbar](docs/guide.en.md#start-and-taskbar) · [Language and appearance](docs/guide.en.md#theme-settings)
 
@@ -148,6 +152,8 @@ Hover over the taskbar readings to see CPU, memory, network and disk activity. *
 | Optional boot screen | Welcome screen |
 | --- | --- |
 | ![Omarchy mark and blue progress blocks on black](alextjy.luna/boot/preview.gif) | ![Blue lock screen with clock, portrait and password field](alextjy.luna/lock/preview.png) |
+
+Pair an Android 12 or newer phone under **Theme settings → Android lock**. Laptops default to locking when you close the lid and unlocking automatically when you open it with the paired phone nearby. You can also choose to lock when you walk away with your phone. Manual locks still require a password or fingerprint. [Install the phone app and calibrate the signal](docs/guide.en.md#android-lock)
 
 <details>
 <summary>View the XP cursors and terminal palette</summary>

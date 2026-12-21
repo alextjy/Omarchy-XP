@@ -22,8 +22,9 @@ for name in sorted(executables):
 
 scripts = []
 files = subprocess.check_output(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"])
+deleted = set(subprocess.check_output(["git", "ls-files", "-z", "--deleted"]).decode().split("\0"))
 for name in files.decode().split("\0"):
-    if not name or name.startswith("dist/"):
+    if not name or name in deleted or name.startswith("dist/"):
         continue
     path = Path(name)
     if path.is_symlink():

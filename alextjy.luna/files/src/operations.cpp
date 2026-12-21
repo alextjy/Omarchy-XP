@@ -96,7 +96,7 @@ QByteArray identity(const QString &path) {
            + QByteArray::number(qlonglong(st.st_ctim.tv_nsec));
 }
 
-static QString runProcess(const QString &program, const QStringList &arguments, const std::atomic_bool *stop,
+static QString runProcess(const QString &program, const QStringList &arguments, const std::atomic_bool *stop = nullptr,
                           const std::function<void()> &poll = {}, const QString &workingDirectory = {}) {
     QProcess process;
     if (!workingDirectory.isEmpty())
@@ -120,17 +120,13 @@ static QString runProcess(const QString &program, const QStringList &arguments, 
     return {};
 }
 
-QString external(const QString &program, const QStringList &arguments, const std::atomic_bool *stop) {
-    return runProcess(program, arguments, stop);
-}
-
 static QString move(const QString &from, const QString &to) {
     if (::renameat2(AT_FDCWD, QFile::encodeName(from), AT_FDCWD, QFile::encodeName(to), RENAME_NOREPLACE) == 0)
         return {};
     if (errno != EXDEV)
         return QString::fromLocal8Bit(strerror(errno));
     // GNU mv preserves links and extended attributes between filesystems.
-    return external("mv", {"-T", "--update=none-fail", "--", from, to});
+    return runProcess("mv", {"-T", "--update=none-fail", "--", from, to});
 }
 
 using Archives::Progress;
@@ -476,7 +472,7 @@ static QString execute(const Change &change, Result &result, const std::atomic_b
         break;
     }
     case Action::Erase:
-        error = external("rm", {"-r", "--", from});
+        error = runProcess("rm", {"-r", "--", from});
         break;
     }
     if (!error.isEmpty()) {

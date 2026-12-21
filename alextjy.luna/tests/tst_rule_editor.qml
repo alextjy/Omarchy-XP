@@ -72,6 +72,45 @@ TestCase {
         verify(!page.hasDrafts)
     }
 
+    function test_removedDraftCanStillBeSelectedAndCancelled() {
+        const page = createTemporaryObject(editor, testCase, {section: "rules"})
+        page.edit({match: "pending"})
+        page.select(1)
+        settings.setInputOptions({rules: [page.rules[1]]})
+        compare(page.selected, 0)
+        compare(page.rows.length, 2)
+        page.select(1)
+        compare(page.draft.match, "pending")
+        compare(page.problem, "touchRuleChanged")
+        verify(!page.canRemove && !page.canSave && page.canCancel)
+        page.remove()
+        page.toggle(page.selected, false)
+        page.save()
+        compare(page.rules.length, 1)
+        verify(page.rules[0].enabled)
+        page.cancel()
+        compare(page.rows.length, 1)
+        compare(page.draft.match, "second")
+        verify(!page.hasDrafts)
+    }
+
+    function test_newDraftSurvivesLimitAndCanBeDiscarded() {
+        const page = createTemporaryObject(editor, testCase, {section: "rules"})
+        page.select(-1)
+        page.edit({match: "pending"})
+        page.select(0)
+        const full = []
+        for (let i = 0; i < page.limit; ++i) full.push({kind: "app", match: "app" + i})
+        settings.setInputOptions({rules: full})
+        page.select(-1)
+        compare(page.draft.match, "pending")
+        verify(!page.canSave && page.canCancel)
+        page.cancel()
+        verify(!page.hasDrafts)
+        page.select(-1)
+        compare(page.selected, 0)
+    }
+
     function test_failedWritesKeepDraftAndUndo() {
         for (const section of ["touchRules", "rules", "shortcuts"]) {
             const page = createTemporaryObject(editor, testCase, {section})

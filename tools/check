@@ -24,11 +24,29 @@ omarchy plugin validate alextjy.luna
 python3 -B -m unittest discover -s tests
 python3 -B -m unittest discover -s alextjy.luna/tests -p '*_tests.py'
 /usr/lib/qt6/bin/qmltestrunner -input alextjy.luna/tests
+bash alextjy.luna/lock/proximity/build /tmp/luna-nearby
+timeout 30 dbus-run-session -- python3 -B alextjy.luna/lock/proximity/test.py /tmp/luna-nearby
 g++ -std=c++23 alextjy.luna/frame/tests/snap.cpp -lhyprutils -o /tmp/snap
 /tmp/snap
 bash alextjy.luna/frame/build
-cp -R alextjy.luna/capture /tmp/capture
-bash /tmp/capture/build
+bash alextjy.luna/tests/scroll.sh /tmp
+install -Dm755 /tmp/capture/qt/generic/liblunascroll.so \
+  "$HOME/.config/omarchy/plugins/alextjy.luna/capture/qt/generic/liblunascroll.so"
+export LUNA_TEST_TOGGLE="$PWD/alextjy.luna/luna.lua"
+for factor in 0 0.1 0.4 1.2; do
+  LUNA_TEST_SCROLL=$factor Hyprland --verify-config -c "$PWD/alextjy.luna/tests/scroll.lua"
+done
+if command -v Xvfb >/dev/null && [[ -x /usr/lib/qt6/bin/qml ]]; then
+  cp -R tests/logitech /tmp/logitech
+  # Exercise the real capture plugin with an isolated, single-instance Qt client.
+  cat > /tmp/logitech/openlogi-desktop <<'CLIENT'
+#!/bin/bash
+export QT_QPA_PLATFORM=xcb
+exec flock -n -F /tmp/logitech/client.lock /usr/lib/qt6/bin/qml /tmp/logitech/Client.qml
+CLIENT
+  chmod +x /tmp/logitech/openlogi-desktop
+  PATH="/tmp/logitech:$PATH" QT_QUICK_BACKEND=software /usr/lib/qt6/bin/qmltestrunner -input /tmp/logitech
+fi
 cmake -S alextjy.luna/files -B /tmp/files -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
 cmake --build /tmp/files --parallel 4
 if command -v syncthing >/dev/null; then

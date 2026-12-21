@@ -15,8 +15,9 @@ from luna_installer.diagnostics import doctor
 from luna_installer.components import Components, component_names
 from luna_installer.desktop import Desktop
 from luna_installer.journal import Journal
-from luna_installer.lifecycle import install, recover, revert, rollback
+from luna_installer.lifecycle import install, recover, revert
 from luna_installer.releases import run_update
+from luna_installer import widgets
 
 
 def parse_args():
@@ -37,7 +38,23 @@ def argument_parser():
     setup = commands.add_parser("install", help=tr("Install or update Omarchy XP"))
     setup.add_argument("--adopt-legacy", metavar=tr("PREVIOUS_THEME"),
                        help=tr("Restore this theme on uninstall after an older manual installation"))
+    setup.add_argument("--agent-skill", action="store_true",
+                       help=tr("Register the XP control and computer-use skills in ~/.agents/skills"))
     commands.add_parser("uninstall", help=tr("Revert the managed installation"))
+    cua = commands.add_parser("cua", help=tr("Run Cua Driver for this desktop over MCP stdio"))
+    cua.add_argument("--driver", default="cua-driver", metavar="PATH",
+                     help=tr("Cua Driver executable (default: cua-driver on PATH)"))
+    cua.add_argument("--live", action="store_true",
+                     help=tr("Use Cua's live apps and computer tools for visible windows"))
+    mode = cua.add_mutually_exclusive_group()
+    mode.add_argument("--print-config", action="store_true",
+                      help=tr("Print a direct Cua MCP client configuration and exit"))
+    mode.add_argument("--input", choices=("on", "auto", "off"),
+                      help=tr("Use a loaded Cua plugin (on), load or build it after updates (auto), or disable input (off)"))
+    mode.add_argument("--restore-input", choices=("post-update", "post-boot", "theme-set"),
+                      help=argparse.SUPPRESS)
+    from luna_installer.computer_use import add_arguments
+    add_arguments(commands)
     diagnose = commands.add_parser("doctor", help=tr("Check dependencies and desktop health"))
     diagnose.add_argument("--json", action="store_true", help=tr("Print a JSON report"))
     update = commands.add_parser("update", help=tr("Download and install a verified release"))
@@ -53,6 +70,9 @@ def argument_parser():
     component = commands.add_parser("component", help=tr("Install an optional file manager component"))
     component.add_argument("name", choices=component_names, metavar="{" + ",".join(component_names) + "}",
                            help=tr("Component to install"))
+    widgets.add_commands(commands)
+    from luna_installer.control.cli import register
+    register(commands)
     commands.metavar = "{" + ",".join(commands.choices) + "}"
     return parser
 
@@ -60,6 +80,18 @@ def argument_parser():
 def main():
     args = parse_args()
     desktop = Desktop(Path(__file__).resolve().parent, Path.home())
+    if args.command == "widget":
+        widgets.execute(args)
+        return
+    if getattr(args, "control", False):
+        from luna_installer.control.cli import main as control_main
+        sys.exit(control_main(desktop, args))
+    if args.command == "cua":
+        from luna_installer.cua import run_cua
+        sys.exit(run_cua(desktop, args))
+    if args.command == "computer-use":
+        from luna_installer.computer_use import run_computer_use
+        sys.exit(run_computer_use(desktop, args))
     if args.command == "doctor":
         sys.exit(doctor(desktop, json_output=args.json))
     if args.command == "update":
@@ -75,17 +107,16 @@ def main():
         fcntl.flock(guard, fcntl.LOCK_EX)
         if run("omarchy-shell", "lock", "isLocked", capture=True).strip() != "false":
             sys.exit(tr("Run Luna from an unlocked Omarchy session."))
-        if args.command == "rollback" and installed.load().get("phase") == "rolling_back":
-            rollback(desktop, installed, installed.load())
+        if args.command == "rollback":
+            recover(desktop, installed, upgrade, rollback_requested=True)
             return
         info = recover(desktop, installed, upgrade, desktop_only=getattr(args, "desktop_only", False))
         if args.command == "component":
             Components(installed).install(info, args.name)
         elif args.command == "install":
             install(desktop, installed, upgrade, info, args)
-        elif args.command == "rollback":
-            rollback(desktop, installed, info)
         elif info:
+            info["uninstall_widgets"] = True
             revert(desktop, installed, info)
             print(tr("Omarchy XP installation reverted."))
         else:

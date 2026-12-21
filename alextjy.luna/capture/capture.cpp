@@ -1,6 +1,8 @@
 // A private Wayland connection keeps the lifetime of capture requests separate
 // from the shell's surfaces, including when a client exits mid-frame.
+#include "scroll.hpp"
 #include <QPainter>
+#include <QPointer>
 #include <QQmlExtensionPlugin>
 #include <QQuickPaintedItem>
 #include <QSocketNotifier>
@@ -177,8 +179,7 @@ private:
             [](void *data, Session *) {
                 auto *self = static_cast<Stream *>(data);
                 self->stop();
-                self->image = {};
-                emit self->changed();
+                self->clearImage();
             }
         };
         auto *source = ext_foreign_toplevel_image_capture_source_manager_v1_create_source(server->sources, handle);
@@ -208,6 +209,13 @@ private:
 
     void resizeBuffer() {
         releaseBuffer();
+        createBuffer();
+        format = QImage::Format_Invalid;
+        if (buffer) request();
+        else clearImage();
+    }
+
+    void createBuffer() {
         if (format == QImage::Format_Invalid || size.isEmpty()) return;
         const int width = size.width(), height = size.height();
         if (width > INT_MAX / 4 / height) return;
@@ -226,8 +234,12 @@ private:
             pixels = QImage(static_cast<uchar *>(map), width, height, format);
         }
         close(fd);
-        format = QImage::Format_Invalid;
-        if (buffer) request();
+    }
+
+    void clearImage() {
+        if (image.isNull()) return;
+        image = {};
+        emit changed();
     }
 
     void request() {
@@ -239,10 +251,19 @@ private:
                 auto *self = static_cast<Stream *>(data);
                 // The compositor can reuse the buffer while Qt paints the previous frame.
                 self->image = self->pixels.copy();
-                self->finishFrame();
+                self->finishFrame(66);
                 emit self->changed();
             },
-            [](void *data, Frame *, uint32_t) { static_cast<Stream *>(data)->finishFrame(); }
+            [](void *data, Frame *, uint32_t reason) {
+                auto *self = static_cast<Stream *>(data);
+                if (reason == EXT_IMAGE_COPY_CAPTURE_FRAME_V1_FAILURE_REASON_STOPPED)
+                    self->stop();
+                else if (reason == EXT_IMAGE_COPY_CAPTURE_FRAME_V1_FAILURE_REASON_BUFFER_CONSTRAINTS)
+                    self->releaseBuffer(); // The next session.done supplies the new constraints.
+                else
+                    self->finishFrame(500);
+                self->clearImage();
+            }
         };
         frame = ext_image_copy_capture_session_v1_create_frame(session);
         ext_image_copy_capture_frame_v1_add_listener(frame, &listener, this);
@@ -252,10 +273,10 @@ private:
         wl_display_flush(server->display);
     }
 
-    void finishFrame() {
+    void finishFrame(int delay) {
         ext_image_copy_capture_frame_v1_destroy(frame);
         frame = nullptr;
-        refresh.start(66);
+        refresh.start(delay);
     }
 };
 
@@ -296,12 +317,42 @@ private:
     }
 };
 
+// Quickshell can already be running when Luna is enabled. Attach locally
+// in that case and mark the view so the generic plugin never converts twice.
+class TouchpadScroll : public QQuickItem {
+    Q_OBJECT
+    Q_PROPERTY(QQuickItem *viewport READ viewport WRITE setViewport FINAL)
+public:
+    ~TouchpadScroll() override { setViewport(nullptr); }
+    QQuickItem *viewport() const { return view; }
+    void setViewport(QQuickItem *item) {
+        if (view) {
+            view->removeEventFilter(this);
+            view->setProperty("_lunaScrollInput", QVariant());
+        }
+        view = item;
+        if (view) {
+            view->setProperty("_lunaScrollInput", true);
+            view->installEventFilter(this);
+        }
+    }
+private:
+    QPointer<QQuickItem> view;
+    ScrollDistance distance;
+    bool eventFilter(QObject *receiver, QEvent *event) override {
+        return distance.filter(receiver, event);
+    }
+};
+void registerLogitechView(const char *uri);
+
 class CapturePlugin : public QQmlExtensionPlugin {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID QQmlExtensionInterface_iid)
 public:
     void registerTypes(const char *uri) override {
         qmlRegisterType<WindowCapture>(uri, 1, 0, "WindowCapture");
+        qmlRegisterType<TouchpadScroll>(uri, 1, 0, "TouchpadScroll");
+        registerLogitechView(uri);
     }
 };
 

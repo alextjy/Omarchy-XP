@@ -85,3 +85,78 @@ class FontTests(unittest.TestCase):
         switch(False)
         self.assertFalse(config.exists())
         self.assertFalse(state.exists())
+
+    def test_classicui_appended_settings_remain_separate(self):
+        abc = runpy.run_path(str(PLUGIN / "abc.py"))
+        switch, config = abc["switch"], abc["config"]
+        config.parent.mkdir(parents=True)
+        config.write_bytes(b"Theme=previous")
+        self.enterContext(patch("subprocess.run"))
+        switch(True)
+        config.write_bytes(config.read_bytes() + b"WheelForPaging=False\n")
+        switch(False)
+        self.assertEqual(config.read_bytes(), b"Theme=previous\nWheelForPaging=False\n")
+
+    def test_classicui_pending_activation_respects_new_empty_file(self):
+        abc = runpy.run_path(str(PLUGIN / "abc.py"))
+        switch, config = abc["switch"], abc["config"]
+        (abc["data"] / "fcitx5").mkdir(parents=True)
+        self.enterContext(patch("subprocess.run"))
+        replace = os.replace
+
+        def interrupt(source, target):
+            if target == config:
+                raise OSError("interrupted")
+            replace(source, target)
+
+        with patch("os.replace", interrupt), self.assertRaises(OSError):
+            switch(True)
+        config.touch()
+        switch(True)
+        self.assertEqual(config.read_bytes(), b"")
+        switch(False)
+        self.assertEqual(config.read_bytes(), b"")
+
+    def test_classicui_restore_skips_replaced_parent(self):
+        abc = runpy.run_path(str(PLUGIN / "abc.py"))
+        switch, config = abc["switch"], abc["config"]
+        config.parent.mkdir(parents=True)
+        config.write_text("Theme=previous\n")
+        self.enterContext(patch("subprocess.run"))
+        switch(True)
+        personal = config.parent.with_name("personal")
+        personal.mkdir()
+        edited = "# Personal\n" + config.read_text()
+        (personal / config.name).write_text(edited)
+        config.parent.rename(config.parent.with_name("original"))
+        config.parent.symlink_to(personal)
+        switch(True)
+        switch(False)
+        self.assertEqual(config.read_text(), edited)
+        self.assertFalse(abc["state"].exists() or abc["theme"].is_symlink())
+
+    def test_classicui_retry_and_manual_reset_to_original(self):
+        abc = runpy.run_path(str(PLUGIN / "abc.py"))
+        switch, config = abc["switch"], abc["config"]
+        config.parent.mkdir(parents=True)
+        original = b"Theme=previous\n"
+        config.write_bytes(original)
+        self.enterContext(patch("subprocess.run"))
+        replace = os.replace
+
+        def interrupt(source, target):
+            if target == config:
+                raise OSError("interrupted")
+            replace(source, target)
+
+        with patch("os.replace", interrupt), self.assertRaises(OSError):
+            switch(True)
+        self.assertEqual(config.read_bytes(), original)
+        switch(True)
+        self.assertIn(b"Theme=alextjy-luna-abc", config.read_bytes())
+        config.write_bytes(original)
+        switch(True)
+        self.assertEqual(config.read_bytes(), original)
+        switch(False)
+        self.assertEqual(config.read_bytes(), original)
+        self.assertFalse(abc["state"].exists())

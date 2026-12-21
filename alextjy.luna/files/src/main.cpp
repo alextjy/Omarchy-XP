@@ -1,7 +1,9 @@
 #include "explorer.h"
 #include "app_properties.h"
+#include "archives.h"
 #include "clamav.h"
 #include "filechooser.h"
+#include "control.h"
 #include "localsend.h"
 #include "mihomo.h"
 #include "tailscale.h"
@@ -14,6 +16,7 @@
 #include <QDBusConnection>
 #include <QDBusContext>
 #include <QDir>
+#include <QJsonDocument>
 #include <QStandardPaths>
 #include <QUrl>
 
@@ -75,6 +78,17 @@ private:
 };
 
 int main(int argc, char **argv) {
+    if (argc == 4 && QByteArrayView(argv[1]) == "--appimage-metadata") {
+        QCoreApplication app(argc, argv);
+        const auto args = app.arguments();
+        const auto data = Archives::appImageMetadata(args.at(3), args.at(2).toLongLong());
+        puts(QJsonDocument(data).toJson(QJsonDocument::Compact).constData());
+        return 0;
+    }
+    if (argc == 2 && QByteArrayView(argv[1]) == "--control")
+        return runControl(argc, argv);
+    if (argc == 4 && QByteArrayView(argv[1]) == "--control-editor")
+        return ClamAV::controlEditor(argc, argv);
     QApplication app(argc, argv);
     app.setApplicationName("luna-files");
     app.setOrganizationName("alextjy.luna");
@@ -91,6 +105,7 @@ int main(int argc, char **argv) {
     parser.addOption({"tailscale-settings", QObject::tr("Open Tailscale settings")});
     parser.addOption({"updates", QObject::tr("Open the Luna package manager")});
     parser.addOption({"check-updates", QObject::tr("Refresh the Start menu update count")});
+    parser.addOption({"auto-update-appimages", QObject::tr("Apply enabled AppImage updates during a scheduled check")});
     parser.addOption({"clamav", QObject::tr("Open the ClamAV control panel")});
     parser.addOption({"privacy", QObject::tr("Open Encryption and Privacy")});
     parser.addOption({"age", QObject::tr("Open the age control panel")});
@@ -116,7 +131,7 @@ int main(int argc, char **argv) {
     if (parser.isSet("tailscale") || parser.isSet("tailscale-settings"))
         return runTailscale(parser.isSet("tailscale-settings"));
     if (parser.isSet("updates") || parser.isSet("check-updates"))
-        return runUpdates(parser.isSet("updates"));
+        return runUpdates(parser.isSet("updates"), parser.isSet("auto-update-appimages"));
     if (parser.isSet("clamav-status"))
         return ClamAV::printStatus();
     if (parser.isSet("clamav-config"))
@@ -131,8 +146,10 @@ int main(int argc, char **argv) {
         return Explorer::runPrivacy(Cryptomator::Action::Panel, QDir::homePath());
     if (parser.isSet("veracrypt"))
         return Explorer::runPrivacy(VeraCrypt::Action::Panel, QDir::homePath());
-    if (parser.isSet("watch-desktop"))
+    if (parser.isSet("watch-desktop")) {
+        LocalSend::watchBackground();
         return watchDesktop(language);
+    }
     if (parser.isSet("desktop-action"))
         return desktopAction(parser.value("desktop-action"), parser.positionalArguments());
     if (parser.isSet("app-properties"))

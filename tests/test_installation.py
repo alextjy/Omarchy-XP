@@ -2,21 +2,22 @@
 import json
 import os
 from pathlib import Path
-import runpy
 import shutil
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
 
 from luna_installer import copy_file, digest
 from luna_installer.boot import install_boot
+from luna_installer.components import Components
 from luna_installer.desktop import Desktop, verify_taskbar
 from luna_installer.journal import Journal
 from luna_installer.legacy import adopt
+from luna_installer.lifecycle import recover, revert, rollback
 
 
 ROOT = Path(__file__).resolve().parents[1]
-cli = runpy.run_path(str(ROOT / "luna"))
 
 
 class InstallationTests(unittest.TestCase):
@@ -71,6 +72,31 @@ class InstallationTests(unittest.TestCase):
         self.installed.restore(self.installed.load())
         self.assertFalse(self.file.exists())
 
+    def test_input_package_ownership_on_upgrade_and_rollback(self):
+        info = self.install()
+        info["packages"] = {"syncthing": ["1.0", 1, "old"]}
+        updated = self.build(self.upgrade, "v2", info)
+        database = self.home / "db"
+        descriptor = database / "local/fcitx5-rime-1.0/desc"
+        descriptor.parent.mkdir(parents=True)
+        descriptor.write_text("new")
+        before = {"rime-luna-pinyin": "1.0", "python-yaml": "1.0", "syncthing": "1.0"}
+        after = {**before, "fcitx5-rime": "1.0"}
+        with (patch("luna_installer.components.installed_packages", side_effect=[before, after]),
+              patch("luna_installer.components.run", side_effect=[str(database), "fcitx5-rime\n", ""]) as command):
+            Components(self.upgrade).ensure_packages(updated, "fcitx5-rime", "rime-luna-pinyin", "python-yaml")
+            command.assert_called_with("sudo", "pacman", "-S", "--needed", "--noconfirm", "fcitx5-rime")
+        self.installed.commit_upgrade(info, self.upgrade, updated)
+        self.assertEqual(set(self.installed.load()["packages"]), {"syncthing", "fcitx5-rime"})
+        with (patch("luna_installer.components.installed_packages", return_value=after),
+              patch("luna_installer.components.subprocess.run",
+                    return_value=subprocess.CompletedProcess(["pacman", "-Qtq"], 0, stdout="fcitx5-rime\n")),
+              patch("luna_installer.components.run", side_effect=[str(database), "", "", ""]) as command,
+              patch.object(self.desktop, "deactivate")):
+            rollback(self.desktop, self.installed, self.installed.load())
+            command.assert_called_with("sudo", "pacman", "-R", "--noconfirm", "--", "fcitx5-rime")
+        self.assertEqual(set(self.installed.load()["packages"]), {"syncthing"})
+
     def test_interrupted_upgrade_claims_only_planned_writes(self):
         self.install()
         self.build(self.upgrade, "v2")
@@ -86,7 +112,7 @@ class InstallationTests(unittest.TestCase):
         self.file.write_text("mine")
         with self.assertRaisesRegex(RuntimeError, "Local edits"):
             self.build(self.upgrade, "v2", info)
-        cli["recover"](self.desktop, self.installed, self.upgrade)
+        recover(self.desktop, self.installed, self.upgrade)
         self.installed.restore(info)
         self.assertEqual(self.file.read_text(), "mine")
         backups = list(self.installed.state.glob("luna-originals-*/.config/omarchy/plugins/*/widget.qml"))
@@ -98,7 +124,7 @@ class InstallationTests(unittest.TestCase):
         with patch.object(self.upgrade, "discard", side_effect=KeyboardInterrupt):
             with self.assertRaises(KeyboardInterrupt):
                 self.installed.commit_upgrade(info, self.upgrade, updated)
-        recovered = cli["recover"](self.desktop, self.installed, self.upgrade)
+        recovered = recover(self.desktop, self.installed, self.upgrade)
         self.assertEqual(recovered["transaction"], updated["transaction"])
         self.assertEqual(self.file.read_text(), "v2")
         self.assertFalse(self.upgrade.directory.exists())
@@ -126,7 +152,7 @@ class InstallationTests(unittest.TestCase):
                 with (patch.object(self.desktop, "current_theme", return_value="old"),
                       patch.object(self.desktop, "lock_enabled", return_value=False),
                       patch("luna_installer.desktop.run")):
-                    recovered = cli["recover"](self.desktop, self.installed, self.upgrade)
+                    recovered = recover(self.desktop, self.installed, self.upgrade)
                 self.assertEqual(self.file.read_text(), "v3" if committed else "v2")
                 expected = attempt["transaction"] if committed else old["rollback"]
                 record = self.installed.rollback_record(expected)
@@ -156,8 +182,20 @@ class InstallationTests(unittest.TestCase):
         info.update(phase="applying", boot_pending={"boot.png": "expected"})
         self.installed.save(info)
         with self.assertRaisesRegex(RuntimeError, "boot"):
-            cli["recover"](self.desktop, self.installed, self.upgrade, desktop_only=True)
+            recover(self.desktop, self.installed, self.upgrade, desktop_only=True)
         self.assertTrue(self.installed.manifest.exists())
+
+    def test_legacy_phase_and_ready_round_trip(self):
+        info = self.install()
+        info.pop("phase")
+        for ready, phase in ((True, "installed"), (False, "applying")):
+            with self.subTest(ready=ready):
+                self.installed.manifest.write_text(json.dumps(dict(info, ready=ready)))
+                record = self.installed.load()
+                self.assertEqual(record["phase"], phase)
+                record["ready"] = not ready
+                self.installed.save(record)
+                self.assertEqual(json.loads(self.installed.manifest.read_text()), dict(info, ready=ready, phase=phase))
 
     def test_replaced_parent_keeps_the_original_and_never_writes_through_link(self):
         info = self.install()
@@ -174,12 +212,12 @@ class InstallationTests(unittest.TestCase):
         helper.symlink_to(self.file)
         with patch("luna_installer.desktop.run") as command:
             with self.assertRaisesRegex(RuntimeError, "Redirected"):
-                cli["revert"](self.desktop, self.installed, info)
+                revert(self.desktop, self.installed, info)
             helper.unlink()
             self.shell.unlink()
             self.shell.symlink_to(self.file)
             with self.assertRaisesRegex(RuntimeError, "moved"):
-                cli["revert"](self.desktop, self.installed, info)
+                revert(self.desktop, self.installed, info)
             command.assert_not_called()
         self.assertEqual(self.installed.load()["phase"], "installed")
         self.assertEqual(self.file.read_text(), "v1")
@@ -203,12 +241,14 @@ class InstallationTests(unittest.TestCase):
         info = self.install()
         for damaged in ([1], {"phase": "applying"}, {"phase": "preparing", "transaction": 7},
                         {"phase": "applying", "transaction": "a" * 32, "changes": []},
-                        {"phase": "unknown", "transaction": "b" * 32}):
+                        {"phase": "unknown", "transaction": "b" * 32},
+                        {"phase": "installed", "transaction": "c" * 32},
+                        {"phase": "rolling_back", "transaction": info["transaction"]}):
             with self.subTest(damaged=damaged):
                 self.upgrade.directory.mkdir(exist_ok=True)
                 self.upgrade.manifest.write_text(json.dumps(damaged))
                 with self.assertRaisesRegex(RuntimeError, "Invalid changes.json"):
-                    cli["recover"](self.desktop, self.installed, self.upgrade)
+                    recover(self.desktop, self.installed, self.upgrade)
                 self.assertEqual(json.loads(self.upgrade.manifest.read_text()), damaged)
                 self.assertEqual(self.installed.load(), info)
                 self.assertEqual(self.file.read_text(), "v1")
@@ -222,7 +262,7 @@ class InstallationTests(unittest.TestCase):
         with (patch("luna_installer.lifecycle.Components.uninstall") as remove,
               patch.object(self.desktop, "deactivate") as deactivate,
               self.assertRaisesRegex(RuntimeError, "Damaged backup")):
-            cli["revert"](self.desktop, self.installed, info)
+            revert(self.desktop, self.installed, info)
         remove.assert_not_called()
         deactivate.assert_not_called()
         self.assertEqual(self.installed.load()["phase"], "installed")
@@ -231,7 +271,7 @@ class InstallationTests(unittest.TestCase):
         with (patch.object(self.desktop, "current_theme", return_value="old"),
               patch.object(self.desktop, "lock_enabled", return_value=False),
               patch("luna_installer.desktop.run")):
-            cli["revert"](self.desktop, self.installed, self.installed.load())
+            revert(self.desktop, self.installed, self.installed.load())
         self.assertEqual(self.file.read_text(), "original")
 
     def rollback_fixture(self):
@@ -251,7 +291,7 @@ class InstallationTests(unittest.TestCase):
                     self.installed.shell.write_text(replacement)
                 with (patch.object(self.desktop, "deactivate", side_effect=AssertionError) as deactivate,
                       self.assertRaisesRegex(RuntimeError, "Damaged backup")):
-                    cli["revert"](self.desktop, self.installed, self.installed.load())
+                    revert(self.desktop, self.installed, self.installed.load())
                 deactivate.assert_not_called()
                 self.assertEqual(self.installed.load(), info)
         self.installed.discard()
@@ -263,10 +303,24 @@ class InstallationTests(unittest.TestCase):
         (record.backup / record.relative(self.file)).unlink()
         with (patch.object(self.desktop, "deactivate") as deactivate,
               self.assertRaisesRegex(RuntimeError, "Damaged backup")):
-            cli["rollback"](self.desktop, self.installed, self.installed.load())
+            rollback(self.desktop, self.installed, self.installed.load())
         deactivate.assert_not_called()
         self.assertEqual(self.installed.load(), info)
         self.assertEqual(self.file.read_text(), "v2")
+
+    def test_repeated_rollback_command_resumes_once(self):
+        _, record = self.rollback_fixture()
+        with (patch.object(self.desktop, "deactivate", side_effect=KeyboardInterrupt),
+              self.assertRaises(KeyboardInterrupt)):
+            recover(self.desktop, self.installed, self.upgrade, rollback_requested=True)
+        self.assertEqual(self.installed.load()["phase"], "rolling_back")
+        with (patch.object(self.desktop, "current_theme", return_value="old"),
+              patch.object(self.desktop, "lock_enabled", return_value=False),
+              patch("luna_installer.desktop.run")):
+            previous = recover(self.desktop, self.installed, self.upgrade, rollback_requested=True)
+        self.assertEqual(self.file.read_text(), "v1")
+        self.assertEqual(previous, self.installed.load())
+        self.assertFalse(record.directory.exists())
 
     def test_old_rollback_plan_missing_a_rebuild_stops_before_side_effects(self):
         info, record = self.rollback_fixture()
@@ -276,7 +330,7 @@ class InstallationTests(unittest.TestCase):
         self.installed.save(info)
         with (patch.object(self.desktop, "deactivate") as deactivate,
               self.assertRaises(RuntimeError)):
-            cli["rollback"](self.desktop, self.installed, self.installed.load())
+            rollback(self.desktop, self.installed, self.installed.load())
         deactivate.assert_not_called()
         self.assertEqual(self.installed.load(), info)
         self.assertTrue(record.manifest.is_file())
@@ -299,7 +353,7 @@ class InstallationTests(unittest.TestCase):
               patch("luna_installer.boot.run") as command,
               patch.object(self.desktop, "deactivate"),
               self.assertRaises(RuntimeError)):
-            cli["rollback"](self.desktop, self.installed, self.installed.load())
+            rollback(self.desktop, self.installed, self.installed.load())
         command.assert_not_called()
         self.assertEqual(self.installed.load(), info)
 
@@ -323,7 +377,7 @@ class InstallationTests(unittest.TestCase):
                       patch("luna_installer.boot.run", side_effect=AssertionError) as command,
                       patch.object(self.desktop, "deactivate") as deactivate,
                       self.assertRaisesRegex(RuntimeError, "Damaged backup")):
-                    cli["recover"](self.desktop, self.installed, self.upgrade)
+                    recover(self.desktop, self.installed, self.upgrade)
                 command.assert_not_called()
                 deactivate.assert_not_called()
                 self.assertEqual(self.upgrade.load(), attempt)
@@ -331,7 +385,7 @@ class InstallationTests(unittest.TestCase):
         with (patch("luna_installer.boot.boot_files", [image]),
               patch("luna_installer.boot.run") as command,
               patch.object(self.desktop, "deactivate")):
-            self.assertEqual(cli["recover"](self.desktop, self.installed, self.upgrade), info)
+            self.assertEqual(recover(self.desktop, self.installed, self.upgrade), info)
         self.assertEqual(command.call_args_list[0].args[-2:], (saved, image))
         self.assertFalse(self.upgrade.directory.exists())
 
@@ -343,7 +397,7 @@ class InstallationTests(unittest.TestCase):
         with (patch.object(self.desktop, "current_theme", return_value="user-theme"),
               patch.object(self.desktop, "lock_enabled", return_value=False),
               patch("luna_installer.desktop.run") as command):
-            cli["revert"](self.desktop, self.installed, info)
+            revert(self.desktop, self.installed, info)
         self.assertFalse(any(call.args[:2] == ("omarchy", "theme") for call in command.call_args_list))
         self.assertFalse(self.installed.directory.exists())
 
@@ -353,6 +407,10 @@ class InstallationTests(unittest.TestCase):
         self.assertTrue(self.desktop.taskbar_updated(info))
         info["changes"] = {self.installed.relative(self.plugin / "art.png"): "image"}
         self.assertFalse(self.desktop.taskbar_updated(info))
+        info["changes"] = {self.installed.relative(self.plugin / "tests/tst_input.qml"): "test"}
+        self.assertFalse(self.desktop.taskbar_updated(info))
+        info["changes"][self.installed.relative(self.plugin / "capture/liblunacapture.so")] = "library"
+        self.assertTrue(self.desktop.taskbar_updated(info))
 
     def test_taskbar_requires_a_reply_only_when_the_widget_is_active(self):
         widget = {"id": self.plugin.name, "taskbar": True}
@@ -429,16 +487,16 @@ class InstallationTests(unittest.TestCase):
             info = self.installed.load()
         self.file.write_text("mine")
         with self.assertRaises(RuntimeError):
-            cli["rollback"](self.desktop, self.installed, info)
+            rollback(self.desktop, self.installed, info)
         self.assertEqual(self.file.read_text(), "mine")
         self.file.write_text("v2")
         with patch.object(self.desktop, "deactivate", side_effect=KeyboardInterrupt):
             with self.assertRaises(KeyboardInterrupt):
-                cli["rollback"](self.desktop, self.installed, info)
+                rollback(self.desktop, self.installed, info)
         with (patch.object(self.desktop, "current_theme", return_value="old"),
               patch.object(self.desktop, "lock_enabled", return_value=False),
               patch("luna_installer.desktop.run")):
-            restored = cli["recover"](self.desktop, self.installed, self.upgrade)
+            restored = recover(self.desktop, self.installed, self.upgrade)
         self.assertEqual(restored["version"], "1.5.0")
         self.assertEqual(self.file.read_text(), "v1")
         self.installed.restore(restored)
@@ -456,7 +514,7 @@ class InstallationTests(unittest.TestCase):
             with self.subTest(damaged=damaged):
                 path.write_text(json.dumps(damaged))
                 with self.assertRaises(RuntimeError):
-                    cli["rollback"](self.desktop, self.installed, self.installed.load())
+                    rollback(self.desktop, self.installed, self.installed.load())
                 self.assertEqual(self.installed.load(), info)
                 self.assertEqual(self.file.read_text(), "v2")
         backup = path.with_name("user-copy.json")
@@ -464,7 +522,7 @@ class InstallationTests(unittest.TestCase):
         path.unlink()
         path.symlink_to(backup)
         with self.assertRaisesRegex(RuntimeError, "Redirected"):
-            cli["rollback"](self.desktop, self.installed, self.installed.load())
+            rollback(self.desktop, self.installed, self.installed.load())
         deactivate.assert_not_called()
 
     def test_rollback_after_rebuild_restores_the_last_distinct_version(self):
@@ -490,13 +548,13 @@ class InstallationTests(unittest.TestCase):
             info = self.installed.load()
         self.file.write_text("mine")
         with self.assertRaises(RuntimeError):
-            cli["rollback"](self.desktop, self.installed, info)
+            rollback(self.desktop, self.installed, info)
         self.assertEqual(self.file.read_text(), "mine")
         self.file.write_text("rebuilt again")
         with (patch.object(self.desktop, "current_theme", return_value="old"),
               patch.object(self.desktop, "lock_enabled", return_value=False),
               patch("luna_installer.desktop.run")):
-            previous = cli["rollback"](self.desktop, self.installed, info)
+            previous = rollback(self.desktop, self.installed, info)
         self.assertEqual(previous["version"], "1.5.0")
         self.assertEqual(self.file.read_text(), "v1")
         self.assertEqual(companion.read_text(), "v1")
@@ -531,7 +589,7 @@ class InstallationTests(unittest.TestCase):
               patch.object(self.desktop, "current_theme", return_value="old"),
               patch.object(self.desktop, "lock_enabled", return_value=False),
               patch("luna_installer.desktop.run")):
-            cli["rollback"](self.desktop, self.installed, info)
+            rollback(self.desktop, self.installed, info)
         self.assertEqual([path.read_text() for path in images], ["v1", "v1"])
 
     def test_boot_repair_restores_preexisting_absence_on_rollback(self):
@@ -563,7 +621,7 @@ class InstallationTests(unittest.TestCase):
             install_boot(self.upgrade, plan, changes, self.home, info)
             self.assertEqual(digest(missing), digest(changes[missing]))
             self.installed.commit_upgrade(info, self.upgrade, plan)
-            cli["rollback"](self.desktop, self.installed, self.installed.load())
+            rollback(self.desktop, self.installed, self.installed.load())
         self.assertEqual(existing.read_text(), "old")
         self.assertFalse(missing.exists())
 

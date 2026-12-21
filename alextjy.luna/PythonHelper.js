@@ -1,7 +1,5 @@
 .pragma library
 
-var restartDelay = 5000
-
 // Resolve relative URLs in the calling QML file. The shell can load it via qs:// or file://.
 function command(scriptUrl, interpreter = "/usr/bin/python3") {
     const path = decodeURIComponent(scriptUrl.toString().replace(/^(file|qs):\/\//, ""))

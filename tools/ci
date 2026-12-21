@@ -38,10 +38,11 @@ case ${1:-} in
     /usr/lib/qt6/bin/qmltestrunner -input alextjy.luna/tests
     ;;
   native)
+    bash alextjy.luna/lock/proximity/build "$scratch/luna-nearby"
+    timeout 30 dbus-run-session -- python3 -B alextjy.luna/lock/proximity/test.py "$scratch/luna-nearby"
     g++ -std=c++23 alextjy.luna/frame/tests/snap.cpp -lhyprutils -o "$scratch/snap"
     "$scratch/snap"
-    cp -R alextjy.luna/capture "$scratch/capture"
-    bash "$scratch/capture/build"
+    bash alextjy.luna/tests/scroll.sh "$scratch"
     cmake -S alextjy.luna/files -B "$scratch/files" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
     cmake --build "$scratch/files" --parallel "${CMAKE_BUILD_PARALLEL_LEVEL:-2}"
     ctest --test-dir "$scratch/files" --no-tests=error --output-on-failure

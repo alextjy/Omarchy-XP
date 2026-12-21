@@ -10,8 +10,15 @@ flags=$(pkg-config --cflags "${deps[@]}")
 libs=$(pkg-config --libs "${deps[@]}")
 read -ra includes <<< "$flags"
 read -ra libraries <<< "$libs"
-key=$(sha256sum build frame.cpp ./*.hpp frame.png buttons.png gesture-buttons.png /usr/include/hyprland/src/version.h | sha256sum)
+key=$({
+  pkg-config --modversion "${deps[@]}"
+  sha256sum build frame.cpp ./*.hpp frame.png buttons.png gesture-buttons.png /usr/include/hyprland/src/version.h
+} | sha256sum)
 name="luna-$version-${key:0:16}.so"
+if [[ $state == --name ]]; then
+  echo "$name"
+  exit 0
+fi
 mkdir -p "$state"
 if [[ ! -f $state/$name ]]; then
   temp=$(mktemp "$state/build.XXXXXXXX")

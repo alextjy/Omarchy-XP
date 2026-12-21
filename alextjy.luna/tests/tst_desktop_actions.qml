@@ -69,12 +69,21 @@ TestCase {
             return Drop.resolve(request, action, grid, items, auto, "/desk")
         }
         compare(resolve("moveHere", true).patch.order, [folder.key, file.key, trash.key])
-        compare(resolve("moveHere").patch.positions, Layout.move(grid, keys, 0, 75))
+        // The next row is occupied. Moving one column right has room.
+        compare(resolve("moveHere"), null)
+        request.dx = 75
+        compare(resolve("moveHere").patch.positions, Layout.move(grid, keys, 75, 75))
+        compare(resolve("moveHere").patch.positions[file.key], {column: 1, row: 1})
         verify(resolve("linkHere").shortcut)
         compare(resolve("copyHere").args, ["/desk", file.path])
         request.destination = folder
         compare(resolve("linkHere").command, "link")
         compare(resolve("moveHere").args, [folder.path, file.path])
+        // While a right-drag menu is open the folder can become a file
+        // at the exact same location, retaining its desktop key.
+        items[1] = {key: folder.key, path: folder.path, art: "text"}
+        compare(resolve("moveHere"), null)
+        items[1] = folder
         request.destination = trash
         compare(resolve("moveHere").command, "delete")
         request.destination = {key: "gone"}
@@ -82,6 +91,24 @@ TestCase {
         request.destination = null
         request.keys = [file.key, "gone"]
         compare(resolve("copyHere"), null)
+    }
+
+    function test_returnDragToTemporaryPosition() {
+        const items = [{key: "a"}, {key: "b"}]
+        for (const align of [true, false]) {
+            const saved = align ? {a: {column: 9, row: 6}} : {a: {x: 684, y: 470}}
+            const grid = Layout.place(items, saved, 300, 225, 75, 75, align)
+            const request = {anchor: "a", keys: ["a"], paths: [], dx: 0, dy: 0}
+            // Cross the drag threshold, then come back to the original slot.
+            compare(Drop.resolve(request, "moveHere", grid, items, false, "/desk"), null)
+            request.dx = align ? -10 : 10
+            compare(Drop.resolve(request, "moveHere", grid, items, false, "/desk"), null)
+            request.dx = -75
+            const change = Drop.resolve(request, "moveHere", grid, items, false, "/desk")
+            const restored = Layout.place(items, change.patch.positions, 1200, 750, 75, 75, align)
+            compare(restored.positions.a.x, grid.positions.a.x - 75)
+            compare(restored.positions.a.y, grid.positions.a.y)
+        }
     }
 
     function test_navigation() {

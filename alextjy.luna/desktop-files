@@ -69,8 +69,24 @@ def put_files(action, paths):
 
 def main():
     action, *args = sys.argv[1:]
+    if action == "read":
+        mode, items = clipboard()
+        print(json.dumps({"mode": mode, "items": items}))
+        return
     if action == "copyShortcuts":
         put_data(shortcuts, json.dumps(args))
+        return
+    if action == "copyText":
+        put_data("text/plain;charset=utf-8", sys.stdin.read())
+        return
+    if action in ("copyPaths", "copyFiles", "cutFiles"):
+        paths = local_paths(Path(path).as_uri() for path in args)
+        if not paths or not all(os.path.lexists(path) for path in paths):
+            raise ValueError(tr("Invalid source"))
+        if action == "copyPaths":
+            put_data("text/plain;charset=utf-8", "\n".join(paths))
+        else:
+            put_files("cut" if action == "cutFiles" else "copy", paths)
         return
     if action in ("copy", "cut"):
         if not args or any(Path(path).parent != desktop for path in args):

@@ -214,7 +214,7 @@ void Explorer::buildToolbar(QVBoxLayout *layout) {
     toolbar->setObjectName("commands");
     toolbar->setStyleSheet(R"(
         QWidget#commands { background: #f0f5fc; border-top: 1px solid #d9e4f0; border-bottom: 1px solid #c1d2e7; }
-        QToolButton { color: #173a64; }
+        QToolButton { color: #173a64; padding: 2px; }
         QToolButton:disabled { color: #78889e; }
     )");
     auto *tools = bar(toolbar);
@@ -236,18 +236,13 @@ void Explorer::buildToolbar(QVBoxLayout *layout) {
     commands->setSpacing(2);
     tools->addLayout(commands);
     const QList<QPair<QString, QAction *>> actions{
-        {"archives", archives}, {"localSend", sendFiles}, {"syncthing", manageSync},
+        {"archives", archives}, {"compressor", compressAction}, {"formatConverter", formatConverter},
+        {"imageUpload", imageUpload}, {"localSend", sendFiles}, {"syncthing", manageSync},
         {"diskTree", diskTree}, {"mole", mole}, {"privacy", privacy}};
-    auto order = settings.value("toolOrder").toStringList();
-    if (const auto old = order.indexOf("veracrypt"); old >= 0)
-        order[old] = "privacy";
+    auto order = toolbarOrder(settings);
     QMap<QString, QAction *> available;
-    for (const auto &[id, action] : actions) {
+    for (const auto &[id, action] : actions)
         available.insert(id, action);
-        order.append(id);
-    }
-    order.removeDuplicates();
-    order.removeIf([&](const QString &id) { return !available.contains(id); });
     QList<QToolButton *> buttons;
     for (const auto &id : std::as_const(order)) {
         auto *button = tool(commands, available.value(id));
@@ -276,19 +271,35 @@ void Explorer::fitToolbar() {
             if (actions.contains(button->defaultAction()))
                 button->setToolButtonStyle(value);
     };
-    const QList<QAction *> extras{archives, sendFiles, manageSync, diskTree, mole, privacy};
+    const QList<QAction *> fileTools{compressAction, formatConverter, imageUpload};
+    const QList<QAction *> extras{sendFiles, manageSync, diskTree, mole, privacy};
     const QList<QAction *> navigation{folders, search, viewMenu->menuAction(), layoutMenu->menuAction()};
+    const bool compact = toolbar->width() < 640;
+    for (auto *button : buttons) {
+        auto *action = button->defaultAction();
+        const bool edit = action == cutAction || action == copyAction || action == pasteAction || action == undoAction;
+        button->setIconSize(compact || edit ? QSize(16, 16) : QSize(20, 20));
+        if (edit)
+            button->setVisible(!compact);
+    }
+    style(fileTools, Qt::ToolButtonTextBesideIcon);
+    style({archives}, Qt::ToolButtonTextBesideIcon);
     style(extras, Qt::ToolButtonTextBesideIcon);
     style(navigation, Qt::ToolButtonTextBesideIcon);
     style({newFolder}, Qt::ToolButtonTextBesideIcon);
     auto crowded = [this, &buttons] {
         int width = 14 + 2 * 13 + 2 * (buttons.size() - 1);
         for (auto *button : buttons)
-            width += button->sizeHint().width();
+            if (!button->isHidden())
+                width += button->sizeHint().width();
         return width > toolbar->width();
     };
     if (crowded())
         style(extras, Qt::ToolButtonIconOnly);
+    if (crowded())
+        style({archives}, Qt::ToolButtonIconOnly);
+    if (crowded())
+        style(fileTools, Qt::ToolButtonIconOnly);
     if (crowded())
         style(navigation, Qt::ToolButtonIconOnly);
     if (crowded())

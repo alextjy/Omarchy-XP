@@ -1,6 +1,7 @@
 #pragma once
 
 #include "operations.h"
+#include <QJsonObject>
 
 namespace Archives {
 struct Item {
@@ -49,6 +50,7 @@ struct Task {
 };
 
 QStringList formats();
+QJsonObject appImageMetadata(const QString &path, qint64 offset);
 QStringList extensions();
 QString patterns();
 QString suffix(const QString &path);

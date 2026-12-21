@@ -4,6 +4,8 @@
 #include "skin.h"
 
 #include <QApplication>
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDir>
@@ -44,7 +46,7 @@ QStringList targetWords(const QString &command) {
         words.removeFirst();
         while (!words.isEmpty()) {
             const auto word = words.first();
-            if (word == "-u" || word == "--unset") {
+            if (word == "-u" || word == "--unset" || word == "-C" || word == "--chdir") {
                 words = words.mid(2);
             } else if (word == "--") {
                 words.removeFirst();
@@ -221,6 +223,38 @@ void locateButton(QFormLayout *form, const QString &title, const QString &path) 
 }
 
 } // namespace
+
+QJsonObject appControl(const QString &operation, const QJsonObject &args) {
+    if (operation == "apps.list") {
+        const auto search = args.value("search").toString();
+        QJsonArray items;
+        auto *apps = g_app_info_get_all();
+        for (auto *entry = apps; entry; entry = entry->next) {
+            auto *app = G_APP_INFO(entry->data);
+            const auto id = QString::fromUtf8(g_app_info_get_id(app));
+            const auto name = QString::fromUtf8(g_app_info_get_display_name(app));
+            if (g_app_info_should_show(app) && id.endsWith(".desktop")
+                && (id.contains(search, Qt::CaseInsensitive) || name.contains(search, Qt::CaseInsensitive)))
+                items.append(QJsonObject{{"id", id.chopped(8)}, {"name", name}});
+        }
+        g_list_free_full(apps, g_object_unref);
+        return {{"items", items}};
+    }
+    const auto path = desktopFile(args.value("id").toString());
+    g_autoptr(GDesktopAppInfo) app = g_desktop_app_info_new_from_filename(path.toUtf8());
+    if (!app) return {{"error", "unknown"}};
+    auto read = [app](const char *key) {
+        g_autofree char *field = g_desktop_app_info_get_string(app, key);
+        return QString::fromUtf8(field);
+    };
+    const auto command = read("Exec");
+    const auto info = installation(targetWords(command), read("X-Flatpak"), read("X-SnapInstanceName"));
+    return {{"desktopFile", path}, {"command", command}, {"workingDirectory", read("Path")},
+            {"name", QString::fromUtf8(g_app_info_get_display_name(G_APP_INFO(app)))},
+            {"comment", QString::fromUtf8(g_app_info_get_description(G_APP_INFO(app)))},
+            {"method", info.method}, {"target", info.target}, {"package", info.package}, {"version", info.version},
+            {"directory", info.directory}, {"installedSize", info.installedSize}, {"website", info.website}};
+}
 
 int showAppProperties(const QString &id) {
     const auto path = desktopFile(id);

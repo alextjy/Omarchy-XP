@@ -3,8 +3,11 @@
 #include <QJsonObject>
 #include <QProcess>
 #include <QSet>
+#include <QTemporaryFile>
 #include <QWidget>
+#include <memory>
 
+class QBoxLayout;
 class QLabel;
 class QLineEdit;
 class QPushButton;
@@ -16,7 +19,7 @@ class QTreeWidget;
 class QTreeWidgetItem;
 
 inline const QStringList corePackageSources{"Omarchy", "Pacman", "AUR", "mise", "Plugins"};
-inline const QStringList packageSources = corePackageSources + QStringList{"npm", "uv", "Flatpak"};
+inline const QStringList packageSources = corePackageSources + QStringList{"npm", "uv", "Flatpak", "AppImage"};
 QString sourceTitle(const QString &source);
 QString packageHelper(const QString &name);
 
@@ -26,7 +29,7 @@ public:
     PackageBrowser();
     ~PackageBrowser() override;
     void refresh();
-    void setReport(const QJsonObject &report);
+    void setReport(QJsonObject report);
     void enableUpdates(bool enabled);
     bool loading() const;
     int installedCount() const;
@@ -36,7 +39,6 @@ public:
 
 signals:
     void statusChanged();
-    void summaryChanged();
     void packageRequested(const QStringList &arguments, const QString &title);
 
 private:
@@ -51,6 +53,11 @@ private:
         int column = 0;
         Qt::SortOrder order = Qt::AscendingOrder;
     };
+    struct Search {
+        QString text;
+        QString source;
+        QJsonObject results;
+    };
     void resizeEvent(QResizeEvent *event) override;
     void fitPanes();
     void connectQuery(QProcess &process, bool search);
@@ -58,6 +65,7 @@ private:
     void rememberList();
     void selectPage(int index);
     void updateSearch();
+    bool matchesSearch() const;
     void findPackages();
     void indexPackages();
     void populate(bool restore = true);
@@ -68,6 +76,9 @@ private:
     void addDependencies(QTreeWidgetItem *parent, const QString &field, const QJsonObject &pkg);
     QList<QJsonObject> targets(const QString &action) const;
     void copyNames();
+    void chooseAppImage(bool replace);
+    void editAppImage();
+    bool configureAppImage(const QJsonObject &installed, const QString &path = {}, const QByteArray &identity = {});
     void manage(const QString &action);
     bool confirm(const QList<QJsonObject> &plan, const QString &action, const QString &verb,
                  const QString &heading, bool repository);
@@ -81,12 +92,16 @@ private:
     QTabBar *tabs;
     QLineEdit *term;
     QPushButton *search;
+    QToolButton *addImage;
+    QPushButton *editImage;
+    QPushButton *replaceImage;
     QLabel *empty;
     QPushButton *findOnline;
     QTreeWidget *table;
     QSplitter *split;
     QWidget *list;
     QWidget *details;
+    QBoxLayout *detailHeader;
     QToolButton *toggleDetails;
     QWidget *detailContent;
     DetailLabel *title;
@@ -101,9 +116,10 @@ private:
 
     QProcess inventory;
     QProcess lookup;
+    std::unique_ptr<QTemporaryFile> imageOptions;
     QJsonObject local;
     QJsonObject report;
-    QJsonObject results;
+    Search discovery;
     QHash<QString, QJsonObject> packages;
     QHash<QString, QJsonObject> updates;
     QList<QJsonObject> history;
@@ -113,8 +129,6 @@ private:
     QHash<Page, ListState> views;
     QString listSummary;
     QString channel;
-    QString queryText;
-    QString querySource;
     QStringList errors;
     bool canUpdate = false;
 };

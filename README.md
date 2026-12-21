@@ -36,6 +36,7 @@ curl -fsSL https://raw.githubusercontent.com/alextjy/Omarchy-XP/main/install.sh 
 ```
 
 </details>
+源码版默认使用[智能 ABC·改](docs/guide.md#智能-abc改)输入中文。安装器按需通过 sudo 补齐输入法依赖，完整安装还会在支持的系统上重建启动镜像。只想体验桌面，可按[在线安装说明](docs/guide.md#在线安装)使用 `--desktop-only`。已备好[依赖](docs/guide.md#系统与依赖)和源码时，在源码根目录运行 `./luna install` 或 `./luna install --desktop-only` 即可离线安装。
 
 | 安装后 | 命令 |
 | --- | --- |
@@ -43,12 +44,17 @@ curl -fsSL https://raw.githubusercontent.com/alextjy/Omarchy-XP/main/install.sh 
 | 检查或安装发行版更新 | `omarchy-xp update --check` 或 `omarchy-xp update` |
 | 恢复上一个已备份版本 | `omarchy-xp rollback` |
 | 卸载 | `omarchy-xp uninstall` 或源码目录下的 `./luna uninstall` |
+| [无头配置与内置操作](docs/guide.md#无头配置与内置操作) | `omarchy-xp config list` · `omarchy-xp capabilities` · [Agent Skill](skills/omarchy-xp/SKILL.md) |
+| XP MCP 接入 | `omarchy-xp mcp --print-config`，加 `--with-computer-use` 可联动桌面 |
+| [Cua 与 computer-use-linux 协作](docs/guide.md#双-mcp-协作) | `omarchy-xp computer-use --print-config` · [Agent Skill](skills/omarchy-xp-computer-use/SKILL.md) |
 
 卸载时若仍在使用 XP，会恢复安装前的主题与壁纸，保留用户后来编辑的文件。[诊断与回滚](docs/guide.md#诊断与回滚) · [卸载与恢复](docs/guide.md#卸载与恢复)
 
 ## 快速上手
 
 ### 桌面与开始菜单
+
+- 右键桌面选择「桌面小组件 → 添加小组件」。在主题设置的[桌面小组件](docs/guide.md#桌面小组件)页可以摆放八种内置组件、管理组件包和一键安装 Agent 技能。
 
 右键桌面空白处，打开「Omarchy XP 主题设置」。按 **Ctrl+F** 搜索选项，按回车跳到对应控件。桌面、开始菜单和「我的电脑」共用收藏夹。右键桌面还可以添加快捷方式，框选多个图标后一起拖动。[开始菜单与任务栏](docs/guide.md#使用) · [显示语言](docs/guide.md#显示语言)
 
@@ -148,6 +154,8 @@ curl -fsSL https://raw.githubusercontent.com/alextjy/Omarchy-XP/main/install.sh 
 | [可选开机画面](docs/guide.md#xp-开机画面) | [欢迎屏幕](docs/guide.md#xp-欢迎屏幕) |
 | --- | --- |
 | ![黑底 Omarchy 标志和蓝色滚动进度条](alextjy.luna/boot/preview.gif) | ![蓝色欢迎屏幕上的时间、用户头像和密码框](alextjy.luna/lock/preview.png) |
+
+在「主题设置 → Android 随行锁」绑定 Android 12 及以上的手机。笔记本默认合盖锁屏，开盖时检测到绑定手机在附近就自动解锁，无需移动鼠标。也可选择带手机离开时锁屏。手动锁屏仍需密码或指纹。[安装手机端与校准信号](docs/guide.md#android-随行锁)
 
 <details>
 <summary>查看 XP 鼠标指针与终端配色</summary>

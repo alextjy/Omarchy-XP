@@ -13,13 +13,16 @@ DropArea {
     required property var fileTypes
     onFileTypesChanged: if (ready) read()
     readonly property string directory: Quickshell.env("HOME") + "/Desktop"
+    readonly property url desktopUrl: Util.fileUrl(directory)
     readonly property string helper: decodeURIComponent(Qt.resolvedUrl("desktop-files").toString().replace(/^(file|qs):\/\//, ""))
     property var items: []
     property var thumbnails: ({})
+    property bool thumbnailsEnabled: visible
+    onThumbnailsEnabledChanged: if (thumbnailsEnabled) Qt.callLater(nextBatch)
     property var clipboard: ({})
     readonly property var cutPaths: clipboard.cut ?? []
     property bool ready: false
-    readonly property bool busy: operation.running
+    readonly property bool busy: operation.request !== null
     signal imported(var paths, point position, var sources)
     signal pasteShortcuts(var data, point position)
     signal renamed(string before, string after)
@@ -37,22 +40,23 @@ DropArea {
         if (!makeFolder.running) makeFolder.running = true
     }
 
-    Process {
+    CommandProcess {
         id: makeFolder
         running: true
         command: ["mkdir", "-p", "--", files.directory]
-        onExited: code => {
-            if (code !== 0) {
+        onCompleted: (code, crashed) => {
+            if (code !== 0 || crashed) {
                 files.failed()
                 return
             }
-            listing.folder = Util.fileUrl(files.directory)
+            listing.folder = files.desktopUrl
             files.read()
         }
     }
 
     function read() {
-        if (listing.status !== FolderListModel.Ready) return
+        // FolderListModel initially enumerates the process working directory.
+        if (listing.status !== FolderListModel.Ready || listing.folder.toString() !== desktopUrl.toString()) return
         const rows = []
         const retained = {}
         for (let i = 0; i < listing.count; i++) {
@@ -87,14 +91,14 @@ DropArea {
     // Decode outside the shell in bounded batches. A replaced or renamed
     // file never inherits the result of an earlier request for its path.
     function nextBatch() {
-        if (decoder.running) return
+        if (!thumbnailsEnabled || decoder.running) return
         const batch = items.filter(item => item.mediaKey && !(item.mediaKey in thumbnails)).slice(0, 16)
         if (!batch.length) return
         // Even a failed decoder counts as attempted until the next refresh.
         const pending = Object.assign({}, thumbnails)
         for (const item of batch) pending[item.mediaKey] = ""
         thumbnails = pending
-        decoder.batch = batch
+        decoder.mediaKeys = new Map(batch.map(item => [item.path, item.mediaKey]))
         decoder.command = ["env", "QT_QPA_PLATFORM=offscreen", explorer,
             "--desktop-action", "thumbnails", "--"].concat(batch.map(item => item.path))
         decoder.running = true
@@ -102,65 +106,71 @@ DropArea {
 
     Process {
         id: decoder
-        property var batch: []
-        stdout: StdioCollector {
-            waitForEnd: true
-            onStreamFinished: {
-                const results = new Map()
-                for (const line of text.split("\n")) {
+        property var mediaKeys
+        stdout: StdioCollector { waitForEnd: true }
+        onExited: (code, status) => {
+            if (code || status) return
+            const next = Object.assign({}, files.thumbnails)
+            try {
+                for (const line of stdout.text.split("\n")) {
                     if (!line) continue
                     const result = JSON.parse(line)
-                    if (result.png) results.set(result.path, "data:image/png;base64," + result.png)
+                    const key = mediaKeys.get(result.path)
+                    // Refresh and directory changes revoke outstanding placeholders.
+                    if (result.png && key in next) next[key] = "data:image/png;base64," + result.png
                 }
-                const next = Object.assign({}, files.thumbnails)
-                for (const item of decoder.batch) {
-                    if (files.items.some(row => row.mediaKey === item.mediaKey))
-                        next[item.mediaKey] = results.get(item.path) ?? ""
-                }
-                files.thumbnails = next
+            } catch (error) {
+                return
             }
+            files.thumbnails = next
         }
-        onExited: Qt.callLater(files.nextBatch)
+        onRunningChanged: if (!running) Qt.callLater(files.nextBatch)
     }
 
     function checkClipboard() {
-        if (formats.running) formats.pending = true
-        else formats.running = true
+        if (formats.phase !== "idle") {
+            formats.phase = "superseded"
+            return
+        }
+        formats.phase = "reading"
+        formats.running = true
     }
 
     Connections {
         target: Quickshell
         function onClipboardTextChanged() {
-            if (files.cutPaths.length || files.clipboard.paste || files.clipboard.shortcuts?.length)
+            if (formats.phase !== "idle" || files.cutPaths.length
+                    || files.clipboard.paste || files.clipboard.shortcuts?.length)
                 files.checkClipboard()
         }
     }
 
-    Process {
+    CommandProcess {
         id: formats
-        property bool pending: false
+        property string phase: "idle"
         command: ["python3", "-B", files.helper, "clipboard"]
-        stdout: StdioCollector {
-            waitForEnd: true
-            onStreamFinished: files.clipboard = text ? JSON.parse(text) : {}
-        }
-        onExited: {
-            if (pending) {
-                pending = false
-                Qt.callLater(files.checkClipboard)
+        stdout: StdioCollector { waitForEnd: true }
+        onCompleted: (code, crashed) => {
+            const superseded = phase === "superseded"
+            phase = "idle"
+            if (superseded) {
+                files.checkClipboard()
+                return
+            }
+            try {
+                files.clipboard = code || crashed || !stdout.text ? {} : JSON.parse(stdout.text)
+            } catch (error) {
+                files.clipboard = {}
             }
         }
     }
 
     function transfer(action, paths, position = Qt.point(-1, -1)) {
-        if (operation.running) {
+        if (busy) {
             files.failed()
             return
         }
-        operation.action = action
-        operation.position = position
-        operation.paths = paths
-        operation.results = []
+        operation.request = {action, position, paths}
         const native = action.startsWith("archive") || ["delete", "rename", "properties", "move", "duplicate", "link"].includes(action)
         const command = action === "duplicate" ? "copy" : action
         operation.command = (native ? [explorer, "--desktop-action", command, "--"]
@@ -168,23 +178,31 @@ DropArea {
         operation.running = true
     }
 
-    Process {
+    CommandProcess {
         id: operation
-        property string action
-        property point position
-        property var paths
-        property var results
-        stdout: StdioCollector {
-            waitForEnd: true
-            onStreamFinished: {
-                operation.results = text.split("\n").filter(Boolean).map(line => JSON.parse(line))
+        property var request: null
+        stdout: StdioCollector { waitForEnd: true }
+        onCompleted: (code, crashed) => {
+            const {action, position, paths} = request
+            const output = stdout.text
+            request = null
+            if (code === -1) {
+                files.failed()
+                return
             }
-        }
-        onExited: code => {
-            if (code !== 0 && code !== 2) files.failed()
+            if (action !== "properties") files.checkClipboard()
+            let results
+            try {
+                results = output.split("\n").filter(Boolean).map(line => JSON.parse(line))
+            } catch (error) {
+                files.failed()
+                return
+            }
+            // A cancellation (2) or a subsequent clipboard failure can
+            // leave completed copies. Publish the paths the helper confirmed.
+            if (crashed || (code !== 0 && code !== 2)) files.failed()
             if ((action === "paste" || action === "pasteShortcut") && results.length && !Array.isArray(results[0])) {
                 if (!paths.length) files.pasteShortcuts(results[0], position)
-                files.checkClipboard()
                 return
             }
             const created = results.map(row => row[0])
@@ -194,7 +212,6 @@ DropArea {
                 files.imported(created, position, action === "duplicate" ? paths.slice(1) : [])
             if (action.startsWith("archive") && created.length)
                 files.imported(created.filter(path => path.slice(0, path.lastIndexOf("/")) === files.directory), position, [])
-            if (action !== "properties") files.checkClipboard()
         }
     }
 

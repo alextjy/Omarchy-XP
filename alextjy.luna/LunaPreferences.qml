@@ -1,61 +1,68 @@
 import QtQml
-import Quickshell.Io
 import qs.Commons
 import "WindowOptions.js" as WindowOptions
 import "HotCornerOptions.js" as HotCorners
 import "ShelfOptions.js" as Shelf
+import "SelectionOptions.js" as Clip
 import "TouchOptions.js" as TouchOptions
 import "InputOptions.js" as InputOptions
 import "CalendarOptions.js" as CalendarOptions
 import "TouchpadOptions.js" as TouchpadOptions
 import "ResourceStats.js" as Resources
+import "lock/Nearby.js" as Nearby
+import "Settings.js" as Settings
 
-FileView {
+SettingsFile {
     id: lunaSettings
     required property var strings
-    property var values: ({})
-    property bool ready: false
-    property bool writeFailed: false
-    readonly property bool showIcons: values.showIcons !== false
-    readonly property bool autoArrange: values.autoArrange === true
-    readonly property bool alignToGrid: values.alignToGrid !== false
-    readonly property bool largeIcons: values.largeIcons === true
-    readonly property int iconColumns: Number.isInteger(values.iconColumns) && values.iconColumns > 0 ? values.iconColumns : 0
-    readonly property int iconRows: Number.isInteger(values.iconRows) && values.iconRows > 0 ? values.iconRows : 0
-    readonly property bool liveWallpaper: values.liveWallpaper !== false
-    readonly property var wallpaperLimits: [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100]
-    readonly property int wallpaperBatteryLimit: wallpaperLimits.includes(values.wallpaperBatteryLimit)
-        ? values.wallpaperBatteryLimit : 30
-    readonly property bool eventSounds: values.eventSounds !== false
-    readonly property bool cablePeek: values.cablePeek !== false
-    readonly property bool cableResident: values.cableResident === true
-    readonly property bool cableEdge: values.cableEdge === true
-    readonly property bool hoverMenus: values.hoverMenus !== false
-    readonly property bool autoHideTray: values.autoHideTray !== false
+    defaults: ({})
+    readonly property bool mcpEnabled: values.mcpEnabled === true
+    readonly property bool mcpThemeWrite: values.mcpThemeWrite === true
+    readonly property bool mcpSystemWrite: values.mcpSystemWrite === true
+    readonly property var sortModes: Settings.sortModes.slice(1)
+    readonly property var model: Settings.normalize(values)
+    readonly property bool showIcons: model.showIcons
+    readonly property bool autoArrange: model.autoArrange
+    readonly property bool alignToGrid: model.alignToGrid
+    readonly property bool largeIcons: model.largeIcons
+    readonly property int iconColumns: model.iconColumns
+    readonly property int iconRows: model.iconRows
+    readonly property bool liveWallpaper: model.liveWallpaper
+    readonly property var wallpaperLimits: Settings.wallpaperLimits
+    readonly property int wallpaperBatteryLimit: model.wallpaperBatteryLimit
+    readonly property bool eventSounds: model.eventSounds
+    readonly property bool cablePeek: model.cablePeek
+    readonly property bool cableResident: model.cableResident
+    readonly property bool cableEdge: model.cableEdge
+    readonly property bool hoverMenus: model.hoverMenus
+    readonly property bool autoHideTray: model.autoHideTray
+    readonly property var resourceOptions: model.resources
+    readonly property var nearby: Nearby.normalize(values.nearby)
     readonly property CalendarSubscription calendarSubscription: CalendarSubscription { primary: !!lunaSettings.path }
     readonly property var calendar: CalendarOptions.normalize(values.calendar, calendarSubscription.url)
-    readonly property var resourceOptions: Resources.normalize(values.resources)
     property var resourceSample: ({})
     readonly property string resourceAdapter: resourceOptions.adapter || resourceSample.adapter || ""
     readonly property var resourceData: Object.assign({}, resourceSample, resourceSample.links?.[resourceAdapter])
-    readonly property var updateIntervals: [0, 15, 30, 60, 180, 360, 720, 1440]
-    readonly property int updateInterval: updateIntervals.includes(values.updateInterval) ? values.updateInterval : 60
+    readonly property var updateIntervals: Settings.updateIntervals
+    readonly property int updateInterval: model.updateInterval
     property QtObject themeUpdater
     readonly property int themeUpdateMinutes: Number.isInteger(values.themeUpdateMinutes)
         && values.themeUpdateMinutes >= 15 && values.themeUpdateMinutes <= 10080 ? values.themeUpdateMinutes : 0
     readonly property bool themeAutoInstall: themeUpdateMinutes > 0 && values.themeAutoInstall === true
-    readonly property string sortMode: values.sortMode ?? (values.sortByName ? "sort" : "")
-    readonly property bool descending: values.descending === true
-    readonly property var order: Array.isArray(values.order) ? values.order : []
-    readonly property var positions: values.positions ?? {}
-    readonly property var windows: WindowOptions.normalize(values.windows)
+    readonly property bool autoUpdateAppImages: values.autoUpdateAppImages === true
+    readonly property string sortMode: model.sortMode
+    readonly property bool descending: model.descending
+    readonly property var order: model.order
+    readonly property var positions: model.positions
+    readonly property var windows: model.windows
     readonly property string windowConfig: WindowOptions.luaTable(windows)
     readonly property var hotCorners: HotCorners.normalize(values.hotCorners)
     readonly property var shelf: Shelf.normalize(values.shelf)
+    readonly property var selection: Clip.normalize(values.selection)
     readonly property string hotCornerConfig: HotCorners.luaTable(hotCorners)
-    readonly property bool touchEnabled: values.touchEnabled === true
-    readonly property bool touchPreview: values.touchPreview !== false
-    readonly property var touchRules: TouchOptions.normalize(values.touchRules)
+    readonly property bool touchEnabled: model.touchEnabled
+    readonly property bool touchPreview: model.touchPreview
+    readonly property var touchRules: model.touchRules
     // A rule index only identifies an action within one revision. Changes
     // to a local launch target must invalidate queued events too.
     readonly property string touchDefinition: touchEnabled ? JSON.stringify(touchRules) : ""
@@ -68,12 +75,26 @@ FileView {
         const rule = touchRules[Number(index)]
         return rule?.enabled ? rule : null
     }
-    readonly property var inputOptions: InputOptions.normalize(values.inputSources)
+    readonly property var inputOptions: model.inputSources
     property var inputStatus: ({sources: [], current: ""})
     property QtObject inputEditor
     readonly property bool inputConfiguring: !!inputEditor
     readonly property var inputSource: inputStatus.sources.find(source => source.value === inputStatus.current) ?? null
-    readonly property string inputConfig: InputOptions.luaTable(inputOptions, inputStatus.sources)
+    readonly property var inputShortcuts: inputConfiguring ? [] : InputOptions.activeShortcuts(inputOptions, inputStatus.sources)
+    // Include local actions in the revision, even when the physical keys stay the same.
+    readonly property string shortcutDefinition: JSON.stringify(inputShortcuts)
+    property double shortcutBase: 0
+    onShortcutDefinitionChanged: renewShortcuts()
+    readonly property string inputConfig: InputOptions.luaTable(inputOptions, inputShortcuts, shortcutBase)
+
+    function renewShortcuts() {
+        shortcutBase = InputOptions.nextShortcutBase()
+    }
+
+    function inputAction(event) {
+        return InputOptions.shortcutAction(inputShortcuts, shortcutBase, event)
+    }
+
     property var touchpadStatus: null
     readonly property var touchpad: TouchpadOptions.normalize(values.touchpad, touchpadStatus)
     readonly property string touchpadConfig: TouchpadOptions.luaTable(touchpad)
@@ -89,6 +110,10 @@ FileView {
 
     function setShelf(changes) {
         return update({shelf: Object.assign({}, values.shelf, changes)})
+    }
+
+    function setSelection(changes) {
+        return update({selection: Object.assign({}, values.selection, changes)})
     }
 
     function toggleResource(id) {
@@ -117,73 +142,32 @@ FileView {
     }
 
     function setWindowOption(key, value) {
-        const next = Object.assign({}, values.windows, {[key]: value})
-        if (WindowOptions.modifierKeys.includes(key) && value !== "disabled") {
-            const conflict = WindowOptions.modifierKeys.find(other => other !== key && windows[other] === value)
-            if (conflict) next[conflict] = windows[key]
-        }
-        return update({windows: next})
+        return update({windows: Settings.windowPatch(values, {[key]: value})})
     }
 
     function resetWindowOptions() {
-        const next = Object.assign({}, values.windows)
-        delete next.unsnapAll
-        for (const key of Object.keys(WindowOptions.defaults)) {
-            if (key !== "holdTime" && key !== "turnAngle") delete next[key]
-        }
-        return update({windows: next})
+        return update({windows: Settings.resetWindows(values.windows)})
     }
 
-    printErrors: false
-    watchChanges: true
-    atomicWrites: true
-    blockWrites: true
-    blockAllReads: true
-    onFileChanged: reload()
-    onLoaded: {
-        try {
-            const saved = JSON.parse(text())
-            ready = !!saved && typeof saved === "object" && !Array.isArray(saved)
-            // Reloading an unchanged file after a failed save must not
-            // trigger another automatic icon layout save.
-            if (ready && JSON.stringify(values) !== JSON.stringify(saved)) values = saved
-        } catch (error) {
-            ready = false
-            console.warn("Luna: invalid theme settings", error)
-        }
-    }
-    onLoadFailed: error => {
-        ready = error === FileViewError.FileNotFound
-        if (ready && Object.keys(values).length) values = {}
-    }
-    onSaveFailed: {
-        writeFailed = true
-        reload()
+    function control(request, desktop) {
+        if (!ready) return {error: "unavailable"}
+        const result = Settings.edit(values, request, desktop)
+        if (result.next && !request.preview && result.next !== values && !save(result.next))
+            return {error: "save"}
+        delete result.next
+        return result
     }
 
     function update(changes) {
-        if ("autoArrange" in changes && changes.autoArrange !== autoArrange) {
-            // Close gaps in column order, preserving a manually arranged desktop.
-            if (changes.autoArrange && !sortMode) {
-                const points = positions
-                changes.order = Object.keys(points).sort((left, right) => {
-                    const a = points[left]
-                    const b = points[right]
-                    return (a.column ?? a.x) - (b.column ?? b.x) || (a.row ?? a.y) - (b.row ?? b.y)
-                })
-            }
-            changes.positions = {}
-        }
-        // A bad file may contain unrelated preferences. Keep the last
-        // valid state until a complete, atomic write succeeds.
-        const next = Object.assign({}, values, changes)
-        writeFailed = !ready
-        if (ready) setText(JSON.stringify(next, null, 2) + "\n")
-        if (writeFailed) {
-            Util.execArgv(["omarchy-notification-send", "Luna", strings.t("settingsError")])
+        return save(Object.assign({}, values, Settings.arrange(model, changes)))
+    }
+
+    function save(next) {
+        if (!ready) {
             return false
         }
-        values = next
-        return true
+        if (commit(next)) return true
+        Util.execArgv(["omarchy-notification-send", "Luna", strings.t("settingsError")])
+        return false
     }
 }

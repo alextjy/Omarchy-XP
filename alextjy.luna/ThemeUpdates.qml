@@ -11,17 +11,36 @@ Item {
     readonly property string version: installed.text().trim()
     property var report: ({})
     property double lastAttempt: 0
-    readonly property string state: pending.running ? "checking"
-        : report.current === version && report.status ? report.status : "idle"
+    readonly property string phase: active && version && report.current === version ? report.status : "idle"
+    readonly property string state: phase === "starting" ? "checking" : phase
     readonly property bool busy: state === "checking" || state === "installing"
-    readonly property bool available: !!report.latest && report.latest !== version && report.current === version
+    readonly property bool available: phase !== "idle" && !!report.latest && report.latest !== version
+    readonly property double deadline: {
+        if (phase === "starting") return report.checkedAt + 12000
+        if (phase === "checking") return report.checkedAt + 90000
+        if (phase === "installing") return report.checkedAt + 3600000
+        return 0
+    }
+    onActiveChanged: if (!active) report = {}
 
     function check(scheduled) {
-        if (!active || busy) return
+        if (!active || !version || busy) return
         lastAttempt = Date.now()
-        pending.restart()
+        report = {status: "starting", current: version, checkedAt: lastAttempt, latest: available ? report.latest : ""}
         // The installer restarts the shell, so it must outlive the widget.
         Util.execArgv([installDir + "/luna", "update", scheduled ? "--scheduled" : "--check"])
+    }
+
+    function receive(result) {
+        if (!active) return
+        const valid = Number.isInteger(result?.checkedAt) && result.checkedAt > 0 && result.checkedAt <= Date.now()
+            && typeof result.current === "string" && result.current
+            && (result.latest === undefined || typeof result.latest === "string")
+            && (result.status !== "available" || result.latest)
+            && ["available", "current", "checking", "installing", "failed"].includes(result.status)
+        // A file notification from the previous check can arrive after the click.
+        if (phase === "starting" && (!valid || result.current !== version || result.checkedAt < lastAttempt)) return
+        report = valid ? result : {}
     }
 
     FileView {
@@ -40,33 +59,17 @@ Item {
         onFileChanged: reload()
         onLoaded: {
             try {
-                const result = JSON.parse(text())
-                if (!Number.isFinite(result?.checkedAt) || result.checkedAt <= 0 || result.checkedAt > Date.now()
-                    || !result.current || (result.status === "available" && !result.latest)
-                    || !["available", "current", "checking", "installing", "failed"].includes(result.status))
-                    throw new Error("Invalid release status")
-                updater.report = result
-                pending.stop()
-                timeout.stop()
-                if (updater.busy) {
-                    const limit = updater.state === "checking" ? 90000 : 3600000
-                    timeout.interval = Math.max(1, result.checkedAt + limit - Date.now())
-                    timeout.start()
-                }
+                updater.receive(JSON.parse(text()))
             } catch (error) {
-                updater.report = {}
+                updater.receive(null)
             }
         }
-        onLoadFailed: updater.report = {}
+        onLoadFailed: updater.receive(null)
     }
     Timer {
-        id: pending
-        interval: 12000
-        onTriggered: updater.report = {status: "failed", current: updater.version}
-    }
-    Timer {
-        id: timeout
-        onTriggered: updater.report = Object.assign({}, updater.report, {status: "failed"})
+        running: updater.deadline > 0
+        interval: Math.max(1, updater.deadline - Date.now())
+        onTriggered: if (updater.busy) updater.report = Object.assign({}, updater.report, {status: "failed"})
     }
     Timer {
         running: updater.active && updater.version !== "" && updater.minutes > 0 && !updater.busy

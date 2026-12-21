@@ -23,7 +23,7 @@ sources = {
     "files/i18n": (plugin / "files/src").glob("*.[ch]*"),
     "i18n/cli": [Path(argparse.__file__), root / "luna", root / "luna-lock", root / "luna-bar", plugin / "update",
                  plugin / "manifest.json", plugin / "desktop-files", plugin / "files/build",
-                 plugin / "files/integration.py", *(root / "luna_installer").glob("*.py"), *plugin.glob("*.py")],
+                 plugin / "files/integration.py", *(root / "luna_installer").rglob("*.py"), *plugin.glob("*.py")],
 }
 review = {}
 for folder, paths in sources.items():

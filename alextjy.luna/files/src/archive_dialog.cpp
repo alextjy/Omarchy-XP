@@ -27,6 +27,7 @@
 #include <QTreeWidgetItemIterator>
 #include <QtConcurrentRun>
 #include <algorithm>
+#include <optional>
 
 using Files::Action;
 using Files::Change;
@@ -330,9 +331,10 @@ QList<Change> extraction(const QStringList &sources, bool here, const QString &d
     QStringList reserved;
     for (const auto &path : sources) {
         auto folder = destination.isEmpty() ? QFileInfo(path).absolutePath() : destination;
-        if (!here)
+        if (!here) {
             folder = Files::availableName(QDir(folder).filePath(Archives::baseName(path)), reserved);
-        reserved.append(folder);
+            reserved.append(folder);
+        }
         changes.append({QFileInfo(folder).isDir() ? Action::ExtractHere : Action::Extract,
                         path, folder, Files::identity(path)});
     }
@@ -355,7 +357,7 @@ Files::Result run(QWidget *parent, QList<Change> changes) {
             break;
     }
     if (!result.error.isEmpty()) {
-        QMessageBox error(QMessageBox::Warning, QObject::tr("Archive Manager"), result.error, QMessageBox::Ok, parent);
+        QMessageBox error(QMessageBox::Warning, QObject::tr("Compress and Extract"), result.error, QMessageBox::Ok, parent);
         error.setTextFormat(Qt::PlainText);
         error.exec();
     }
@@ -365,7 +367,7 @@ Files::Result run(QWidget *parent, QList<Change> changes) {
 
 bool ArchiveDialog::askPassword(QWidget *parent, Change &change) {
     QInputDialog dialog(parent);
-    dialog.setWindowTitle(QObject::tr("Archive Manager"));
+    dialog.setWindowTitle(QObject::tr("Compress and Extract"));
     dialog.setWindowIcon(art("archive"));
     dialog.setTextEchoMode(QLineEdit::Password);
     const auto name = QFileInfo(change.from).fileName();
@@ -469,6 +471,7 @@ protected:
     void keyPressEvent(QKeyEvent *event) override;
 
 private:
+    enum class ListingPhase { Reading, Locked, Failed, Ready };
     void load();
     void showListing(const Archives::Listing &result);
     void appendBatch();
@@ -491,10 +494,10 @@ private:
     const std::shared_ptr<std::atomic_bool> stop = std::make_shared<std::atomic_bool>(false);
     QList<Archives::Item> pending;
     QHash<QString, QTreeWidgetItem *> folders;
-    QSet<QString> expanded;
+    // A filter and any intervening reloads share the original expansion.
+    // An empty snapshot means the user collapsed every folder.
+    std::optional<QSet<QString>> savedExpansion;
     qsizetype position = 0;
-    bool filtered = false;
-    bool refreshing = false;
     QLineEdit *folder;
     QLineEdit *password = new QLineEdit;
     QComboBox *conflict = conflictOptions();
@@ -510,8 +513,7 @@ private:
     QPushButton *selected;
     QPushButton *unlock = new QPushButton(tr("Unlock"));
     QString summary;
-    bool loaded = false;
-    bool reading = false;
+    ListingPhase phase = ListingPhase::Reading;
     bool encrypted = false;
     const bool editable;
 };
@@ -534,7 +536,7 @@ ArchiveManager::ArchiveManager(QWidget *parent, const QString &path)
       editable(Archives::formats().contains(Archives::suffix(path)) && !QFileInfo(path).isSymLink()) {
     setObjectName("archiveManager");
     setWindowIcon(art("archive"));
-    setWindowTitle(QFileInfo(path).fileName() + " - " + tr("Archive Manager"));
+    setWindowTitle(QFileInfo(path).fileName() + " - " + tr("Compress and Extract"));
     setAcceptDrops(editable);
     auto *layout = new QVBoxLayout(this);
     auto *bar = new QHBoxLayout;
@@ -611,7 +613,7 @@ ArchiveManager::ArchiveManager(QWidget *parent, const QString &path)
     });
     connect(remove, &QToolButton::clicked, this, [this] {
         const auto names = selection();
-        if (!names.isEmpty() && QMessageBox::question(this, tr("Archive Manager"),
+        if (!names.isEmpty() && QMessageBox::question(this, tr("Compress and Extract"),
             tr("Delete %1 from this archive?").arg(itemCount(names.size())),
             QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes)
             edit({}, names);
@@ -678,10 +680,7 @@ ArchiveManager::ArchiveManager(QWidget *parent, const QString &path)
     enter->setKeys(enterKeys);
     enter->setContext(Qt::WidgetShortcut);
     enter->setAutoRepeat(false);
-    new QShortcut(QKeySequence::Refresh, this, [this] {
-        if (!reading)
-            reload();
-    });
+    new QShortcut(QKeySequence::Refresh, this, this, &ArchiveManager::reload);
     connect(this, &QDialog::finished, this, [this] { stop->store(true); });
     resizeForScreen(this, {845, 500});
     load();
@@ -711,23 +710,20 @@ void ArchiveManager::keyPressEvent(QKeyEvent *event) {
 }
 
 void ArchiveManager::reload() {
-    if (loaded && !filtered)
-        rememberFolders();
-    refreshing = loaded;
+    if (phase == ListingPhase::Reading)
+        return;
     change = {Action::Extract, change.from, {}, Files::identity(change.from)};
-    filterDelay.stop();
-    tree->setSortingEnabled(false);
-    folders.clear();
-    tree->clear();
-    loaded = false;
-    filtered = false;
     load();
 }
 
 void ArchiveManager::load() {
-    if (reading)
-        return;
-    reading = true;
+    if (phase == ListingPhase::Ready)
+        rememberFolders();
+    phase = ListingPhase::Reading;
+    filterDelay.stop();
+    tree->setSortingEnabled(false);
+    folders.clear();
+    tree->clear();
     summary = tr("Reading archive…");
     updateActions();
     auto *job = new QFutureWatcher<Archives::Listing>(this);
@@ -744,15 +740,13 @@ void ArchiveManager::load() {
 void ArchiveManager::showListing(const Archives::Listing &result) {
     encrypted = result.encrypted;
     form->setRowVisible(form->rowCount() - 1, encrypted);
-    const bool locked = !result.error.isEmpty();
-    unlock->setVisible(locked && result.encryptedNames);
-    password->setReadOnly(!locked && result.encryptedNames);
-    if (locked) {
-        reading = false;
+    password->setReadOnly(result.error.isEmpty() && result.encryptedNames);
+    if (!result.error.isEmpty()) {
+        phase = result.encryptedNames ? ListingPhase::Locked : ListingPhase::Failed;
         summary = result.encryptedNames && password->text().isEmpty()
             ? tr("Enter the password to see file names.") : result.error;
         updateActions();
-        if (encrypted) {
+        if (phase == ListingPhase::Locked) {
             unlock->setDefault(true);
             password->setFocus();
             password->selectAll();
@@ -798,16 +792,14 @@ void ArchiveManager::appendBatch() {
         return;
     }
     pending.clear();
-    if (!refreshing)
+    if (!savedExpansion)
         tree->sortItems(0, Qt::AscendingOrder);
     tree->setSortingEnabled(true);
-    if (refreshing)
+    if (savedExpansion)
         restoreFolders();
     else if (tree->topLevelItemCount() == 1)
         tree->expandItem(tree->topLevelItem(0));
-    refreshing = false;
-    reading = false;
-    loaded = true;
+    phase = ListingPhase::Ready;
     tree->setEnabled(true);
     all->setDefault(true);
     updateActions();
@@ -820,24 +812,26 @@ void ArchiveManager::appendBatch() {
 }
 
 void ArchiveManager::updateActions() {
-    const bool ready = !encrypted || !password->text().isEmpty();
+    const bool loaded = phase == ListingPhase::Ready;
+    const bool passwordReady = !encrypted || !password->text().isEmpty();
     const auto items = tree->selectedItems();
     filter->setEnabled(loaded);
-    unlock->setEnabled(!reading && ready);
-    password->setEnabled(!reading);
-    all->setEnabled(loaded && ready && tree->topLevelItemCount());
-    check->setEnabled(loaded && ready);
-    const bool readable = ready || std::none_of(items.cbegin(), items.cend(), [](const auto *item) {
+    unlock->setVisible(phase == ListingPhase::Locked);
+    unlock->setEnabled(phase == ListingPhase::Locked && passwordReady);
+    password->setEnabled(phase != ListingPhase::Reading);
+    all->setEnabled(loaded && passwordReady && tree->topLevelItemCount());
+    check->setEnabled(loaded && passwordReady);
+    const bool readable = passwordReady || std::none_of(items.cbegin(), items.cend(), [](const auto *item) {
         return item->data(0, EncryptedRole).toBool();
     });
     selected->setEnabled(loaded && readable && !items.isEmpty());
     view->setEnabled(selected->isEnabled() && items.size() == 1 && items.first()->data(0, PreviewRole).toBool());
-    remove->setEnabled(editable && ready && selected->isEnabled());
+    remove->setEnabled(editable && passwordReady && selected->isEnabled());
     rename->setEnabled(remove->isEnabled() && items.size() == 1);
-    add->setEnabled(editable && loaded && ready);
+    add->setEnabled(editable && loaded && passwordReady);
     addFolder->setEnabled(add->isEnabled());
     auto message = summary;
-    if (loaded && !ready && !selected->isEnabled())
+    if (loaded && !passwordReady && !selected->isEnabled())
         message += "    " + tr("Enter the password to extract files.");
     else if (!items.isEmpty())
         message += "    " + tr("Selection: %1").arg(objectCount(items.size()));
@@ -845,21 +839,26 @@ void ArchiveManager::updateActions() {
 }
 
 void ArchiveManager::rememberFolders() {
-    expanded.clear();
+    if (savedExpansion)
+        return;
+    savedExpansion.emplace();
     for (auto it = folders.cbegin(); it != folders.cend(); ++it)
         if (it.value()->isExpanded())
-            expanded.insert(it.key());
+            savedExpansion->insert(it.key());
 }
 
 void ArchiveManager::restoreFolders() {
     for (auto it = folders.cbegin(); it != folders.cend(); ++it)
-        it.value()->setExpanded(expanded.contains(it.key()));
+        it.value()->setExpanded(savedExpansion->contains(it.key()));
+    savedExpansion.reset();
 }
 
 void ArchiveManager::filterItems() {
     filterDelay.stop();
+    if (phase != ListingPhase::Ready)
+        return;
     const auto query = filter->text().trimmed();
-    if (!filtered && !query.isEmpty())
+    if (!query.isEmpty())
         rememberFolders();
     tree->setUpdatesEnabled(false);
     tree->clearSelection();
@@ -876,11 +875,11 @@ void ArchiveManager::filterItems() {
             parent->setExpanded(true);
         }
     }
-    if (filtered && query.isEmpty())
+    if (savedExpansion && query.isEmpty())
         restoreFolders();
-    filtered = !query.isEmpty();
     tree->setUpdatesEnabled(true);
-    status->setText(filtered ? (matches == 1 ? tr("%1 match") : tr("%1 matches")).arg(QLocale().toString(matches)) : summary);
+    const auto count = matches == 1 ? tr("%1 match") : tr("%1 matches");
+    status->setText(query.isEmpty() ? summary : count.arg(QLocale().toString(matches)));
 }
 
 QStringList ArchiveManager::selection() const {
@@ -947,7 +946,7 @@ void ArchiveManager::renameMember() {
         return;
     const auto oldName = QFileInfo(paths.first()).fileName();
     bool accepted = false;
-    const auto name = QInputDialog::getText(this, tr("Archive Manager"), tr("Name"),
+    const auto name = QInputDialog::getText(this, tr("Compress and Extract"), tr("Name"),
                                             QLineEdit::Normal, oldName, &accepted);
     if (!accepted || name == oldName)
         return;
@@ -974,7 +973,7 @@ void ArchiveManager::edit(const QStringList &additions, const QStringList &remov
                 matches.append(name);
         }
         if (!matches.isEmpty()) {
-            QMessageBox confirm(QMessageBox::Question, tr("Archive Manager"),
+            QMessageBox confirm(QMessageBox::Question, tr("Compress and Extract"),
                 tr("Merge folders and replace files with matching names?"), QMessageBox::Yes | QMessageBox::No, this);
             confirm.setTextFormat(Qt::PlainText);
             confirm.setInformativeText(tr("Files found only in the archive will be kept."));

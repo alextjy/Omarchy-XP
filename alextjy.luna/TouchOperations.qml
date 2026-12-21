@@ -32,12 +32,7 @@ RuleEditor {
 
     function selectMouse() {
         const index = rules.findIndex(rule => rule.device === "touchMouse")
-        if (index >= 0) {
-            select(index)
-        } else if (rules.length < Touch.maxRules) {
-            selection = null
-            newRule = Touch.create("touchMouse", "sideButton", "navBack")
-        }
+        select(index, Touch.create("touchMouse", "sideButton", "navBack"))
     }
 
     function changeAction(action) {
@@ -339,7 +334,7 @@ RuleEditor {
         }
         LunaButton {
             text: page.strings.t("cancel")
-            enabled: page.changed && (!!page.pending || !!page.selection || page.rules.length > 0)
+            enabled: page.canCancel
             onClicked: page.cancel()
         }
     }

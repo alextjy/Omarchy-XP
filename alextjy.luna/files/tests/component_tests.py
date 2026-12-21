@@ -249,6 +249,24 @@ class ComponentTests(unittest.TestCase):
             self.manager.uninstall(self.journal.load())
             self.assertTrue(target.is_symlink())
             self.assertTrue((owned / "bin/cryptomator-cli").is_file())
+    def test_empty_unneeded_list_keeps_dependencies_but_query_errors_stop_removal(self):
+        def required(args, **kwargs):
+            if args == ("pacman", "-Qtq"):
+                result = subprocess.CompletedProcess(args, 1, "", error)
+                if kwargs.get("check"):
+                    result.check_returncode()
+                return result
+            return self.pacman(args, **kwargs)
+
+        with patch.object(subprocess, "run", required):
+            with self.assertRaises(subprocess.CalledProcessError):
+                self.manager.install(self.info, "clamav")
+            error = "error: could not open database"
+            with self.assertRaises(subprocess.CalledProcessError):
+                self.manager.uninstall(self.info)
+            error = ""
+            self.manager.uninstall(self.info)
+            self.assertEqual(self.removed, [])
 
     def test_mole_keeps_local_edits(self):
         def installer(args, env, **kwargs):
@@ -275,6 +293,39 @@ class ComponentTests(unittest.TestCase):
         self.manager.uninstall(self.journal.load())
         self.assertFalse((release / "mole").exists())
         self.assertEqual((release / "VERSION").read_text(), "local edit")
+
+    def test_image_host_checks_download_and_preserves_edits(self):
+        def install(*args, **env):
+            if args[0] == "curl":
+                Path(args[-2]).write_bytes(b"archive")
+                return
+            self.assertEqual(args[0], "npm")
+            self.assertIn("--ignore-scripts", args)
+            stage = Path(args[args.index("--prefix") + 1])
+            cli = stage / "node_modules/piclist/bin/picgo"
+            cli.parent.mkdir(parents=True)
+            cli.touch(mode=0o700)
+            (stage / "VERSION").write_text("installed")
+
+        root = self.manager.image_host
+        with patch.object(components.shutil, "which", return_value="/usr/bin/npm"), \
+                patch.object(components, "run", side_effect=install) as run:
+            with self.assertRaisesRegex(RuntimeError, "checksum mismatch"):
+                self.manager.install(self.info, "image-host")
+            self.assertFalse(root.exists())
+            digest = components.hashlib.sha512(b"archive").digest()
+            with patch.object(components.base64, "b64decode", return_value=digest):
+                self.manager.install(self.info, "image-host")
+            saved = self.journal.load()
+            self.manager.install(saved, "image-host")
+            self.assertEqual(run.call_count, 3)
+            (root / "VERSION").write_text("local edit")
+            self.manager.uninstall(saved)
+            self.manager.uninstall(saved)
+            self.assertFalse((root / "node_modules").exists())
+            self.assertEqual((root / "VERSION").read_text(), "local edit")
+            with self.assertRaisesRegex(RuntimeError, "Cannot replace"):
+                self.manager.install(self.info, "image-host")
 
 
 if __name__ == "__main__":

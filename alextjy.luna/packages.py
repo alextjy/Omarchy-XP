@@ -8,6 +8,7 @@ import shlex
 import subprocess
 import sys
 
+import appimages
 from updates import SYSTEM, flatpaks, query, sources, uv_tools
 
 from luna_i18n import plugin_description, tr
@@ -104,7 +105,7 @@ def mise_packages():
                        request=requested, removable=valid_name("mise", name) and bool(version))
 
 
-def plugins():
+def plugins(*, report_errors=True):
     root = Path.home() / ".config/omarchy/plugins"
     errors = []
     for path in sorted(root.glob("*/manifest.json")):
@@ -124,7 +125,7 @@ def plugins():
         yield dict(name=name, version=version, description=description,
                    updatable=checkout and data.get("id") == name,
                    removable=name not in PROTECTED_PLUGINS and data.get("id") == name)
-    if errors:
+    if errors and report_errors:
         raise ValueError("\n".join(errors))
 
 
@@ -171,6 +172,8 @@ def installed(source):
             yield dict(name=name, version=version, removable=valid_name(source, name))
     elif source == "Flatpak":
         yield from flatpak_packages()
+    elif source == "AppImage":
+        yield from appimages.installed()
 
 
 def search(source, term):
@@ -225,7 +228,7 @@ def collect(channel="", term=""):
         if "://" in term:
             selected = ["Plugins"] if "Plugins" in selected else []
         elif not channel:
-            selected = [name for name in selected if name not in ("Plugins", "uv", "Omarchy")]
+            selected = [name for name in selected if name not in ("Plugins", "uv", "Omarchy", "AppImage")]
     else:
         selected = [name for name in result if name != "AUR"]
 
@@ -255,7 +258,20 @@ def collect(channel="", term=""):
     return result
 
 
-def command(action, source, name, version, inventory=None):
+def command(action, source, name, version, inventory=None, extra=()):
+    if source == "AppImage":
+        program = [sys.executable, "-B", appimages.__file__, action]
+        if action == "install":
+            return [*program, name, version, *extra]
+        if action not in ("update", "replace", "remove", "configure"):
+            raise ValueError(tr("Unknown operation"))
+        app = appimages.selected(name, version)
+        appimages.verify(appimages.library() / app["id"], app)
+        if action == "replace":
+            return [*program, *extra, name, version]
+        if action == "update" and (not app["source"] or app["options"]["updates"] == "file"):
+            raise ValueError(tr("Use Update from file for this AppImage."))
+        return [*program, name, version, *extra]
     if action not in ("install", "remove", "update") or source not in NAMES:
         raise ValueError(tr("Unknown operation"))
     if not name or len(name) > 256:
@@ -272,8 +288,11 @@ def command(action, source, name, version, inventory=None):
             inventory = {}
         manager = "Pacman" if source in ARCH else source
         if manager not in inventory:
+            # The browser reports each unreadable manifest. Such a plugin
+            # still fails the exact selection check below if it was selected.
+            rows = plugins(report_errors=False) if manager == "Plugins" else installed(manager)
             inventory[manager] = {(pkg.get("source", manager), pkg["name"], pkg["version"]): pkg
-                                  for pkg in installed(manager)}
+                                  for pkg in rows}
         selected = inventory[manager].get((source, name, version))
         if not selected:
             raise ValueError(tr("Cannot change {0}. Refresh the package list.", name))
@@ -320,14 +339,28 @@ def command(action, source, name, version, inventory=None):
 
 def commands(action, targets):
     """Validate the whole selection before starting any package manager."""
-    if not targets or len(targets) % 3:
+    if not targets:
         raise ValueError(tr("Incomplete package selection"))
     inventory = {}
     groups = {}
     seen = set()
-    for index in range(0, len(targets), 3):
-        source, name, version = targets[index:index + 3]
-        args = command(action, source, name, version, inventory)
+    index = 0
+    while index < len(targets):
+        source = targets[index]
+        # File replacements include the selected path and its identity. Network
+        # updates carry the version shown when the user confirmed the plan.
+        count = 3
+        if source == "AppImage":
+            count += {"replace": 2, "update": 1}.get(action, 0)
+            if action in ("install", "configure") and index + 3 < len(targets) and targets[index + 3] == "--options":
+                count += 2
+            elif action == "configure":
+                raise ValueError(tr("Incomplete package selection"))
+        if index + count > len(targets):
+            raise ValueError(tr("Incomplete package selection"))
+        _, name, version, *extra = targets[index:index + count]
+        index += count
+        args = command(action, source, name, version, inventory, extra)
         if tuple(args) in seen:
             continue
         seen.add(tuple(args))
@@ -348,6 +381,17 @@ def run_actions(action, targets):
     steps = commands(action, targets)
     for index, (source, args) in enumerate(steps, 1):
         env = os.environ.copy()
+        if env.get("LUNA_NON_INTERACTIVE") == "1":
+            if args[0] == "sudo":
+                args.insert(1, "-n")
+            if source in ARCH:
+                args.insert(args.index("--"), "--noconfirm")
+            elif source == "Plugins":
+                args.append("--yes")
+            elif source == "Flatpak":
+                args.insert(2, "--noninteractive")
+            elif source == "mise":
+                env["MISE_YES"] = "1"
         if source == "AUR":
             env.pop("GOROOT", None)
             env.pop("GOBIN", None)

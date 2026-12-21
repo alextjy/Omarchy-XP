@@ -219,6 +219,8 @@ void Treemap::place(const QList<int> &ids, QRect area, int level, int inherited)
         weights.insert(aggregate, tail);
     }
     const auto rectangles = squarify(weights, area);
+    // Mixed-script file names can use a taller fallback face.
+    const int header = qMax(fontMetrics().height(), font().pixelSize() + 5) + (level ? 4 : 7);
     for (int i = 0; i < rectangles.size(); ++i) {
         const auto box = rectangles[i].adjusted(0, 0, level ? -1 : -3, level ? -1 : -3);
         if (box.width() < 3 || box.height() < 3 || !rect().intersects(box))
@@ -230,8 +232,6 @@ void Treemap::place(const QList<int> &ids, QRect area, int level, int inherited)
         const int id = ids[i - (aggregate >= 0 && i > aggregate)];
         const auto &node = tree->nodes[id];
         const int kind = metric == Metric::Age ? age(node.modified) : category(*tree, id, inherited);
-        // Mixed-script file names can use a taller fallback face.
-        const int header = qMax(fontMetrics().height(), font().pixelSize() + 5) + (level ? 4 : 7);
         const bool expand = node.children && level + 1 < depth && box.height() > header + 20 && box.width() > 55;
         tiles.append({box, id, level, kind, 0, expand});
         if (expand)
@@ -358,6 +358,8 @@ void Treemap::constrainPan() {
 
 void Treemap::zoomBy(double factor, QPointF anchor) {
     const double next = qBound(1.0, zoom * factor, 12.0);
+    if (next == zoom)
+        return;
     origin = anchor - (anchor - origin) * (next / zoom);
     zoom = next;
     constrainPan();
@@ -366,9 +368,11 @@ void Treemap::zoomBy(double factor, QPointF anchor) {
 
 void Treemap::mouseMoveEvent(QMouseEvent *event) {
     if (event->buttons().testFlag(Qt::MiddleButton)) {
+        const auto previous = origin.toPoint();
         origin = event->position() - drag;
         constrainPan();
-        layoutTiles();
+        if (origin.toPoint() != previous)
+            layoutTiles();
     }
 }
 

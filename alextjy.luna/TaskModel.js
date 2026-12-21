@@ -36,8 +36,13 @@ function ordered(windows, clients) {
         })
     }
     // The compositor can enumerate the same windows in a different order after a refresh.
-    return tasks.sort((a, b) => a.workspace - b.workspace
-        || (typeof a.key === "string" && typeof b.key === "string" ? a.key.localeCompare(b.key) : 0))
+    return tasks.sort((a, b) => {
+        if (a.workspace !== b.workspace) return a.workspace - b.workspace
+        // A pending address must not compare equal to every known address.
+        if (typeof a.key !== "string") return typeof b.key === "string" ? 1 : 0
+        if (typeof b.key !== "string") return -1
+        return a.key.localeCompare(b.key)
+    })
 }
 
 function spaces(workspaces, tasks) {
@@ -62,10 +67,14 @@ function windowIndex(tasks, selectedKey) {
     const focused = tasks.findIndex(task => task.window?.activated)
     if (focused >= 0) return focused
     let best = -1
+    let bestRank = Infinity
     for (let i = 0; i < tasks.length; ++i) {
         if (tasks[i].minimized) continue
-        if (best < 0 || tasks[i].client?.lastIpcObject?.focusHistoryID < tasks[best].client?.lastIpcObject?.focusHistoryID)
+        const rank = tasks[i].client?.lastIpcObject?.focusHistoryID ?? Infinity
+        if (best < 0 || rank < bestRank) {
             best = i
+            bestRank = rank
+        }
     }
     return best < 0 && tasks.length ? 0 : best
 }

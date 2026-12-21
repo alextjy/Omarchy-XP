@@ -16,9 +16,8 @@
 #include <QTabWidget>
 #include <algorithm>
 
-namespace {
 // Older clients expose the daemon's field names instead of "tailscale get".
-QJsonObject legacySettings(const QJsonObject &raw) {
+QJsonObject legacyTailscaleSettings(const QJsonObject &raw) {
     QJsonObject prefs{
         {"accept-dns", raw.value("CorpDNS")}, {"accept-routes", raw.value("RouteAll")},
         {"ssh", raw.value("RunSSH")}, {"webclient", raw.value("RunWebClient")},
@@ -66,6 +65,7 @@ QJsonObject legacySettings(const QJsonObject &raw) {
     return prefs;
 }
 
+namespace {
 void exitNodes(QComboBox *combo, const QJsonObject &status, const QString &current, bool automatic) {
     combo->addItem(QObject::tr("None"), "");
     if (automatic)
@@ -101,9 +101,9 @@ void exitNodes(QComboBox *combo, const QJsonObject &status, const QString &curre
 }
 }
 
-void NetworkPlaces::editSettings(const QJsonObject &raw) {
+void NetworkPlaces::editSettings(const QJsonObject &raw, SettingsPage page) {
     const bool legacy = process.arguments().contains("debug");
-    auto prefs = legacy ? legacySettings(raw) : raw;
+    auto prefs = legacy ? legacyTailscaleSettings(raw) : raw;
     const auto relayPort = prefs.value("relay-server-port");
     if (relayPort.isDouble() || relayPort.isNull())
         prefs.insert("relay-server-port", relayPort.toVariant().toString());
@@ -122,7 +122,6 @@ void NetworkPlaces::editSettings(const QJsonObject &raw) {
     auto *routing = new QWidget;
     auto *security = new QWidget;
     auto *advanced = new QWidget;
-    const bool chooseNode = std::exchange(openRouting, false);
     auto explanation = [](const QString &text) {
         auto *label = new QLabel(text);
         label->setObjectName("help");
@@ -268,7 +267,7 @@ void NetworkPlaces::editSettings(const QJsonObject &raw) {
     const int routingPage = tabs->addTab(scrollPage(routing), art("network-places"), tr("Routing"));
     tabs->addTab(scrollPage(security), art("properties"), tr("Access"));
     const int advancedPage = tabs->addTab(scrollPage(advanced), art("settings"), tr("Advanced"));
-    if (chooseNode) {
+    if (page == SettingsPage::Routing) {
         tabs->setCurrentIndex(routingPage);
         if (advertise->isChecked())
             advertise->setFocus();

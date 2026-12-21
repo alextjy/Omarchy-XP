@@ -8,6 +8,7 @@ import "InputOptions.js" as Inputs
 import "ResourceStats.js" as Resources
 import "HotCornerOptions.js" as Corners
 import "TouchpadOptions.js" as TouchpadOptions
+import "SelectionOptions.js" as Clip
 
 Rectangle {
     id: nav
@@ -26,6 +27,11 @@ Rectangle {
                 "settingsSort", "manualOrder", "arrange", "sort", "sortSize", "sortType", "sortModified",
                 "descending", "shortcuts", "wallpaperAlways", "wallpaperStill", "displayLanguage",
                 "changeLanguage", "settingsUninstall"]},
+        {section: "settingsDesktop", id: "widget.tab", icon: "apps",
+            keys: ["widget.add", "widget.installSkill", "widget.layout", "widget.enabled",
+                "widget.snap", "widget.avoidIcons", "widget.lockAll", "widget.installed", "widget.network",
+                "widget.analog-clock", "widget.digital-clock", "widget.calendar", "widget.weather",
+                "widget.metrics", "widget.note", "widget.music", "widget.countdown"]},
         {section: "settingsDesktop", id: "settingsStart", icon: "menu",
             keys: ["profile", "changePicture", "settingsAvatar", "startAndTray", "hoverMenus", "autoHideTray",
                 "sounds", "eventSounds", "soundPreview"]},
@@ -36,13 +42,18 @@ Rectangle {
                 "mouse", "tooltip", "app"].map(id => "resource." + id)]},
         {section: "settingsDesktop", id: "settingsSystem", icon: "updates",
             keys: ["themeUpdates", "themeAutoInstall", "themeCheck", "themeInstall", "GitHub",
-                "updatesTitle", "updateInterval", "updateManual", "openUpdates", "cableViewer", "cablePeek", "cableEdge",
+                "updatesTitle", "updateInterval", "updateManual", "autoUpdateAppImages", "openUpdates", "cableViewer", "cablePeek", "cableEdge",
                 "cableResident", "cableShow", "USB"]},
+        {section: "settingsDesktop", id: "nearbyTab", icon: "lock",
+            keys: ["nearby.setup", "nearby.mode", "nearby.calibrate", "nearby.auto", "nearby.touch", "BLE", "RSSI"]},
         {section: "settingsDesktop", id: "hotCorners", icon: "pointer",
             keys: ["hotCornerDelay", ...Corners.corners, ...Corners.actions]},
         {section: "settingsDesktop", id: "shelfTab", icon: "clipboard",
             keys: ["shelf.enabled", "shelf.edge", "hotCornerDelay", "shelf.notes", "shelf.tasks",
                 "shelf.clipboard", "shelf.files", "shelf.storage", "Markdown", "Unclutter"]},
+        {section: "settingsDesktop", id: "clipTab", icon: "editor",
+            keys: ["PopClip", "clip.auto", "clip.hold", "clip.engine", "clip.exclude", "clip.template",
+                ...Clip.actions.map(Clip.label)]},
         {section: "settingsDesktop", id: "calendarSettings", icon: "settings",
             keys: ["calendar.lunar", "calendar.holidays", "calendar.subscribe", "calendar.country",
                 "calendar.url", "calendar.display", "iCalendar", "ICS", "Google", "Apple"]},
@@ -55,10 +66,18 @@ Rectangle {
             keys: ["omarchy.find", "omarchy.add", "omarchy.update", "omarchy.remove", "omarchy.enable",
                 "omarchy.disable", "Git"]},
         {section: "settingsDesktop", id: "logiTab", icon: "mouse",
-            keys: ["OpenLogi", "Logitech", "DPI", "logi.battery", "logi.device", "logi.refresh", "logi.start",
+            keys: ["OpenLogi", "Logitech", "Flow", "Easy-Switch", "SmartShift", "Bolt", "Unifying", "RGB", "Webcam",
+                "logiFeature.profiles", "logiFeature.ring", "logiFeature.buttons", "logiFeature.gestures",
+                "logiFeature.workflow", "logiFeature.receiver", "logiFeature.audio",
+                "logiFeature.camera", "logiFeature.lights", "logiFeature.backlight", "logiFeature.pair",
+                "logiFeature.assets", "logiFeature.scroll", "logi.quick", "DPI", "logi.battery", "logi.device",
+                "logi.refresh", "logi.start",
                 "logi.motion", "logi.connection", "logi.speed", "logi.rate", "logi.wheel", "logi.mode",
                 "logi.auto", "logi.threshold", "logi.fixed", "logi.free", "logi.buttons", "logi.assign",
                 "logi.fn", "Fn", "touchKeyboard", "touchMouse"]},
+        {section: "settingsDesktop", id: "settingsMcp", icon: "lock",
+            keys: ["mcpEnabled", "mcpThemeWrite", "mcpSystemWrite", "mcpClient", "mcpCopyConfig",
+                "mcpCopyCommand", "Agent", "stdio", "JSON", "Model Context Protocol"]},
         {section: "settingsDesktop", id: "settingsAbout", icon: "omarchy",
             keys: ["aboutVersion", "diagnostics", "doctor", "copyReport", "refreshReport"]},
         {section: "windowTab", id: "settingsSnap", icon: "appearance",
@@ -88,6 +107,14 @@ Rectangle {
             keys: ["inputSource", "inputIndicator", "inputPreview", "Fcitx5", "XKB", "Input Source Pro", "InputSourcePro",
                 ...["enabled", "taskbar", "fallback", "keep",
                 "remember", "position", "duration", "onFocus", "onSwitch", "onHold", ...Inputs.positions].map(id => "input." + id)]},
+        {section: "settingsInput", id: "abcmTab", icon: "keyboard",
+            keys: ["abcm", "Rime", "Fcitx5", "cloudwu", "abcm.enabled", "abcm.simplification", "abcm.ascii_mode",
+                "abcm.ascii_punct", "abcm.page_size", "abcm.page_down_cycle", "abcm.stroke_hints",
+                "abcm.enable_user_dict", "abcm.enable_completion", "abcm.auto_ascii", "abcm.keywords",
+                "abcm.Shift_L", "abcm.Shift_R", "abcm.Control_L", "abcm.Control_R", "abcm.Caps_Lock",
+                "abcm.Eisu_toggle", "abcm.good_old_caps_lock", "abcm.advanced", "abcm.speller", "abcm.punctuator",
+                "abcm.translator", "abcm.key_binder", "abcm.recognizer", "abcm.simplifier", "abcm.engine",
+                "abcm.switches", "abcm.ascii_composer", "abcm.menu", "abcm.schema", "abcm.abcm", "abcm.reset"]},
         {section: "settingsInput", id: "inputRules", icon: "documents",
             keys: ["inputScope", "inputMatch", "inputTab", "inputPunctuation", "inputTop", "inputSource",
                 "input.keep", "input.remember", "newTouch", "removeTouch", "saveTouch", "chooseApp",
@@ -100,6 +127,7 @@ Rectangle {
 
     // When a search finds an alternate name or a choice, reveal its control.
     readonly property var destinations: ({
+        Agent: "mcpEnabled", "Model Context Protocol": "mcpEnabled", stdio: "mcpClient", JSON: "mcpCopyConfig",
         doctor: "diagnostics", GitHub: "themeUpdates", settingsNetworkCard: "resource.adapter", "resource.auto": "resource.adapter",
         "resource.ram": "resource.memory", "btop++": "resource.app", "resource.viewer": "resource.app",
         "resource.byte": "resource.unit", "resource.bit": "resource.unit",

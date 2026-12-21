@@ -49,7 +49,7 @@ endforeach()
 add_subdirectory("${src}/libarchive" libarchive EXCLUDE_FROM_ALL)
 target_link_libraries(archive_static filters liblzma)
 
-# Format7zF, limited to ZIP, 7z and the read-only RAR handlers. The unRAR terms
+# Format7zF with ZIP, 7z, read-only RAR and SquashFS for AppImages. The unRAR terms
 # prohibit using the RAR decoder to develop a RAR-compatible archiver.
 set(seven "${src}/7zip")
 add_library(seven STATIC)
@@ -74,7 +74,7 @@ seven_sources(CPP/7zip/Common cpp
     MemBlocks OutMemStream ProgressMt StreamBinder VirtThread CreateCoder CWrappers InBuffer InOutTempBuffer
     FilterCoder LimitedStreams LockedStream MethodId MethodProps OffsetStream OutBuffer ProgressUtils
     PropId StreamObjects StreamUtils UniqBlocks)
-seven_sources(CPP/7zip/Archive cpp ArchiveExports DllExports2 DeflateProps)
+seven_sources(CPP/7zip/Archive cpp ArchiveExports DllExports2 DeflateProps SquashfsHandler)
 seven_sources(CPP/7zip/Archive/Common cpp
     CoderMixer2 DummyOutStream FindSignature InStreamWithCRC ItemNameUtils MultiStream
     OutStreamWithCRC OutStreamWithSha1 HandlerOut ParseProperties)
@@ -90,7 +90,7 @@ seven_sources(CPP/7zip/Compress cpp
     DeflateDecoder DeflateEncoder DeflateRegister DeltaFilter Lzma2Decoder Lzma2Encoder Lzma2Register
     LzmaDecoder LzmaEncoder LzmaRegister LzOutWindow PpmdDecoder PpmdEncoder PpmdRegister ZstdDecoder
     Rar1Decoder Rar2Decoder Rar3Decoder Rar3Vm Rar5Decoder RarCodecsRegister
-    LzfseDecoder ImplodeDecoder PpmdZip ShrinkDecoder XzDecoder XzEncoder)
+    LzfseDecoder ImplodeDecoder PpmdZip ShrinkDecoder XzDecoder XzEncoder ZlibDecoder)
 seven_sources(CPP/7zip/Crypto cpp
     7zAes 7zAesRegister HmacSha1 HmacSha256 MyAes MyAesReg Pbkdf2HmacSha1 RandGen
     Rar20Crypto Rar5Aes RarAes WzAes ZipCrypto ZipStrong)

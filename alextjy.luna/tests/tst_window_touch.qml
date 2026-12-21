@@ -1,9 +1,54 @@
 import QtTest
 import "../WindowOptions.js" as Windows
 import "../TouchOptions.js" as Touch
+import "../Settings.js" as Settings
+import "../InputOptions.js" as Inputs
 
 TestCase {
     name: "WindowTouchOptions"
+
+    function test_headlessChoicesFollowGuiOptions() {
+        const catalog = Settings.catalog(Settings.normalize({}), null)
+        for (const [name, value] of Object.entries(Windows.defaults)) {
+            const key = "windows." + name
+            const entry = catalog[key]
+            compare(entry.default, value, key)
+            if (typeof value === "string") compare(entry.choices, Windows.choices(name), key)
+            if (Windows.ranges[name]) {
+                const [low, high] = Windows.ranges[name]
+                compare([entry.minimum, entry.maximum], [low, high], key)
+                for (const limit of [low, high])
+                    verify(!Settings.edit({}, {patch: {[key]: limit}, scopes: ["theme"]}).error, key)
+                for (const outside of [low - 1, high + 1])
+                    compare(Settings.edit({}, {patch: {[key]: outside}, scopes: ["theme"]}).error, "invalid", key)
+            }
+        }
+        compare(catalog.touchRules.actions, Touch.groups)
+        compare(catalog.touchRules.modifiers, Touch.modifiers)
+        for (const id of Touch.devices) compare(catalog.touchRules.devices[id], Touch.inputs(id), id)
+        const shortcuts = catalog["inputSources.shortcuts"]
+        compare(shortcuts.keys, Object.keys(Touch.codes))
+        compare(shortcuts.kinds, Inputs.triggers)
+        compare(shortcuts.sources, Inputs.actions)
+        compare(catalog["inputSources.rules"].kinds, Inputs.scopes)
+        compare(catalog["inputSources.rules"].top, Inputs.modes)
+    }
+
+    function test_headlessGridUsesTheLiveDesktopAndFilePermissions() {
+        const desktop = {iconGrid: {ready: true, horizontal: {limit: 9}, vertical: {limit: 4}},
+                         icons: [{key: "computer"}, {key: "trash"}]}
+        const model = {positions: {"computer": {column: 2, row: 1}}}
+        const boundary = Settings.edit(model, {patch: {iconRows: 5}, scopes: ["theme"]}, desktop)
+        compare(boundary.error, "invalid")
+        const denied = Settings.edit(model, {patch: {sortMode: "sort"}, scopes: ["theme"]}, desktop)
+        compare(denied.error, "permission")
+        compare(denied.key, "positions")
+        const applied = Settings.edit(model, {patch: {sortMode: "sort"}, scopes: ["theme", "files"]}, desktop)
+        compare(applied.next.positions, {})
+        const manual = Settings.edit(applied.next, {patch: {sortMode: ""}, scopes: ["theme", "files"]}, desktop)
+        compare(manual.next.order, ["computer", "trash"])
+        compare(model.positions.computer.row, 1)
+    }
 
     function test_legacyPinchSettings() {
         compare(Windows.normalize().barIn, "centerWindow")

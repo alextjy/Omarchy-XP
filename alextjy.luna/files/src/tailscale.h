@@ -10,6 +10,8 @@
 #include <QWidget>
 #include <functional>
 
+QJsonObject legacyTailscaleSettings(const QJsonObject &raw);
+
 class QLabel;
 class QComboBox;
 class QLineEdit;
@@ -34,6 +36,9 @@ protected:
     void resizeEvent(QResizeEvent *event) override;
 
 private:
+    enum class SettingsPage { None, General, Routing };
+    enum class Interruption { None, Cancelled, TimedOut };
+
     void fitPanes();
     QWidget *connectionBar();
     QWidget *taskPane();
@@ -49,6 +54,7 @@ private:
     void refreshProfiles();
     void clearProfiles();
     void start(const QStringList &args, bool elevated = false);
+    void interrupt(Interruption reason);
     void finish(bool success);
     void controls();
     void populateIdentity();
@@ -62,7 +68,7 @@ private:
     void showTools(const QString &command = {}, const QString &arguments = {});
     void switchAccount();
     void loginOutput();
-    void editSettings(const QJsonObject &prefs);
+    void editSettings(const QJsonObject &prefs, SettingsPage page);
 
     QWidget *taskPanel;
     QWidget *devicePanel;
@@ -121,11 +127,10 @@ private:
     QString notice;
     QString loginMessage;
     QByteArray loginBuffer;
-    bool openSettings = false;
-    bool openRouting = false;
+    SettingsPage requestedPage = SettingsPage::None;
+    Interruption interruption = Interruption::None;
     bool profilesDenied = false;
     bool refreshPending = false;
-    bool cancelled = false;
 };
 
 QString tailscaleDeviceName(const QJsonObject &device);

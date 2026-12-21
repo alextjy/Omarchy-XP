@@ -1,20 +1,28 @@
+#include "control.h"
 #include "localsend.h"
+#include "localsend_web.h"
 #include "operations.h"
 #include "skin.h"
 #include "language.h"
 
+#include <QApplication>
+#include <QClipboard>
+#include <QDesktopServices>
 #include <QCryptographicHash>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFileDialog>
+#include <QFileInfo>
+#include <QInputDialog>
 #include <QJsonDocument>
 #include <QLabel>
 #include <QListWidget>
+#include <QPlainTextEdit>
 #include <QPointer>
 #include <QProgressBar>
 #include <QPushButton>
-#include <QStandardPaths>
 #include <QStorageInfo>
 #include <QTemporaryFile>
 #include <QTimer>
@@ -30,6 +38,7 @@ struct OfferedFile {
     qint64 size;
     QByteArray digest;
     QString token;
+    QDateTime modified;
     Request *upload = nullptr;
 };
 
@@ -50,10 +59,24 @@ public:
 
 private:
     void prepare(Request *request, const QJsonObject &body);
-    void accept();
+    void accept(bool automatic = false);
+    void beginTransfer(const QJsonObject &tokens);
+    QTimer approval;
     void reset(const QString &result = {});
     void publish(Request *request);
     void displayProgress();
+    void invite(bool quick);
+    QListWidget *list = nullptr;
+    QPushButton *browse = nullptr;
+    QWidget *selectionTools = nullptr;
+    QString alias;
+    QString senderId;
+    QString message;
+    QHash<QHostAddress, int> attempts;
+    QString activePin;
+    QMetaObject::Connection linkClosed;
+    QElapsedTimer elapsed;
+    qint64 lastUpdate = 0;
     LocalSend *service;
     Request *waiting = nullptr;
     QPointer<QDialog> dialog;
@@ -74,7 +97,7 @@ private:
 // chunked uploads. File bodies go straight to a private temporary file.
 class Request final : public QObject {
 public:
-    Request(QSslSocket *socket, Receiver *receiver) : QObject(receiver), socket(socket), receiver(receiver) {
+    Request(QTcpSocket *socket, Receiver *receiver) : QObject(receiver), socket(socket), receiver(receiver) {
         socket->setParent(this);
         socket->setReadBufferSize(256 * 1024);
         timeout.setSingleShot(true);
@@ -132,7 +155,41 @@ public:
         socket->disconnectFromHost();
     }
 
-    QSslSocket *socket;
+    QString fingerprint() const {
+        auto *tls = qobject_cast<QSslSocket *>(socket);
+        return tls ? LocalSend::certificateId(tls->peerCertificate()) : QString{};
+    }
+
+    void page(const QByteArray &html) {
+        answered = true;
+        socket->write("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nConnection: close\r\n"
+                      "Cache-Control: no-store\r\nX-Frame-Options: DENY\r\nReferrer-Policy: no-referrer\r\n"
+                      "Content-Length: " + QByteArray::number(html.size()) + "\r\n\r\n" + html);
+        socket->disconnectFromHost();
+    }
+
+    void sendFile(const SendItem &item, WebShare *share) {
+        if (item.id.isEmpty())
+            return respond(403);
+        output.reset(item.open());
+        if (!output)
+            return respond(404);
+        answered = true;
+        connect(share, &QDialog::finished, socket, &QTcpSocket::abort);
+        if (auto *tls = qobject_cast<QSslSocket *>(socket))
+            connect(tls, &QSslSocket::encryptedBytesWritten, this, &Request::pump, Qt::QueuedConnection);
+        else
+            connect(socket, &QIODevice::bytesWritten, this, &Request::pump, Qt::QueuedConnection);
+        socket->write("HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nConnection: close\r\n"
+                      "Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n"
+                      "Content-Disposition: attachment; filename*=UTF-8''" +
+                      QUrl::toPercentEncoding(item.name.section('/', -1)) +
+                      "\r\nContent-Length: " + QByteArray::number(item.size) + "\r\n\r\n");
+        remaining = item.size;
+        pump();
+    }
+
+    QTcpSocket *socket;
     llhttp_t parser{};
     QByteArray url;
     QByteArray body;
@@ -144,6 +201,25 @@ public:
     qint64 bytes = 0;
 
 private:
+    std::unique_ptr<QIODevice> output;
+    qint64 remaining = 0;
+    void pump() {
+        if (!output || socket->state() != QAbstractSocket::ConnectedState)
+            return;
+        timeout.start(60000);
+        auto *tls = qobject_cast<QSslSocket *>(socket);
+        while (remaining && socket->bytesToWrite() + (tls ? tls->encryptedBytesToWrite() : 0) < 256 * 1024) {
+            const auto chunk = output->read(qMin<qint64>(remaining, 65536));
+            if (chunk.isEmpty() || socket->write(chunk) != chunk.size())
+                return socket->abort();
+            remaining -= chunk.size();
+        }
+        if (!remaining) {
+            output.reset();
+            socket->disconnectFromHost();
+        }
+    }
+
     void read() {
         while (!done && !answered && socket->bytesAvailable()) {
             timeout.start(60000);
@@ -175,14 +251,19 @@ private:
     QTimer timeout;
 };
 
+void LocalSend::stopReceiving() {
+    delete std::exchange(receiver, nullptr);
+}
+
 void LocalSend::acceptConnections() {
     if (!receiver)
         receiver = new Receiver(this);
-    while (server.hasPendingConnections()) {
-        auto *socket = qobject_cast<QSslSocket *>(server.nextPendingConnection());
+    auto *source = qobject_cast<QTcpServer *>(sender());
+    while (source->hasPendingConnections()) {
+        auto *socket = source->nextPendingConnection();
         if (!socket)
             continue;
-        if (receiver->children().size() >= 48) {
+        if (activeServer != source || !online() || !nearby(socket->peerAddress()) || receiver->children().size() >= 48) {
             socket->abort();
             socket->deleteLater();
         } else {
@@ -194,18 +275,25 @@ void LocalSend::acceptConnections() {
 int Receiver::begin(Request *request) {
     const auto url = QUrl::fromEncoded(request->url, QUrl::StrictMode);
     const QString prefix = "/api/localsend/v2/";
-    if (!url.isValid() || !url.path().startsWith(prefix))
+    if (!url.isValid())
+        return 400;
+    if (url.path() == "/api/localsend/v1/info")
+        request->route = "info";
+    else if (url.path() == "/" && service->share())
+        request->route = "page";
+    else if (url.path().startsWith(prefix))
+        request->route = url.path().mid(prefix.size());
+    else
         return 404;
-    request->route = url.path().mid(prefix.size());
     request->query = QUrlQuery(url);
-    if (request->route == "info")
+    if (request->route == "info" || request->route == "page" || request->route == "download")
         return request->parser.method == HTTP_GET ? 0 : 405;
     if (request->parser.method != HTTP_POST)
         return 405;
-    if (request->route == "register" || request->route == "prepare-upload")
+    if (request->route == "register" || request->route == "prepare-upload" || request->route == "prepare-download")
         return 0;
     if (session.isEmpty() || request->query.queryItemValue("sessionId") != session ||
-        request->socket->peerAddress() != sender)
+        request->socket->peerAddress() != sender || request->fingerprint() != senderId)
         return 403;
     if (request->route == "cancel")
         return 0;
@@ -241,14 +329,36 @@ bool Receiver::write(Request *request, const char *data, qsizetype size) {
 }
 
 void Receiver::displayProgress() {
-    if (total > 0)
-        progress->setValue(int(1000.0 * received / total));
+    if (total <= 0 || !elapsed.isValid())
+        return;
+    const auto ms = elapsed.elapsed();
+    if (ms - lastUpdate < 150 && received < total)
+        return;
+    lastUpdate = ms;
+    if (service->headless) {
+        controlProgress({{"value", received}, {"maximum", total}, {"phase", "receiving"}});
+        return;
+    }
+    progress->setValue(int(1000.0 * received / total));
+    const auto speed = qint64(received * 1000.0 / qMax<qint64>(ms, 1));
+    if (speed > 0)
+        label->setText(QString("%1 / %2  ·  %3/s  ·  %4").arg(prettySize(received), prettySize(total),
+                        prettySize(speed), tr("%1 s left").arg((total - received) / speed)));
 }
 
 void Receiver::complete(Request *request) {
-    const auto cert = request->socket->peerCertificate();
-    const auto fingerprint = cert.digest(QCryptographicHash::Sha256).toHex();
-    if (request->route == "upload") {
+    const auto fingerprint = request->fingerprint();
+    auto *share = service->share();
+    if (request->route == "page" && share) {
+        request->page(share->page());
+    } else if (request->route == "prepare-download" && share) {
+        connect(share, &QDialog::finished, request, [request] { request->respond(403); });
+        share->prepare(request, request->socket->peerAddress(), request->query.queryItemValue("pin", QUrl::FullyDecoded),
+                       [request](int code, const QJsonObject &data) { request->respond(code, data); });
+    } else if (request->route == "download" && share) {
+        request->sendFile(share->download(request->socket->peerAddress(), request->query.queryItemValue("sessionId"),
+                                          request->query.queryItemValue("fileId")), share);
+    } else if (request->route == "upload") {
         publish(request);
     } else if (request->route == "cancel") {
         if (session.isEmpty() || request->query.queryItemValue("sessionId") != session)
@@ -257,17 +367,37 @@ void Receiver::complete(Request *request) {
         request->respond(200);
     } else if (request->route == "prepare-upload") {
         const auto body = QJsonDocument::fromJson(request->body).object();
-        const auto claimed = body["info"].toObject()["fingerprint"].toString().toLower().toLatin1();
-        if (!cert.isNull() && claimed != fingerprint)
+        const auto claimed = body["info"].toObject()["fingerprint"].toString().toUpper();
+        if (!fingerprint.isEmpty() && claimed != fingerprint)
             return request->respond(403);
+        const auto pin = service->settings()["pin"].toString();
+        const auto ip = request->socket->peerAddress();
+        if (activePin != pin) {
+            activePin = pin;
+            attempts.clear();
+        }
+        if (!pin.isEmpty()) {
+            if (attempts.value(ip) >= 3)
+                return request->respond(429);
+            if (request->query.queryItemValue("pin", QUrl::FullyDecoded) != pin) {
+                if (request->query.hasQueryItem("pin") && attempts.size() < 256)
+                    ++attempts[ip];
+                return request->respond(401);
+            }
+            attempts.remove(ip);
+        }
         prepare(request, body);
-    } else {
+    } else if (request->route == "register" || request->route == "info") {
         if (request->route == "register") {
             const auto body = QJsonDocument::fromJson(request->body).object();
-            if (!cert.isNull() && body["fingerprint"].toString().toLower().toLatin1() == fingerprint)
+            const auto protocol = body["protocol"].toString("https");
+            if ((!fingerprint.isEmpty() && protocol == "https" && body["fingerprint"].toString().toUpper() == fingerprint) ||
+                (protocol == "http" && !qobject_cast<QSslSocket *>(request->socket)))
                 service->remember(request->socket->peerAddress(), body);
         }
         request->respond(200, service->info());
+    } else {
+        request->respond(404);
     }
 }
 
@@ -282,62 +412,219 @@ void Receiver::disconnected(Request *request) {
     }
 }
 
+
+namespace {
+bool validRelativeName(const QString &name) {
+    if (name.size() > 4096 || name.contains('\\') || name.contains('\n') || name.contains('\r'))
+        return false;
+    for (const auto &part : name.split('/'))
+        if (!Files::validName(part) || part.toUtf8().size() > 255)
+            return false;
+    return true;
+}
+
+// Keep partial data in the chosen folder. Create subdirectories only at publication,
+// refusing links and non-directories at every level before resolving conflicts.
+QString destinationPath(const QString &root, const QString &name) {
+    auto parts = name.split('/');
+    const auto base = parts.takeLast();
+    QDir folder(root);
+    for (const auto &part : parts) {
+        const QFileInfo entry(folder.filePath(part));
+        if (entry.isSymLink() || (!entry.isDir() && !folder.mkdir(part)) || !folder.cd(part))
+            return {};
+    }
+    return Files::availableName(folder.filePath(base));
+}
+}
+
 void Receiver::prepare(Request *request, const QJsonObject &body) {
+    if (service->headless && service->receiveFolder.isEmpty())
+        return request->respond(403);
     if (waiting || !session.isEmpty())
         return request->respond(409);
     const auto offer = body["files"].toObject();
     if (offer.isEmpty() || offer.size() > 4096)
         return request->respond(400);
+    const auto info = body["info"].toObject();
+    const bool browser = info["deviceType"].toString() == "web";
+    if (browser && (!service->share() || service->share()->sending()))
+        return request->respond(403);
+    const auto options = service->settings();
     QMap<QString, OfferedFile> batch;
     qint64 size = 0;
+    message = QString();
+    bool hasPreview = false;
     for (auto it = offer.begin(); it != offer.end(); ++it) {
         const auto item = it.value().toObject();
-        const QString relative = item["fileName"].toString();
-        const QString name = relative.section('/', -1);
+        const auto name = item["fileName"].toString();
         const auto length = item["size"].toInteger(-1);
         if (it.key().isEmpty() || it.key().size() > 255 || it.key() != item["id"].toString() ||
-            relative.startsWith('/') || relative.contains('\\') || relative.split('/').contains("..") ||
-            !Files::validName(name) || name.toUtf8().size() > 255 || name.contains('\n') || name.contains('\r') ||
-            length < 0 || length > std::numeric_limits<qint64>::max() - size)
+            !validRelativeName(name) || length < 0 || length > std::numeric_limits<qint64>::max() - size)
             return request->respond(400);
+        if (offer.size() == 1 && item["fileType"] == "text/plain" && item["preview"].isString()) {
+            hasPreview = true;
+            const auto text = item["preview"].toString();
+            if (length <= 16384 && text.toUtf8().size() == length)
+                message = text;
+        }
         size += length;
-        batch.insert(it.key(), {name, length, item["sha256"].toString().toLower().toLatin1(),
-                               QUuid::createUuid().toString(QUuid::WithoutBraces)});
+        const auto digest = options["verify"].toBool(true) ? item["sha256"].toString().toLower().toLatin1() : QByteArray{};
+        const auto modified = QDateTime::fromString(item["metadata"].toObject()["modified"].toString(), Qt::ISODateWithMs);
+        batch.insert(it.key(), {name, length, digest, QUuid::createUuid().toString(QUuid::WithoutBraces), modified});
     }
     files = batch;
     total = size;
     sender = request->socket->peerAddress();
+    senderId = request->fingerprint();
+    const bool favorite = !browser && service->isFavorite(senderId);
+    alias = favorite ? service->favoriteName(senderId) : info["alias"].toString().simplified().left(80);
+    if (alias.isEmpty())
+        alias = sender.toString();
+    folder = service->destination();
     waiting = request;
     deadline.start(120000);
+    if (service->headless) {
+        const auto id = QUuid::createUuid().toString(QUuid::Id128);
+        QJsonArray incoming;
+        for (const auto &file : std::as_const(files))
+            incoming.append(QJsonObject{{"name", file.name}, {"size", file.size}});
+        controlProgress({{"offer", id}, {"files", incoming}, {"address", sender.toString()}, {"fingerprint", senderId.toLower()}});
+        folder = service->receiveFolder;
+        connect(&approval, &QTimer::timeout, this, [this, id] {
+            QFile decision(controlJob() + ".accept");
+            if (!decision.open(QIODevice::ReadOnly)) return;
+            const auto reply = QJsonDocument::fromJson(decision.readAll()).object();
+            if (reply.value("offer") != id) return;
+            approval.stop();
+            if (reply.value("decision").toString() != "accept" || !reply.value("confirm").toBool())
+                return reset();
+            folder = reply.value("destination").toString(folder);
+            if (!QDir::isAbsolutePath(folder) || !QFileInfo(folder).isDir()
+                || QFileInfo(folder).canonicalFilePath() != folder) return reset();
+            const QStorageInfo storage(folder);
+            if (!QFileInfo(folder).isWritable() || (storage.bytesAvailable() >= 0 && storage.bytesAvailable() < total))
+                return reset();
+            QJsonObject tokens;
+            for (auto it = files.cbegin(); it != files.cend(); ++it)
+                tokens.insert(it.key(), it->token);
+            beginTransfer(tokens);
+        });
+        approval.start(100);
+        return;
+    }
+    if (browser)
+        linkClosed = connect(service->share(), &QDialog::finished, this, [this] { reset(); });
+    const auto quick = options["quick"].toString();
+    const bool automatic = browser ? service->share()->autoAccept()
+                                   : quick == "all" || (quick == "favorites" && favorite);
+    invite(automatic && !hasPreview);
+}
+
+void Receiver::invite(bool quick) {
     if (dialog)
-        dialog->deleteLater();
+        delete dialog;
     dialog = new QDialog;
     dialog->setObjectName("localSend");
     dialog->setWindowIcon(art("shared"));
     dialog->setWindowTitle(tr("Receive with LocalSend"));
-    resizeForScreen(dialog, {475, 330});
+    const int height = message.isNull() ? qMin(385, 250 + 20 * int(files.size())) : 385;
+    resizeForScreen(dialog, {530, height});
     auto *layout = new QVBoxLayout(dialog);
-    const auto alias = body["info"].toObject()["alias"].toString().simplified().left(80);
+    auto *header = new QHBoxLayout;
+    auto *icon = new QLabel;
+    icon->setPixmap(art("shared").pixmap(32));
+    header->addWidget(icon);
+    auto *details = new QVBoxLayout;
+    auto *contact = new QLabel;
+    contact->setTextFormat(Qt::PlainText);
+    contact->setWordWrap(true);
+    contact->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    auto font = lunaFont(15);
+    font.setBold(true);
+    contact->setFont(font);
+    contact->setStyleSheet("color: #003c92");
+    contact->setText(QString("%1  (%2)").arg(alias, sender.toString()));
+    details->addWidget(contact);
+    if (!senderId.isEmpty()) {
+        auto *identity = new QLabel;
+        identity->setTextFormat(Qt::PlainText);
+        identity->setTextInteractionFlags(Qt::TextSelectableByMouse | Qt::TextSelectableByKeyboard);
+        identity->setText((service->isFavorite(senderId) ? tr("Favorite") + " · " : QString()) +
+                          senderId.left(12) + "…" + senderId.right(12));
+        identity->setToolTip(senderId);
+        details->addWidget(identity);
+    }
+    header->addLayout(details, 1);
+    layout->addLayout(header);
     label = new QLabel;
     label->setTextFormat(Qt::PlainText);
     label->setWordWrap(true);
-    label->setText(tr("%1 (%2) wants to send %3 · %4").arg(alias, sender.toString(),
-                   fileCount(files.size()), prettySize(total)));
+    label->setText(tr("Receive %1 · %2?").arg(fileCount(files.size()), prettySize(total)));
     layout->addWidget(label);
-    auto *list = new QListWidget;
-    for (const auto &file : std::as_const(files))
-        list->addItem(file.name + "  ·  " + prettySize(file.size));
+    if (!message.isNull()) {
+        auto *text = new QPlainTextEdit(message);
+        text->setReadOnly(true);
+        text->setAccessibleName(tr("Text"));
+        layout->addWidget(text);
+    }
+    list = new QListWidget;
+    list->setAccessibleName(tr("Incoming files"));
+    for (auto it = files.cbegin(); it != files.cend(); ++it) {
+        auto *item = new QListWidgetItem(art("file"), it->name + "  ·  " + prettySize(it->size), list);
+        item->setCheckState(Qt::Checked);
+        item->setData(Qt::UserRole, it.key());
+        item->setToolTip(it->name);
+    }
+    list->setCurrentRow(0);
     layout->addWidget(list);
-    folder = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
-    if (folder.isEmpty())
-        folder = QDir::homePath();
+    selectionTools = new QWidget;
+    auto *selection = new QHBoxLayout(selectionTools);
+    selection->setContentsMargins(0, 0, 0, 0);
+    auto *all = new QPushButton(tr("Select all"));
+    auto *none = new QPushButton(tr("Select none"));
+    auto *rename = new QPushButton(tr("Rename…"));
+    selection->addWidget(all);
+    selection->addWidget(none);
+    selection->addStretch();
+    selection->addWidget(rename);
+    layout->addWidget(selectionTools);
+    auto check = [this](Qt::CheckState state) {
+        for (int row = 0; row < list->count(); ++row)
+            list->item(row)->setCheckState(state);
+    };
+    connect(all, &QPushButton::clicked, dialog, [check] { check(Qt::Checked); });
+    connect(none, &QPushButton::clicked, dialog, [check] { check(Qt::Unchecked); });
+    connect(rename, &QPushButton::clicked, dialog, [this] {
+        auto *item = list->currentItem();
+        if (!waiting || !item)
+            return;
+        const auto id = item->data(Qt::UserRole).toString();
+        auto *editor = new QInputDialog(dialog);
+        editor->setAttribute(Qt::WA_DeleteOnClose);
+        editor->setLabelText(tr("File name"));
+        editor->setTextValue(files.value(id).name);
+        connect(editor, &QInputDialog::textValueSelected, dialog, [this, item, id](const QString &name) {
+            if (!waiting)
+                return;
+            if (!validRelativeName(name))
+                return label->setText(tr("Invalid file name."));
+            files[id].name = name;
+            item->setText(name + "  ·  " + prettySize(files[id].size));
+            item->setToolTip(name);
+        });
+        editor->open();
+    });
     auto *row = new QHBoxLayout;
     destination = new QLabel;
     destination->setTextFormat(Qt::PlainText);
     destination->setWordWrap(true);
     destination->setText(folder);
+    destination->setToolTip(folder);
+    destination->setMinimumWidth(0);
+    destination->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     row->addWidget(destination, 1);
-    auto *browse = new QPushButton(tr("Browse…"));
+    browse = new QPushButton(tr("Browse…"));
     row->addWidget(browse);
     layout->addLayout(row);
     progress = new QProgressBar;
@@ -350,47 +637,100 @@ void Receiver::prepare(Request *request, const QJsonObject &body) {
     buttons->button(QDialogButtonBox::No)->setText(tr("Decline"));
     buttons->button(QDialogButtonBox::No)->setDefault(true);
     layout->addWidget(buttons);
+    if (!message.isNull()) {
+        auto *copy = buttons->addButton(tr("Copy text"), QDialogButtonBox::ActionRole);
+        connect(copy, &QPushButton::clicked, dialog, [this] {
+            if (!waiting)
+                return;
+            QApplication::clipboard()->setText(message);
+            service->record(alias, {}, total, message);
+            std::exchange(waiting, nullptr)->respond(204);
+            reset();
+        });
+    }
     connect(browse, &QPushButton::clicked, dialog, [this] {
-        const auto selected = QFileDialog::getExistingDirectory(dialog, tr("Save files in"), folder);
-        if (!selected.isEmpty() && waiting) {
-            folder = selected;
-            destination->setText(folder);
-        }
+        auto *chooser = new QFileDialog(dialog, tr("Save files in"), folder);
+        chooser->setFileMode(QFileDialog::Directory);
+        chooser->setAttribute(Qt::WA_DeleteOnClose);
+        connect(chooser, &QFileDialog::fileSelected, dialog, [this](const QString &selected) {
+            if (!selected.isEmpty() && waiting) {
+                folder = selected;
+                destination->setText(folder);
+                destination->setToolTip(folder);
+            }
+        });
+        chooser->open();
     });
-    connect(buttons, &QDialogButtonBox::accepted, dialog, [this, browse] {
-        browse->setEnabled(false);
-        accept();
-        browse->setEnabled(waiting != nullptr);
-    });
+    connect(buttons, &QDialogButtonBox::accepted, dialog, [this] { accept(); });
     connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
     connect(dialog, &QDialog::rejected, this, [this] { reset(); });
-    dialog->show();
-    dialog->raise();
-    dialog->activateWindow();
+    if (quick)
+        accept(true);
+    // A failed quick save still needs a visible choice of destination.
+    if (waiting) {
+        dialog->show();
+        dialog->raise();
+        dialog->activateWindow();
+        QApplication::alert(dialog);
+    }
 }
 
-void Receiver::accept() {
+void Receiver::accept(bool automatic) {
     if (!waiting)
         return;
-    if (!QDir().mkpath(folder) || !QFileInfo(folder).isWritable()) {
-        label->setText(tr("Choose a writable destination."));
-        return;
-    }
-    const QStorageInfo storage(folder);
-    if (storage.bytesAvailable() >= 0 && storage.bytesAvailable() < total) {
-        label->setText(tr("Insufficient free space."));
-        return;
-    }
-    session = QUuid::createUuid().toString(QUuid::WithoutBraces);
     QJsonObject tokens;
-    for (auto it = files.cbegin(); it != files.cend(); ++it)
-        tokens.insert(it.key(), it->token);
-    auto *reply = std::exchange(waiting, nullptr);
-    reply->respond(200, {{"sessionId", session}, {"files", tokens}});
-    deadline.start(120000);
-    label->setText(tr("Receiving files…"));
+    qint64 selectedSize = 0;
+    for (int row = 0; row < list->count(); ++row) {
+        auto *item = list->item(row);
+        if (item->checkState() != Qt::Checked)
+            continue;
+        const auto id = item->data(Qt::UserRole).toString();
+        const auto &file = files[id];
+        tokens.insert(id, file.token);
+        selectedSize += file.size;
+    }
+    if (tokens.isEmpty())
+        return label->setText(tr("Select at least one file."));
+    if (!QDir().mkpath(folder) || !QFileInfo(folder).isWritable())
+        return label->setText(tr("Choose a writable destination."));
+    const QStorageInfo storage(folder);
+    if (storage.bytesAvailable() >= 0 && storage.bytesAvailable() < selectedSize)
+        return label->setText(tr("Insufficient free space."));
+    total = selectedSize;
+    files.removeIf([&tokens](const auto &it) { return !tokens.contains(it.key()); });
+    list->clearSelection();
+    list->setSelectionMode(QAbstractItemView::NoSelection);
+    for (int row = list->count() - 1; row >= 0; --row) {
+        auto *item = list->item(row);
+        if (item->checkState() == Qt::Unchecked) {
+            delete list->takeItem(row);
+            continue;
+        }
+        item->setFlags(item->flags() & ~Qt::ItemIsUserCheckable);
+        item->setData(Qt::CheckStateRole, {});
+    }
+    browse->hide();
+    selectionTools->hide();
+    label->setText((automatic ? tr("Receiving automatically…") : tr("Receiving files…")) +
+                   "  ·  " + fileCount(files.size()) + "  ·  " + prettySize(total));
+    buttons->clear();
     buttons->setStandardButtons(QDialogButtonBox::Cancel);
     progress->show();
+    if (automatic) {
+        dialog->setAttribute(Qt::WA_ShowWithoutActivating);
+        dialog->show();
+        dialog->raise();
+    }
+    beginTransfer(tokens);
+}
+
+void Receiver::beginTransfer(const QJsonObject &tokens) {
+    session = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    deadline.start(120000);
+    elapsed.start();
+    lastUpdate = 0;
+    auto *reply = std::exchange(waiting, nullptr);
+    reply->respond(200, {{"sessionId", session}, {"files", tokens}});
 }
 
 void Receiver::publish(Request *request) {
@@ -401,18 +741,31 @@ void Receiver::publish(Request *request) {
         return request->respond(409);
     if (!it->digest.isEmpty() && request->hash.result().toHex() != it->digest)
         return request->respond(422);
-    const auto path = Files::availableName(QDir(folder).filePath(it->name));
-    if (!request->file->rename(path))
+    const auto path = destinationPath(folder, it->name);
+    if (it->modified.isValid())
+        request->file->setFileTime(it->modified, QFileDevice::FileModificationTime);
+    if (path.isEmpty() || !request->file->rename(path))
         return request->respond(500);
     request->file->setAutoRemove(false);
+    if (service->headless)
+        service->receivedPaths.append(path);
+    else
+        service->record(alias, path, it->size);
+    QPointer<QTcpSocket> socket = request->socket;
     files.erase(it);
     request->respond(200);
+    // The command worker exits on completion. Flush the final HTTPS response first.
+    if (service->headless && files.isEmpty() && socket && socket->state() != QAbstractSocket::UnconnectedState)
+        socket->waitForDisconnected(2000);
     if (files.isEmpty())
-        reset(tr("Files received in %1").arg(folder));
+        reset(tr("Files received."));
 }
 
 void Receiver::reset(const QString &result) {
     deadline.stop();
+    approval.stop();
+    disconnect(linkClosed);
+    linkClosed = {};
     if (auto *reply = std::exchange(waiting, nullptr))
         reply->respond(403);
     const auto remaining = std::exchange(files, {});
@@ -421,6 +774,10 @@ void Receiver::reset(const QString &result) {
     for (auto &item : remaining)
         if (item.upload)
             item.upload->respond(409);
+    if (service->headless) {
+        emit service->transferFinished(!result.isEmpty());
+        return;
+    }
     if (!dialog)
         return;
     if (result.isEmpty()) {
@@ -431,5 +788,13 @@ void Receiver::reset(const QString &result) {
         label->setText(result);
         progress->setValue(1000);
         buttons->setStandardButtons(QDialogButtonBox::Close);
+        auto *open = buttons->addButton(tr("Open folder"), QDialogButtonBox::ActionRole);
+        connect(open, &QPushButton::clicked, dialog, [this] { QDesktopServices::openUrl(QUrl::fromLocalFile(folder)); });
+        if (service->settings()["autoFinish"].toBool()) {
+            // Keep small transfers visible. A new offer replaces the dialog
+            // and cancels this timer without blocking the next sender.
+            const int delay = int(qMax<qint64>(0, 1800 - elapsed.elapsed()));
+            QTimer::singleShot(delay, dialog, &QDialog::close);
+        }
     }
 }

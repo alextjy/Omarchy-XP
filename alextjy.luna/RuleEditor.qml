@@ -20,22 +20,39 @@ Column {
     property var removed: null
     property var newRule: freshRule()
     readonly property string editKey: keyFor(selection)
-    readonly property int selected: selection ? rules.findIndex(rule => keyFor(rule) === editKey) : -1
+    // Keep externally removed drafts reachable for review and cancellation.
+    // Only the leading live rows have a corresponding index in preferences.
+    readonly property var rows: {
+        if (!hasDrafts) return rules
+        const live = new Set(rules.map(rule => keyFor(rule)))
+        const missing = Object.keys(drafts).filter(key => key !== "new" && !live.has(key))
+        return missing.length ? rules.concat(missing.map(key => drafts[key].original)) : rules
+    }
+    readonly property int selected: selection ? rows.findIndex(rule => keyFor(rule) === editKey) : -1
     readonly property var pending: drafts[editKey]
     readonly property var saved: rules[selected] ?? selection ?? newRule
     readonly property var draft: pending ? Object.assign({}, pending.value, {enabled: saved.enabled}) : saved
     readonly property var candidate: touch || keyBinding ? draft
         : Object.assign({}, draft, {match: Inputs.pattern(draft.kind, draft.match)})
-    readonly property bool changed: selected < 0 || !!pending
+    readonly property string phase: {
+        if (!selection) return "new"
+        if (!rules[selected]) return "stale"
+        if (!pending) return "saved"
+        // Enabling a row is independent of editing the rule.
+        const original = Object.assign({}, pending.original, {enabled: saved.enabled})
+        return JSON.stringify(saved) === JSON.stringify(original) ? "editing" : "stale"
+    }
+    readonly property bool changed: phase !== "saved"
     readonly property bool hasDrafts: Object.keys(drafts).length > 0
+    readonly property bool canAdd: rules.length < limit || !!drafts.new
+    readonly property bool canCancel: changed && (!!pending || !!selection || rules.length > 0)
+    readonly property bool canRemove: phase === "saved" || phase === "editing"
     readonly property bool canUndo: !!removed && rules.length < limit
         && !rules.some(rule => conflicts(rule, removed.rule))
-    readonly property bool canSave: changed && !problem && (selected >= 0 || rules.length < limit)
+    readonly property bool canSave: (phase === "editing" || (phase === "new" && rules.length < limit)) && !problem
         && (touch || Inputs.valid(candidate, keyBinding))
     readonly property string problem: {
-        if (selection && selected < 0) return "touchRuleChanged"
-        if (pending?.original && JSON.stringify(saved) !== JSON.stringify(
-                Object.assign({}, pending.original, {enabled: saved.enabled}))) return "touchRuleChanged"
+        if (phase === "stale") return "touchRuleChanged"
         if (touch) {
             const invalid = Touch.error(candidate)
             if (invalid || candidate.app !== candidate.app.trim()) return invalid || "invalidRule"
@@ -75,12 +92,12 @@ Column {
         return Touch.create("pad3", trigger ?? "swipeRight", trigger === "swipeLeft" ? "tabPrev" : "tabNext")
     }
 
-    function select(index) {
-        index = Math.min(index, rules.length - 1)
-        if (index < 0 && rules.length >= limit) return
-        selection = rules[index] ?? null
-        if (index < 0) newRule = freshRule()
-        else reveal(index)
+    function select(index, suggestion) {
+        index = Math.min(index, rows.length - 1)
+        if (index < 0 && !canAdd) return
+        selection = rows[index] ?? null
+        if (index >= 0) reveal(index)
+        else if (!pending) newRule = suggestion ?? freshRule()
     }
 
     function edit(changes) {
@@ -89,7 +106,7 @@ Column {
             clearDraft()
             return
         }
-        const original = pending?.original ?? rules[selected]
+        const original = pending?.original ?? rules[selected] ?? selection
         drafts = Object.assign({}, drafts, {[editKey]: {original, value}})
     }
 
@@ -121,7 +138,7 @@ Column {
 
     function remove() {
         const index = selected
-        if (!rules[index] || problem === "touchRuleChanged") return
+        if (!canRemove) return
         const undo = {index, rule: rules[index], pending}
         if (!storeRules(rules.filter((_, i) => i !== index))) return
         removed = undo

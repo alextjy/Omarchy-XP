@@ -49,6 +49,11 @@ struct FileTotals {
 };
 
 void measureFiles(QPromise<FileTotals> &job, const QList<Entry> &entries);
+class QSettings;
+QString folderViewKey(const Location &location, bool remember);
+int savedView(const QSettings &settings, const Location &location);
+QStringList toolbarOrder(const QSettings &settings);
+
 QString prettySize(qint64 bytes);
 QString locationName(const QString &path);
 QJsonObject folderIcons();

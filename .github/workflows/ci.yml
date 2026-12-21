@@ -34,9 +34,9 @@ jobs:
     steps:
       - name: Install Arch build and offscreen test dependencies
         run: |
-          pacman -Syu --noconfirm --needed git cmake python python-gobject python-pillow jq \
+          pacman -Syu --noconfirm --needed git cmake python python-gobject python-pillow python-yaml jq \
             qt6-declarative qt6-multimedia qt6-webengine qt6-imageformats ttf-dejavu ffmpeg \
-            hyprutils wayland wayland-protocols llhttp libtsm glib2 openssl shared-mime-info dbus
+            hyprutils wayland wayland-protocols libxcb llhttp libtsm glib2 openssl shared-mime-info dbus
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false

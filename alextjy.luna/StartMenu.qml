@@ -171,7 +171,7 @@ Item {
         return label.slice(0, split + 3) + strings.t("binding." + action, action)
     }
 
-    function rowsFor(id) {
+    function rowsFor(id, alternate = altHeld) {
         if (id === "learn.keybindings")
             return nativeMenu.keybindingsEntries.map(binding => ({
                 label: bindingLabel(binding.label), binding, disabled: !binding.dispatcher, art: "settings"
@@ -181,7 +181,7 @@ Item {
         for (const key of nativeMenu.itemOrder) {
             const item = nativeMenu.items[key]
             if (!item || item.parent !== id || variants[key] || !nativeMenu.isVisible(item)) continue
-            const entry = (altHeld && nativeMenu.altVariantFor(key)) || item
+            const entry = (alternate && nativeMenu.altVariantFor(key)) || item
             const route = entry.target || entry.id
             const submenu = entry.kind === "menu" || entry.kind === "link"
                 || entry.provider === "apps" || route === "learn.keybindings"
@@ -196,6 +196,54 @@ Item {
                 rows.push({id: app.id, label: Applications.displayName(app, strings), app})
         }
         return rows
+    }
+
+    function prepareRows(id) {
+        if (id === "learn.keybindings") nativeMenu.refreshKeybindings()
+        else if (nativeMenu.items[id]?.provider !== "apps") {
+            nativeMenu.invalidateVolatileProvider(id)
+            nativeMenu.loadProviderForMenu(id)
+        }
+    }
+
+    function waitingFor(id) {
+        return nativeMenu.providerQueue.includes(id) || (provider?.menuId === id && provider.running)
+    }
+
+    // Resolve the selected row again after refreshing guards and providers.
+    // The caller can identify a row but cannot supply a command to execute.
+    property var pendingGuards: null
+    function control(data) {
+        if (data.menu === "search") {
+            const matches = Applications.search(applications, data.search ?? "", strings)
+            return {items: matches.map(app => ({id: app.id, name: Applications.displayName(app, strings)}))}
+        }
+        const parent = data.parent ?? "root"
+        const entry = nativeMenu.items[parent]
+        if (parent !== "root" && !entry) return {error: "unknown"}
+        if (data.refresh) {
+            pendingGuards = nativeMenu.whenResults
+            nativeMenu.evaluateGuards()
+            prepareRows(parent)
+        }
+        if (pendingGuards === nativeMenu.whenResults || nativeMenu.guardsPending || waitingFor(parent)
+            || (parent === "learn.keybindings" && !nativeMenu.keybindingsLoaded))
+            return {pending: true}
+        if (entry && (!nativeMenu.isVisible(entry) || nativeMenu.isDisabled(entry))) return {error: "unavailable"}
+        const rows = rowsFor(parent, !!data.alternate)
+        const items = rows.map((row, index) => ({
+            id: row.id ?? "binding." + index, label: row.label, submenu: row.submenu || "",
+            disabled: !!row.disabled, checked: !!row.check,
+            revision: Qt.md5(JSON.stringify([parent, row.id, row.label, row.action, row.binding, row.app?.id]))
+        }))
+        if (data.menu === "list") return {items}
+        const index = items.findIndex(item => item.id === data.id && item.revision === data.revision)
+        if (index < 0) return {error: "conflict"}
+        const row = rows[index]
+        if (data.menu !== "activate" || data.confirm !== true || row.disabled || row.submenu
+            || !(row.app || row.binding?.dispatcher || row.action)) return {error: "invalid"}
+        activate(row)
+        return {requested: data.id}
     }
 
     function iconFor(entry, submenu) {
@@ -792,16 +840,9 @@ Item {
         programs: true
         hoverMenus: menu.hoverMenus
         rowsFor: menu.rowsFor
-        waitingFor: id => nativeMenu.providerQueue.includes(id)
-            || (menu.provider?.menuId === id && menu.provider.running)
+        waitingFor: id => menu.waitingFor(id)
         onReturned: menu.select(menu.submenuOwner)
-        onOpening: id => {
-            if (id === "learn.keybindings") nativeMenu.refreshKeybindings()
-            else if (nativeMenu.items[id]?.provider !== "apps") {
-                nativeMenu.invalidateVolatileProvider(id)
-                nativeMenu.loadProviderForMenu(id)
-            }
-        }
+        onOpening: id => menu.prepareRows(id)
         onPicked: (row, bounds) => {
             menu.selected(row, bounds, false)
             menu.activate(row)

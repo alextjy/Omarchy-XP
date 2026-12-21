@@ -6,50 +6,59 @@ from . import run, tr
 from .boot import install_boot, plan_boot, uninstall_boot
 from .components import Components
 from .diagnostics import preflight
+from .journal import Phase, UpgradeState, upgrade_state
 from .legacy import adopt
 from .releases import verify_update
+from . import widgets
 
 
 def revert(desktop, journal, info, previous=None):
-    if info["phase"] == "preparing":
+    if info["phase"] == Phase.PREPARING:
         journal.discard()
         return
     desktop.check_integrations(info)
     journal.verify_backups(info, previous)
     # Legacy journals lack a write plan. Keep files whose owner is uncertain.
     info.pop("pending", None)
-    info["phase"] = "removing"
+    info["phase"] = Phase.REMOVING
     journal.save(info)
+    desktop.restore_input()
     Components(journal).uninstall(info)
     uninstall_boot(journal, info)
+    if journal.directory.name == "luna-install" and info.get("uninstall_widgets"):
+        with widgets.widget_lock(desktop.home):
+            widgets.packages.manage_skill(desktop.home, "remove")
     desktop.deactivate(journal, info)
     journal.discard()
 
 
-def recover(desktop, installed, upgrade, *, desktop_only=False):
+def recover(desktop, installed, upgrade, *, desktop_only=False, rollback_requested=False):
     info = installed.load()
-    if info.get("phase") == "rolling_back":
-        if desktop_only and info.get("boot"):
+    if info.get("phase") == Phase.ROLLING_BACK:
+        if desktop_only and (info.get("boot") or info.get("boot_pending")):
             raise RuntimeError(tr("Run ./luna install to recover interrupted boot changes."))
         return rollback(desktop, installed, info)
     pending = upgrade.load()
+    state = upgrade_state(info, pending)
     if "replaces_rollback" in pending:
-        unused = (pending["replaces_rollback"] if pending["transaction"] == info.get("transaction")
-                  else pending["transaction"])
+        unused = pending["replaces_rollback"] if state is UpgradeState.COMMITTED else pending["transaction"]
         if unused and unused != info.get("rollback"):
             record = installed.rollback_record(unused)
             if record.directory.exists():
                 record.discard()
-    if pending and pending["transaction"] == info.get("transaction"):
+    if state is UpgradeState.COMMITTED:
         upgrade.discard()
         pending = {}
     for journal, attempt in ((upgrade, pending), (installed, info)):
-        if not attempt or attempt["phase"] == "installed":
+        if not attempt or attempt["phase"] == Phase.INSTALLED:
             continue
         if desktop_only and (attempt.get("boot") or attempt.get("boot_pending")):
             raise RuntimeError(tr("Run ./luna install to recover interrupted boot changes."))
         revert(desktop, journal, attempt, info if journal is upgrade else None)
-    return info if info.get("phase") == "installed" else {}
+    current = info if info.get("phase") == Phase.INSTALLED else {}
+    if rollback_requested:
+        return rollback(desktop, installed, current)
+    return current
 
 
 def install(desktop, installed, upgrade, info, args):
@@ -57,6 +66,8 @@ def install(desktop, installed, upgrade, info, args):
     print(tr("Checking dependencies and storage…"), flush=True)
     preflight(desktop)
     paths = desktop.paths()
+    if args.agent_skill or str(desktop.skill.relative_to(desktop.home)) in info.get("roots", ()):
+        paths.extend(desktop.skills)
     if info:
         # An installed copy can also be used to rebuild native components.
         paths = list(dict.fromkeys([desktop.home / name for name in info["roots"]] + paths))
@@ -70,13 +81,14 @@ def install(desktop, installed, upgrade, info, args):
     try:
         journal.prepare()
         print(tr("Building desktop components…"), flush=True)
-        desktop.prepare(journal, installed.directory)
+        desktop.prepare(journal, installed.directory, register_skill=desktop.skill in paths)
         desktop.preflight(paths, info)
         if run("omarchy-shell", "lock", "isLocked", capture=True).strip() != "false":
             raise RuntimeError(tr("Unlock the session before activating Luna."))
         verify_update(desktop, info)
         print(tr("Activating and checking the desktop…"), flush=True)
         attempt = desktop.remember_desktop(journal, paths, info)
+        Components(journal).ensure_packages(attempt, "fcitx5-rime", "rime-luna-pinyin", "python-yaml")
         desktop.activate(journal, attempt)
         journal.verify(attempt)
         install_boot(journal, attempt, changes, desktop.theme, info)
@@ -84,7 +96,7 @@ def install(desktop, installed, upgrade, info, args):
             installed.commit_upgrade(info, upgrade, attempt)
         else:
             shutil.rmtree(journal.stage)
-            attempt["phase"] = "installed"
+            attempt["phase"] = Phase.INSTALLED
             journal.save(attempt)
     except (Exception, KeyboardInterrupt):
         recover(desktop, installed, upgrade)
@@ -96,16 +108,20 @@ def install(desktop, installed, upgrade, info, args):
 def rollback(desktop, installed, info):
     record, attempt, previous = installed.load_rollback(info)
     desktop.check_integrations(info)
-    if info["phase"] != "rolling_back":
+    if info["phase"] != Phase.ROLLING_BACK:
         installed.verify_backups(previous)
         record.verify(attempt)
-        info["phase"] = "rolling_back"
+        info["phase"] = Phase.ROLLING_BACK
         installed.save(info)
+    desktop.restore_input()
+    Components(record).uninstall(attempt)
     uninstall_boot(record, attempt)
     desktop.deactivate(record, attempt)
-    for key in ("mole", "packages", "bundles"):
+    for key in ("mole", "image_host", "packages", "bundles"):
         if key in info:
             previous[key] = info[key]
+    for name in attempt.get("packages", {}):
+        previous["packages"].pop(name, None)
     installed.save(previous)
     record.discard()
     print(tr("Restored the previous version."))

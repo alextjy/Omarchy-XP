@@ -1,13 +1,9 @@
 #pragma once
 
 #include <hyprland/src/protocols/InputMethodV2.hpp>
+#include "recognition.hpp"
 
 namespace Luna::Sources {
-
-struct Binding {
-    uint32_t key, mods, index;
-    bool twice;
-};
 
 struct App {
     bool punctuation;
@@ -46,44 +42,6 @@ static void trigger(const Binding& binding) {
         Keybinds::mgr()->shadowBinds();
     (void)Config::Actions::event("luna-input,key," + std::to_string(binding.index));
 }
-
-// Modifier presses and releases must both reach the seat. A tap only counts
-// after every modifier has lifted, with no intervening key or mouse action.
-struct Taps {
-    uint32_t down = 0, chord = 0, start = 0, previous = 0, end = 0;
-
-    void update(const IKeyboard::SKeyEvent& event, uint32_t mod) {
-        if (event.state == WL_KEYBOARD_KEY_STATE_PRESSED) {
-            if (!down)
-                start = event.timeMs;
-            down |= mod;
-            chord |= mod;
-            return;
-        }
-        if (!(down & mod))
-            return;
-        down &= ~mod;
-        if (down)
-            return;
-        const auto mask = std::exchange(chord, 0u);
-        if (event.timeMs - start <= 300) {
-            for (const auto& binding : bindings) {
-                if (binding.key || binding.mods != mask)
-                    continue;
-                if (!binding.twice || (previous == mask && event.timeMs - end <= 400)) {
-                    trigger(binding);
-                    previous = 0;
-                } else {
-                    Keybinds::mgr()->shadowBinds();
-                    previous = mask;
-                    end = event.timeMs;
-                }
-                return;
-            }
-        }
-        previous = 0;
-    }
-};
 
 static Taps taps;
 
@@ -172,7 +130,13 @@ static void key(IKeyboard::SKeyEvent event, Event::SCallbackInfo& info) {
             if (held != press)
                 return;
         }
-        taps.update(event, mod);
+        // Both edges must reach the seat, including the first tap of a pair.
+        if (const auto match = taps.update(bindings, code, mod, press, event.timeMs)) {
+            if (match->waiting)
+                Keybinds::mgr()->shadowBinds();
+            else
+                trigger(match->binding);
+        }
         return;
     }
     taps = {};

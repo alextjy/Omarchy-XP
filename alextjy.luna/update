@@ -14,10 +14,14 @@ if [[ $1 == all ]]; then
   (( $# )) || exit 2
   # Omarchy 4's full pipeline already runs the repository, mise and AUR
   # updates. Plugin and standalone package managers need separate passes.
-  if [[ " $* " == *" Omarchy "* || " $* " == *" Pacman "* ]]; then
-    omarchy update -y
-    full=true
-  fi
+  for source in "$@"; do
+    [[ $source == package ]] && break
+    if [[ $source == Omarchy || $source == Pacman ]]; then
+      omarchy update -y
+      full=true
+      break
+    fi
+  done
 fi
 
 sync_unit=archlinux-keyring-wkd-sync
@@ -112,7 +116,12 @@ while (( $# )); do
     Plugins) omarchy plugin update --yes || status=$? ;;
     npm) npm update --global || status=$? ;;
     uv) uv tool upgrade --all || status=$? ;;
-    Flatpak) flatpak update || status=$? ;;
+    Flatpak)
+      if [[ ${LUNA_NON_INTERACTIVE:-} == 1 ]]; then
+        flatpak update --noninteractive || status=$?
+      else
+        flatpak update || status=$?
+      fi ;;
     *) exit 2 ;;
   esac
 done

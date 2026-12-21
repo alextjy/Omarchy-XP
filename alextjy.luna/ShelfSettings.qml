@@ -11,7 +11,6 @@ Column {
     required property var host
     readonly property var strings: host.strings
     readonly property var options: host.shelf
-    readonly property var order: options.items.concat(Shelf.kinds.filter(key => !options.items.includes(key)))
     readonly property string home: Quickshell.env("HOME")
     spacing: Style.space(12)
 
@@ -55,56 +54,12 @@ Column {
     SettingsSection {
         title: panel.strings.t("shelf.items")
         art: "clipboard"
-        contentItem: Column {
-            spacing: Style.space(3)
-            Repeater {
-                id: orderRows
-                model: Shelf.kinds.length
-                delegate: Item {
-                    id: row
-                    required property int index
-                    readonly property string key: panel.order[index]
-                    width: parent.width
-                    height: Style.space(26)
-                    function move(offset) {
-                        const next = panel.options.items.slice()
-                        const [moving] = next.splice(index, 1)
-                        next.splice(index + offset, 0, moving)
-                        if (panel.host.setShelf({items: next}))
-                            orderRows.itemAt(index + offset).focusCheck()
-                    }
-                    function focusCheck() { check.forceActiveFocus(Qt.TabFocusReason) }
-                    LunaCheck {
-                        id: check
-                        width: Math.max(0, controls.x - Style.space(5))
-                        text: panel.strings.t("shelf." + row.key)
-                        checked: panel.options.items.includes(row.key)
-                        enabled: !checked || panel.options.items.length > 1
-                        onPicked: next => panel.host.setShelf({items: next ? panel.options.items.concat(row.key)
-                            : panel.options.items.filter(key => key !== row.key)})
-                    }
-                    Row {
-                        id: controls
-                        anchors.right: parent.right
-                        visible: check.checked
-                        spacing: Style.space(5)
-                        LunaButton {
-                            width: Math.min(implicitWidth, row.width * 0.24)
-                            enabled: row.index > 0
-                            text: panel.strings.t("resource.moveUp")
-                            Accessible.name: text + " " + check.text
-                            onClicked: row.move(-1)
-                        }
-                        LunaButton {
-                            width: Math.min(implicitWidth, row.width * 0.24)
-                            enabled: row.index < panel.options.items.length - 1
-                            text: panel.strings.t("resource.moveDown")
-                            Accessible.name: text + " " + check.text
-                            onClicked: row.move(1)
-                        }
-                    }
-                }
-            }
+        contentItem: OrderedChecks {
+            strings: panel.strings
+            kinds: Shelf.kinds
+            items: panel.options.items
+            label: key => "shelf." + key
+            save: items => panel.host.setShelf({items})
         }
     }
 

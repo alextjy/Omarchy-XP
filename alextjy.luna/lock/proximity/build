@@ -1,0 +1,15 @@
+#!/bin/bash
+set -euo pipefail
+output=$(realpath -ms -- "${1:?}")
+[[ ! -L $output ]]
+temp=$(mktemp -d "$(dirname -- "$output")/.luna-nearby.XXXXXXXX")
+trap 'rm -rf -- "$temp"' EXIT
+export TMPDIR="$temp"
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
+flags=$(pkg-config --cflags Qt6DBus libcrypto)
+libs=$(pkg-config --libs Qt6DBus libcrypto)
+read -ra includes <<< "$flags"
+read -ra libraries <<< "$libs"
+"$(pkg-config --variable=libexecdir Qt6Core)/moc" "${includes[@]}" bluez.cpp -o "$temp/bluez.moc"
+g++ -std=c++20 -fPIC -Wall -Wextra -O2 -I"$temp" "${includes[@]}" bluez.cpp "${libraries[@]}" -o "$temp/luna-nearby"
+mv -fT -- "$temp/luna-nearby" "$output"

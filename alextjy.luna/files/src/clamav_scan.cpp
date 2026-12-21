@@ -1,5 +1,6 @@
 #include "clamav.h"
 
+#include <span>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialogButtonBox>
@@ -20,12 +21,8 @@
 #include <QSettings>
 #include <QSpinBox>
 #include <QStandardPaths>
-#include <QTimer>
 
 namespace ClamAV {
-namespace {
-enum Mode { Quick, Home, Full, Folder, File };
-
 QStringList quickFolders() {
     QStringList paths;
     for (auto id : {QStandardPaths::DownloadLocation, QStandardPaths::DesktopLocation,
@@ -40,6 +37,9 @@ QStringList quickFolders() {
     paths.removeDuplicates();
     return paths;
 }
+
+namespace {
+enum Mode { Quick, Home, Full, Folder, File };
 
 struct Option {
     const char *flag, *label;
@@ -82,6 +82,33 @@ const Option limits[] = {
 QSettings preferences() {
     return QSettings(QSettings::IniFormat, QSettings::UserScope, "alextjy.luna", "clamav");
 }
+}
+
+QJsonObject controlScan(QJsonObject changes, bool reset) {
+    auto prefs = preferences();
+    QJsonObject values;
+    for (const auto options : {std::span<const Option>(checks), std::span<const Option>(formats)})
+        for (const auto &option : options) {
+            values.insert(option.flag, prefs.value(option.flag, option.enabled).toBool());
+            if (reset) changes.insert(option.flag, option.enabled);
+        }
+    for (const auto &limit : limits) {
+        values.insert(limit.flag, prefs.value(limit.flag).toInt());
+        if (reset) changes.insert(limit.flag, 0);
+    }
+    if (prefs.status() != QSettings::NoError)
+        return {{"error", "corrupt"}};
+    for (auto it = changes.begin(); it != changes.end(); ++it) {
+        if (!values.contains(it.key()) || values.value(it.key()).type() != it.value().type())
+            return {{"error", "invalid"}};
+        if (it.value().isDouble() && (it.value().toInt(-1) < 0 || it.value().toInt() > 10000000))
+            return {{"error", "invalid"}};
+    }
+    for (auto it = changes.begin(); it != changes.end(); ++it)
+        prefs.setValue(it.key(), it.value().toVariant());
+    prefs.sync();
+    if (prefs.status() != QSettings::NoError) return {{"error", "save"}};
+    return changes.isEmpty() ? values : controlScan({});
 }
 
 QStringList scanOptions() {
@@ -189,14 +216,13 @@ Scan::Scan() {
                         {"signatures", QJsonArray::fromStringList(signatures)}});
     });
     connect(start, &QPushButton::clicked, this, &Scan::startScan);
+    stopDeadline.setSingleShot(true);
+    connect(&stopDeadline, &QTimer::timeout, process, &QProcess::kill);
     connect(cancel, &QPushButton::clicked, this, [this] {
-        stopped = true;
+        phase = Phase::Stopping;
         cancel->setEnabled(false);
+        stopDeadline.start(2000);
         process->terminate();
-        QTimer::singleShot(2000, this, [this] {
-            if (stopped && process->state() != QProcess::NotRunning)
-                process->kill();
-        });
     });
     connect(process, &QProcess::readyRead, this, [this] { readOutput(false); });
     connect(process, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
@@ -282,11 +308,15 @@ void Scan::setBusy(bool busy) {
 }
 
 void Scan::quickScan() {
+    if (phase != Phase::Idle)
+        return;
     mode->setCurrentIndex(Quick);
     startScan();
 }
 
 void Scan::startScan() {
+    if (phase != Phase::Idle)
+        return;
     QStringList paths = mode->currentIndex() == Quick ? quickFolders() : QStringList{path->text()};
     const QFileInfo target(paths.value(0));
     if (paths.isEmpty() || !target.isAbsolute() || target.isSymLink() ||
@@ -307,7 +337,8 @@ void Scan::startScan() {
     output->clear();
     results->setEnabled(false);
     scanned = found = 0;
-    stopped = saveFailed = false;
+    phase = Phase::Scanning;
+    saveFailed = false;
     summary->setText(tr("Scanning"));
     progress->setRange(0, 0);
     cancel->setEnabled(true);
@@ -367,6 +398,8 @@ void Scan::readOutput(bool final) {
 }
 
 void Scan::finish(int code) {
+    stopDeadline.stop();
+    const bool stopped = phase == Phase::Stopping;
     readOutput(true);
     cancel->setEnabled(false);
     progress->setRange(0, 100);
@@ -377,6 +410,7 @@ void Scan::finish(int code) {
     agent->setEnabled(complete || scanned > 0);
     if (saveFailed)
         output->appendPlainText(tr("Could not save detections. Save the report before closing."));
+    phase = Phase::Idle;
     emit working(false);
 }
 }

@@ -4,6 +4,7 @@
 #include <hyprland/src/protocols/InputCapture.hpp>
 #include <hyprland/src/protocols/ShortcutsInhibit.hpp>
 #include <hyprutils/utils/ScopeGuard.hpp>
+#include "recognition.hpp"
 
 namespace Luna::Snap {
 
@@ -246,13 +247,10 @@ static void withoutPointerWarp(const auto& dispatch) {
     dispatch();
 }
 
-struct Gesture {
-    enum class Source { Idle, Fingers, Wheel, Pinch, Keyboard };
-    Source source = Source::Idle;
+struct Gesture : GestureInput {
     WP<Frame> owner;
     PHLMONITORREF monitor;
     PHLWORKSPACEREF workspace;
-    bool task = false, blank = false, cancelled = false;
     int axes = 0;
     std::array<bool, 5> pressedKeys{};
     Vector2D delta;
@@ -266,10 +264,10 @@ struct Gesture {
         if (timer)
             timer->updateTimeout(std::nullopt);
         source = Source::Idle;
+        target = Target::None;
         owner.reset();
         monitor.reset();
         workspace.reset();
-        task = blank = cancelled = false;
         axes = 0;
         pressedKeys = {};
         delta = {};
@@ -280,16 +278,15 @@ struct Gesture {
     }
 
     void cancel() {
-        if (source == Source::Idle)
+        if (target == Target::None)
             return;
-        // Continue consuming the captured stream until lift. A movement after
-        // Escape or a long pause must not start a new gesture on another app.
-        cancelled = true;
-        preview.clear();
-        if (source == Source::Wheel || source == Source::Keyboard)
+        interrupt();
+        if (source == Source::Idle)
             reset();
-        else
+        else {
+            preview.clear();
             timer->updateTimeout(std::nullopt);
+        }
     }
 
     bool begin(Source kind) {
@@ -308,7 +305,7 @@ struct Gesture {
             if (!area->second.overGroup(point)) {
                 if (!options.emptyBar || (kind == Source::Pinch && options.barIn == Action::None && options.barOut == Action::None))
                     return false;
-                blank = true;
+                target = Target::EmptyBar;
             } else {
                 if (!options.taskButtons || (kind == Source::Pinch && options.buttonIn == Action::None && options.buttonOut == Action::None))
                     return false;
@@ -325,8 +322,8 @@ struct Gesture {
                 }
                 if (!owner)
                     return false;
+                target = Target::TaskButton;
             }
-            task = true;
         } else {
             if (kind == Source::Pinch && options.inward == Action::None && options.outward == Action::None)
                 return false;
@@ -340,6 +337,7 @@ struct Gesture {
             if (!frame || !eligible(frame->window()))
                 return false;
             owner = frame;
+            target = Target::Window;
         }
         monitor = output;
         workspace = output->m_activeWorkspace;
@@ -354,10 +352,10 @@ struct Gesture {
         if (dir == Neutral || !monitor)
             return {};
         const auto output = monitor.lock();
-        if (task) {
+        if (onBar()) {
             if (dir >= TopLeft)
                 return {};
-            return {blank ? options.bar[dir] : options.buttons[dir], {}, output};
+            return {target == Target::EmptyBar ? options.bar[dir] : options.buttons[dir], {}, output};
         }
         if (modifiers & options.displays) {
             constexpr std::array cardinal{Math::DIRECTION_LEFT, Math::DIRECTION_RIGHT, Math::DIRECTION_UP, Math::DIRECTION_DOWN};
@@ -382,16 +380,16 @@ struct Gesture {
         const auto frame = owner.lock();
         const auto output = monitor.lock();
         const auto result = destination;
-        const bool onBar = task;
+        const bool task = onBar();
         const bool twoFingers = source == Source::Fingers || source == Source::Pinch;
         const auto window = frame ? frame->window() : nullptr;
-        const bool valid = !cancelled && result.action != Action::None && output && output->m_activeWorkspace == workspace &&
-            (blank || (onBar ? validMapped(window) : eligible(window) && window->m_workspace == workspace)) &&
+        const bool valid = target != Target::None && result.action != Action::None && output && output->m_activeWorkspace == workspace &&
+            (target == Target::EmptyBar || (task ? validMapped(window) : eligible(window) && window->m_workspace == workspace)) &&
             (source != Source::Keyboard || window == Desktop::focusState()->window());
         reset();
         if (!commit || !valid || inputBlocked())
             return;
-        if (!onBar) {
+        if (!task) {
             result.apply(frame);
             return;
         }
@@ -422,7 +420,7 @@ struct Gesture {
             return;
         }
         axes |= axis;
-        if (cancelled)
+        if (target == Target::None)
             return;
         const bool inverted = event.relativeDirection == WL_POINTER_AXIS_RELATIVE_DIRECTION_INVERTED;
         const double value = inverted != options.invert ? -event.delta : event.delta;
@@ -430,22 +428,22 @@ struct Gesture {
             delta.x += value;
         else
             delta.y += value;
-        directionHint = swipe(delta, wheel ? 10 : options.threshold, task || (modifiers & options.displays), directionHint);
+        directionHint = swipe(delta, wheel ? 10 : options.threshold, onBar() || (modifiers & options.displays), directionHint);
         destination = resolve(directionHint);
         preview.show(destination, owner.lock(), !wheel);
         timer->updateTimeout(std::chrono::milliseconds(wheel ? 150 : options.timeout));
     }
 
     void pinchUpdate(double scale, double angle) {
-        if (cancelled)
+        if (target == Target::None)
             return;
         rotation += angle;
         const auto input = pinch(scale, rotation, options.pinch, options.turnAngle);
         Action action = Action::None;
         if (input == "contract")
-            action = blank ? options.barIn : task ? options.buttonIn : options.inward;
+            action = target == Target::EmptyBar ? options.barIn : target == Target::TaskButton ? options.buttonIn : options.inward;
         else if (input == "expand")
-            action = blank ? options.barOut : task ? options.buttonOut : options.outward;
+            action = target == Target::EmptyBar ? options.barOut : target == Target::TaskButton ? options.buttonOut : options.outward;
         destination = {action, {}, monitor};
         preview.show(destination, owner.lock(), true);
         timer->updateTimeout(std::chrono::milliseconds(options.timeout));
@@ -473,20 +471,20 @@ struct Gesture {
             return;
         }
         const auto mods = g_pInputManager->getModsFromAllKBs();
-        if (!(mods & Input::HL_MODIFIER_CTRL) || !(mods & Input::HL_MODIFIER_ALT) || cancelled)
+        if (!(mods & Input::HL_MODIFIER_CTRL) || !(mods & Input::HL_MODIFIER_ALT))
             return;
         if (source == Source::Idle) {
             const auto window = Desktop::focusState()->window();
             if (!eligible(window))
                 return;
-            owner = frameOf(window);
-            if (!owner)
+            const auto frame = frameOf(window);
+            if (!frame || !window->m_monitor)
                 return;
+            owner = frame;
             monitor = window->m_monitor;
-            if (!monitor)
-                return;
             workspace = monitor->m_activeWorkspace;
             source = Source::Keyboard;
+            target = Target::Window;
             modifiers = mods & ~(Input::HL_MODIFIER_CTRL | Input::HL_MODIFIER_ALT);
             Keybinds::mgr()->shadowBinds();
         }
@@ -627,7 +625,7 @@ static void keyEvent(IKeyboard::SKeyEvent event, Event::SCallbackInfo& info) {
         return;
     }
     if (event.state == WL_KEYBOARD_KEY_STATE_PRESSED && event.keycode == KEY_ESC) {
-        if (gesture.source != Gesture::Source::Idle && !gesture.cancelled) {
+        if (gesture.target != Gesture::Target::None) {
             gesture.cancel();
             info.cancelled = true;
         } else if (drag.frame) {

@@ -7,7 +7,12 @@ from pathlib import Path
 import subprocess
 import tarfile
 import tempfile
+import time
 import unittest
+from unittest.mock import patch
+
+from luna_installer.desktop import Desktop
+from luna_installer.releases import verify_update
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -63,7 +68,8 @@ esac
         name = "omarchy-xp-" + version
         path = self.root / (name + ".tar.gz")
         files = {name + "/VERSION": version,
-                 name + "/luna": 'import sys\nprint("received", *sys.argv[1:])'}
+                 name + "/luna": ('import os, sys\nprint("received", *sys.argv[1:])\n'
+                                 'print("from", os.getenv("LUNA_UPDATE_FROM"))')}
         if extra:
             files[extra] = "unexpected"
         with tarfile.open(path, "w:gz") as archive:
@@ -93,6 +99,62 @@ esac
         result = self.invoke(ROOT / "luna", "update", "--version", "v1.7.0", "--non-interactive")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("received install --non-interactive", result.stdout)
+
+    def test_default_update_never_downgrades_or_reinstalls(self):
+        current = (ROOT / "VERSION").read_text().strip()
+        for offered in ("1.6.0-rc.2", current):
+            with self.subTest(offered=offered):
+                self.package(offered)
+                self.env["TEST_REDIRECT"] = "/tag/v" + offered
+                result = self.invoke(ROOT / "luna", "update")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout.strip(), current)
+        self.package("1.6.0-rc.2")
+        result = self.invoke(ROOT / "luna", "update", "--version", "1.6.0-rc.2")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("received install", result.stdout)
+
+    def test_checkout_respects_installed_version_and_channel(self):
+        self.prepare_session()
+        journal = self.root / ".local/state/omarchy/luna-install/changes.json"
+        journal.write_text(json.dumps({"phase": "installed", "version": "8.0.0"}))
+        for offered in ("7.0.0", "9.0.0-rc.1"):
+            with self.subTest(offered=offered):
+                self.env["TEST_REDIRECT"] = "/tag/v" + offered
+                for options in (("--check",), ()):
+                    result = self.invoke(ROOT / "luna", "update", *options)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stdout.strip(), "8.0.0")
+
+    def test_default_update_pins_the_offer_and_forwards_options(self):
+        self.prepare_session()
+        result = self.invoke(ROOT / "luna", "update", "--desktop-only", "--non-interactive")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("received install --desktop-only --non-interactive", result.stdout)
+        self.assertIn("from " + (ROOT / "VERSION").read_text().strip(), result.stdout)
+
+    def test_install_lock_rechecks_the_version_even_for_terminal_updates(self):
+        desktop = Desktop(ROOT, self.root)
+        with patch.dict(os.environ, {"LUNA_UPDATE_FROM": "1.6.0"}, clear=True):
+            verify_update(desktop, {"version": "1.6.0"})
+            with self.assertRaises(RuntimeError):
+                verify_update(desktop, {"version": "2.0.0"})
+            with self.assertRaises(RuntimeError):
+                verify_update(desktop, {})
+            os.environ["LUNA_UPDATE_FROM"] = ""
+            verify_update(desktop, {})
+            with self.assertRaises(RuntimeError):
+                verify_update(desktop, {"version": "1.6.0"})
+            self.prepare_session()
+            os.environ.update(self.env, LUNA_UPDATE_FROM="1.6.0", LUNA_UPDATE_AUTO="1")
+            self.settings.write_text("{}")
+            with self.assertRaises(RuntimeError):
+                verify_update(desktop, {"version": "1.6.0"})
+            os.environ["LUNA_UPDATE_AUTO"] = "0"
+            verify_update(desktop, {"version": "1.6.0"})
+            (desktop.state / "current/theme.name").write_text("stock")
+            with self.assertRaises(RuntimeError):
+                verify_update(desktop, {"version": "1.6.0"})
 
     def test_bootstrap_uses_the_session_language_before_extraction(self):
         self.package("1.6.0-rc.2")
@@ -149,6 +211,22 @@ esac
         result = self.invoke(*command)
         self.assertIn("received install --desktop-only --non-interactive", result.stdout, result.stderr)
         self.assertEqual(json.loads(self.report.read_text())["status"], "current")
+
+    def test_invalid_session_report_does_not_delay_a_scheduled_check(self):
+        self.prepare_session()
+        self.settings.write_text('{"themeUpdateMinutes":60,"themeAutoInstall":false}')
+        current = (ROOT / "VERSION").read_text().strip()
+        now = int(time.time() * 1000)
+        for invalid in ({"status": "available"}, {"status": "available", "latest": ["9.0.0"]},
+                        {"status": "unknown"}, {"checkedAt": str(now)},
+                        {"checkedAt": now + 86400000}):
+            with self.subTest(invalid=invalid):
+                stale = {"current": current, "checkedAt": now, "status": "current"} | invalid
+                self.report.write_text(json.dumps(stale))
+                result = self.invoke(ROOT / "luna", "update", "--scheduled")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertNotIn("received", result.stdout)
+                self.assertEqual(json.loads(self.report.read_text()).get("latest"), "9.0.0")
 
     def test_failed_download_corruption_and_traversal_stop_before_install(self):
         for case in ("missing", "corrupt", "traversal"):

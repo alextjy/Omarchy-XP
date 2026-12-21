@@ -1,5 +1,11 @@
 #include "clamav.h"
 #include "skin.h"
+#include "control.h"
+
+#include <QCoreApplication>
+#include <QCryptographicHash>
+#include <QJsonArray>
+#include <QJsonDocument>
 
 #include <QCheckBox>
 #include <QDialogButtonBox>
@@ -36,6 +42,16 @@ struct Configuration {
                 value = value.mid(1, value.size() - 2);
             original[key] << value;
         }
+    }
+
+    void watch(const QStringList &selected) {
+        changes["OnAccessIncludePath"] = selected;
+        const auto account = original.value("User").value(0);
+        auto excluded = original.value("OnAccessExcludeUname");
+        if (!selected.isEmpty() && !account.isEmpty() && !excluded.contains(account))
+            changes["OnAccessExcludeUname"] = excluded << account;
+        if (!selected.isEmpty() && !original.contains("LocalSocket") && !original.contains("TCPSocket"))
+            changes["LocalSocket"] = {"/run/clamav/clamd.ctl"};
     }
 
     static QString name(const QByteArray &line) {
@@ -209,20 +225,105 @@ private:
                 selected << list->item(i)->text();
             if (selected == paths)
                 return;
-            config.changes["OnAccessIncludePath"] = selected;
-            // Exclude clamd itself when enabling watches on a fresh install.
-            const auto account = config.original.value("User").value(0);
-            auto excluded = config.original.value("OnAccessExcludeUname");
-            if (!selected.isEmpty() && !account.isEmpty() && !excluded.contains(account))
-                config.changes["OnAccessExcludeUname"] = excluded << account;
-            if (!selected.isEmpty() && !config.original.contains("LocalSocket") && !config.original.contains("TCPSocket"))
-                config.changes["LocalSocket"] = {"/run/clamav/clamd.ctl"};
+            config.watch(selected);
         });
         return page;
     }
 
     Configuration &config;
 };
+}
+
+QJsonObject configControl(const QString &name, const QJsonObject &args, const QString &copy) {
+    const bool daemon = name == "clamd";
+    const auto path = copy.isEmpty() ? "/etc/clamav/" + name + ".conf" : copy;
+    const QFileInfo info(path);
+    if ((!daemon && name != "freshclam") || !info.isFile() || info.isSymLink() ||
+        (!copy.isEmpty() && (info.ownerId() != getuid() || !getuid())))
+        return {{"error", "invalid"}};
+    QFile source(path);
+    if (!source.open(QIODevice::ReadOnly)) return {{"error", "permission"}};
+    const auto original = source.readAll();
+    const auto revision = QString::fromLatin1(QCryptographicHash::hash(original, QCryptographicHash::Sha256).toHex());
+    Configuration config(original);
+    const auto patch = args.value("changes").toObject();
+    if (args.contains("expected") && args.value("expected").toString() != revision)
+        return {{"error", "conflict"}};
+    const bool mounts = config.original.contains("OnAccessMountPath");
+    QJsonObject options;
+    auto option = [&](const QString &key, const QString &type, int low = 0, int high = 0) {
+        QJsonObject spec{{"type", type}, {"values", QJsonArray::fromStringList(config.original.value(key))}};
+        if (type == "integer") {
+            spec.insert("minimum", low);
+            spec.insert("maximum", high);
+        }
+        options.insert(key, spec);
+    };
+    option("LogTime", "boolean");
+    if (daemon) {
+        for (auto key : {"OnAccessExtraScanning", "OnAccessDenyOnError", "DetectPUA", "AlertEncrypted", "AlertOLE2Macros"})
+            option(key, "boolean");
+        if (!mounts) {
+            option("OnAccessPrevention", "boolean");
+            option("OnAccessIncludePath", "array");
+        }
+        for (auto key : {"OnAccessMaxFileSize", "MaxFileSize", "MaxScanSize"}) option(key, "size");
+        option("OnAccessMaxThreads", "integer", 1, 256);
+        option("OnAccessRetryAttempts", "integer", 0, 100);
+        option("OnAccessCurlTimeout", "integer", 1, 600000);
+        option("MaxThreads", "integer", 1, 512);
+        option("MaxQueue", "integer", 1, 100000);
+        option("SelfCheck", "integer", 0, 86400);
+    } else {
+        for (auto key : {"TestDatabases", "ScriptedUpdates", "CompressLocalDatabase", "LogVerbose"}) option(key, "boolean");
+        option("Checks", "integer", 1, 50);
+        option("MaxAttempts", "integer", 1, 100);
+        option("ConnectTimeout", "integer", 1, 3600);
+        option("ReceiveTimeout", "integer", 1, 3600);
+    }
+    for (auto it = patch.begin(); it != patch.end(); ++it) {
+        const auto key = it.key();
+        const auto spec = options.value(key).toObject();
+        const auto type = spec.value("type").toString();
+        const auto value = it.value();
+        if (spec.isEmpty()) return {{"error", "invalid"}};
+        if (value.isNull()) {
+            config.changes[key] = {};
+        } else if (type == "integer" && value.toInt(-1) >= spec.value("minimum").toInt() &&
+                   value.toInt(-1) <= spec.value("maximum").toInt()) {
+            config.changes[key] = {QString::number(value.toInt())};
+        } else if (type == "boolean" && value.isBool()) {
+            config.changes[key] = {value.toBool() ? "yes" : "no"};
+        } else if (type == "size" && QRegularExpression(R"(^\d{1,10}[KkMm]?\z)").match(value.toString()).hasMatch()) {
+            config.changes[key] = {value.toString()};
+        } else if (type == "array" && value.isArray()) {
+            QStringList paths;
+            for (const auto &item : value.toArray()) {
+                const auto folder = item.toString();
+                if (folder.isEmpty() || folder == "/" || QFileInfo(folder).canonicalFilePath() != folder ||
+                    !QFileInfo(folder).isDir() || paths.contains(folder) || folder.contains(QRegularExpression(R"(["\x00-\x1f])")))
+                    return {{"error", "invalid"}};
+                paths << folder;
+            }
+            config.watch(paths);
+        } else return {{"error", "invalid"}};
+    }
+    if (!copy.isEmpty()) {
+        if (!args.contains("expected") || patch.isEmpty()) return {{"error", "invalid"}};
+        QSaveFile output(copy);
+        const auto data = config.updated();
+        if (!output.open(QIODevice::WriteOnly) || output.write(data) != data.size() || !output.commit())
+            return {{"error", "save"}};
+    }
+    return {{"settings", options}, {"revision", revision}, {"changes", patch}};
+}
+
+int controlEditor(int argc, char **argv) {
+    QCoreApplication app(argc, argv);
+    QFile input;
+    if (!input.open(stdin, QIODevice::ReadOnly)) return 1;
+    auto args = QJsonDocument::fromJson(input.readAll()).object();
+    return configControl(argv[2], args, QFile::decodeName(argv[3])).contains("error") ? 1 : 0;
 }
 
 int editConfiguration(const QString &name, const QString &path) {

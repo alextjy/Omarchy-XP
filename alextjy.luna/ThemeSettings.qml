@@ -10,24 +10,28 @@ import "InputOptions.js" as Inputs
 LunaDialog {
     id: dialog
     required property var preferences
+    required property var widgets
+    required property string outputName
     required property DesktopIcons desktopGrid
-    readonly property int preferredWidth: Style.space(804)
-    readonly property int preferredHeight: Style.space(696)
-    readonly property bool compact: width < Style.space(708)
+    readonly property int preferredWidth: Style.space(fullLogi ? 1532 : 804)
+    readonly property int preferredHeight: Style.space(fullLogi ? 968 : 696)
+    readonly property bool compact: width < Style.space(fullLogi ? 1330 : 708)
     property string initialTab: "desktop"
     property string page: initialTab === "general" ? "desktop" : initialTab
     readonly property bool logiTab: page === "logiTab"
+    property bool quickLogi: false
+    readonly property bool fullLogi: logiTab && !quickLogi && !logi.changed
     readonly property bool windowPage: navigation.current.section === "windowTab"
     readonly property bool inputGeneral: page === "inputTab"
     readonly property bool inputTab: inputGeneral || page === "inputRules" || page === "settingsKeys"
     readonly property var inputOptions: preferences.inputOptions
     readonly property var windows: preferences.windows
     property bool browsing: false
-    readonly property var editors: [touchEditor, ruleEditor, keyEditor]
+    readonly property var editors: [touchEditor, ruleEditor, keyEditor, abcm]
     readonly property var modifiedTabs: editors.filter(loader => loader.item?.hasDrafts)
         .map(loader => loader.tab).concat(logi.changed ? ["logiTab"] : [])
     readonly property bool modified: modifiedTabs.length > 0
-    readonly property bool savingDevice: logi.busy && logi.changed
+    readonly property bool savingDevice: (logi.busy && logi.changed) || !!abcm.item?.saving
     signal configure(string action)
     signal sortIcons(string key, bool descending)
     signal chooseWallpaper(string path)
@@ -76,8 +80,9 @@ LunaDialog {
             event.accepted = true
             return
         }
-        if (logi.active && event.key === Qt.Key_F5) {
-            logi.refresh()
+        if (logiTab && !browsing && event.key === Qt.Key_F5) {
+            if (fullLogi) logiDesktop.item?.refresh()
+            else logi.refresh()
             event.accepted = true
             return
         }
@@ -457,13 +462,16 @@ LunaDialog {
         page: dialog.page
         modifiedTabs: dialog.modifiedTabs
         onPicked: (page, match) => {
-            // OpenLogi builds the available controls from an asynchronous device query.
-            const readingDevice = page === "logiTab" && (!logi.active || logi.busy) && !logi.changed
+            // Direct matches for the quick controls still reveal the exact setting.
+            if (page === "logiTab" && !logi.changed)
+                dialog.quickLogi = match.startsWith("logi.") || ["touchMouse", "touchKeyboard"].includes(match)
+            const readingDevice = page === "logiTab" && dialog.quickLogi && (!logi.active || logi.busy) && !logi.changed
             dialog.page = page
             dialog.browsing = false
             dialog.focusPage()
             logi.pendingMatch = readingDevice ? match : ""
-            if (match && !readingDevice) Qt.callLater(scroll.revealMatch, match)
+            if (page === "abcmTab") abcm.item?.reveal(match)
+            else if (match && !readingDevice) Qt.callLater(scroll.revealMatch, match)
         }
     }
 
@@ -490,7 +498,7 @@ LunaDialog {
             anchors {
                 left: emblem.right
                 leftMargin: Style.space(10)
-                right: menuButton.visible ? menuButton.left : parent.right
+                right: logiSwitch.visible ? logiSwitch.left : menuButton.visible ? menuButton.left : parent.right
                 rightMargin: Style.space(6)
                 verticalCenter: parent.verticalCenter
             }
@@ -501,6 +509,21 @@ LunaDialog {
             font.pixelSize: Style.space(18)
             color: "#153f91"
             elide: Text.ElideRight
+        }
+        LunaButton {
+            id: logiSwitch
+            visible: dialog.logiTab
+            enabled: !logi.changed && !logi.busy
+            anchors {
+                right: menuButton.visible ? menuButton.left : parent.right
+                rightMargin: menuButton.visible ? Style.space(6) : 0
+                verticalCenter: parent.verticalCenter
+            }
+            text: dialog.strings.t(dialog.fullLogi ? "logi.quick" : "logi.fullPanel")
+            onClicked: {
+                dialog.quickLogi = dialog.fullLogi
+                scroll.reset()
+            }
         }
         LunaButton {
             id: menuButton
@@ -522,9 +545,20 @@ LunaDialog {
         }
     }
 
+    Loader {
+        id: logiDesktop
+        anchors.fill: scroll
+        anchors.rightMargin: Style.space(12)
+        active: dialog.fullLogi && !dialog.browsing && dialog.visible && dialog.Window.visibility !== Window.Hidden
+        sourceComponent: OpenLogiDesktop {
+            strings: dialog.strings
+            onOpenPackages: prompt.request("updates")
+        }
+    }
+
     SettingsForm {
         id: scroll
-        visible: !dialog.browsing
+        visible: !dialog.browsing && !dialog.fullLogi
         anchors {
             top: header.bottom
             left: header.left
@@ -557,6 +591,15 @@ LunaDialog {
             id: sections
             width: scroll.formWidth
             spacing: Style.space(12)
+            Loader {
+                active: dialog.page === "widget.tab"
+                visible: active
+                width: sections.width
+                sourceComponent: WidgetSettings {
+                    service: dialog.widgets
+                    outputName: dialog.outputName
+                }
+            }
             Section {
                 visible: dialog.page === "desktop"
                 title: dialog.strings.t("wallpaper")
@@ -574,6 +617,11 @@ LunaDialog {
                 width: sections.width
                 active: dialog.page === "shelfTab"
                 sourceComponent: ShelfSettings { host: dialog.preferences }
+            }
+            Loader {
+                width: sections.width
+                active: dialog.page === "clipTab"
+                sourceComponent: SelectionSettings { host: dialog.preferences }
             }
             Loader {
                 width: sections.width
@@ -601,7 +649,7 @@ LunaDialog {
                             width: iconOptions.fieldWidth
                             caption: dialog.strings.t("settingsSort")
                             selection: dialog.preferences.sortMode
-                            choices: ["", "sort", "sortSize", "sortType", "sortModified"].map(id => ({
+                            choices: ["", ...dialog.preferences.sortModes].map(id => ({
                                 value: id, label: dialog.strings.t(id || "manualOrder").replace(/\([A-Z]\)$/, "")
                             }))
                             onPicked: value => {
@@ -790,6 +838,7 @@ LunaDialog {
                 contentItem: Column {
                     spacing: Style.space(8)
                     UpdateFrequency {}
+                    Option { key: "autoUpdateAppImages"; enabled: dialog.preferences.updateInterval > 0 }
                     LunaButton {
                         text: dialog.strings.t("openUpdates")
                         onClicked: prompt.request("updates")
@@ -814,6 +863,11 @@ LunaDialog {
             }
             OmarchySettings { host: dialog }
             OmarchyPlugins { host: dialog }
+            Loader {
+                width: sections.width
+                active: dialog.page === "nearbyTab" && visible
+                sourceComponent: NearbySettings { host: dialog.preferences }
+            }
             HotCornerSettings {
                 visible: dialog.page === "hotCorners"
                 preferences: dialog.preferences
@@ -1067,6 +1121,18 @@ LunaDialog {
                 color: "#aa1500"
                 text: dialog.preferences.inputStatus.warning ? dialog.strings.t(dialog.preferences.inputStatus.warning) : ""
             }
+            DraftEditor {
+                id: abcm
+                tab: "abcmTab"
+                sourceComponent: AbcmSettings {
+                    strings: dialog.strings
+                    availableHeight: scroll.height
+                    onNotice: scroll.contentY = 0
+                    onReady: key => Qt.callLater(() => {
+                        if (abcm.visible && !navigation.searching) scroll.revealMatch(key)
+                    })
+                }
+            }
             InputEditor { id: ruleEditor; tab: "inputRules" }
             InputEditor { id: keyEditor; tab: "settingsKeys" }
             Loader {
@@ -1075,6 +1141,15 @@ LunaDialog {
                 active: dialog.page === "resourceTab"
                 visible: active
                 sourceComponent: ResourceSettings {
+                    preferences: dialog.preferences
+                    strings: dialog.strings
+                }
+            }
+            Loader {
+                width: sections.width
+                active: dialog.page === "settingsMcp"
+                visible: active
+                sourceComponent: McpSettings {
                     preferences: dialog.preferences
                     strings: dialog.strings
                 }
@@ -1094,7 +1169,7 @@ LunaDialog {
                 art: "computer"
                 contentItem: OpenLogi {
                     id: logi
-                    active: dialog.logiTab && !dialog.browsing
+                    active: dialog.logiTab && scroll.visible && dialog.Window.visibility !== Window.Hidden
                     strings: dialog.strings
                     property string pendingMatch: ""
                     onActiveChanged: if (!active) pendingMatch = ""
@@ -1274,7 +1349,7 @@ LunaDialog {
         }
     }
     LabelText {
-        visible: !prompt.visible && !dialog.logiTab && !about.visible && !dialog.browsing && !reset.visible
+        visible: !prompt.visible && !dialog.logiTab && !about.visible && !abcm.visible && !dialog.browsing && !reset.visible
         anchors {
             left: parent.left
             leftMargin: Style.space(14)
@@ -1288,8 +1363,36 @@ LunaDialog {
         wrapMode: Text.Wrap
     }
     Row {
-        visible: logi.active && logi.hasSettings && !prompt.visible
-        enabled: logi.changed && !logi.busy
+        id: logiControls
+        visible: logiDesktop.active && !prompt.visible
+        anchors.left: parent.left
+        anchors.leftMargin: Style.space(13)
+        anchors.bottom: closeButton.bottom
+        spacing: Style.space(7)
+        LunaButton {
+            visible: logiDesktop.item?.hasDialog ?? false
+            text: dialog.strings.t("back")
+            onClicked: logiDesktop.item.closeDialog()
+        }
+        LunaButton {
+            visible: logiDesktop.item?.canEnlarge ?? false
+            text: dialog.strings.t(logiDesktop.item?.enlarged ? "logi.fit" : "logi.enlarge")
+            onClicked: logiDesktop.item.enlarged = !logiDesktop.item.enlarged
+        }
+    }
+    LunaCheck {
+        visible: logiControls.visible && !!logiDesktop.item?.ready
+        anchors.left: logiControls.right
+        anchors.leftMargin: logiControls.width > 0 ? Style.space(10) : 0
+        anchors.verticalCenter: closeButton.verticalCenter
+        width: Math.min(implicitWidth, Math.max(0, closeButton.x - x - Style.space(8)))
+        text: dialog.strings.t("logi.sendShortcuts")
+        checked: logiDesktop.item?.sendShortcuts ?? false
+        onPicked: next => logiDesktop.item.setSendShortcuts(next)
+    }
+    Row {
+        visible: ((logi.active && logi.hasSettings) || abcm.visible) && !prompt.visible && !dialog.browsing
+        enabled: abcm.visible ? !!abcm.item?.hasDrafts && !abcm.item.busy : logi.changed && !logi.busy
         anchors.right: closeButton.left
         anchors.rightMargin: Style.space(7)
         anchors.bottom: closeButton.bottom
@@ -1297,11 +1400,14 @@ LunaDialog {
         LunaButton {
             text: dialog.strings.t("logi.apply")
             primary: enabled
-            onClicked: logi.apply()
+            onClicked: abcm.visible ? abcm.item.save() : logi.apply()
         }
         LunaButton {
-            text: dialog.strings.t("logi.undo")
-            onClicked: logi.draft = logi.snapshot.values
+            text: dialog.strings.t(dialog.width < Style.space(330) ? "touchUndo" : "logi.undo")
+            onClicked: {
+                if (abcm.visible) abcm.item.undo()
+                else logi.draft = logi.snapshot.values
+            }
         }
     }
     LunaButton {
@@ -1310,7 +1416,7 @@ LunaDialog {
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         anchors.margins: Style.space(13)
-        primary: !logi.active || !logi.changed
+        primary: abcm.visible ? !abcm.item?.hasDrafts : !logi.active || !logi.changed
         text: dialog.strings.t(dialog.browsing ? "back" : "close")
         onClicked: {
             if (dialog.browsing) {

@@ -13,6 +13,29 @@ sys.path.insert(0, str(PLUGIN))
 import omarchy_control as control
 
 
+class ClockTests(unittest.TestCase):
+    def test_clock_with_no_inline_formats_uses_widget_defaults(self):
+        def lookup(route, **options):
+            if route == "bar get omarchy.clock id":
+                return "omarchy.clock"
+            raise control.Problem("failed")
+
+        with patch.object(control, "cli", side_effect=lookup):
+            for key, expected in (("clock", "dddd HH:mm"), ("verticalClock", "HH\n—\nmm")):
+                with self.subTest(key=key):
+                    self.assertEqual(control.read_setting(key)["current"], expected)
+
+    def test_custom_clock_format_preserves_spaces_and_empty_lines(self):
+        with patch.object(control.subprocess, "run") as run:
+            run.return_value.returncode = 0
+            for key, custom in (("clock", "  HH:mm "), ("verticalClock", "\nHH\nmm\n")):
+                with self.subTest(key=key):
+                    run.return_value.stdout = (custom + "\n").encode()
+                    state = control.read_setting(key)
+                    self.assertEqual(state["current"], custom)
+                    self.assertIn(custom, state["choices"])
+
+
 class SettingsTests(unittest.TestCase):
     def setUp(self):
         self.run = self.enterContext(patch.object(control, "run"))
@@ -62,7 +85,7 @@ class SettingsTests(unittest.TestCase):
         self.assertNotIn("mixed", result["value"]["choices"])
 
     def test_vertical_clock_uses_the_shell_default_only_with_a_clock(self):
-        self.run.side_effect = [control.Problem("failed"), "HH:mm", "", "HH\nmm"]
+        self.run.side_effect = [control.Problem("failed"), "omarchy.clock", "", "HH\nmm"]
         result = control.set_value(dict(key="verticalClock", before="HH\n—\nmm", value="HH\nmm"))
         self.assertEqual(result["value"]["current"], "HH\nmm")
         self.assertEqual(self.commands()[-2], ["omarchy", "bar", "set", "omarchy.clock", "verticalFormat", "HH\nmm"])
@@ -172,6 +195,21 @@ class PluginTests(unittest.TestCase):
         self.assertEqual(control.manage_plugin(request)["error"], "conflict")
         self.assertTrue(all(call.args == ("plugin list", "--json") for call in self.cli.call_args_list))
 
+    def test_replaced_git_origin_invalidates_pending_confirmation(self):
+        config = self.path / ".git" / "config"
+        config.parent.mkdir()
+        config.write_text('[remote "origin"]\nurl = https://example.org/first/clock.git\n')
+        requests = [self.request(action) for action in ("update", "remove")]
+        replacement = config.with_suffix(".lock")
+        replacement.write_text('[remote "origin"]\nurl = https://example.org/second/clock.git\n')
+        replacement.replace(config)
+        self.cli.return_value = json.dumps([self.item])
+        with patch.object(control, "run", return_value=""):
+            for request in requests:
+                with self.subTest(action=request["action"]):
+                    self.assertEqual(control.manage_plugin(request).get("error"), "conflict")
+        self.assertTrue(all(call.args[0] == "plugin list" for call in self.cli.call_args_list))
+
     def test_dirty_worktree_is_preserved(self):
         (self.path / ".git").mkdir()
         self.cli.return_value = json.dumps([self.item])
@@ -220,3 +258,16 @@ class PluginTests(unittest.TestCase):
         with patch.object(control, "run", return_value="https://example.org/other/plugin.git"):
             result = control.manage_plugin(dict(action="add", url="https://example.org/user/plugin.git", confirmed=True))
         self.assertEqual(result["error"], "verify")
+
+    def test_rescan_continues_past_unrelated_checkout_without_origin(self):
+        url = "https://example.org/user/plugin.git"
+        (self.path / ".git").mkdir()
+        other = dict(self.item, id="other.plugin", enabled=False)
+        other_path = control.plugin_directory(other["id"])
+        (other_path / ".git").mkdir(parents=True)
+        (other_path / "manifest.json").write_text(json.dumps(other))
+        self.cli.side_effect = ["[]", json.dumps([other]), json.dumps([dict(self.item, enabled=False)])]
+        with patch.object(control, "run", side_effect=["", control.Problem("verify"), url]) as run:
+            result = control.manage_plugin(dict(action="add", url=url, confirmed=True))
+        self.assertEqual(result["added"], self.item["id"])
+        self.assertEqual(sum(call.args[0][0] == "omarchy" for call in run.call_args_list), 1)

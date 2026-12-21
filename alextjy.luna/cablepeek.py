@@ -520,7 +520,7 @@ def mounts():
     try:
         with MOUNTINFO.open(errors="replace") as stream:
             for line in stream:
-                mount_id, _, dev, _, point, *_ = line.split()
+                mount_id, _, dev, _, point, *_ = line.split(" ", 5)
                 point = re.sub(r"\\([0-7]{3})", lambda m: chr(int(m[1], 8)), point)
                 yield mount_id, dev, point
     except OSError:
@@ -570,13 +570,18 @@ def scan():
 
 
 def eject(mount_id):
-    # Revalidate the selected mount after a possible disconnect or device-name reuse.
+    target = next(((dev, point) for current, dev, point in mounts() if current == mount_id), None)
+    if not target:
+        raise SystemExit(1)
+    device, point = target
     removable = {v["mount"] for p in scan() for d in p["devices"]
                  for v in d.get("volumes", []) if "mount" in v}
     if mount_id in removable:
-        for current, _, point in mounts():
-            if current == mount_id:
-                os.execlp("gio", "gio", "mount", "--eject", "--", point)
+        # gio resolves a path. Reject a replacement during the scan or a
+        # second volume mounted over the selected one.
+        matches = [(current, dev) for current, dev, path in mounts() if path == point]
+        if matches == [(mount_id, device)]:
+            os.execlp("gio", "gio", "mount", "--eject", "--", point)
     raise SystemExit(1)
 
 

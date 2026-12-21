@@ -4,6 +4,7 @@ import qs.Commons
 
 CheckBox {
     id: option
+    property bool wrapLabel: false
     // Keep the indicator bound to the accepted value, even when saving
     // a preference fails or a rule conflicts with another binding.
     signal picked(bool next)
@@ -11,7 +12,7 @@ CheckBox {
     onClicked: picked(!checked)
     padding: 0
     spacing: Style.space(6)
-    implicitHeight: Style.space(24)
+    implicitHeight: wrapLabel ? Math.max(Style.space(24), label.implicitHeight) : Style.space(24)
     hoverEnabled: true
     focusPolicy: Qt.StrongFocus
     indicator: Image {
@@ -31,7 +32,8 @@ CheckBox {
         verticalAlignment: Text.AlignVCenter
         leftPadding: option.indicator.width + option.spacing
         text: option.text
-        elide: Text.ElideRight
+        wrapMode: option.wrapLabel ? Text.Wrap : Text.NoWrap
+        elide: option.wrapLabel ? Text.ElideNone : Text.ElideRight
         color: option.enabled ? "black" : "#77776d"
         LunaFocus {
             visible: option.visualFocus

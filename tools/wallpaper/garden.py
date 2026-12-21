@@ -1,7 +1,7 @@
 """Anchor and pigment data for live vegetation, in the 4K camera plane."""
 import cv2 as cv
 import numpy as np
-from materials import blur, composite, fill_holes, image, polygon, positions, ramp, samples, save
+from materials import blur, composite, fill_holes, polygon, positions, ramp, samples, save
 
 
 def geranium(view, rng):

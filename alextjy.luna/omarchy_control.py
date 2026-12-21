@@ -18,7 +18,7 @@ class Problem(Exception):
     """Only stable message keys cross the boundary into the shell."""
 
 
-def run(args, *, timeout=3, predicate=False, failure="failed"):
+def run(args, *, timeout=3, predicate=False, failure="failed", preserve_whitespace=False):
     # Keep a deadline on the entire CLI process group even if a plugin reload
     # destroys the settings window while the operation is in progress.
     try:
@@ -37,7 +37,8 @@ def run(args, *, timeout=3, predicate=False, failure="failed"):
         return code == 0
     if code:
         raise Problem(failure)
-    return process.stdout.decode("utf-8", "replace").strip()
+    output = process.stdout.decode("utf-8", "replace")
+    return output.removesuffix("\n") if preserve_whitespace else output.strip()
 
 
 def cli(route, *arguments, **options):
@@ -112,15 +113,15 @@ def read_setting(key):
         current = "off" if cli(query, predicate=True) else "on"
     elif key == "singleWindow":
         current = "on" if cli(query, predicate=True) else "off"
-    elif key == "verticalClock":
-        # Luna's clock starts with only a horizontal format. Omarchy renders
-        # its default stack until the user chooses a vertical format.
+    elif key in {"clock", "verticalClock"}:
+        # The widget can omit either format. Check its presence independently
+        # and keep any spaces or blank lines in a custom format.
         try:
-            current = cli(query)
+            current = cli(query, preserve_whitespace=True)
         except Problem as error:
-            if str(error) != "failed" or not cli(SETTINGS["clock"].query):
+            if str(error) != "failed" or cli("bar get omarchy.clock id") != "omarchy.clock":
                 raise
-            current = choices[0]
+            current = "dddd HH:mm" if key == "clock" else "HH\n—\nmm"
     else:
         current = cli(query)
     if key in {"idle", "nightlight"}:
@@ -234,6 +235,12 @@ def plugin_row(item):
                     source = plugin_source(path)
                     version = str(data.get("version", ""))[:64]
                     stamp = f"{path.lstat().st_ino}.{manifest.stat().st_mtime_ns}"
+                    # A remote can change while the manifest and working tree
+                    # stay identical. Keep Git's local configuration out of IPC.
+                    config = path / ".git" / "config"
+                    if source == "git" and config.is_file():
+                        info = config.stat()
+                        stamp += f".{info.st_ino}.{info.st_ctime_ns}"
         except (OSError, ValueError):
             pass
     actions = []
@@ -312,8 +319,14 @@ def manage_plugin(request):
                 plugin = current[plugin_id]
                 if plugin["source"] != "git" or plugin["enabled"]:
                     continue
-                origin = run(["git", "-C", str(plugin_directory(plugin_id)), "config",
-                              "--local", "--get", "remote.origin.url"], failure="verify")
+                try:
+                    origin = run(["git", "-C", str(plugin_directory(plugin_id)), "config",
+                                  "--local", "--get", "remote.origin.url"], failure="verify")
+                except Problem as problem:
+                    # A different local checkout may have no origin at all.
+                    if str(problem) != "verify":
+                        raise
+                    continue
                 if origin == request["url"]:
                     return {"data": rows, "added": plugin_id}
         elif action == "remove":

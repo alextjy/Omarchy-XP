@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import pwd
+import re
 import shlex
 import shutil
 import signal
@@ -36,8 +37,12 @@ def cpu_times(line):
 def cpu_usage(before, after):
     if not before or not after or after[0] <= before[0]:
         return None
-    busy = 1 - (after[1] - before[1]) / (after[0] - before[0])
-    return round(100 * min(1, max(0, busy)))
+    total = after[0] - before[0]
+    # Idle (including iowait) and user ticks are disjoint parts of the total.
+    parts = [new - old for old, new in zip(before[1:], after[1:])]
+    if min(parts) < 0 or sum(parts) > total:
+        return None
+    return round(100 * (total - parts[0]) / total)
 
 
 def memory(detailed=False):
@@ -141,11 +146,11 @@ def volumes():
     # Only query local block-backed mounts. Avoid probing network shares or
     # reporting each bind mount and Btrfs subvolume as a separate disk.
     seen = set()
-    for line in read("/proc/self/mounts").splitlines():
-        fields = line.split()
+    for line in read("/proc/self/mounts").split("\n"):
+        fields = line.split(" ", 2)
         if len(fields) < 3 or not fields[0].startswith("/dev/") or fields[0] in seen:
             continue
-        path = fields[1].replace(r"\040", " ").replace(r"\011", "\t").replace(r"\134", "\\")
+        path = re.sub(r"\\([0-7]{3})", lambda m: chr(int(m[1], 8)), fields[1])
         try:
             usage = shutil.disk_usage(path)
         except OSError:
@@ -283,13 +288,19 @@ def graphics(intel, now):
         yield info
 
 
+def battery_magnitude(path):
+    # Some drivers sign the current or power. The status supplies the direction.
+    value = read(path).removeprefix("-")
+    return int(value) if value.isdecimal() else None
+
+
 def batteries():
     for device in sorted(Path("/sys/class/power_supply").glob("*")):
         if read(device / "type") != "Battery" or read(device / "scope") == "Device":
             continue
-        power = highest([device / "power_now"])
+        power = battery_magnitude(device / "power_now")
         if power is None:
-            current = highest([device / "current_now"])
+            current = battery_magnitude(device / "current_now")
             voltage = highest([device / "voltage_now"])
             if current is not None and voltage:
                 power = current * voltage / 1e6
@@ -349,7 +360,7 @@ def process_request(action, pid, start):
                 current = process_stat(read(directory / "stat"))
                 if not current or current["start"] != start:
                     return {"error": "exited"}
-                argv = raw[:8192].decode(errors="replace").rstrip("\0").split("\0")
+                argv = raw[:8192].decode(errors="replace").removesuffix("\0").split("\0")
                 return {"command": shlex.join(argv) if raw else "", "truncated": len(raw) > 8192}
             signals = {"quit": signal.SIGTERM, "forceQuit": signal.SIGKILL}
             if action not in signals or not can_signal(pid, directory.stat().st_uid):
@@ -446,7 +457,7 @@ class Sampler:
             cards = list(graphics(self.intel, now))
             for key in ("gpu", "gpuTemperature", "frequency"):
                 result[key] = max((card[key] for card in cards if card[key] is not None), default=None)
-        elif self.intel.paths:
+        elif self.intel.refresh:
             self.intel = IntelActivity()
         if detailed:
             cores = {}
@@ -454,7 +465,7 @@ class Sampler:
                 if not line.startswith("cpu"):
                     break
                 cores[line.split()[0]] = cpu_times(line)
-            total = cpu[0] - self.cpu[0] if cpu and self.cpu else 0
+            total = cpu[0] - self.cpu[0] if result["cpu"] is not None else 0
             if total > 0:
                 result["user"] = round(100 * (cpu[2] - self.cpu[2]) / total)
                 result["system"] = max(0, result["cpu"] - result["user"])

@@ -106,7 +106,6 @@ bool exists(const QString &path);
 bool validName(const QString &name);
 QByteArray identity(const QString &path);
 QString availableName(const QString &path, const QStringList &reserved = {});
-QString external(const QString &program, const QStringList &arguments, const std::atomic_bool *stop = nullptr);
 Result apply(const QList<Change> &changes, QPromise<Result> *progress = nullptr,
              const std::atomic_bool *stop = nullptr, ArchiveActivity *activity = nullptr);
 }

@@ -14,8 +14,9 @@ Use an unlocked Omarchy 4.x session with Omarchy Shell. The [desktop preview](me
 
 - **Build tools** include GCC with C++23 support, pkg-config, CMake 3.21 or later, Make or Ninja, Hyprland development files matching your running compositor, libei (`libeis-1.0`) and GLib (`gio-unix-2.0`).
 - **My Computer** uses Qt 6.8 or later with Widgets, Concurrent, D-Bus, Network, Multimedia Widgets and PDF Widgets, plus llhttp, libtsm 4.1 or later and OpenSSL 3 or later. Archive codecs build from bundled sources.
-- **Live previews** use Qt Quick, Wayland client libraries, wayland-scanner and wayland-protocols. The Arch packages include `qt6-declarative`, `wayland` and `wayland-protocols`. A window that cannot supply an image shows its app icon.
+- **Live previews** use Qt Quick, Wayland client libraries, wayland-scanner and wayland-protocols. The native module also links libxcb for the embedded Logitech page. The Arch packages include `qt6-declarative`, `wayland`, `wayland-protocols` and `libxcb`. A window that cannot supply an image shows its app icon.
 - **Desktop tools** include Python 3.11 or later, GNU coreutils, util-linux for `lsblk`, wl-clipboard and Pillow. WebP uses qt6-imageformats, video thumbnails use ffmpegthumbnailer and media playback uses a Qt Multimedia backend.
+- **Chinese input** uses Omarchy's Fcitx5 and Python GObject bindings. Both install modes use sudo and Pacman to add any missing packages among `fcitx5-rime`, `rime-luna-pinyin` and `python-yaml`. Install these in advance for offline use. Removal checks package ownership, changes and dependencies.
 
 ## Install options
 
@@ -35,7 +36,7 @@ bash install.sh --version 1.6.0-rc.2 --desktop-only
 | --- | --- |
 | `--version 1.6.0-rc.2` | Select a release by version, omitting the leading v. By default the installer selects the latest stable release, or the highest published RC until the first stable release. |
 | `--desktop-only` | Install the desktop components without updating the boot image. |
-| `--non-interactive` | Check sudo access for boot changes without prompting. The check fails if authorization is required and unavailable. |
+| `--non-interactive` | Run sudo without prompting for input packages and boot changes. The command fails if authorization is required and unavailable. |
 
 The installer verifies the downloaded archive against SHA-256 checksums. A full install on systems using Quickshell's `omarchy-splash` calls `omarchy-update-boot-splash` through sudo. Changing themes later switches the splash colors. Disk unlock and system messages use Omarchy's own prompts.
 
@@ -55,8 +56,8 @@ Open **Omarchy XP Theme Settings → About and diagnostics** to see the version 
 | `omarchy-xp doctor` | Check the installed components and session. |
 | `omarchy-xp doctor --json` | Read the results from a script. |
 | `omarchy-xp update --check` | Print the available upgrade or the installed version when up to date. |
-| `omarchy-xp update` | Update to the default release. |
-| `omarchy-xp update --version 1.6.0-rc.2` | Select a specific release. |
+| `omarchy-xp update` | Install a newer release if available. Otherwise print the current version. Stable installations stay on the stable channel. |
+| `omarchy-xp update --version 1.6.0-rc.2` | Choose a specific release, including a reinstall or downgrade. |
 | `omarchy-xp rollback` | Return to the previous version when available. |
 | `omarchy-xp uninstall` | Remove XP and restore the settings it managed. |
 
@@ -65,6 +66,7 @@ Use `omarchy-xp update --desktop-only` to skip boot changes on an update. If the
 Rollback checks the previous version’s file list and backups before making changes. If an older rebuild left an incomplete record or a backup is damaged, run `omarchy-xp doctor` to check the installation journal and the first backup. Keep `~/.local/state/omarchy/luna-install/` and restore any missing originals from a trusted backup before retrying.
 
 If the command is missing, reopen the terminal and check that `~/.local/bin` is on `PATH`. For an older installation, run the installer from the source directory. If window borders or previews stop working after a Hyprland upgrade, match the development files to the running version and rebuild.
+If the command is missing, reopen the terminal and check that `~/.local/bin` is on `PATH`. For an older installation, run the installer from the source directory. XP checks the window plugin after Omarchy updates, on login and when you switch back to XP. It rebuilds the plugin as needed. If an update replaced the running Hyprland executable or its libraries, sign out and back in, then run `omarchy-xp doctor`.
 
 The installer keeps the original backup in `~/.local/state/omarchy/luna-install/` across upgrades. A failed upgrade restores the previous installation. After an interruption, rerun the install command to recover. If you installed 1.2.0 manually and an older installer recorded XP as your original theme, pass the actual previous theme directory name on the first upgrade, for example `./luna install --adopt-legacy vantablack`.
 
@@ -79,11 +81,40 @@ To uninstall from settings, press Ctrl+F, search for **uninstall** and confirm i
 - Click the arrow by the clock to expand the tray. Right-click to pin or hide icons. Hover over a notification to expand it.
 - Right-click the desktop to create shortcuts. Toggle apps with Space and confirm the selection. Drag local files onto the desktop to copy them into `~/Desktop`. Press F2 to rename, Alt+Enter for properties or Shift+F10 for the context menu.
 
+## Desktop widgets
+
+Right-click the desktop and select **Desktop widgets → Add a widget**. Choose an analog or digital clock, calendar, weather, system monitor, sticky note, music player or countdown. Each copy keeps its own options. The calendar shows lunar dates and common festivals. Weather queries [Open-Meteo](https://open-meteo.com/) after you enter a city and caches results for 30 minutes. The monitor shares taskbar samples. The music player uses MPRIS. Notes save automatically. Countdown notifications due during a lock appear after unlock.
+
+Right-click a widget to resize, duplicate, lock or remove it. **Edit widget layout** enables dragging and a resize handle. Use Tab, the arrow keys and Shift with the arrow keys to position and resize widgets. Enter opens settings and Esc finishes editing. **Theme settings → Desktop widgets** manages displays, snapping, icon avoidance, battery saving, online data, opacity, appearance, packages and instances. Removing a note also removes its contents.
+
+Choose **Install Agent skill** to install [luna-make-widget](../alextjy.luna/widgets/luna-make-widget/SKILL.md) under `~/.agents/skills/`. Once your agent discovers the skill, ask it to create, preview and place a widget. The same panel updates and removes the skill. A locally edited skill is preserved.
+
+Use `omarchy-xp widget` after installation or `./luna widget` in a checkout. Previews and package verification require `bubblewrap` and `qt6-declarative`.
+
+```bash
+omarchy-xp widget create desk-load --template metrics
+omarchy-xp widget validate desk-load
+omarchy-xp widget preview desk-load --output desk-load.png
+omarchy-xp widget install desk-load
+omarchy-xp widget place local.desk-load --screen primary --anchor top-right
+omarchy-xp widget list
+```
+
+Install from a local directory in Settings, reinstall the same ID to update, or roll back to the previous version. Package removal deletes its instances. Custom QML defaults to periodically refreshed sandboxed images. Use `install DIR --trust` for reviewed interactive code that may run with the desktop shell’s privileges. Python providers run in an offline sandbox. The host handles online feeds. Switching themes stops the host. Uninstalling XP removes the managed, unmodified skill and keeps the layout and notes in `~/.config/omarchy/luna-widgets.json` and packages in `~/.local/share/omarchy-xp/widgets/`.
+
+### Combine local and online data
+
+Ask the agent to show a GitHub repository’s stars, local CPU usage and a build queue on one card, preview it with samples and place it in the top right. Widgets can subscribe to system resources, GPU, network traffic, battery, media and available updates. Other apps can export selected fields to a regular JSON file such as `~/.local/share/omarchy-xp/widget-data/queue.json`.
+
+Review the URLs and select **Allow this package’s HTTPS feeds** when installing, or use `omarchy-xp widget install DIR --allow-feeds`. The host fetches JSON directly from up to four fixed public HTTPS URLs and reads up to four named local files, each limited to 64 KiB. The sandboxed view can combine the results. Previews run offline and accept `preview DIR --samples samples.json`. See the [Agent skill](../alextjy.luna/widgets/luna-make-widget/SKILL.md#combine-local-and-online-data) for the manifest and Python examples.
+
+Select an instance under **On the desktop** to inspect its sources and toggle local and online data separately. Turning off online access for one widget also hides its cache. Turning off online updates globally keeps the last cached readings available. The global local data switch pauses widget subscriptions and file reads. These switches control host-provided data. Trusted in-process QML has desktop privileges.
+
 ## Theme settings
 
 ![English theme settings with desktop options](media/settings-en.png)
 
-Right-click the desktop and open **Omarchy XP Theme Settings**. Search with Ctrl+F, select a result with the arrow keys and press Enter. Ctrl+Tab and Ctrl+Shift+Tab move between pages. Most changes take effect immediately. A star marks an unsaved rule. Press Ctrl+S to save the current rule, or use Apply for Logitech changes.
+Right-click the desktop and open **Omarchy XP Theme Settings**. Search with Ctrl+F, select a result with the arrow keys and press Enter. Ctrl+Tab and Ctrl+Shift+Tab move between pages. Most changes take effect immediately. A star marks an unsaved rule. Press Ctrl+S to save the current rule, or use Apply in Logitech quick settings.
 
 - **Language**. Search for “language” and choose **Change language…** to change the entire Omarchy session. Luna supports English, Chinese (Simplified and Traditional), Hindi, Spanish, Arabic, French, Bengali, Portuguese, Indonesian and Urdu. Spanish locales share the Mexican Spanish translation. Brazilian Portuguese has a dedicated translation and other Portuguese locales use European Portuguese. Omarchy determines which regions appear in the picker. Missing strings fall back to English. Reopen My Computer and its tools to refresh translations. Folder names follow the filesystem.
 - **Wallpaper**. Select a thumbnail on the desktop page or press Super+Ctrl+W for Omarchy's picker. Toggle **Animate the wallpaper** to control motion. On battery, the default switches to a still image at 30% or below. Adjust the threshold or select a fixed battery mode. Locking the screen or covering the workspace with tiled, maximized or full-screen windows pauses rendering.
@@ -114,11 +145,29 @@ Under **Updates and cables**, select **Check now**. When a newer release appears
 
 Scheduled checks and automatic installation are off by default. Set the interval between 15 minutes and 7 days to check GitHub Releases while XP is active and unlocked. You can opt into automatic installation separately. If the update requires a password, start it manually. The software package check below has its own schedule.
 
+### Android lock
+
+Use an Android 12 or newer phone and a computer with BlueZ and a Bluetooth adapter that supports BLE peripheral advertising. `./luna install` builds the desktop component with the welcome screen.
+
+1. Set `ANDROID_HOME` to an Android SDK with Platform 35 and Build Tools 35.0.0. With JDK 17 or later and `zip` installed, run `bash android/build.sh` from the repository root. Install `android/build/luna-nearby.apk` on the phone. Keep `android/build/debug.p12` on the build machine to sign future updates.
+2. Pair the computer and phone in system Bluetooth settings and check the pairing code. Open **Omarchy XP Theme Settings → Android lock → Pair phone**. Within two minutes, open **Luna Nearby** on the phone, allow nearby devices, select the computer and tap **Start connection**. Stop the foreground service from the notification or the app.
+3. Compare all four groups of the public key fingerprint. If they match, select **Fingerprints match** on the computer. New laptop pairings default to locking on lid close and unlocking on opening. Other computers default to **Off**. Change the mode here for existing pairings. If readings do not arrive, check Bluetooth, the selected computer and pairing prompts. The BLE connection needs authenticated encryption and an ATT MTU of at least 167 bytes.
+4. Sit at your desk with the phone in its usual place. Once the signal settles, choose **Use current seat**. Choose **−3 dB** to accept a weaker signal or **+3 dB** to require a stronger signal.
+5. In lid mode, closing the lid immediately requests a lock even when the phone is offline. Opening the lid, including waking from lid sleep, starts a 30-second check. Three new strong readings from your paired phone over at least three seconds unlock the desktop automatically. The phone screen can stay off and you can leave the mouse still. Use your password or fingerprint after a timeout, manual lock, unrelated sleep or any password entry. Boot login and disk encryption use the system prompts.
+
+The phone samples roughly every two seconds. In walk-away modes, three consecutive strong readings over at least three seconds enable departure detection. A weak median signal for eight seconds or twenty seconds without a valid reading triggers a lock once the desktop has been idle for five seconds. Stopping the phone service counts as signal loss. Returning requires three strong readings again. In input mode a new signed reading must arrive within five seconds of your gesture.
+
+Android Keystore holds the private key. The desktop saves the SHA-256 public key fingerprint, mode and threshold. Your body, furniture and antenna position affect the signal. Leaving your phone nearby or a Bluetooth relay could let someone else open the session. **Lock only** keeps password or fingerprint authentication for every unlock.
+
+Switching away from XP pauses detection. Switching back restores your preferences. Uninstalling XP removes the desktop service and preserves theme preferences. To revoke access, select **Forget phone** before uninstalling, then stop the phone service. Manage Bluetooth pairing and the phone app in system settings. Pair again after reinstalling the app or changing phones.
+
 ### Calendar subscriptions
 
 Click the clock to see lunar dates for 1900–2100, including leap months. Switch them off under **Calendar**. Search by name or region code to subscribe to Google holiday calendars for multiple countries and regions. The picker lists 250 regions. The panel identifies empty calendars from the provider.
 
-Add one public `https://` or `webcal://` iCalendar feed from Apple Calendar, Google Calendar or another provider. Luna reads all-day events, multi-day events and common yearly recurrence rules. Hover over or tap a marked date for details. Opening the calendar refreshes stale feeds once a day. A failed refresh keeps cached events and allows another attempt after 15 minutes. Removing a custom subscription deletes its cache and its private URL file at `~/.config/omarchy/luna-calendar.url`.
+Add one public `https://` or `webcal://` iCalendar feed from Apple Calendar, Google Calendar or another provider. Luna reads all-day events, multi-day events and common yearly recurrence rules. One rule can specify several months, days or weekdays, such as the first Monday in May and September. The calendar includes extra dates and skips excluded or cancelled occurrences.
+
+Hover over or tap a marked date for details. Opening the calendar refreshes stale feeds once a day. A failed refresh keeps cached events and allows another attempt after 15 minutes. Removing a custom subscription deletes its cache and its private URL file at `~/.config/omarchy/luna-calendar.url`.
 
 ### Omarchy settings and plugins
 
@@ -129,12 +178,40 @@ Under **Omarchy plugins**, search by name, inspect sources and install from a Gi
 ### Fonts
 
 Luna uses a 13 px base size and picks installed fonts for each script. The Latin preferences include SF Pro, Inter and Adwaita Sans. Chinese uses available Microsoft YaHei, JhengHei, PingFang, Noto Sans CJK or Source Han Sans fonts. The package ships the [family preferences](../alextjy.luna/fonts/families.json). Commercial fonts come from your system.
+### Smart ABC
+
+XP includes [cloudwu's Smart ABC · Mod](https://github.com/cloudwu/abcm) as its default Chinese input method. It adds Rime to the current Fcitx5 group and places `luna_abcm` first in the Rime menu. The direct keyboard and other input sources stay available. A default engine for another language, such as Japanese, keeps its priority. Use Super+I or the taskbar language button to select Rime.
+
+- Type `nihao` and press Space to see candidates. Press Space again for 你好 or choose by number. Use `-` and `=` to change pages.
+- Append stroke digits 1–8 to narrow a match, as in `ni32`, or type `u32` to search by strokes alone. Type `zhongguo` followed by `[` or `]` and Space to enter 中 or 国.
+- Type `i123` and press Space to enter 一二三. Type `vhello world` and press Enter to insert the English text.
+
+Open **Theme Settings → Touch and input → Smart ABC · Mod** to adjust character forms, punctuation, candidate pages, stroke hints, learning, completion, English keywords and mode keys. **Settings section** opens each Rime section as JSON, including spelling, recognition, key bindings, punctuation maps, the dictionary and engine components. The schema ID and prism use the reserved name `luna_abcm`.
+
+Click **Apply** or press Ctrl+S to save and deploy. Omarchy restarts its running Fcitx5 service to load the changes. **Undo changes** discards edits. **Restore Smart ABC defaults** loads the original settings for review before applying. Preferences live in `~/.config/omarchy/luna-abcm.json`. Clearing the default checkbox and applying, switching away from XP or uninstalling restores the previous selection and keeps later edits and learned words. Returning to XP uses the saved preferences.
+### MCP server
+
+1. Right-click the desktop and open **Omarchy XP Theme Settings → MCP server**. Turn on **Enable local MCP access**. Access starts off and is read-only when first enabled.
+2. Choose **Allow changes to Luna** or **Allow changes to Omarchy** as needed. Permissions apply to all local MCP clients running as your user.
+3. Choose **Copy JSON configuration** and merge the `omarchy-xp` entry into your client's `mcpServers` object. For a client with separate fields, choose stdio, enter `omarchy-xp` as the command and add `mcp` and `--settings` as arguments. Use the absolute path in the copied JSON if the client cannot find the launcher.
+
+The client starts `omarchy-xp mcp --settings` on demand and communicates over standard input and output. Turning access off, locking the desktop or switching away from XP blocks new calls on existing connections. Unlocking or returning to XP restores your preferences. Reconnect the client to refresh a cached tool list.
+
+| Tool | Usage |
+| --- | --- |
+| `get_theme_settings` | Inspect desktop icons, bundled wallpapers, sounds, the resource monitor, snapping, gestures and input indicators. |
+| `set_theme_setting` | Change a single preference such as `windows.gap` to `8` or `resources.items` to `["cpu", "memory"]`. |
+| `get_omarchy_settings` | Query installed themes, languages, fonts, icons, display, workspaces, bar, dock, default apps and power settings. Unavailable settings appear as `null`. |
+| `set_omarchy_setting` | Set a single option such as `dockPosition` to `"left"`. Switching the `theme` pauses MCP access. Language changes may require desktop authentication. |
+
+Pass a `key` to read one setting, or omit it to get the catalog with current values and choices or ranges. Writes take `key` and `value`. Include `expected` to guard against concurrent edits. For example, `{"key":"windows.gap","value":8,"expected":0}` updates the gap only if it is still zero. Successful writes return the previous and current values. The settings page controls access permissions.
 
 ## Windows and gestures
 
 Hover over the Luna maximize or restore button for half a second, right-click it or touch and hold to open the snap grid. Click a position or press a number on the keypad. Esc cancels. Under **Hot corners**, assign each corner an action such as opening Start, showing the desktop or switching workspaces. Set a dwell time between 150 and 1500 ms. All four actions start disabled.
 
 Use **Touchpad** to set tracking and scrolling speeds, natural scrolling, tap to click, two-finger right-click, disable while typing, tap dragging and drag lock. On supported hardware, select three- or four-finger dragging. Reset the page to restore the system settings.
+Luna automatically adjusts vertical two-finger scrolling in lists and notifications. The same adjustment applies to standard Qt Quick views in compatible Qt 6 Wayland apps launched from the XP desktop, Start menu, or a launcher that inherits the theme environment. Quit and reopen running apps to load the plugin. Sandboxed apps and apps that bundle Qt may be unable to load it. Switching away from XP disables the adjustment on the next gesture.
 
 Hold Super and press Tab to open Exposé. Press Tab again to advance, use Left or Right to preview another workspace and release Super to switch. Esc cancels. Page Up and Page Down move through crowded pages.
 
@@ -152,6 +229,145 @@ Slide back to the starting point, pause for 800 ms or press Esc to cancel. Under
 
 For custom gestures, open **Touch and input → Touch actions** and add or select a rule. The preview shows you which keys to hold and how to press the main key, use the mouse or move your fingers. Choose **Replay** to watch again. Swipe labels and arrows follow the physical direction of movement, including when **Reverse swipe direction** is on. Turning off system animations leaves a still diagram. Optionally specify an app and save the rule. App-specific rules take priority. Ctrl+Z restores the last deleted rule. [Watch the rule, title bar and taskbar previews](media/gestures-en.webp)
 
+## Headless controls and MCP
+
+Use `./luna` from a checkout or `omarchy-xp` after installation. Both the CLI and the local stdio MCP server use the same operation registry. Discover the installed capabilities, then inspect a setting or an operation's argument schema.
+
+```bash
+omarchy-xp status
+omarchy-xp capabilities
+omarchy-xp capabilities files.search
+omarchy-xp config list
+omarchy-xp config get windows.gap
+omarchy-xp config set windows.gap 8 --expected 0 --dry-run
+omarchy-xp config set windows.gap 8 --expected 0
+omarchy-xp config get windows.gap
+```
+
+Replace 0 with the value you read. A stale expectation returns `conflict`. To change several options together, use `config apply '{"windows":{"gap":8},"resources.interval":2000}' --dry-run`, review the changes and repeat without `--dry-run`. Arrays replace the entire list. The window management reset (`config reset windows`) preserves the hold time and turn angle on the touch page. Use `config reset all` for all known theme preferences. Pipe `config export` into `config apply -` to import a saved set. Save a named snapshot with `snapshot create before-layout`, preview recovery with `snapshot diff before-layout`, then use `snapshot restore before-layout` or `snapshot delete before-layout`. Snapshots cover keys in `config list`.
+
+With no display server, Qt Core validates and saves preferences for the next XP session (`pending_session`). A running XP desktop uses the primary taskbar's settings writer (`live`). A locked or ambiguous session stops the operation. Actions marked `session` need an unlocked desktop. Offline, `system.list` and `system.get` can read local Omarchy settings. The list marks session-dependent values as unavailable. `system.set` requires an unlocked Omarchy session. After updates, reconnect, rediscover the available operations and use `doctor --json` to diagnose changes to native interfaces. Update and login hooks prepare a matching frame when Hyprland headers or library versions change. If a running compositor or its loaded libraries have been replaced, the new module loads at the next compatible login.
+
+Use `run OPERATION 'JSON'` or `run OPERATION -` for input over stdin. MCP accepts the same arguments through `run_action`, for example `{"action":"config.get","arguments":{"key":"windows.gap"}}`. Call `list_capabilities` with the operation name to inspect its schema. Theme tools include `get_theme_settings`, `set_theme_setting`, `apply_config` and `reset_config`.
+
+| Task | Entry points |
+| --- | --- |
+| Desktop | `system.list`, `wallpaper.list`, `avatar.list`, `sounds.list`, `apps.list`, `tray.drawer`, `tray.set`. Pass a key from `desktop.icons` to `desktop.open`. Use `desktop.action` for volume, brightness and media controls. Pass the current ids as expected to `shortcuts.edit`. To undo a removal, supply the new ids as expected and the removed list to `shortcuts.undo`. |
+| Windows and workspaces | Use both id and pid from `windows.list` with `windows.action`. Grid choices include `2x2`, `3x2` and `3x3`. The middle cell requires three columns. Use `workspaces.action` to minimize or restore a group of windows and `workspaces.reorder` to change the workspace order. |
+| Notifications and clipboard | `notifications.list` returns live notifications. Add `{"history":true}` for history. Use the current id and revision to close or activate a notification. Copy text with `clipboard.copyText` and paths with `clipboard.copyPaths`. Before pasting, pass items and mode from `clipboard.list` as expected and mode. |
+| Start menu | `menu.list` returns visible entries. Use a returned submenu as the next parent. Pass parent, id, revision and `confirm: true` to `menu.activate`. XP refreshes the menu before activating a selection. |
+| Devices and resources | `system.about`, `input.list`, `devices.list`, `cables.list`. Read device settings before submitting before and draft. Use `resources.snapshot` with mode viewer for details and `resources.processes` to search, group and sort. Read available samples over 1, 5 or 15 minutes with `resources.history`. Freeze or resume the open viewer with `resources.pause`. |
+| Explorer | `files.settings`, `files.configure`, `files.search`, `files.usage`, `files.help`. Use absolute paths. Configure a folder by path or a location of `computer`, `trash` or `search`. With rememberViews off, all locations use the global view. `files.open` supports an application id. `files.terminal` opens a terminal in the selected directory. |
+| Preview and compression | `files.preview` and `archive.preview` read text, images, PDF pages and media chunks. Use step for the previous or next picture and member to select an archive entry. `files.compressImage` writes to a chosen destination. `files.compressImages` saves copies next to the originals. A maxEdge of 0 keeps the original dimensions. |
+| Recycle Bin and undo | `trash.properties` returns counts and free space per volume. Review the unfiltered `trash.list` and pass its expected array with `confirm: true` to `trash.empty`. Only confirmed items with matching identities are removed. Pass undo items as steps to `files.undo`. Read `files.properties` for the file identity before replacing or erasing an item. |
+| Services | Use filter with `tailscale.status` to find devices or users. Set state to all, online, offline or exit. Read preferences with `tailscale.settings`. Use filter with `mihomo.groups`, `mihomo.connections`, `mihomo.rules` or `mihomo.providers`. Pass the original index from the result when editing a rule. Mihomo reads MIHOMO_HOST, MIHOMO_PORT and MIHOMO_SECRET from the environment. Use `syncthing.folders` to list local sync folders and `localsend.discover` to find receivers. |
+| ClamAV | Use `clamav.reset` to restore default scan settings. Pass pending, quarantine or handled as view to `clamav.history`. Omit view for all records. |
+| Maintenance | Filter `packages.list` by source, installation reason and keywords. Pass `confirm: true` to `packages.change`, `packages.batch` or `packages.upgrade`. Each batch target has a source, name and optional version. Inspect `packages.updates`, `mole.settings`, `clamav.settings`, `clamd.settings`, `freshclam.settings` and `lifecycle.doctor`. Pass the clamd or freshclam revision as expected when editing. System commands require the usual account permissions. |
+| Sample analysis | `virustotal.hash` computes a local SHA-256. Confirm hash lookup and file upload separately. Upload verifies the approved digest. Supply VT_API_KEY in the process environment, then query `virustotal.report` by id. |
+
+For operations marked background, pass `{"action":"files.usage","arguments":{"path":"/absolute/folder"}}` to `jobs.start`. Use the returned id with `jobs.get`, `jobs.cancel` and `jobs.delete`. Archive jobs support `jobs.pause` and `jobs.resume`. The transition from `pausing` to `paused` confirms the worker has stopped processing. Check completed items after cancellation.
+
+For LocalSend, start a `localsend.receive` job with an existing destination directory. Inspect progress for the sender and the files offered. Pass id and offer to `localsend.reject` to decline. To accept, pass both to `localsend.accept` with `confirm: true` and optionally a new destination. Verify the recipient fingerprint with `localsend.info` before sending.
+
+### Agent setup
+
+```bash
+./luna install --agent-skill
+omarchy-xp mcp --print-config
+omarchy-xp mcp --print-config --allow theme --with-computer-use
+```
+
+The installer ships both Skills. The first command also registers [XP controls](../skills/omarchy-xp/SKILL.md) and [desktop control](../skills/omarchy-xp-computer-use/SKILL.md) in `~/.agents/skills` through the installation journal. Merge the printed `mcpServers` entries into your client. The combined configuration needs an unlocked XP desktop and available computer-use tools. Use Cua and computer-use-linux for visual checks and controls inside applications.
+
+MCP defaults to public read access. Repeat `--allow` for each requested scope. Use `theme` for ordinary preferences, `rules` for input and application launch rules, and `desktop` for windows, the tray and Start menu listings. Activating a menu item also requires `menu`. It runs the configured menu command, which can include power actions and opening external applications. Other scopes are `system`, `devices`, `files`, `network`, `transfer`, `security`, `packages` and `lifecycle`. File access covers the account's files, including configuration. Scopes apply to that MCP process. Local CLI access uses the current account's permissions.
+
+Notification content requires `desktop` and `notifications`. Activation also requires `menu`. Discover local Tailscale commands with `tailscale.help`. Running `tailscale.tool` requires `network` and `tailscale-tools`. For ClamAV, supply a new report path when scanning. Preview the sanitized prompt using `clamav.analysis`. Pass the same evidence and the prompt as expected to `clamav.askAgent` with `security`, `transfer` and `agent` permissions. Activating a notification, running a Tailscale tool and sending an analysis prompt each require `confirm: true`.
+
+## Cua desktop control
+
+### Using both MCP servers
+
+Install Cua Driver and computer-use-linux with their usual package managers. From the checkout, the first command below optionally registers the [agent skill](../skills/omarchy-xp-computer-use/SKILL.md) in `~/.agents/skills`, including on existing installs. The second enables the optional background pointer. Run the commands from an unlocked XP session.
+
+```bash
+./luna install --desktop-only --agent-skill
+omarchy-xp cua --input auto
+omarchy-xp computer-use --status
+omarchy-xp computer-use --print-config
+```
+
+Merge the printed `mcpServers` entries into a trusted client. Each stdio connection launches its own upstream executable. Pass through the desktop's PATH, Wayland, Hyprland, XDG runtime directory and D-Bus environment. Reload skills and invoke `$omarchy-xp-computer-use`. Other clients can import `skills/omarchy-xp-computer-use/` from the checkout or installed theme.
+
+Discovery prefers stable mise aliases for `pipx:cua-driver`, `npm:@avifen/computer-use-linux` and the older `npm:@agent-sh/computer-use-linux`, then PATH. Use `--driver PATH` or `--linux PATH` to select a program. If discovery finds only one usable entry it prints that entry and reports the other on stderr. Reconnect and check tools after upgrades. Regenerate the configuration after a package rename, path change or change to startup flags.
+
+| Task | How to use it |
+| --- | --- |
+| Existing apps | Run `list_windows` on both connections. Match the PID, title and workspace. Use computer-use-linux for semantic actions and background keys. Use Cua's own window image and `delivery_mode: "background"` for pointer actions. Read back the result. |
+| New apps | `omarchy-xp computer-use --app PROGRAM ARG` enables GTK and Qt accessibility for a new process and asks Hyprland to place its first window on `xp-agent`. Single-instance apps can hand off to an existing window. |
+| Terminals | `omarchy-xp computer-use --terminal report7 --cwd "$PWD"` starts a private Ghostty and tmux session. Send Unicode by window or TTY with `delivery: "background"`. Check the tmux route and terminal contents. Choose a distinct short name per task. Exiting the shell frees its directory. Detached sessions stay alive. |
+| Web pages | `omarchy-xp computer-use --browser https://example.org/` starts a temporary guest browser, preferring Brave, then Chromium and Google Chrome. It opens a random loopback DevTools port. Use `browser_tab` on computer-use-linux to type in the focused field of a uniquely identified tab. Closing the browser cleans up its temporary profile. |
+| Layout | `omarchy-xp computer-use --windows` reports decimal IDs, PIDs, logical pixels, work areas and foreground state. Use `--workspace ID PID N` to move an inactive window silently. For floating windows use `--resize ID PID W H` and `--move ID PID X Y`. XP verifies each change. |
+
+Cua can start XP commands with `launch_app`, for example `{"name":"omarchy-xp","additional_arguments":["computer-use","--terminal","report7"]}`. A short command can finish before Cua identifies the window, yielding `launch_handoff_timeout`. Check the resulting windows before retrying. Use Cua for background pointer actions on Hyprland. After the one-time `background.retry_to_continue` notice, computer-use-linux may use foreground input for subsequent unsupported requests. Stop using routes with that fallback for background-only work.
+
+**Browser permissions.** Local programs can access the debugging port while the guest browser runs. To authorize Cua to attach to existing browser profiles, use `omarchy-xp computer-use --print-config --grant-existing-profile`. This optional grant applies to existing profiles accessible to that Cua runtime, including personal profiles. Follow Cua's `browser_prepare` instructions after connecting.
+
+Upgrades retain skill registration. Uninstall removes managed files and preserves later edits. Existing unrelated skill directories are protected. Changing themes deactivates the XP launch rules. The client owns its MCP connections and open apps have their usual lifetimes. Omarchy update and login hooks restore missing managed rules. After kernel or desktop updates check `--status`, Cua's `health_report` and the Linux server's `doctor`. Input compatibility checks are described below.
+
+### Optional Cua Live
+
+`omarchy-xp computer-use --status` reports the selected driver version (`cua_version`), advertised Live support (`cua_live_supported`) and current input plugin readiness (`cua_input_v3`). Check the actual tool list after connecting.
+
+**Regenerate the configuration and reconnect when upgrading from 0.73.7 to 0.79.3 or 0.81.1.** The old `mcp --direct` arguments now list grouped tools by default. XP adds `--legacy-mcp` to `cua` so clients can discover `list_windows` across workspaces, `launch_app` with arguments and the other individual tools.
+
+If `cua_live_supported` is true, you can also enable Live alongside the individual tools.
+
+```bash
+omarchy-xp computer-use --print-config --cua-live
+```
+
+Merge the entries into your client. Alongside `cua` and `computer-use-linux`, the client starts `cua-live` as a second direct connection to the same official driver. Each Cua process owns its sessions and tokens. Only `cua` receives the optional `--grant-existing-profile` permission. For a standalone Live entry use `omarchy-xp cua --print-config --live` with an optional `--driver PATH`. Disconnect and remove the `cua-live` entry in your client to disable it.
+
+- **Visible windows** can use Live. List and select a PID with `apps`, then observe with `computer`. Submit up to 12 actions per single-use `view`. Use `expect` for text or `wait_for` for a visual or window change. Check which actions ran after any interruption. Finish with `computer({"stop":true})`. Clients supporting resource subscriptions can display `cua://live/preview`. Take input coordinates from the current action view.
+- **Other workspaces** use `cua` and `computer-use-linux`. On 0.81.1, `apps` selects only visible windows and Live reports `sampled` capture on Hyprland. Check `on_active_workspace` in `--windows`, then confirm visibility with `apps`. To show a new app on the current workspace use `omarchy-xp computer-use --on-screen --app PROGRAM ARG`. XP requests a floating first window without initial focus. Check focus after launch. Plain `--app` defaults to `xp-agent`.
+
+### Connect directly to Cua MCP
+
+With XP active and the session unlocked, run `omarchy-xp cua --print-config` in a desktop terminal. If you have several drivers, add `--driver /path/to/cua-driver` to select the one your client uses. Copy the resulting `command`, `args` and `env` into a trusted client's stdio connection. The generator exits and the client runs the official Cua package directly. Start the client with the Wayland and D-Bus environment of the intended Hyprland session.
+
+For a mise-managed `pipx:cua-driver`, use the following command. It selects the package's stable launcher. Reconnect MCP after a mise update to start the new version. Older configurations pointing inside `site-packages` can break when the Python version changes.
+
+```bash
+omarchy-xp cua --print-config --driver "$HOME/.local/share/mise/installs/pipx-cua-driver/latest/bin/cua-driver"
+```
+
+The driver needs native Wayland and `mcp --direct` support. The configuration sets `CUA_DRIVER_RS_ENABLE_WAYLAND=1` for that process. Cua manages its local daemon's control events and shared-memory frames internally. XP uses standard MCP stdio for direct connections.
+
+### Enable native Hyprland input
+
+Background pointer input needs the optional `cua-hyprland-plugin` module built for the running compositor and its libraries. XP defaults to input off. Choose a mode before starting the target apps.
+
+- Run `omarchy-xp cua --input auto` for **automatic recovery**. XP prefers a loaded module or the distribution loader. If neither provides a module, XP downloads Cua's official 0.73.7 plugin source, verifies SHA-256 and builds it as your user. Sources and builds stay in `~/.local/state/omarchy/luna-install/cua-plugin/`. The first build needs network access, curl, GCC with C++26 support, CMake, Ninja or Make, and development files for the installed Hyprland.
+- For **manual loading**, run the Omarchy package's `cua-hyprland-plugin-load` in each graphical session where you need it. Run `omarchy-xp cua --input on` once to enable input.
+
+Automatic mode prepares a local rebuild after Omarchy updates when the installed packages, Hyprland executable or version header change. If an update replaced the running compositor or its libraries, sign out and back in. On login and on returning to XP, the hooks check the session, lock state, ABI and v3 input channel. Inspect the result with `hyprctl -j cua:status`. If the new API is incompatible with the source, retry `omarchy-xp cua --input auto` after a compatible package or XP release arrives.
+
+Existing input settings owned by other configurations retain control. Leaving XP withdraws the theme's input setting. Run `omarchy-xp cua --input off` to disable it and cancel automatic recovery. Uninstalling XP removes the managed hooks, preference and local builds. The module and inactive virtual devices can stay resident until logout.
+
+**The MCP client owns a direct connection.** The plugin refuses input while locked. Cua's own desktop and accessibility capabilities remain available to the client after leaving XP, disabling the plugin or uninstalling XP. For automatic shutdown on detection of a lock, theme change or uninstall, use the supervised stdio command `omarchy-xp` with arguments `["cua", "--driver", "/path/to/cua-driver"]`. Reconnect after unlocking or returning to XP.
+
+### Actions and verification
+
+The client can see the entire desktop and interact with third-party apps in this session. **Foreground actions move your pointer and can change focus. Keystrokes go to the focused control.** Leave the keyboard and mouse free during these actions.
+
+1. Call `get_desktop_state` and check that the target is visible in the latest screenshot. It includes desktop layers such as Start and the taskbar.
+2. For `click`, `drag`, `scroll`, `press_key` and `type_text`, use `{"target":{"kind":"desktop","display_id":"primary"},"delivery_mode":"foreground"}` to target the primary display. Omit `pid` and `window_id`. Click at coordinates from the primary display screenshot. Take a fresh screenshot whenever a popup appears or focus changes.
+3. Check the result after each action. Ghostty can drop characters when typing mixed English and Chinese in a batch. Try `delay_ms=20` with `type_text` and verify the text before submitting.
+
+Find a window with `list_windows` and pass its `pid` and `window_id` to `get_window_state`. Try `tree_format="elements"` and `timeout_ms=6000`. AT-SPI controls such as **New Tab** in **My Computer** support background activation with an `element_token`. If two windows in one process share a title, navigate one to a different folder and read again.
+
+With v3 enabled, `bring_to_front` can activate a window across workspaces. To move a visible floating window use desktop `drag` on the title bar. Drag the lower right corner when border resizing is enabled. For background pointer actions, read the window screenshot first and use window coordinates with `delivery_mode="background"`. Background keys require the app to bind the plugin's virtual input devices. A newly launched Ghostty received English text and Return in testing. Use foreground input for Chinese. Try element actions if you see `client_not_bound` or `client_drops_background_keys`. Hidden window screenshots can lag behind changes, so verify control values or app output.
+
 ## Files and archives
 
 Double-click **My Computer** for favorites and drives, or press Super+Shift+F for your home folder. Super+Alt+Shift+F opens the current terminal directory. Press F1 for shortcuts.
@@ -165,7 +381,22 @@ Double-click **My Computer** for favorites and drives, or press Super+Shift+F fo
 | Transfer | Drag with Ctrl to copy, Shift to move or Ctrl+Shift to create a shortcut. Ctrl+Shift+C copies paths. Esc cancels an operation and Ctrl+Z undoes recoverable changes. |
 | Delete | Delete moves items to the Recycle Bin. Shift+Delete permanently deletes after confirmation. Clear filters before emptying the bin. |
 
-Add a favorite and drag it in the sidebar to reorder it in Start. Each folder remembers its view. Right-click images to create compressed JPEG, WebP or PNG copies. Animated images use the first frame.
+Add a favorite and drag it in the sidebar to reorder it in Start. Each folder remembers its view.
+
+### Image Hosting, Reduce File Size and Format Converter
+
+Select files and right-click **Image Hosting**, **Reduce File Size** or **Format Converter**. You can also open these tools from the toolbar or the Tools menu and click **Add Files**.
+
+- In **Image Hosting**, choose **Destination…**. Connect to a local upload service (default port 36677) or choose the on-demand engine and click **Configure destination** to install it and set up an account. Leave the provider and profile blank to use the configured defaults. The local service access key lasts only for this window.
+- Under **Before upload**, leave both boxes clear to upload originals. **Reduce File Size** keeps supported image, video, audio and PDF formats by default. ZIP and 7z are available for any file. **Format Converter** changes the format and uploads matching originals directly. Select both to encode each file once with the quality and size settings available for the target format. This also compresses files already in that format.
+- Select a row to set options for its file type. Check **Status** and click **Upload**. The destination determines accepted types and sizes. Converting formats can increase file size. For audio and video, choose **Smaller** to prioritize size. Failed or unsupported conversions stay in the list. The app cleans up temporary copies after each upload, error or cancellation. To upload individual PDF pages, export them locally first.
+- Successful links go to the clipboard in list order, one per line. Select a row to see the full result. **Upload remaining** skips files with links. Cancelling stops the queue. Files already delivered stay at the destination.
+- In **Format Converter**, select a row or switch file types to set the **Output format** for each group. Check the **Status** column, then click **Convert**. The converter skips unsupported files and those already in the chosen format. It keeps the original dimensions by default and changes the extension, for example from `trip.png` to `trip.webp`.
+- In **Reduce File Size**, choose a format and quality for each file type, then click **Compress**. Copies have a `-compressed` suffix. Both tools save copies beside the originals, number duplicate names and keep completed copies if you cancel.
+- Pictures can be saved as JPEG, WebP, PNG, AVIF, HEIC, TIFF, BMP, GIF or PDF. Animated pictures use the first frame. JPEG uses a white background. Qt handles common formats. Install ImageMagick and libheif as prompted for additional formats.
+- FFmpeg converts video to MP4, WebM, MKV or MOV using the first video and audio tracks. For MP4, MKV and MOV, **Format Converter** tries to copy the original streams with **Higher quality** and **Original dimensions**. It re-encodes incompatible streams. Extract MP3, M4A or WAV audio, or convert audio files to those formats, Opus, Ogg or FLAC.
+- Ghostscript compresses PDFs, exports text or DOCX from the text layer, or writes numbered JPEG or PNG pages to a new local folder. LibreOffice exports documents, spreadsheets and presentations to PDF and converts between common Microsoft Office, OpenDocument and text formats. CSV exports the active sheet.
+- In **Reduce File Size**, ZIP and 7z create one archive per file. Use **Create Archive** for a single archive containing the whole selection.
 
 ### Network drives and file chooser
 
@@ -207,10 +438,23 @@ Choose **Tools → Encryption and Privacy → Volumes (VeraCrypt) → VeraCrypt 
 
 ### Archives and file tools
 
-- Select files and right-click to create a ZIP, 7z or TAR archive. ZIP and 7z support AES-256. For split 7z archives, keep all parts together and open `.7z.001`. Double-click an archive to browse, test or extract it. Drag files into supported single-volume archives to add them.
+- Use **Compress and Extract** on the toolbar to open an archive, or select files first to create a ZIP, 7z or TAR archive. ZIP and 7z support AES-256. For split 7z archives, keep all parts together and open `.7z.001`. Double-click an archive to browse, test or extract it. Drag files into supported single-volume archives to add them.
 - **DiskTree** maps disk usage. Double-click to descend, Backspace to go up and Space to mark items. Press C to review marked files before removal.
-- **LocalSend** sends selected files to nearby devices or a manually entered IP and port. Review incoming files and the destination before accepting. XP can receive with all file windows closed. Discovery and transfers default to UDP and TCP port 53317.
+- **LocalSend** opens the [local transfer panel](#localsend). Select files or folders first, or use **Send To → LocalSend**, to start on the Send tab.
 - **Syncthing** opens the official panel served by the local user service. Use its own controls for devices, shares, versioning, connections, logs and advanced options. Starting from a folder can prefill its path. Enable the GUI on a loopback address. The embedded view requires Qt WebEngine Widgets at build time. You can also open the panel in a browser. **Mole** shows cleanup previews and history. Its own configuration controls cleanup scope. When an optional component is missing, review the installation prompt or decline to return to your files.
+
+### LocalSend
+
+- LocalSend starts in the background when you sign in to XP or switch back to it. Incoming files open a separate window even after you close Explorer and the panel. **Stop** on the **Receive** tab pauses receiving until you choose **Start**, including across sign-ins.
+- On another device, add this computer from LocalSend’s **Send** screen or enter the IP and port shown on this computer’s **Receive** tab. Replace any favorite saved with an older temporary certificate once. The new identity survives restarts and name changes.
+- **Send** accepts files, folders, text and clipboard images. Drop items on the panel or paste with Ctrl+V. Folder transfers keep relative paths and skip nested symlinks. A batch can contain up to 4096 files. Choose nearby devices or enter an IP, IP:port or `#number` on the same subnet. Enable **Multiple devices** to send to several recipients in sequence.
+- Select an HTTPS device and click **Add favorite** to verify and save its identity. Favorites stay listed offline. Edit the local name or endpoint, or remove the favorite. Address updates require the same certificate.
+- Review requests, select or rename individual items and choose a destination. Downloads is the default. Duplicate names get a number. Copy short messages directly or open files, view messages and copy paths in **History**. Removing history entries keeps the files.
+- To receive files automatically from a favorite, save the sender on this computer’s **Send** tab. In **Settings → Quick save**, choose **Verified favorites only** and click **Apply**. Once the sender presents the matching HTTPS certificate, the window shows progress and saves the files automatically. You can cancel or choose another folder if the destination is unavailable or full. Other senders and message previews still require approval. **Close after receiving files** closes the window automatically after showing the result.
+- **Receive via link** and **Share via link** let a browser upload or download files. Choose a local address and copy the link or scan the QR code (requires `qrencode`). The browser may ask you to confirm a self-signed certificate. You can set a download PIN. Uploads use the receive PIN. Requests require approval by default. Close the sharing window to revoke access.
+- In **Settings**, choose the destination, PIN, quick save policy, history, auto finish, browser permissions, SHA-256 checksums, device details, port, interface, timeout, encryption and multicast group. Click **Apply**. A receive PIN applies to favorites too. Discovery uses UDP 53317 and `224.0.0.167` by default. Transfers use HTTPS on TCP 53317. Use matching discovery settings on your devices.
+
+The private identity, preferences, favorites and up to 500 recent receive entries live under `$XDG_CONFIG_HOME/alextjy.luna/localsend/` (normally `~/.config/alextjy.luna/localsend/`). **Restore defaults** and **Apply** reset preferences. To reset the identity as well, switch away from XP, move this directory aside, then switch back and add the computer to favorites again.
 
 ## Resource monitor
 
@@ -226,13 +470,32 @@ Luna reads GPU counters when the taskbar shows a GPU metric, the hover preview i
 
 ## Networks and devices
 
-- **My Network Places** uses local Tailscale services. Press Ctrl+F to find a device, Ctrl+C to copy its address and F5 to refresh local status. Names follow the admin console once changes reach this client. Disconnect for a temporary break. Logging out invalidates the device key.
+- **My Network Places** uses local Tailscale services. When connected, your device appears in the list with “This computer” after its name. Press Ctrl+F to find a device, Ctrl+C to copy its address and F5 to refresh local status. Names follow the admin console once changes reach this client. Disconnect for a temporary break. Logging out invalidates the device key.
 - **Broadband Connection** connects to a local Mihomo controller at `127.0.0.1:9090` by default. Match the loopback address and port to `external-controller` and enter the API secret if configured. The window keeps the secret for the current session. Double-click a node to switch new connections.
-- Search settings for **Logitech** to check battery levels and change supported device settings through OpenLogi. [See the Logitech panel with sample device data](media/openlogi-en.png). Under **Updates and cables**, inspect current connections or configure cable notifications. Inspect USB 2/3/4, Thunderbolt, HDMI, DisplayPort, Ethernet and audio connections. Electronic markings, USB PD contracts, charger limits and link rates appear separately. A missing cable rating stays unknown when the hardware or kernel omits it.
+- Search settings for **Logitech** to use the OpenLogi desktop client inside the settings window. Install `openlogi-bin` from the AUR and `xorg-server-xvfb` from the official repositories using Package Manager. Start the service when prompted. If OpenLogi is already open separately, close that window and press F5. With **Follow system** selected, OpenLogi uses the Omarchy display language.
+- Select a device to edit button assignments on its image, app profiles, the Actions Ring, pointer and wheel behavior, Easy-Switch, keyboard, lighting, audio or camera controls. Pages depend on the model and Linux support. OpenLogi downloads matching artwork and hotspots by default. Manage downloads and the cache under **Settings → Assets**. Use **Add Device** for receiver pairing and **Flow** for multiple computers. **Back** closes a secondary window. On small screens choose **Actual size** to scroll or **Fit to window** to see the whole page.
+- To record shortcuts used by Theme Settings, such as Ctrl+F, Ctrl+Tab or F5, select **Send all shortcuts to OpenLogi** before clicking **Record**. Clear the checkbox to restore the settings shortcuts.
+- OpenLogi handles saving in the full editor. Leaving the page or locking closes the embedded client. The agent continues to run. **Quick settings** needs only the CLI and agent for battery, DPI, report rate, SmartShift and Fn lock. Use **Apply** or **Undo changes** there. Uninstalling the theme keeps OpenLogi's settings. [See quick settings with sample devices](media/openlogi-en.png).
 
 ## Packages and ClamAV
 
 Open **Package Manager** from Start to search installed packages, inspect dependencies and review updates. Ctrl+F searches names and descriptions. Press Enter to search available packages with the same terms. The source list reflects installed tools and can include Pacman, AUR/local packages, mise, plugins, npm, uv and Flatpak.
+
+Choose **AppImage → Install AppImage…** and select a local file. Review the name and icon, then choose **Install**. Package Manager keeps the original and adds a Start menu shortcut to an executable copy under `$XDG_DATA_HOME/omarchy-xp/appimages` (by default under `~/.local/share`).
+
+- **General** shows the version and update source when available. You can change the name and icon, add a desktop shortcut or launch at login. Choose whether to follow global update settings, check for updates and install manually, or update from file only.
+- **Launch** follows the app’s terminal preference by default. You can override it, choose a working directory, supply arguments such as `--title "My Editor"` and set one environment variable per line, such as `QT_QPA_PLATFORM=wayland`. The shortcut stores these values as plain text.
+- **Preset** can save your desktop shortcut preference, terminal mode and update method after a successful installation. Optionally include arguments and environment variables. Future installations load this preset automatically. Each app keeps its own name, icon, working directory and login preference.
+
+Select one AppImage in **Installed packages** or **Updates** and choose **Edit settings…** in the details pane or the right-click menu. The dialog opens with the app’s current settings. You can rename the app, change its icon, or edit its launch and update options. Choose **Preset → Apply general preset** to replace only the fields saved in the preset. Review the changes in **General** and **Launch**, then choose **Save** or **Cancel**.
+
+Check **Save as the general preset** to reuse this app’s settings for future installations. To clear the preset, choose **Restore defaults**, check **Save as the general preset**, then choose **Save**. You can reapply a new preset to other installed apps individually.
+
+Updates keep each app’s settings. A short checksum identifies each build. Select the installed app to **Update from file…** or **Uninstall**. Uninstalling removes the managed copy, shortcuts and login entry. Apps installed this way remain available after switching or removing the theme.
+
+Press F5 to check for updates. Apps with embedded HTTPS `zsync` or `gh-releases-zsync` information support individual, source-wide and bulk updates. For other apps, choose **Update from file…**. Package Manager uses curl to download the full release and checks its size, checksum, architecture, update source and GitHub SHA-256 when available. If verification fails, you can keep using the installed copy. See **Errors** or **Full output** for details.
+
+Automatic installation is off by default. In **Omarchy XP Theme Settings → Updates and cables → Software updates**, enable **Automatically install AppImage updates on AC power**. Scheduled checks then install supported updates while the desktop is unlocked and plugged in. Select **Manually** to pause the schedule. F5 only checks for updates.
 
 Open **ClamAV** at the bottom of Start to check protection status and scan files. If missing, confirm the Pacman installation prompt to install it.
 

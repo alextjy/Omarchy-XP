@@ -9,7 +9,8 @@ import sys
 
 from . import digest, read_json, tr
 from . import boot
-from .journal import Journal
+from .desktop import frame_loaded, taskbar_active
+from .journal import Journal, Phase, UpgradeState, upgrade_state
 
 
 # Keep these in sync with luna-bar, luna-lock and the three native builds.
@@ -25,6 +26,7 @@ MODULES = {
     "libinput": "libinput", "libudev": "systemd-libs", "libeis-1.0": "libei",
     "pixman-1": "pixman", "wayland-server": "wayland", "xkbcommon": "libxkbcommon",
     "gio-unix-2.0": "glib2", "lua": "lua", "wayland-client": "wayland",
+    "xcb": "libxcb", "xcb-damage": "libxcb", "xcb-xtest": "libxcb", "xcb-xfixes": "libxcb",
     "wayland-protocols": "wayland-protocols", "Qt6Quick": "qt6-declarative",
     "Qt6Core": "qt6-base", "Qt6Widgets": "qt6-base", "Qt6Concurrent": "qt6-base",
     "Qt6DBus": "qt6-base", "Qt6Network": "qt6-base", "Qt6MultimediaWidgets": "qt6-multimedia",
@@ -220,19 +222,6 @@ def _disk(report, desktop):
         report.add(tr("Disk space"), tr("Check write access to the Omarchy state directory."), "error")
 
 
-def _backups(journal, info):
-    if journal.shell.exists() and (not journal.shell.is_file() or not isinstance(read_json(journal.shell), dict)):
-        return False
-    for name in info["changes"]:
-        before = info["original"].get(name)
-        if before in (None, "dir"):
-            continue
-        saved = journal.backup / name
-        if saved.parent.resolve() != saved.parent or digest(saved) != before:
-            return False
-    return True
-
-
 def _records(report, desktop):
     journal = Journal(desktop.home)
     upgrade = Journal(desktop.home, upgrade=True)
@@ -240,17 +229,9 @@ def _records(report, desktop):
     try:
         info = journal.load()
         pending = upgrade.load()
-        if not isinstance(info, dict) or not isinstance(pending, dict):
-            raise ValueError
-        if (journal.manifest.exists() and not info) or (upgrade.manifest.exists() and not pending):
-            raise ValueError
-        if info.get("phase") == "installed":
-            if not isinstance(info.get("boot", {}), dict) or not all(
-                    isinstance(info.get(key), dict) for key in ("original", "changes")):
-                raise ValueError
-        if pending and (not pending.get("transaction") or pending["transaction"] != info.get("transaction")):
+        if upgrade_state(info, pending) is UpgradeState.INTERRUPTED:
             report.add(label, tr("Interrupted upgrade. Run ./luna install to recover."), "error")
-        if info and info["phase"] != "installed":
+        if info and info["phase"] != Phase.INSTALLED:
             report.add(label, tr("Incomplete installation. Run ./luna install to recover."), "error")
             return {}
     except READ_ERRORS:
@@ -269,10 +250,16 @@ def _records(report, desktop):
         installed += " " + release
     report.add(label, installed)
     try:
-        valid = _backups(journal, info)
+        journal.verify_backups(info)
+        valid = True
     except READ_ERRORS:
         valid = False
     report.check(tr("First backup"), valid, tr("Restore missing or damaged backups before uninstalling."))
+    if info.get("rollback"):
+        try:
+            journal.load_rollback(info)
+        except READ_ERRORS:
+            report.add(label, tr("No previous version available."), "error")
     return info
 
 
@@ -327,11 +314,7 @@ def _taskbar(desktop, shell, active, live):
         return True
     if shell.get(desktop.plugin.name, {}).get("layoutVersion") != 4:
         return False
-    bar = shell.get("bar", {})
-    widgets = (widget for section in bar.get("layout", {}).values() for widget in section)
-    primary = any(isinstance(item, dict) and item.get("id") == desktop.plugin.name
-                  and item.get("taskbar") for item in widgets)
-    if not live or not primary or bar.get("position") in ("left", "right"):
+    if not live or not taskbar_active(shell.get("bar", {}), desktop.plugin.name):
         return True
     return _query("omarchy-shell", desktop.plugin.name, "ping") == "ok"
 
@@ -356,16 +339,18 @@ def _frame(desktop, active, live, headers):
     if not name.startswith("luna-") or "/" in name or not name.endswith(".so") or not (directory / name).is_file():
         return False
     if headers and not name.startswith(f"luna-{headers}-"):
-        return False
+        cache = Journal(desktop.home).directory / "frames" / name
+        cached = _read(cache / "current")
+        if (not cached.startswith(f"luna-{headers}-") or "/" in cached or not cached.endswith(".so")
+                or not (cache / cached).is_file()):
+            return False
     if not active:
         return True
     if not desktop.toggle.is_file() or digest(desktop.toggle) != digest(desktop.plugin / "luna.lua"):
         return False
     if not live:
         return True
-    plugins = _hyprctl("plugin", "list")
-    return isinstance(plugins, list) and any(isinstance(item, dict) and item.get("name") == "luna-frame"
-                                             and item.get("version") == "1.7" for item in plugins)
+    return frame_loaded(_hyprctl("plugin", "list"))
 
 
 def _desktop(report, desktop, info, live, headers):

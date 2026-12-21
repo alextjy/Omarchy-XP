@@ -1,0 +1,12 @@
+[
+  {"id":"luna.analog-clock", "template":"analog-clock", "defaultSize":[196,212], "minimumSize":[128,148]},
+  {"id":"luna.digital-clock", "template":"digital-clock", "defaultSize":[248,130], "minimumSize":[166,104]},
+  {"id":"luna.calendar", "template":"calendar", "defaultSize":[280,274], "minimumSize":[225,230]},
+  {"id":"luna.weather", "template":"weather", "defaultSize":[254,186], "minimumSize":[196,164]},
+  {"id":"luna.system-monitor", "template":"metrics", "defaultSize":[276,162], "minimumSize":[206,136],
+   "items":[{"source":"system.cpu","display":"line-chart"},{"source":"system.memory","display":"progress-bar"}],
+   "onClick":"openResourceViewer"},
+  {"id":"luna.note", "template":"note", "defaultSize":[226,196], "minimumSize":[154,118]},
+  {"id":"luna.music", "template":"music", "defaultSize":[272,164], "minimumSize":[204,144]},
+  {"id":"luna.countdown", "template":"countdown", "defaultSize":[244,160], "minimumSize":[192,146]}
+]

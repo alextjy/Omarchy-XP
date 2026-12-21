@@ -1,6 +1,7 @@
 """Read and apply the selected device's settings through OpenLogi's JSON API."""
 from collections import Counter
 import json
+import shutil
 import subprocess
 import sys
 
@@ -193,6 +194,15 @@ def panel(request):
             raise DeviceError("startFailed") from None
         # Type=simple returns before the agent is listening. Let the panel poll.
         return {"warning": "scanning"}
+    if request.get("desktop"):
+        # The GUI would otherwise spawn an agent inside its private display.
+        # Keep the service (including its overlay) in the desktop session.
+        api("status")
+        if not shutil.which("openlogi-desktop"):
+            raise DeviceError("missingDesktop")
+        if not shutil.which("Xvfb"):
+            raise DeviceError("missingDisplay")
+        return {"ready": True}
     devices = inventory()
     route = request.get("id")
     selected = next((i for i, row in enumerate(devices) if route and row["id"] == route), None)
@@ -240,6 +250,12 @@ def panel(request):
             result["saved"] = True
         else:
             result["warning"] = "conflict"
+            # A mode or threshold may be included only to verify the other.
+            # Count only edits confirmed by the device.
+            result["partial"] = any(
+                value != request["before"][key] and result["values"].get(key) == value
+                for key, value in expected.items()
+            )
     return result
 
 

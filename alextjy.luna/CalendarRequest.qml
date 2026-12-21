@@ -9,32 +9,52 @@ Loader {
     id: job
     required property var query
     readonly property string payload: query ? JSON.stringify(query) : ""
+    property string phase: "idle"
     property var result: ({})
     visible: false
-    active: false
+    active: phase === "running"
 
     onPayloadChanged: {
-        active = false
-        launch.stop()
+        if (payload && phase === "waiting") launch.restart()
+        phase = payload ? "waiting" : "idle"
         result = payload ? {status: "loading"} : {}
-        if (payload) launch.restart()
     }
 
     Timer {
         id: launch
         interval: 100
-        onTriggered: job.active = true
+        running: job.phase === "waiting"
+        onTriggered: job.phase = "running"
     }
 
     sourceComponent: Item {
         id: run
         Component.onDestruction: worker.running = false
 
-        function finish() {
+        function finish(report) {
             if (job.item !== run) return
-            if (job.result.status === "loading")
-                job.result = Object.assign({}, job.result, {status: "failed"})
-            job.active = false
+            job.result = report ?? Object.assign({}, job.result, {status: "failed"})
+            // A result handler can immediately close the panel or request another grid.
+            if (job.item === run) job.phase = "settled"
+        }
+
+        function receive(line) {
+            if (job.item !== run) return
+            let report
+            try {
+                report = JSON.parse(line)
+            } catch (error) {
+                finish()
+                return
+            }
+            if (job.query.picker ? !report?.names : !report?.events || typeof report.status !== "string") {
+                finish()
+            } else if (report.status === "loading") {
+                timeout.restart()
+                job.result = report
+            } else {
+                finish(report)
+            }
         }
 
         Timer {
@@ -51,17 +71,7 @@ Loader {
             running: true
             onStarted: if (job.item === run) write(job.payload + "\n")
             onRunningChanged: if (!running) Qt.callLater(run.finish)
-            stdout: SplitParser {
-                onRead: line => {
-                    if (job.item !== run) return
-                    try {
-                        job.result = JSON.parse(line)
-                        timeout.restart()
-                    } catch (error) {
-                        run.finish()
-                    }
-                }
-            }
+            stdout: SplitParser { onRead: line => run.receive(line) }
         }
     }
 }

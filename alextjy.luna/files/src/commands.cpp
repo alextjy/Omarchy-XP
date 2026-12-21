@@ -4,6 +4,7 @@
 #include "archives.h"
 #include "archive_dialog.h"
 #include "preview.h"
+#include "conversion_dialog.h"
 #include "syncthing.h"
 #include "localsend.h"
 #include "components.h"
@@ -32,7 +33,9 @@
 #include <QToolButton>
 #include <QUrl>
 #include <QtConcurrentRun>
+#include <algorithm>
 #include <sys/stat.h>
+#include <utility>
 
 using Files::Action;
 using Files::Change;
@@ -70,11 +73,23 @@ void Explorer::buildMenus() {
     folders->setCheckable(true);
     openAction = command(tr("&Open"), "opened", {}, [this] { openSelected(); });
     quickView = command(tr("Quick View"), "find", {}, [this] { previewSelected(); });
-    compressAction = command(tr("Compress pictures"), "image", {}, [this] { Preview::compress(this, selectedPaths()); });
+    using Conversion::Mode;
+    const auto fileTool = [this](Mode mode) {
+        QStringList paths;
+        if (current.folder()) {
+            for (const auto &entry : selected())
+                if (entry.file.isFile())
+                    paths.append(entry.path());
+        }
+        showConversionDialog(this, paths, mode, current.folder() ? current.path : QDir::homePath());
+    };
+    compressAction = command(tr("Reduce File Size"), "pictures", {}, [fileTool] { fileTool(Mode::Compress); });
+    formatConverter = command(tr("Format Converter"), "templates", {}, [fileTool] { fileTool(Mode::Convert); });
+    imageUpload = command(tr("Image Hosting"), "network-places", {}, [fileTool] { fileTool(Mode::Upload); });
     createArchiveAction = command(tr("Create Archive…"), "archive", {}, [this] { createArchive(); });
     extractAction = command(tr("Extract to Separate Folders"), "archive", {}, [this] { extractArchives(false); });
     extractHereAction = command(tr("Extract Here"), "archive", {}, [this] { extractArchives(true); });
-    archives = command(tr("Archives"), "archive", {}, [this] {
+    archives = command(tr("Compress and Extract"), "archive", {}, [this] {
         if (current.folder() && view()->selectionModel()->hasSelection()) {
             createArchive();
             return;
@@ -84,7 +99,6 @@ void Explorer::buildMenus() {
         if (!file.isEmpty())
             showArchive(file);
     });
-    archives->setToolTip(tr("Archive Manager"));
     cutAction = command(tr("Cu&t"), "cut", QKeySequence::Cut, [this] { copy(true); });
     copyAction = command(tr("&Copy"), "copy", QKeySequence::Copy, [this] { copy(false); });
     pasteAction = command(tr("&Paste"), "paste", QKeySequence::Paste, [this] { paste(); });
@@ -242,16 +256,9 @@ void Explorer::buildMenus() {
     tools->addAction(art("network-places"), tr("Connect to Server…"), this, &Explorer::connectServer);
     tools->addActions({archives, createArchiveAction, extractHereAction, extractAction});
     buildPrivacyMenu(tools);
-    tools->addAction(compressAction);
+    tools->addActions({compressAction, formatConverter, imageUpload});
     sendFiles = command("LocalSend", "networkdrive", {}, [this] {
         const auto paths = current.folder() ? selectedPaths() : QStringList{};
-        if (std::ranges::any_of(paths, [](const auto &path) {
-                const QFileInfo file(path);
-                return !file.isFile() || !file.isReadable();
-            })) {
-            warning(tr("Select readable files to send."));
-            return;
-        }
         LocalSend::show(this, paths);
     });
     manageSync = command("Syncthing", "shared", {}, [this] {
@@ -554,8 +561,16 @@ void Explorer::contextMenu(QAbstractItemView *source, const QPoint &point) {
             menu.setDefaultAction(openAction);
             if (quickView->isEnabled())
                 menu.addAction(quickView);
-            if (compressAction->isEnabled())
-                menu.addAction(compressAction);
+            if (current.folder() && entry.file.isFile()) {
+                const auto entries = selected();
+                if (std::ranges::all_of(entries, [](const Entry &item) { return item.file.isFile(); })) {
+                    menu.addActions({imageUpload, compressAction});
+                    if (std::ranges::any_of(entries, [](const Entry &item) {
+                            return Conversion::kind(item.path()) != Conversion::Kind::Other;
+                        }))
+                        menu.addAction(formatConverter);
+                }
+            }
             if (entry.file.isDir() && !entry.disk()) {
                 menu.addAction(tr("Open in New Tab"), this, [this, entry] { openTab(entry.path()); });
                 menu.addAction(tr("Open in New Window"), this, [this, entry] { newWindow(entry.path()); });
@@ -589,7 +604,7 @@ void Explorer::contextMenu(QAbstractItemView *source, const QPoint &point) {
                                    [this, extension] { createArchive(extension); });
                 }
                 auto *send = menu.addMenu(tr("Se&nd To"));
-                if (entry.file.isFile())
+                if (entry.file.isFile() || entry.file.isDir())
                     send->addAction(sendFiles);
                 const auto desktop = QDir::home().filePath("Desktop");
                 send->addAction(art("desktop"), tr("%1 (create shortcut)").arg(locationName(desktop)), this,
@@ -875,6 +890,23 @@ void Explorer::restore() {
     perform(changes);
 }
 
+static bool affectsSearch(const Location &search, const QList<Change> &changes, const Files::Result &result) {
+    const auto prefix = search.path == "/" ? search.path : search.path + "/";
+    const auto includes = [&](const QString &path) {
+        return search.recursive ? path.startsWith(prefix) : QFileInfo(path).absolutePath() == search.path;
+    };
+    if (std::ranges::any_of(result.created, includes))
+        return true;
+    // A move or deletion can remove matches even if nothing was created here.
+    for (int i = 0; i < result.completed; ++i) {
+        const auto &change = changes.at(i);
+        if ((change.action == Action::Move || change.action == Action::Restore ||
+             change.action == Action::Trash || change.action == Action::Erase) && includes(change.from))
+            return true;
+    }
+    return false;
+}
+
 void Explorer::perform(const QList<Change> &changes, bool undoing, std::function<void()> finished) {
     if (busy || changes.isEmpty())
         return;
@@ -894,8 +926,9 @@ void Explorer::perform(const QList<Change> &changes, bool undoing, std::function
             activateWindow();
         }
         progress->deleteLater();
+        Files::Result result;
         if (!task->isCanceled()) {
-            const auto result = task->result();
+            result = task->result();
             if (undoing) {
                 undoStack.last().remove(0, result.completed);
                 if (undoStack.last().isEmpty())
@@ -910,15 +943,16 @@ void Explorer::perform(const QList<Change> &changes, bool undoing, std::function
                 if (undoStack.size() > 32)
                     undoStack.removeFirst();
             }
-            if (origin == locationRevision) {
-                active->pendingSelection = result.created;
+            if (origin == locationRevision && !active->searchStopped()) {
+                auto &pendingSelection = page().place().pendingSelection;
+                pendingSelection = result.created;
                 if (result.error.isEmpty() && (changes.first().action == Action::NewFolder ||
                                                changes.first().action == Action::NewFile))
                     active->pendingEdit = changes.first().to;
                 // Keep the source selection and scroll position on a copy to
                 // another folder, including drops on an inactive tab.
                 if (!singleArchive && !current.searching())
-                    active->pendingSelection.removeIf([this](const QString &path) {
+                    pendingSelection.removeIf([this](const QString &path) {
                         return QFileInfo(path).absolutePath() != current.path;
                     });
             }
@@ -944,17 +978,22 @@ void Explorer::perform(const QList<Change> &changes, bool undoing, std::function
             if (!change.to.isEmpty())
                 touched.insert(QFileInfo(change.to).absolutePath());
         }
-        for (auto *pane : std::as_const(panes))
-            if ((pane != active || origin != locationRevision) && touched.contains(pane->location().path))
+        for (auto *pane : std::as_const(panes)) {
+            if (pane == active && origin == locationRevision)
+                continue;
+            const auto &where = pane->location();
+            if (where.searching() ? affectsSearch(where, changes, result) : touched.contains(where.path))
                 pane->reload.start();
+        }
 
-        if (origin != locationRevision) {
+        auto &pendingSelection = page().place().pendingSelection;
+        if (origin != locationRevision || active->searchStopped()) {
             updateSelection();
-        } else if (singleArchive && !active->pendingSelection.isEmpty() &&
-                   QFileInfo(active->pendingSelection.first()).absolutePath() != current.path) {
-            const auto created = active->pendingSelection;
+        } else if (singleArchive && !pendingSelection.isEmpty() &&
+                   QFileInfo(pendingSelection.first()).absolutePath() != current.path) {
+            const auto created = std::exchange(pendingSelection, {});
             navigate({QFileInfo(created.first()).absolutePath()}, -1, created.first());
-            active->pendingSelection = created;
+            page().place().pendingSelection = created;
         } else {
             refresh();
         }
@@ -1219,7 +1258,7 @@ void Explorer::shortcuts() {
     auto *layout = new QVBoxLayout(&dialog);
     auto *tabs = new QTabWidget;
     layout->addWidget(tabs, 1);
-    auto group = [tabs](const QString &title, const QList<QPair<QString, QString>> &rows) {
+    for (const auto &[title, rows] : shortcutGroups()) {
         auto *page = new QWidget;
         auto *grid = new QGridLayout(page);
         grid->setContentsMargins(16, 14, 16, 14);
@@ -1237,32 +1276,37 @@ void Explorer::shortcuts() {
         }
         grid->setRowStretch(rows.size(), 1);
         tabs->addTab(scrollPage(page), title);
-    };
-    group(tr("Navigation"), {
-        {tr("Back"), "Alt+Left"}, {tr("Forward"), "Alt+Right"}, {tr("Up"), "Alt+Up / Backspace"},
-        {tr("Address Bar"), "Ctrl+L / Alt+D"}, {tr("Search"), "Ctrl+F / F3"},
-        {tr("Filter by name"), tr("/ or Ctrl+K")}, {tr("Clear filter"), "Esc"},
-        {tr("Folders"), "Ctrl+Shift+E"}, {tr("Show sidebar"), "F9"},
-        {tr("Hidden files"), "Ctrl+H"}, {tr("Refresh"), "F5 / Ctrl+R"}
-    });
-    group(tr("Files and folders"), {
-        {tr("Quick View"), tr("Space")}, {tr("New Folder"), "Ctrl+Shift+N"},
-        {tr("Rename"), "F2"}, {tr("Select all"), "Ctrl+A"},
-        {tr("Cut / Copy / Paste"), "Ctrl+X / Ctrl+C / Ctrl+V"},
-        {tr("Copy path"), "Ctrl+Shift+C"}, {tr("Undo"), "Ctrl+Z"},
-        {tr("Move to Recycle Bin"), "Delete"}, {tr("Delete permanently"), "Shift+Delete"},
-        {tr("Properties"), "Alt+Enter"}
-    });
-    group(tr("Tabs and windows"), {
-        {tr("Next pane"), "F6"}, {tr("Previous pane"), "Shift+F6"},
-        {tr("New Tab"), "Ctrl+T"}, {tr("Close tab"), "Ctrl+W"},
-        {tr("Reopen Closed Tab"), "Ctrl+Shift+T"}, {tr("Next tab"), "Ctrl+Tab"},
-        {tr("Previous tab"), "Ctrl+Shift+Tab"}, {tr("New window"), "Ctrl+N"},
-        {tr("Close window"), "Ctrl+Q"}
-    });
+    }
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok);
     connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     layout->addWidget(buttons);
     resizeForScreen(&dialog, {410, 370});
     dialog.exec();
+}
+
+QList<Explorer::ShortcutGroup> Explorer::shortcutGroups() {
+    return {
+        {tr("Navigation"), {
+            {tr("Back"), "Alt+Left"}, {tr("Forward"), "Alt+Right"}, {tr("Up"), "Alt+Up / Backspace"},
+            {tr("Address Bar"), "Ctrl+L / Alt+D"}, {tr("Search"), "Ctrl+F / F3"},
+            {tr("Filter by name"), tr("/ or Ctrl+K")}, {tr("Clear filter"), "Esc"},
+            {tr("Folders"), "Ctrl+Shift+E"}, {tr("Show sidebar"), "F9"},
+            {tr("Hidden files"), "Ctrl+H"}, {tr("Refresh"), "F5 / Ctrl+R"}
+        }},
+        {tr("Files and folders"), {
+            {tr("Quick View"), tr("Space")}, {tr("New Folder"), "Ctrl+Shift+N"},
+            {tr("Rename"), "F2"}, {tr("Select all"), "Ctrl+A"},
+            {tr("Cut / Copy / Paste"), "Ctrl+X / Ctrl+C / Ctrl+V"},
+            {tr("Copy path"), "Ctrl+Shift+C"}, {tr("Undo"), "Ctrl+Z"},
+            {tr("Move to Recycle Bin"), "Delete"}, {tr("Delete permanently"), "Shift+Delete"},
+            {tr("Properties"), "Alt+Enter"}
+        }},
+        {tr("Tabs and windows"), {
+            {tr("Next pane"), "F6"}, {tr("Previous pane"), "Shift+F6"},
+            {tr("New Tab"), "Ctrl+T"}, {tr("Close tab"), "Ctrl+W"},
+            {tr("Reopen Closed Tab"), "Ctrl+Shift+T"}, {tr("Next tab"), "Ctrl+Tab"},
+            {tr("Previous tab"), "Ctrl+Shift+Tab"}, {tr("New window"), "Ctrl+N"},
+            {tr("Close window"), "Ctrl+Q"}
+        }}
+    };
 }

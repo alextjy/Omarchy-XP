@@ -129,23 +129,21 @@ Explorer::FilePane::FilePane(Explorer *explorer, int slot)
 
     reload.setSingleShot(true);
     reload.setInterval(150);
-    connect(&monitor, &QFileSystemWatcher::directoryChanged, this, [this] { reload.start(); });
+    connect(&monitor, &QFileSystemWatcher::directoryChanged, &reload, qOverload<>(&QTimer::start));
     connect(&reload, &QTimer::timeout, this, [this] {
-        if (qobject_cast<QLineEdit *>(QApplication::focusWidget()) && view()->isAncestorOf(QApplication::focusWidget())) {
+        if (searchStopped())
+            return;
+        auto *focus = QApplication::focusWidget();
+        if (scanPhase == ScanPhase::Scanning || owner->busy ||
+            (qobject_cast<QLineEdit *>(focus) && view()->isAncestorOf(focus))) {
             reload.start();
             return;
         }
         const auto &current = location();
-        if ((scanner.isRunning() || owner->busy) && !current.searching()) {
-            reload.start();
-            return;
-        }
-        if (!current.searching()) {
-            if (current.folder() && !QFileInfo(current.path).isDir())
-                restore();
-            else
-                refresh();
-        }
+        if (current.folder() && !QFileInfo(current.path).isDir())
+            restore();
+        else
+            refresh();
     });
     selectionDelay.setSingleShot(true);
     connect(&selectionDelay, &QTimer::timeout, this, [this] {
@@ -324,7 +322,18 @@ void Explorer::FilePane::updateFilmstrip() {
     job->setFuture(QtConcurrent::run(readImage, entry.path(), target));
 }
 
-void Explorer::FilePane::refresh(bool navigating) {
+bool Explorer::FilePane::cancelSearch() {
+    if (scanPhase != ScanPhase::Scanning)
+        return scanPhase == ScanPhase::Stopping;
+    if (!location().searching())
+        return false;
+    scanPhase = ScanPhase::Stopping;
+    scanner.cancel();
+    updateStatus();
+    return true;
+}
+
+void Explorer::FilePane::refresh() {
     reload.stop();
     const auto &current = location();
     if (current.path == recycleBin)
@@ -339,33 +348,32 @@ void Explorer::FilePane::refresh(bool navigating) {
         job.addResult(std::move(rows));
     };
     auto progress = [this](const QString &text) {
-        if (owner->active == this && !text.isEmpty())
+        if (scanPhase == ScanPhase::Scanning && owner->active == this && !text.isEmpty())
             owner->count->setText(text);
     };
-    scanner.start(QtConcurrent::run(read), progress, [this, navigating, order](std::optional<QList<Entry>> rows) {
-        if (owner->active == this)
-            owner->stop->setEnabled(false);
-        if (!rows) {
-            searchStopped = true;
+    scanPhase = ScanPhase::Scanning;
+    scanner.start(QtConcurrent::run(read), progress, [this, order](std::optional<QList<Entry>> rows) {
+        // Stop can arrive after the worker finished but before its queued result.
+        if (scanPhase == ScanPhase::Stopping || !rows) {
+            scanPhase = ScanPhase::Stopped;
             updateStatus();
             return;
         }
-        applyScan(std::move(*rows), navigating, order);
+        scanPhase = ScanPhase::Ready;
+        applyScan(std::move(*rows), order);
     });
-    searchStopped = false;
-    if (owner->active == this)
-        owner->stop->setEnabled(current.searching());
     updateStatus();
 }
 
-void Explorer::FilePane::applyScan(QList<Entry> rows, bool navigating, Catalog::Order order) {
-    if (!navigating && catalog->totalCount())
+void Explorer::FilePane::applyScan(QList<Entry> rows, Catalog::Order order) {
+    // Navigation resets the catalog. Only a refresh has live rows to save.
+    if (catalog->totalCount())
         savePosition();
     auto &place = page().place();
     const auto &current = place.location;
-    const bool reveal = !pendingSelection.isEmpty();
-    const auto selection = reveal ? pendingSelection : place.selection;
-    pendingSelection.clear();
+    const bool reveal = !place.pendingSelection.isEmpty();
+    const auto selection = reveal ? place.pendingSelection : place.selection;
+    place.pendingSelection.clear();
     catalog->replace(std::move(rows), current, order);
     if (owner->active == this && current.path == recycleBin) {
         const auto icon = art(catalog->totalCount() ? "full" : "trash");
@@ -389,9 +397,14 @@ void Explorer::FilePane::applyScan(QList<Entry> rows, bool navigating, Catalog::
         view()->horizontalScrollBar()->setValue(place.scroll.x());
         view()->verticalScrollBar()->setValue(place.scroll.y());
     }
-    if (pendingProperties && !selected().isEmpty()) {
-        pendingProperties = false;
-        showFileProperties(owner, selected());
+    if (!pendingProperties.isEmpty()) {
+        // A vanished target can leave the filmstrip's automatic selection.
+        // Consume the request once, even when none of its paths survived.
+        auto entries = selected();
+        entries.removeIf([this](const Entry &entry) { return !pendingProperties.contains(entry.path()); });
+        pendingProperties.clear();
+        if (!entries.isEmpty())
+            showFileProperties(owner, entries);
     }
     if (!pendingEdit.isEmpty()) {
         const auto index = catalog->find(pendingEdit);
@@ -420,9 +433,11 @@ void Explorer::FilePane::updateStatus(int selected) {
     const auto &current = location();
     const auto &filter = page().place().filter;
     QString message;
-    if (scanner.isRunning())
+    if (scanPhase == ScanPhase::Scanning)
         message = current.searching() ? tr("Searching…") : tr("Reading folder…");
-    else if (searchStopped)
+    else if (scanPhase == ScanPhase::Stopping)
+        message = tr("Cancelling…");
+    else if (scanPhase == ScanPhase::Stopped)
         message = tr("Search stopped.");
     else if (!catalog->rowCount()) {
         if (!filter.isEmpty())
@@ -438,7 +453,8 @@ void Explorer::FilePane::updateStatus(int selected) {
     emptyState->setVisible(!catalog->rowCount() && !message.isEmpty());
     if (owner->active != this)
         return;
-    if (scanner.isRunning() || searchStopped) {
+    owner->stop->setEnabled(current.searching() && scanPhase == ScanPhase::Scanning);
+    if (scanPhase != ScanPhase::Ready) {
         owner->count->setText(message);
         return;
     }

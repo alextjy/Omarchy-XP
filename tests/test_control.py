@@ -1,0 +1,519 @@
+"""Exercise both transports with no display, and with disposable compositor endpoints."""
+import argparse
+from contextlib import chdir
+import fcntl
+import json
+import os
+from pathlib import Path
+import socket
+import subprocess
+import tempfile
+import time
+import unittest
+from unittest.mock import patch
+
+from luna_installer import digest
+from luna_installer.control import call
+from luna_installer.control.catalog import OPERATIONS, SCOPES
+from luna_installer.control.cli import parse, register
+from luna_installer.control.common import ControlError
+from luna_installer.control.network import public, mihomo, tailscale
+from luna_installer.control.server import available
+from luna_installer.desktop import Desktop
+from luna_installer.journal import Journal
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class ControlTests(unittest.TestCase):
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.home = Path(scratch.name)
+        self.desktop = Desktop(ROOT, self.home)
+        self.env = {"HOME": str(self.home), "XDG_RUNTIME_DIR": str(self.home),
+                    "TMPDIR": str(self.home), "PATH": f"{self.home}:/usr/bin",
+                    "QT_QPA_PLATFORM": "no-display", "LANG": "C.UTF-8"}
+        self.settings = self.home / ".config/omarchy/luna-settings.json"
+
+    def cli(self, *args, data="", code=0):
+        proc = subprocess.run([ROOT / "luna", *args], env=self.env, capture_output=True, text=True,
+                              input=data, timeout=20)
+        self.assertEqual(proc.returncode, code, (args, proc.stdout[:400], proc.stderr[:400]))
+        return json.loads(proc.stdout)
+
+    def mcp(self, scopes, calls, *, modern=False):
+        params = {"protocolVersion": "2025-11-25"}
+        requests = [("server/discover", {})] if modern else [("initialize", params)]
+        meta = {"io.modelcontextprotocol/protocolVersion": "2026-07-28"} if modern else {}
+        requests.append(("tools/list", {"_meta": meta}))
+        for name, arguments in calls:
+            requests.append(("tools/call", {"name": name, "arguments": arguments, "_meta": meta}))
+        data = "".join(json.dumps({"id": i, "jsonrpc": "2.0", "method": method, "params": params}) + "\n"
+                       for i, (method, params) in enumerate(requests))
+        flags = [value for name in scopes for value in ("--allow", name)]
+        proc = subprocess.run([ROOT / "luna", "mcp", *flags], env=self.env, capture_output=True, text=True,
+                              input=data, timeout=20, check=True)
+        rows = {row["id"]: row for row in map(json.loads, proc.stdout.splitlines())}
+        self.assertEqual(set(rows), set(range(len(requests))))
+        self.assertEqual(rows[0]["result"]["capabilities"], {"tools": {}})
+        tools = {tool["name"]: tool for tool in rows[1]["result"]["tools"]}
+        self.assertEqual(tools.keys(), available(scopes).keys())
+        for name, tool in available(scopes).items():
+            self.assertEqual(tools[name]["inputSchema"], tool["inputSchema"])
+        return [rows[i].get("result", rows[i]).get("structuredContent", rows[i]) for i in range(2, len(rows))]
+
+    def test_discovery_and_protocol_share_every_registered_operation(self):
+        self.assertFalse(self.cli("status")["live"])
+        cli = self.cli("capabilities")["operations"]
+        self.assertEqual(set(cli), set(OPERATIONS))
+        listing, *descriptions = self.mcp(SCOPES, [("list_capabilities", {})] + [
+            ("list_capabilities", {"name": name}) for name in cli])
+        self.assertEqual(listing["operations"], cli)
+        for name, result in zip(cli, descriptions, strict=True):
+            self.assertEqual(result["operations"], {name: {**cli[name], "inputSchema": OPERATIONS[name].schema()}})
+        self.assertEqual(self.cli("capabilities", "config.set")["operations"]["config.set"]["inputSchema"],
+                         available(["theme"])["set_theme_setting"]["inputSchema"])
+        enum = available(SCOPES)["run_action"]["inputSchema"]["properties"]["action"]["enum"]
+        self.assertEqual(set(enum), set(OPERATIONS))
+        self.assertTrue(all(not OPERATIONS[key].write for key in
+                            available([])["run_action"]["inputSchema"]["properties"]["action"]["enum"]))
+        config = self.cli("mcp", "--print-config", "--allow", "theme")["mcpServers"]["omarchy-xp"]
+        self.assertEqual(config, {"command": str(ROOT / "luna"), "args": ["mcp", "--allow", "theme"]})
+
+    def test_all_cli_verbs_and_mcp_actions_reach_shared_validation(self):
+        parser = argparse.ArgumentParser()
+        register(parser.add_subparsers(dest="command", required=True))
+        calls = []
+        for name in OPERATIONS:
+            with self.subTest(operation=name):
+                words = name.split(".")
+                if name == "config.apply":
+                    words.append("{}")
+                self.assertEqual(parse(parser.parse_args(words))[0], name)
+                invalid = {"unexpectedField": True}
+                self.assertEqual(parse(parser.parse_args(["run", name, json.dumps(invalid)])), (name, invalid))
+                calls.append(("run_action", {"action": name, "arguments": invalid}))
+        results = self.mcp(SCOPES, calls)
+        for name, result in zip(OPERATIONS, results, strict=True):
+            with self.subTest(operation=name):
+                self.assertEqual(result["error"]["code"], "invalid")
+
+    def test_config_round_trip_and_preserve_newer_and_legacy_values(self):
+        self.settings.parent.mkdir(parents=True)
+        initial = {"sortByName": True, "windows": {"future": 42, "unsnapAll": False},
+                   "positions": {"computer": 0}, "unknown": {"label": "中文"}}
+        self.settings.write_text(json.dumps(initial))
+        result = self.cli("config", "list")["settings"]
+        self.assertEqual(result["sortMode"]["current"], "sort")
+        self.assertEqual(result["windows.barIn"]["current"], "disabled")
+        self.assertEqual(result["positions"]["current"], {"computer": 0})
+        data = self.cli("config", "export")
+        self.assertEqual(data["changes"].keys(), result.keys())
+        preview = self.cli("config", "apply", "-", "--dry-run", data=json.dumps(data))
+        self.assertEqual(preview["changes"], {})
+        self.assertEqual(json.loads(self.settings.read_text()), initial)
+        patch_data = '{"windows":{"anywhere":"Alt"},"resources.interval":2000,"largeIcons":true}'
+        result = self.cli("config", "apply", "-", data=patch_data)
+        self.assertEqual(result["state"], "pending_session")
+        self.assertEqual(result["changes"]["windows.displays"]["current"], "Super")
+        saved = json.loads(self.settings.read_text())
+        self.assertEqual(saved["windows"]["future"], 42)
+        self.assertEqual(saved["unknown"], initial["unknown"])
+        self.assertEqual(self.settings.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(self.cli("config", "get", "largeIcons")["settings"]["largeIcons"]["current"], True)
+
+    def test_all_advertised_preferences_round_trip_across_transports(self):
+        fields = self.cli("config", "list")["settings"]
+        edits = {
+            "order": ["computer", "trash"], "positions": {"computer": {"row": 1, "column": 1}},
+            "resources.app": "btop", "resources.adapter": "eth7", "resources.items": ["cpu"],
+            "resources.order": list(reversed(fields["resources.order"]["current"])), "touchRules": [],
+            "inputSources.fallback": "remember",
+            "inputSources.rules": [dict(fields["inputSources.rules"]["example"], match="example")],
+            "inputSources.shortcuts": [fields["inputSources.shortcuts"]["example"]],
+        }
+        for key in ("windows.anywhere", "windows.displays", "windows.spaces", "windows.thirds"):
+            edits[key] = "disabled"
+        for key, spec in fields.items():
+            current = spec["current"]
+            if key in edits:
+                continue
+            if "choices" in spec:
+                edits[key] = next(value for value in spec["choices"] if value != current)
+            elif spec["type"] == "boolean":
+                edits[key] = not current
+            elif spec["type"] == "integer":
+                edits[key] = current - 1 if current == spec["maximum"] else current + 1
+        result, = self.mcp(["files", "theme", "rules"], [("apply_config", {"changes": edits})])
+        self.assertEqual(result["changes"].keys(), fields.keys())
+        self.assertEqual(self.cli("config", "export")["changes"], edits)
+        self.assertEqual(self.cli("config", "reset", "all")["changes"].keys(), fields.keys())
+        self.assertEqual(self.cli("config", "export")["changes"], {k: v["current"] for k, v in fields.items()})
+
+    def test_large_layout_survives_qt_input_and_round_trips(self):
+        positions = {f"file:项目-{index}": {"column": index // 10, "row": index % 10}
+                     for index in range(4000)}
+        self.cli("config", "apply", "-", data=json.dumps({"positions": positions}))
+        result, = self.mcp(["files"], [("get_theme_settings", {"key": "positions"})])
+        self.assertEqual(result["settings"]["positions"]["current"], positions)
+
+    def test_window_page_reset_preserves_touch_page_and_unknown_preferences(self):
+        self.settings.parent.mkdir(parents=True)
+        self.settings.write_text(json.dumps({"windows": {"unsnapAll": False, "holdTime": 700,
+                                                       "turnAngle": 34, "gap": 20, "future": "saved"}}))
+        reset, = self.mcp(["theme"], [("reset_config", {"key": "windows"})])
+        self.assertEqual(set(reset["changes"]), {"windows.gap", "windows.barIn"})
+        self.assertEqual(json.loads(self.settings.read_text())["windows"],
+                         {"holdTime": 700, "turnAngle": 34, "future": "saved"})
+        self.assertEqual(self.cli("config", "get", "windows.barIn")["settings"]["windows.barIn"]["current"],
+                         "centerWindow")
+
+    def test_invalid_patches_preserve_disk(self):
+        fixtures = ['{"largeIcons":true, "windows.gap":99}', '{"nonexistent":true}', '{"showIcons":1}',
+                    '{"largeIcons":false,"largeIcons":true}', '{"positions":{"x":{"x":0}}}',
+                    '{"resources.interval":1000,"resources":{"interval":2000}}', '{"__proto__":{}}',
+                    '{"windows.anywhere":"Shift","windows.displays":"Shift"}', '{"touchRules":[{}]}',
+                    '{"inputSources.rules":[{"match":"a"},{"match":"a"}]}',
+                    '{"touchRules":[{"device":"touchMouse","trigger":"leftButton","action":"start"}]}',
+                    '{"touchEnabled":true,"touchRules":[{"device":"touchKeyboard","trigger":"Space",'
+                    '"mods":"Ctrl+Alt","action":"start"}],"inputSources":{"enabled":true,"shortcuts":[{}]}}']
+        with patch.dict(os.environ, self.env, clear=True):
+            for data in fixtures:
+                with self.subTest(data=data):
+                    self.assertIn("error", self.cli("config", "apply", "-", data=data, code=1))
+                    self.assertFalse(self.settings.exists())
+        self.settings.write_text("corrupt")
+        self.assertEqual(self.cli("config", "set", "showIcons", "false", code=1)["error"]["code"], "corrupt")
+        self.assertEqual(self.settings.read_text(), "corrupt")
+
+    def test_snapshots_and_compare_before_write(self):
+        self.cli("snapshot", "create", "old")
+        self.cli("snapshot", "create", "old", code=1)
+        self.cli("config", "set", "windows.gap", "5", "--expected", "0")
+        result = self.cli("config", "set", "windows.gap", "6", "--expected", "0", code=1)
+        self.assertEqual(result["error"]["code"], "conflict")
+        self.assertEqual(self.cli("snapshot", "diff", "old")["changes"]["windows.gap"]["previous"], 5)
+        self.cli("snapshot", "restore", "old")
+        self.assertFalse(self.cli("snapshot", "diff", "old")["changes"])
+        self.cli("snapshot", "delete", "old")
+        self.assertEqual(self.cli("snapshot", "list")["snapshots"], [])
+        self.cli("snapshot", "create", "../escape", code=1)
+
+    def test_offline_system_reads_keep_session_state_distinct(self):
+        command = self.home / "omarchy"
+        command.write_text('#!/bin/sh\ncase "$*" in\n'
+                           '  "bar position") echo bottom ;;\n'
+                           '  *) echo unsupported >&2; exit 1 ;;\nesac\n')
+        command.chmod(0o700)
+        bar = self.cli("system", "get", '{"key":"barPosition"}')
+        self.assertEqual(bar["current"], "bottom")
+        settings = self.cli("system", "list")["settings"]
+        self.assertEqual(settings["barPosition"], bar)
+        self.assertEqual(settings["dnd"], {"available": False, "reason": "session"})
+        self.assertEqual(settings["animations"], {"available": False, "reason": "version"})
+        write = self.cli("system", "set", '{"key":"barPosition","value":"top"}', code=1)
+        self.assertEqual(write["error"]["code"], "session")
+
+    def test_mcp_rechecks_scopes_and_does_not_expose_private_rules(self):
+        change = {"key": "touchEnabled", "value": True}
+        get = ("get_theme_settings", {"key": "touchRules"})
+        write = ("run_action", {"action": "config.set", "arguments": change})
+        read, denied, job = self.mcp([], [get, write, ("run_action", {"action": "jobs.start"})])
+        self.assertNotIn("current", read["settings"]["touchRules"])
+        self.assertEqual(denied["error"]["code"], -32602)
+        self.assertEqual(job["error"]["code"], -32602)
+        self.assertFalse(self.settings.exists())
+        denied, allowed, duplicate = self.mcp(["theme"], [write, ("set_theme_setting", {"key": "largeIcons",
+            "value": True}), ("apply_config", {"changes": {"largeIcons": False, "touchEnabled": True}})], modern=True)
+        self.assertEqual(denied["error"]["code"], "permission")
+        self.assertEqual(allowed["state"], "pending_session")
+        self.assertEqual(duplicate["error"]["code"], "permission")
+        self.assertEqual(json.loads(self.settings.read_text()), {"largeIcons": True})
+        self.assertTrue(self.cli("config", "get", "largeIcons")["settings"]["largeIcons"]["current"])
+
+    def test_concurrent_install_and_scope_checks(self):
+        with (self.home / "omarchy-luna-install.lock").open("w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            self.assertEqual(self.cli("config", "set", "showIcons", "false", code=1)["error"]["code"], "busy")
+        with patch.dict(os.environ, self.env, clear=True):
+            for name, args in [("config.reset", {"key": "all"}), ("jobs.start", {
+                    "action": "files.search", "arguments": {"path": "/tmp", "pattern": "*"}})]:
+                self.assertEqual(call(self.desktop, ["packages"], name, args)["error"]["code"], "permission")
+        self.assertFalse(self.settings.exists())
+
+    def test_start_menu_requires_a_separate_grant_and_a_matching_row(self):
+        args = {"id": "test", "revision": "first", "confirm": True}
+        self.assertEqual(call(self.desktop, ["desktop"], "menu.activate", args)["error"]["code"], "permission")
+        with patch("luna_installer.control.common.Context.session"), \
+                patch("luna_installer.control.common.Context.shell", side_effect=[{"pending": True},
+                                                                              {"requested": "test"}]) as shell:
+            result = call(self.desktop, ["desktop", "menu"], "menu.activate", args)
+            self.assertEqual(result, {"requested": "test"})
+            self.assertEqual(shell.call_count, 2)
+            self.assertFalse(shell.call_args.kwargs["refresh"])
+            self.assertEqual(shell.call_args.kwargs["revision"], "first")
+            self.assertIn("error", call(self.desktop, SCOPES, "menu.activate", {**args, "command": "test"}))
+
+    def test_locked_ambiguous_and_stale_sessions_do_not_fall_back_to_disk(self):
+        self.assertEqual(self.cli("windows", "list", code=1)["error"]["code"], "session")
+        theme = self.desktop.state / "current/theme.name"
+        theme.parent.mkdir(parents=True)
+        theme.write_text("omarchy-xp")
+        for name in ("wayland-1", "wayland-2"):
+            sock = socket.socket(socket.AF_UNIX)
+            self.addCleanup(sock.close)
+            with chdir(self.home):  # Keep AF_UNIX names short in deep worktrees.
+                sock.bind(name)
+        sessions = [{"instance": str(n), "wl_socket": f"wayland-{n}"} for n in (1, 2)]
+        (self.home / "instances").write_text(json.dumps(sessions))
+        lock = self.home / "locked"
+        lock.write_text('{"locked":true}')
+        for name, body in (("hyprctl", 'cat "$HOME/$2"'), ("omarchy-shell", """
+if [ "$1" = lock ]; then
+    echo false
+elif [ -f "$HOME/$3" ]; then
+    cat "$HOME/$3" > "$HOME/request"
+    echo '{"error":"version"}'
+fi""")):
+            path = self.home / name
+            path.write_text("#!/bin/sh\n" + body + "\n")
+            path.chmod(0o700)
+
+        def try_change():
+            return self.cli("config", "set", "showIcons", "false", code=1)["error"]["code"]
+
+        self.assertEqual(try_change(), "session")
+        self.env["WAYLAND_DISPLAY"] = "wayland-1"
+        self.assertEqual(try_change(), "locked")
+        lock.write_text('{"locked":false}')
+        self.assertEqual(try_change(), "version")
+        packet = json.loads((self.home / "request").read_text())
+        self.assertEqual(packet["instance"], "1")
+        self.assertEqual(packet["patch"], {"showIcons": False})
+        self.assertFalse(list(self.home.glob("luna-request-*")))
+        self.assertFalse(self.settings.exists())
+
+    def test_stale_rules_redaction_and_private_job_results(self):
+        self.assertEqual(public({"secret": "x", "nested": [{"password": "x", "bypass": True}]}),
+                         {"nested": [{"bypass": True}]})
+        with patch("luna_installer.control.network.local_request", return_value={"rules": [{"type": "changed"}]}) as req:
+            with self.assertRaises(ControlError):
+                mihomo(None, "rule", {"index": 0, "disabled": True, "expected": {"type": "old"}})
+            self.assertEqual(req.call_count, 1)
+        row = self.cli("jobs", "start", '{"action":"files.usage","arguments":{"path":"/tmp"}}')
+        target = json.dumps({"id": row["id"]})
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            state = self.cli("jobs", "get", target)
+            if state["state"] != "running":
+                break
+            time.sleep(0.1)
+        self.assertEqual(state["state"], "failed")
+        self.assertEqual(state["result"]["error"]["code"], "unavailable")
+        denied, = self.mcp(["packages"], [("run_action", {"action": "jobs.get", "arguments": json.loads(target)})])
+        self.assertEqual(denied["error"]["code"], "permission")
+        self.cli("jobs", "delete", target)
+        self.assertEqual(self.cli("jobs", "list")["jobs"], [])
+
+    def test_update_prepares_only_managed_frame_and_keeps_installation_for_rollback(self):
+        journal = Journal(self.home)
+        current = self.desktop.state / "luna-frame/current"
+        current.parent.mkdir(parents=True)
+        stock = "luna-0.57.2-0123456789abcdef.so"
+        updated = "luna-0.58.0-123456789abcdef0.so"
+        current.write_text(stock + "\n")
+        frame = self.desktop.plugin / "frame"
+        frame.mkdir(parents=True)
+        build = frame / "build"
+        build.write_text('if [[ $1 == --name ]]; then echo ' + updated +
+                         '\nelse mkdir -p "$1"\ntouch "$1/' + updated + '"\necho ' + updated + ' >"$1/current"\nfi\n')
+        (frame / "frame.cpp").touch()
+        info = {"changes": {journal.relative(p): digest(p) for p in (current, build, frame / "frame.cpp")}}
+        self.assertTrue(self.desktop.refresh_frame(journal, info))
+        cache = journal.directory / "frames" / stock
+        self.assertTrue((cache / updated).is_file())
+        self.assertEqual((cache / "current").read_text().strip(), updated)
+        self.assertEqual(current.read_text().strip(), stock)
+        self.assertFalse(self.desktop.refresh_frame(journal, info))
+        build.write_text("user edit")
+        with self.assertRaises(RuntimeError):
+            self.desktop.refresh_frame(journal, info)
+        self.assertEqual(build.read_text(), "user edit")
+
+    def test_mihomo_partial_updates_keep_enable_and_redact_credentials(self):
+        before = {"tun": {"enable": True, "mtu": 1500}, "port": 8080, "socks-port": 8081,
+                  "tuic-server": {"users": {"id": "password"}, "private-key": "key", "enable": False},
+                  "ss-config": "private", "vmess-config": "private"}
+        after = {**before, "tun": {"enable": True, "mtu": 1400}}
+        with patch("luna_installer.control.network.local_request", side_effect=[before, {}, after]) as req:
+            result = mihomo(None, "configure", {"changes": {"tun": {"mtu": 1400}}})
+            self.assertEqual(req.call_args_list[1].args[-1], {"tun": after["tun"]})
+            self.assertEqual(result["tuic-server"], {"enable": False})
+            self.assertNotIn("private", json.dumps(result))
+        with patch("luna_installer.control.network.local_request", return_value=before) as req:
+            with self.assertRaises(ControlError):
+                mihomo(None, "configure", {"changes": {"port": 8081}})
+            self.assertEqual(req.call_count, 1)
+
+    def test_mihomo_nested_fields_ranges_and_group_names(self):
+        with patch.dict(os.environ, self.env, clear=True), \
+                patch("luna_installer.control.network.local_request", return_value={}) as request:
+            for changes in ({"tun": {"mtu": -1}}, {"tun": {"include-uid": [False]}},
+                            {"tuic-server": {"users": {"one": False}}}, {"log-level": "info2"}):
+                value = call(self.desktop, SCOPES, "mihomo.configure", {"changes": changes})
+                self.assertEqual(value["error"]["code"], "invalid")
+            for timeout in (99, 60001):
+                args = {"group": "test", "timeout": timeout}
+                self.assertEqual(call(self.desktop, SCOPES, "mihomo.delay", args)["error"]["code"], "invalid")
+            request.assert_not_called()
+            call(self.desktop, SCOPES, "mihomo.delay", {"group": "A/B ?", "timeout": 60000})
+            self.assertIn("/group/A%2FB%20%3F/delay?", request.call_args.args[3])
+            self.assertEqual(request.call_args.kwargs["timeout"], 63)
+            request.return_value = {"tun": {"enable": True}}
+            with self.assertRaises(ControlError):
+                mihomo(None, "configure", {"changes": {"tun": {"route-address": ["bad"]}}})
+            self.assertEqual(request.call_args.args[2], "GET")
+
+    def test_mihomo_search_preserves_targets_and_checks_pinned_nodes(self):
+        group = {"name": "Automatic", "now": "fallback", "fixed": "TW", "all": ["TW", "JP"]}
+        rule = {"type": "Domain", "payload": "host", "proxy": "DIRECT", "extra": {"disabled": False}}
+        with patch("luna_installer.control.network.local_request") as request:
+            request.return_value = {"proxies": [group]}
+            item, = mihomo(None, "groups", {"filter": "tw"})["proxies"]
+            self.assertEqual(item, {**group, "all": ["TW"]})
+            request.return_value = group
+            self.assertEqual(mihomo(None, "select", {"group": "Automatic", "proxy": "TW"}), group)
+            request.return_value = {"providers": {"test": {"vehicleType": "HTTP"}, "other": {}}}
+            for result in mihomo(None, "providers", {"filter": "http"}).values():
+                self.assertEqual(list(result["providers"]), ["test"])
+            connection = {"metadata": {"destinationIP": "::1", "destinationPort": 22}, "id": "active"}
+            request.return_value = {"connections": [{}, connection]}
+            result = mihomo(None, "connections", {"filter": "[::1]:22"})
+            self.assertEqual(result["connections"], [connection])
+            request.return_value = {"rules": [{"payload": "other"}, rule]}
+            selected, = mihomo(None, "rules", {"filter": "HOST"})["rules"]
+            self.assertEqual(selected["index"], 1)
+            args = {"index": 1, "expected": selected, "disabled": True}
+            mihomo(None, "rule", args)
+            self.assertEqual(request.call_args.args[2:], ("PATCH", "/rules/disable", {"1": True}))
+            request.return_value = {"rules": [{}, {**rule, "extra": {}}]}
+            with self.assertRaises(ControlError) as error:
+                mihomo(None, "rule", args)
+            self.assertEqual(error.exception.code, "conflict")
+            self.assertEqual(request.call_args.args[2], "GET")
+
+    def test_tailscale_device_filters_keep_identity_and_unknown_state(self):
+        data = {"User": {"1": {"LoginName": "Desk"}}, "ExitNodeStatus": {"ID": "current"},
+                "Peer": {"x": {"ID": "current", "UserID": 1, "Online": True},
+                         "y": {"ExitNodeOption": True, "Online": False, "TailscaleIPs": ["100.90.8.7"]},
+                         "z": {"HostName": "phone"}}}
+        with patch("luna_installer.control.network.run", return_value=json.dumps(data)):
+            self.assertEqual(tailscale(None, "status", {})["data"], data)
+            for args, ids in [({"state": "exit"}, {"x", "y"}), ({"state": "online", "filter": "desk"}, {"x"}),
+                              ({"state": "offline"}, {"y"}), ({"filter": "90.8"}, {"y"}),
+                              ({"filter": "phone", "state": "offline"}, set())]:
+                self.assertEqual(set(tailscale(None, "status", args)["data"]["Peer"]), ids)
+
+    def test_package_batch_uses_one_request_and_validates_each_target(self):
+        targets = [{"source": "Pacman", "name": "first"}, {"source": "AUR", "name": "second", "version": "2"}]
+        args = {"targets": targets, "operation": "update", "confirm": True}
+        with patch.dict(os.environ, self.env, clear=True), patch("luna_installer.control.actions.run") as run:
+            for bad in [[], [targets[0], {}], [{**targets[0], "extra": 1}], [{**targets[1], "version": 2}]]:
+                result = call(self.desktop, SCOPES, "packages.batch", {**args, "targets": bad})
+                self.assertEqual(result["error"]["code"], "invalid")
+            run.assert_not_called()
+            self.assertEqual(call(self.desktop, SCOPES, "packages.batch", args)["targets"], targets)
+            run.assert_called_once()
+            self.assertEqual(run.call_args.args[0][2:], ["package", "update", "Pacman", "first", "", "AUR", "second", "2"])
+
+    def test_package_filters_follow_source_and_installation_type(self):
+        items = [{"name": "doc", "description": "Text editor"}, {"name": "text", "automatic": True},
+                 {"name": "editor", "description": "Plain Text", "automatic": True, "orphan": True}]
+        report = {"AUR": {"items": items, "error": ""}, "Pacman": {"items": [], "error": ""}}
+        with patch.dict(os.environ, self.env, clear=True), \
+                patch("luna_installer.control.actions.helper", return_value=json.dumps(report)):
+            for reason, selected in [("explicit", items[:1]), ("dependency", items[1:]), ("orphan", items[2:])]:
+                args = {"source": "AUR", "reason": reason, "filter": "text"}
+                result = call(self.desktop, SCOPES, "packages.list", args)
+                self.assertEqual(result, {"AUR": {"items": selected, "error": ""}})
+            result = call(self.desktop, SCOPES, "packages.list", {"filter": "TEXT editor"})
+            self.assertEqual(result["AUR"]["items"], [items[0], items[2]])
+
+    def test_old_or_unregistered_actions_are_unavailable(self):
+        for name in ("files.paste", "tailscale.legacy", "clipboard.unknown", "config.missing"):
+            self.assertEqual(self.cli("run", name, "{}", code=1)["error"]["code"], "unknown")
+            result, = self.mcp(SCOPES, [("run_action", {"action": name})])
+            self.assertEqual(result["error"]["code"], -32602)
+
+    def test_sensitive_actions_check_authority_before_launching(self):
+        for operation, args, scope in [
+            ("notifications.list", {}, "notifications"),
+            ("notifications.activate", {"id": "a", "revision": "1", "confirm": True}, "menu"),
+            ("tailscale.tool", {"command": "status", "confirm": True}, "tailscale-tools"),
+            ("clamav.askAgent", {"evidence": {}, "expected": "prompt", "confirm": True}, "agent"),
+        ]:
+            with self.subTest(operation=operation):
+                result, = self.mcp(set(SCOPES) - {scope}, [("run_action", {"action": operation, "arguments": args})])
+                self.assertEqual(result["error"]["code"], -32602)
+                self.assertEqual(call(self.desktop, set(SCOPES) - {scope}, operation, args)["error"]["code"], "permission")
+        with patch("luna_installer.control.common.Context.session"), \
+                patch("luna_installer.control.actions.native_call", return_value={"prompt": "new"}), \
+                patch("luna_installer.control.actions.run") as run:
+            self.assertEqual(call(self.desktop, SCOPES, "clamav.askAgent", {
+                "evidence": {}, "expected": "old", "confirm": True})["error"]["code"], "conflict")
+            run.assert_not_called()
+
+    def test_process_view_uses_search_grouping_and_sorting_without_display(self):
+        args = {"interval": 100, "grouped": True, "sort": "count", "descending": True}
+        data = self.cli("resources", "processes", json.dumps(args))
+        self.assertTrue(data["items"])
+        counts = [row["count"] for row in data["items"]]
+        self.assertEqual(counts, sorted(counts, reverse=True))
+        result, = self.mcp(["devices"], [("run_action", {"action": "resources.processes",
+                                            "arguments": {**args, "search": "absent-xp-process-2439587654321"}})])
+        self.assertEqual(result["items"], [])
+
+    def test_tailscale_rechecks_device_and_clears_dependent_preferences(self):
+        before = {"relay-server-port": "", "exit-node": "node", "exit-node-allow-lan-access": True}
+        after = {"relay-server-port": "0", "exit-node": "", "exit-node-allow-lan-access": False}
+        args = {"changes": {"relay-server-port": 0, "exit-node": ""}}
+        identity = '{"Self":{"ID":"one"}}'
+        with patch("luna_installer.control.network.tailscale_settings", side_effect=[before, after]), \
+                patch("luna_installer.control.network.run", side_effect=[identity, identity, ""]) as run:
+            self.assertEqual(tailscale(None, "configure", args), after)
+            self.assertEqual(run.call_args.args[0], ["tailscale", "set", "--relay-server-port=0",
+                                                     "--exit-node=", "--exit-node-allow-lan-access=false"])
+        with patch("luna_installer.control.network.tailscale_settings", return_value=before), \
+                patch("luna_installer.control.network.run", side_effect=[identity, '{"Self":{"ID":"two"}}']) as run:
+            with self.assertRaises(ControlError):
+                tailscale(None, "configure", args)
+            self.assertEqual(run.call_count, 2)
+
+    def test_skill_registration_and_user_edits(self):
+        journal = Journal(self.home)
+        desktop = self.desktop
+        self.assertEqual({s.name for s in desktop.skills}, {"omarchy-xp", "omarchy-xp-computer-use"})
+        journal.directory.parent.mkdir(parents=True)
+        journal.prepare()
+        staged = journal.staged(desktop.plugin)
+        staged.mkdir(parents=True)
+        (staged / "luna.lua").touch()
+        with patch("luna_installer.desktop.run"):
+            desktop.prepare(journal, journal.directory, register_skill=True)
+        paths = list(desktop.skills)
+        desktop.preflight(paths, {})
+        info = journal.begin(paths, desktop.shell, {})
+        for skill in paths:
+            skill.parent.mkdir(parents=True, exist_ok=True)
+            journal.staged(skill).rename(skill)
+        journal.verify(info)
+        desktop.preflight(paths, info)
+        with self.assertRaises(RuntimeError):
+            desktop.preflight(paths, {})
+        custom = paths[1] / "SKILL.md"
+        custom.write_text("user copy")
+        journal.restore(info)
+        self.assertEqual(custom.read_text(), "user copy")
+        self.assertFalse(paths[0].exists())

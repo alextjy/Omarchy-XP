@@ -5,12 +5,15 @@
 #include "clamav.h"
 #include "components.h"
 #include "localsend.h"
+#include "localsend_web.h"
+#include "send.h"
 #include "mihomo.h"
 #include "package_browser.h"
 #include "preview.h"
 #include "syncthing.h"
 #include "tailscale.h"
 #include "terminal.h"
+#include "treemap.h"
 #include "virustotal.h"
 
 #include <QCheckBox>
@@ -18,14 +21,19 @@
 #include <QComboBox>
 #include <QCryptographicHash>
 #include <QDesktopServices>
+#include <QDBusConnectionInterface>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QElapsedTimer>
+#include <QFileDialog>
+#include <QFormLayout>
 #include <QFutureWatcher>
 #include <QTreeWidget>
 #include <QProcess>
 #include <QJsonDocument>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QInputDialog>
 #include <QMessageBox>
 #include <QMediaPlayer>
@@ -34,20 +42,27 @@
 #include <QNetworkReply>
 #include <QPainter>
 #include <QPdfView>
+#include <QPdfPageNavigator>
 #include <QPdfWriter>
 #include <QPlainTextEdit>
 #include <QProgressBar>
 #include <QScrollArea>
 #include <QScrollBar>
+#include <QSlider>
 #include <QSpinBox>
+#include <QSslSocket>
 #include <QStandardPaths>
 #include <QTabBar>
 #include <QTabWidget>
+#include <QTableView>
+#include <QTextBlock>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTemporaryDir>
+#include <QThreadPool>
 #include <QToolButton>
 #include <QUrlQuery>
+#include <QUuid>
 #include <QtTest>
 #include <QScreen>
 #ifdef QT_WEBENGINEWIDGETS_LIB
@@ -60,6 +75,7 @@ class BrowserReceiver final : public QObject {
 signals:
     void opened(const QUrl &url);
 };
+#include <algorithm>
 
 class VirusTotalReply final : public QNetworkReply {
 public:
@@ -129,6 +145,16 @@ class ToolsTests : public QObject {
         return nullptr;
     }
 
+    static bool enabledOnlyWithSelection(QAbstractItemView *view, QPushButton *action) {
+        const auto index = view->currentIndex();
+        if (!index.isValid() || !action || !action->isEnabled())
+            return false;
+        view->clearSelection();
+        const bool disabled = view->currentIndex() == index && !action->isEnabled();
+        view->selectionModel()->select(index, QItemSelectionModel::Select | QItemSelectionModel::Rows);
+        return disabled && action->isEnabled();
+    }
+
 private slots:
     void initTestCase() {
         QVERIFY(root.isValid());
@@ -161,10 +187,14 @@ fi
         QVERIFY(QFile::setPermissions(bin + "/python3", QFile::ReadOwner | QFile::ExeOwner));
         qputenv("PATH", bin.toUtf8());
         PackageBrowser browser;
-        browser.setReport(QJsonDocument::fromJson(R"({"AUR":{"items":[["app","1","2"]]}})").object());
+        auto report = QJsonDocument::fromJson(R"({"AUR":{"items":[["app","1","2"]]}})").object();
+        browser.setReport(report);
         browser.show();
-        browser.refresh();
+        QSignalSpy status(&browser, &PackageBrowser::statusChanged);
+        for (int i = 0; i < 20; ++i)
+            browser.refresh();
         QTRY_COMPARE(browser.installedCount(), 4);
+        QCOMPARE(status.count(), 2);
         auto *table = browser.findChild<QTreeWidget *>("packages");
         auto *tabs = browser.findChild<QTabBar *>();
         tabs->setCurrentIndex(1);
@@ -181,7 +211,14 @@ fi
         lib->setExpanded(true);
         QCOMPARE(lib->childCount(), 1);
         QVERIFY(lib->child(0)->text(0).contains("(cycle)"));
-        tree->itemActivated(lib, 0);
+        QSignalSpy resets(table->model(), &QAbstractItemModel::modelReset);
+        for (int i = 1; i <= 20; ++i) {
+            report["checkedAt"] = i;
+            browser.setReport(report);
+        }
+        QVERIFY(tree->topLevelItem(0)->isExpanded());
+        QCOMPARE(resets.count(), 0);
+        tree->itemActivated(tree->topLevelItem(0), 0);
         QCOMPARE(browser.findChild<QTreeWidget *>("requiredBy")->topLevelItemCount(), 1);
         browser.refresh();
         QTRY_VERIFY(!browser.loading());
@@ -306,6 +343,243 @@ fi
         QTRY_VERIFY(!browser.loading());
         QCOMPARE(tabs->currentIndex(), 2);
         QCOMPARE(table->currentItem()->text(0), "editor");
+
+        // An update to the installed tab must not consume a pending search.
+        search->setText("edit");
+        QTest::keyClick(search, Qt::Key_Return);
+        QVERIFY(browser.loading());
+        tabs->setCurrentIndex(0);
+        QTRY_VERIFY(!browser.loading());
+        QCOMPARE(search->text(), "editor");
+        tabs->setCurrentIndex(2);
+        QCOMPARE(search->text(), "edit");
+        QCOMPARE(table->topLevelItemCount(), 2);
+        QCOMPARE(table->currentItem()->text(0), "editor");
+
+        filter("Pacman");
+        QTest::keyClick(search, Qt::Key_Return);
+        QVERIFY(browser.loading());
+        filter("AUR / local");
+        QTRY_VERIFY(!browser.loading());
+        QCOMPARE(table->topLevelItemCount(), 0);
+        filter("Pacman");
+        QTest::keyClick(search, Qt::Key_Return);
+        search->setText("changed");
+        QTRY_VERIFY(!browser.loading());
+        QCOMPARE(table->topLevelItemCount(), 0);
+        QTest::keyClick(search, Qt::Key_Return);
+        QTRY_COMPARE(table->topLevelItemCount(), 2);
+    }
+
+    void appImageActions() {
+        const auto bin = root.filePath("appimages");
+        const auto path = qgetenv("PATH");
+        const auto restore = qScopeGuard([path] { qputenv("PATH", path); });
+        write(bin + "/python3", R"sh(#!/bin/sh
+if [ "$3" = preview ]; then
+    echo '{"name":"Editor","version":"2.0","terminal":true,"source":"Update source: example.org","online":true,
+           "defaults":{"desktop":false,"terminal":"auto","updates":"default","arguments":"","environment":""},
+           "preset":{"desktop":true,"terminal":"never","updates":"manual","arguments":"--example","environment":"TEST=abc"}}'
+    exit 0
+fi
+if [ "$3" = settings ]; then
+    [ "$4" = Sample ] && [ "$5" = v1 ] || exit 1
+    echo '{"name":"Sample","version":"v1","revision":"r1","online":true,"customIcon":"YQ==",
+           "options":{"desktop":false,"terminal":"always","autostart":true,"directory":"/work",
+                      "arguments":"--keep","environment":"TEST=app","customIcon":true,"updates":"file"},
+           "preset":{"desktop":true,"terminal":"never","updates":"manual"}}'
+    exit 0
+fi
+if [ "$3" = validate ]; then
+    test -s "$4"
+    exit
+fi
+echo '{"AppImage":{"items":[{"name":"Sample","version":"v1","removable":true,"updatable":true}]}}'
+)sh");
+        QVERIFY(QFile::setPermissions(bin + "/python3", QFile::ReadOwner | QFile::ExeOwner));
+        qputenv("PATH", bin.toUtf8());
+        const auto file = downloads + "/My editor 2.0.appimage";
+        write(file, "test");
+        const auto cleanup = qScopeGuard([file] { QFile::remove(file); });
+        PackageBrowser browser;
+        browser.resize(940, 480);
+        browser.show();
+        browser.refresh();
+        QTRY_COMPARE(browser.installedCount(), 1);
+        QSignalSpy requests(&browser, &PackageBrowser::packageRequested);
+        QToolButton *add = nullptr;
+        for (auto *tool : browser.findChildren<QToolButton *>()) {
+            if (tool->text() == "Install AppImage…") add = tool;
+            if (tool->text() == "AppImage") tool->click();
+        }
+        QVERIFY(add && add->isVisible() && add->isEnabled());
+        QVERIFY(button(&browser, "Edit settings…"));
+        QVERIFY(button(&browser, "Update from file…"));
+        QVERIFY(button(&browser, "Uninstall"));
+        QVERIFY(!button(&browser, "Update"));
+        bool cancel = true;
+        auto chooseFile = [this, file, &cancel] {
+            auto *dialog = qobject_cast<QFileDialog *>(QApplication::activeModalWidget());
+            if (!dialog) return;
+            dialog->selectFile(file);
+            QTimer::singleShot(0, this, [&cancel] {
+                if (auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget())) {
+                    box->button(QMessageBox::Ok)->click();
+                    return;
+                }
+                auto *prompt = ToolsTests::dialog("Install AppImage");
+                QVERIFY(prompt);
+                QTimer::singleShot(5000, prompt, &QDialog::reject);
+                auto *install = button(prompt, "Install");
+                QVERIFY(install);
+                QTRY_VERIFY_WITH_TIMEOUT(install->isEnabled(), 2000);
+                auto *tabs = prompt->findChild<QTabWidget *>();
+                QVERIFY(tabs);
+                auto *desktop = tabs->currentWidget()->findChild<QCheckBox *>();
+                QVERIFY(desktop && desktop->isChecked());
+                auto *update = tabs->currentWidget()->findChild<QComboBox *>();
+                QCOMPARE(update->currentData().toString(), "manual");
+                tabs->setCurrentIndex(1);
+                auto *terminal = tabs->currentWidget()->findChild<QComboBox *>();
+                QCOMPARE(terminal->currentData().toString(), "never");
+                auto *environment = tabs->currentWidget()->findChild<QPlainTextEdit *>();
+                QCOMPARE(environment->toPlainText(), "TEST=abc");
+                tabs->setCurrentIndex(2);
+                auto *save = tabs->currentWidget()->findChild<QCheckBox *>();
+                QVERIFY(save && !save->isChecked());
+                save->click();
+                if (cancel) {
+                    button(prompt, "Restore defaults")->click();
+                    QVERIFY(!desktop->isChecked());
+                    QCOMPARE(update->currentData().toString(), "default");
+                    QCOMPARE(terminal->currentData().toString(), "auto");
+                    QVERIFY(environment->toPlainText().isEmpty());
+                    prompt->reject();
+                    return;
+                }
+                install->click();
+            });
+            static_cast<QDialog *>(dialog)->accept();
+        };
+        QTimer::singleShot(0, this, [] {
+            if (auto *dialog = qobject_cast<QFileDialog *>(QApplication::activeModalWidget()))
+                dialog->reject();
+        });
+        add->click();
+        QVERIFY(requests.isEmpty());
+        QTimer::singleShot(0, this, chooseFile);
+        button(&browser, "Update from file…")->click();
+        QCOMPARE(requests.size(), 1);
+        const auto identity = QString::fromLatin1(Files::identity(file));
+        QCOMPARE(requests.takeFirst().first().toStringList(),
+                 QStringList({"package", "replace", "AppImage", "Sample", "v1", file, identity}));
+        auto *tabs = browser.findChild<QTabBar *>();
+        tabs->setCurrentIndex(2);
+        QVERIFY(!browser.findChild<QLineEdit *>()->isVisible());
+        QVERIFY(add->isVisible());
+        QTimer::singleShot(0, this, chooseFile);
+        add->click();
+        QVERIFY(requests.isEmpty());
+        QCOMPARE(tabs->currentIndex(), 2);
+        cancel = false;
+        QTimer::singleShot(0, this, chooseFile);
+        add->click();
+        QCOMPARE(requests.size(), 1);
+        const auto args = requests.takeFirst().first().toStringList();
+        QCOMPARE(args.size(), 7);
+        QCOMPARE(args.mid(0, 6), QStringList({"package", "install", "AppImage", file, identity, "--options"}));
+        const auto request = QJsonDocument::fromJson(read(args.last())).object();
+        QCOMPARE(request["name"].toString(), "Editor");
+        QVERIFY(request["savePreset"].toBool() && !request["includeLaunch"].toBool());
+        QCOMPARE(request["options"].toObject()["arguments"].toString(), "--example");
+        QCOMPARE(request["options"].toObject()["environment"].toString(), "TEST=abc");
+        browser.refresh();
+        QTRY_VERIFY(!browser.loading());
+        QVERIFY(!QFile::exists(args.last()));
+        QCOMPARE(tabs->currentIndex(), 0);
+
+        auto edit = [&cancel] {
+            auto *prompt = ToolsTests::dialog("AppImage settings");
+            QVERIFY(prompt);
+            QTimer::singleShot(5000, prompt, &QDialog::reject);
+            auto *save = button(prompt, "Save");
+            QVERIFY(save);
+            QTRY_VERIFY_WITH_TIMEOUT(save->isEnabled(), 2000);
+            auto *tabs = prompt->findChild<QTabWidget *>();
+            auto *general = tabs->currentWidget();
+            auto *name = general->findChild<QLineEdit *>();
+            QCOMPARE(name->text(), "Sample");
+            name->setText("New name");
+            auto *mode = general->findChild<QComboBox *>();
+            QCOMPARE(mode->currentData().toString(), "file");
+            const auto checks = general->findChildren<QCheckBox *>();
+            QCOMPARE(checks.size(), 2);
+            QVERIFY(!checks.first()->isChecked() && checks.last()->isChecked());
+            QVERIFY(button(prompt, "Use original")->isEnabled());
+            tabs->setCurrentIndex(2);
+            auto *apply = button(prompt, "Apply general preset");
+            QVERIFY(apply && apply->isEnabled());
+            apply->click();
+            QCOMPARE(tabs->currentIndex(), 0);
+            QCOMPARE(name->text(), "New name");
+            QVERIFY(checks.first()->isChecked() && checks.last()->isChecked());
+            QCOMPARE(mode->currentData().toString(), "manual");
+            QVERIFY(button(prompt, "Use original")->isEnabled());
+            if (cancel) {
+                button(prompt, "Use original")->click();
+                QVERIFY(!button(prompt, "Use original")->isEnabled());
+                prompt->reject();
+            } else {
+                save->click();
+            }
+        };
+        cancel = true;
+        QTimer::singleShot(0, this, edit);
+        button(&browser, "Edit settings…")->click();
+        QVERIFY(requests.isEmpty());
+        cancel = false;
+        QTimer::singleShot(0, this, edit);
+        button(&browser, "Edit settings…")->click();
+        QCOMPARE(requests.size(), 1);
+        const auto editArgs = requests.takeFirst().first().toStringList();
+        QCOMPARE(editArgs.mid(0, 6), QStringList({"package", "configure", "AppImage", "Sample", "v1", "--options"}));
+        QVERIFY(editArgs.last() != args.last());
+        const auto shared = QFile::ReadGroup | QFile::WriteGroup | QFile::ExeGroup
+                          | QFile::ReadOther | QFile::WriteOther | QFile::ExeOther;
+        QVERIFY(!(QFile::permissions(editArgs.last()) & shared));
+        const auto changes = QJsonDocument::fromJson(read(editArgs.last())).object();
+        QCOMPARE(changes["name"].toString(), "New name");
+        QCOMPARE(changes["revision"].toString(), "r1");
+        QCOMPARE(changes["icon"].toString(), "YQ==");
+        QVERIFY(!changes["savePreset"].toBool() && !changes["hadShortcut"].toBool());
+        const auto options = changes["options"].toObject();
+        QVERIFY(options["desktop"].toBool() && options["autostart"].toBool() && options["customIcon"].toBool());
+        QCOMPARE(options["updates"].toString(), "manual");
+        QCOMPARE(options["terminal"].toString(), "never");
+        QCOMPARE(options["directory"].toString(), "/work");
+        QCOMPARE(options["arguments"].toString(), "--keep");
+        QCOMPARE(options["environment"].toString(), "TEST=app");
+        browser.refresh();
+        QTRY_VERIFY(!browser.loading());
+        QVERIFY(!QFile::exists(editArgs.last()));
+
+        browser.setReport(QJsonDocument::fromJson(R"({"AppImage":{"items":[["Sample","v1","v2"]]}})").object());
+        browser.enableUpdates(true);
+        tabs->setCurrentIndex(1);
+        browser.resize(488, 172);
+        QVERIFY(button(&browser, "Edit settings…"));
+        QVERIFY(button(&browser, "Update from file…"));
+        QVERIFY(button(&browser, "Update"));
+        QTimer::singleShot(0, this, [] {
+            if (auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget()))
+                dialog->accept();
+        });
+        button(&browser, "Update")->click();
+        QCOMPARE(requests.size(), 1);
+        QCOMPARE(requests.takeFirst().first().toStringList(),
+                 QStringList({"package", "update", "AppImage", "Sample", "v1", "v2"}));
+        browser.setReport(QJsonDocument::fromJson(R"({"AppImage":{"items":[["Sample","v0","v2"]]}})").object());
+        QVERIFY(!button(&browser, "Update"));
     }
 
     void shortcutProperties() {
@@ -379,13 +653,15 @@ cd "$(/usr/bin/dirname -- "$0")" || exit 1
 case "$1" in
   status)
     if [ -f broken ]; then echo invalid; exit; fi
-    if [ -f switched ]; then echo '{"BackendState":"Running","Self":{"ID":"other"}}'; exit; fi
+    if [ -f switched ]; then echo '{"BackendState":"Running","Self":{"ID":"other","HostName":"solo"},"TailscaleIPs":["100.99.78.2"]}'; exit; fi
     echo '{"BackendState":"Running","Self":{"ID":"local","UserID":5,"HostName":"studio",
       "TailscaleIPs":["100.99.78.1","fd7a::10"]},"User":{"5":{"LoginName":"me@example.org"}},
       "Peer":{"peer":{"ID":"remote","UserID":5,"HostName":"<b>desk</b>","DNSName":"home-router.example.ts.net.","Online":true,
       "ExitNodeOption":true,"TailscaleIPs":["100.120.1.2","fd7a::12"]}}}' ;;
   switch) echo '[]' ;;
-  get) echo '{"accept-dns":true,"exit-node":"100.120.1.2","exit-node-allow-lan-access":true,"ssh":false,
+  get)
+    if [ -f unavailable ]; then exit 1; fi
+    echo '{"accept-dns":true,"exit-node":"100.120.1.2","exit-node-allow-lan-access":true,"ssh":false,
     "netfilter-mode":"on","snat-subnet-routes":true,"stateful-filtering":true,"relay-server-port":"",
     "relay-server-static-endpoints":"","operator":"","advertise-connector":false,"report-posture":false,
     "auto-update":false,"update-check":true,"accept-routes":false,"advertise-routes":"","hostname":"",
@@ -404,7 +680,12 @@ esac
         QVERIFY(refresh);
         QTRY_VERIFY(refresh->isEnabled());
         auto *table = window.findChild<QTreeWidget *>();
-        QCOMPARE(table->topLevelItemCount(), 1);
+        QCOMPARE(table->topLevelItemCount(), 2);
+        auto *local = table->topLevelItem(1);
+        QCOMPARE(local->text(0), "studio (This computer)");
+        QCOMPARE(local->text(1), "Online");
+        QCOMPARE(local->text(2), "100.99.78.1");
+        QCOMPARE(local->text(4), "me@example.org");
         auto *device = table->topLevelItem(0);
         QCOMPARE(device->text(4), "me@example.org");
         QCOMPARE(device->text(0), "home-router");
@@ -414,6 +695,8 @@ esac
         QVERIFY(device->isHidden());
         search->setText("desk");
         QVERIFY(!device->isHidden());
+        search->setText("fd7a::10");
+        QVERIFY(!local->isHidden() && device->isHidden());
         search->setText("fd7a::12");
         QVERIFY(!device->isHidden());
         search->clear();
@@ -421,8 +704,11 @@ esac
         QVERIFY(filter);
         filter->setCurrentText("Offline");
         QVERIFY(device->isHidden());
+        QVERIFY(local->isHidden());
+        filter->setCurrentText("Online");
+        QVERIFY(!local->isHidden());
         filter->setCurrentText("Exit nodes");
-        QVERIFY(!device->isHidden());
+        QVERIFY(!device->isHidden() && local->isHidden());
         QToolButton *localCopy = nullptr;
         QToolButton *peerCopy = nullptr;
         QToolButton *routing = nullptr;
@@ -489,6 +775,10 @@ esac
                 if (!screenshots.isEmpty())
                     QVERIFY(settings->grab().save(screenshots + "/network-settings.png"));
             } else {
+                if (settings->findChild<QTabWidget *>()->currentIndex() != 0) {
+                    settings->reject();
+                    return;
+                }
                 dns->setChecked(false);
                 write(bin + "/switched", {});
             }
@@ -501,16 +791,104 @@ esac
         const auto expected = QByteArray("set\n--relay-server-port=0\n--relay-server-static-endpoints=192.0.2.1:4100,[2001:db8::1]:4100\n"
                                          "--report-posture=true\n--netfilter-mode=nodivert\n--exit-node=\n--exit-node-allow-lan-access=false\n");
         QCOMPARE(read(bin + "/applied"), expected);
+        // A failed request for the routing tab must expire before the next open.
+        write(bin + "/unavailable", {});
+        routing->click();
+        QTRY_VERIFY(refresh->isEnabled());
+        QCOMPARE(edits, 1);
+        QVERIFY(QFile::remove(bin + "/unavailable"));
         window.present(true);
         QTRY_VERIFY(refresh->isEnabled());
         QCOMPARE(edits, 2);
         QCOMPARE(read(bin + "/applied"), expected);
-        QCOMPARE(table->topLevelItemCount(), 0);
+        QCOMPARE(table->topLevelItemCount(), 1);
+        QCOMPARE(table->topLevelItem(0)->text(0), "solo (This computer)");
+        local = table->topLevelItem(0);
+        table->setCurrentItem(local);
+        peerCopy->click();
+        QCOMPARE(QApplication::clipboard()->text(), "100.99.78.2");
+        bool foundLocalAddress = false;
+        QTimer::singleShot(0, &window, [&] {
+            auto *properties = QApplication::activeModalWidget();
+            if (!properties) return;
+            for (auto *action : properties->findChildren<QToolButton *>())
+                if (action->toolTip() == "Copy 100.99.78.2") foundLocalAddress = true;
+            properties->close();
+        });
+        table->itemActivated(local, 0);
+        QVERIFY(foundLocalAddress);
         write(bin + "/broken", {});
         refresh->click();
         QTRY_VERIFY(refresh->isEnabled());
         const auto *connectButton = button(&window, "Connect");
         QVERIFY(connectButton && !connectButton->isEnabled());
+    }
+
+    void networkPlacesLoginCancel() {
+        const auto bin = root.filePath("login-cancel");
+        const auto cli = bin + "/tailscale";
+        write(cli, R"sh(#!/bin/sh
+cd "$(/usr/bin/dirname -- "$0")" || exit 1
+case "$1" in
+  status)
+    if [ -f connected ]; then
+        echo '{"BackendState":"Running"}'
+    else
+        echo '{"BackendState":"NeedsLogin"}'
+    fi ;;
+  up)
+    if [ -f login ]; then
+        echo done > connected
+    else
+        echo started > login
+        exec /usr/bin/sleep 20
+    fi ;;
+  switch)
+    if [ "$2" = --list ]; then
+        echo '[{"id":"login","account":"work"}]'
+    else
+        echo "$2" > switched
+    fi ;;
+esac
+)sh");
+        QVERIFY(QFile::setPermissions(cli, QFile::ReadOwner | QFile::ExeOwner));
+        const auto path = qgetenv("PATH");
+        const auto restore = qScopeGuard([path] { qputenv("PATH", path); });
+        qputenv("PATH", bin.toUtf8());
+        NetworkPlaces window;
+        window.present(false);
+        QTRY_VERIFY(button(&window, "Sign in"));
+        auto *toggle = button(&window, "Sign in");
+        toggle->click();
+        QTRY_VERIFY(QFile::exists(bin + "/login"));
+        QCOMPARE(toggle->text(), "Cancel");
+        toggle->click();
+        QVERIFY(!toggle->isEnabled());
+        QTRY_VERIFY(toggle->isEnabled());
+        QCOMPARE(toggle->text(), "Sign in");
+        toggle->click();
+        QTRY_COMPARE(toggle->text(), "Disconnect");
+        QVERIFY(toggle->isEnabled());
+
+        // A profile identifier is a command argument, even if it looks like a verb.
+        QToolButton *accounts = nullptr;
+        for (auto *link : window.findChildren<QToolButton *>("link"))
+            if (link->text() == "Switch account…")
+                accounts = link;
+        QVERIFY(accounts);
+        QTRY_VERIFY(accounts->isEnabled());
+        QTimer::singleShot(0, &window, [] {
+            auto *chooser = dialog("Switch account…");
+            QVERIFY(chooser);
+            auto *profiles = chooser->findChild<QTreeWidget *>();
+            profiles->setCurrentItem(profiles->topLevelItem(0));
+            chooser->accept();
+        });
+        accounts->click();
+        QVERIFY(!toggle->isEnabled());
+        QCOMPARE(toggle->text(), "Disconnect");
+        QTRY_VERIFY(toggle->isEnabled());
+        QCOMPARE(read(bin + "/switched"), "login\n");
     }
 
     void networkPlacesTools() {
@@ -590,7 +968,7 @@ esac
         auto *table = window.findChild<QTreeWidget *>();
         QVERIFY(refresh && table);
         QTRY_VERIFY_WITH_TIMEOUT(refresh->isEnabled(), 1000);
-        QCOMPARE(table->topLevelItemCount(), 3);
+        QCOMPARE(table->topLevelItemCount(), 4);
         const auto peer = [table](const QString &key) -> QTreeWidgetItem * {
             for (int i = 0; i < table->topLevelItemCount(); ++i) {
                 auto *row = table->topLevelItem(i);
@@ -670,14 +1048,77 @@ esac
         QCOMPARE(history.updated.time(), QTime(18, 30, 45));
     }
 
+    void clamavServiceRefresh() {
+        const auto bin = root.filePath("clamav-service");
+        const auto path = qgetenv("PATH");
+        const auto name = QApplication::applicationDisplayName();
+        const auto desktop = QApplication::desktopFileName();
+        const auto icon = QApplication::windowIcon();
+        const auto restore = qScopeGuard([=] {
+            qputenv("PATH", path);
+            QApplication::setApplicationDisplayName(name);
+            QApplication::setDesktopFileName(desktop);
+            QApplication::setWindowIcon(icon);
+        });
+        write(bin + "/systemctl", R"sh(#!/bin/sh
+echo read >> "$PATH/calls"
+/usr/bin/sleep 0.1
+echo 'Id=clamav-freshclam.service
+LoadState=loaded
+ActiveState=active
+SubState=running'
+)sh");
+        write(bin + "/clamscan", "#!/bin/sh\necho 'ClamAV/1234'\n");
+        write(bin + "/journalctl", "#!/bin/sh\nexit 0\n");
+        write(bin + "/sudo", "#!/bin/sh\necho \"$@\" > \"$PATH/action\"\n");
+        for (const auto *tool : {"/systemctl", "/clamscan", "/journalctl", "/sudo"})
+            QVERIFY(QFile::setPermissions(bin + tool, QFile::ReadOwner | QFile::ExeOwner));
+        qputenv("PATH", bin.toUtf8());
+        QObject test;
+        QTimer::singleShot(0, &test, [&] {
+            const auto quit = qScopeGuard([] { QApplication::exit(); });
+            auto *panel = dialog("ClamAV Control Panel");
+            QVERIFY(panel);
+            auto *refresh = button(panel, "&Refresh");
+            QVERIFY(refresh && !refresh->isEnabled());
+            for (int i = 0; i < 4; ++i)
+                QVERIFY(QMetaObject::invokeMethod(panel, "present"));
+            // The worker has returned, but the GUI still owns its queued completion.
+            QVERIFY(QThreadPool::globalInstance()->waitForDone(5000));
+            QVERIFY(QMetaObject::invokeMethod(panel, "present"));
+            QTRY_VERIFY(refresh->isEnabled());
+            QCOMPARE(read(bin + "/calls"), "read\nread\n");
+            auto *update = button(panel, "Update now");
+            QVERIFY(update && update->isEnabled());
+            QTimer::singleShot(0, panel, [] {
+                auto *command = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+                QVERIFY(command);
+                const auto close = qScopeGuard([command] { command->accept(); });
+                auto *done = button(command, "&Close");
+                QVERIFY(done);
+                QTRY_VERIFY(done->isEnabled());
+            });
+            update->click();
+            QCOMPARE(read(bin + "/action"),
+                     "/usr/bin/systemctl --no-pager kill --kill-whom=main --signal=SIGUSR1 clamav-freshclam.service\n");
+            QTRY_VERIFY(refresh->isEnabled());
+            QCOMPARE(read(bin + "/calls"), "read\nread\nread\n");
+        });
+        QCOMPARE(ClamAV::run(), 0);
+        QVERIFY(QFile::exists(bin + "/action"));
+    }
+
     void clamavScanAndQuarantine() {
         const auto bin = root.filePath("antivirus");
         const auto path = qgetenv("PATH");
         const auto reset = qScopeGuard([path] { qputenv("PATH", path); });
         write(bin + "/clamscan", R"sh(#!/bin/sh
 for file in "$@"; do :; done
-printf '%s: Example.Test FOUND\n' "$file"
-printf '%s: Example.Test FOUND\n' "$file"
+i=0
+while [ "$i" -lt 1000 ]; do
+    printf '%s: Example.Test FOUND\n' "$file"
+    i=$((i+1))
+done
 printf 'Scan summary\n' >&2
 exit 1
 )sh");
@@ -693,8 +1134,10 @@ exit 1
         button(&scan, "VirusTotal…")->click();
         QCOMPARE(fileSelected.takeFirst().first().toString(), target);
         QSignalSpy busy(&scan, &ClamAV::Scan::working);
+        QSignalSpy detections(&scan, &ClamAV::Scan::changed);
         button(&scan, "Start scan")->click();
         QTRY_COMPARE(busy.count(), 2);
+        QCOMPARE(detections.count(), 1);
         QVERIFY(scan.findChild<QPlainTextEdit *>()->toPlainText().contains("Scan summary"));
         ClamAV::Threats threats;
         threats.show();
@@ -725,7 +1168,8 @@ exit 1
             QVERIFY(preview.contains("Example.Test"));
             QVERIFY(!preview.contains(target));
         }
-        QSignalSpy changed(&threats, &ClamAV::Threats::changed);
+        connect(&threats, &ClamAV::Threats::working, &threats, &ClamAV::Threats::setBusy);
+        QSignalSpy working(&threats, &ClamAV::Threats::working);
         auto apply = [&](const QString &text, bool confirm) {
             table->setCurrentItem(table->topLevelItem(0));
             auto *action = button(&threats, text);
@@ -736,14 +1180,18 @@ exit 1
                     QVERIFY(box);
                     box->button(QMessageBox::Yes)->click();
                 });
-            changed.clear();
+            working.clear();
             action->click();
-            QTRY_COMPARE(changed.count(), 1);
+            QTRY_COMPARE(working.count(), 2);
+            QCOMPARE(working.first().first().toBool(), true);
+            QCOMPARE(working.last().first().toBool(), false);
         };
         apply("Dismiss this alert", false);
         QCOMPARE(refresh(), 0);
         QCOMPARE(read(target), "mock data");
         filter->setCurrentText("Handled detections");
+        table->setCurrentItem(table->topLevelItem(0));
+        QVERIFY(enabledOnlyWithSelection(table, button(&threats, "Reopen alert")));
         apply("Reopen alert", false);
         QCOMPARE(refresh(), 1);
         threats.showPending();
@@ -784,7 +1232,49 @@ exit 1
         QCOMPARE(refresh(), 0);
     }
 
+    void clamavStopAndRetry() {
+        const auto bin = root.filePath("scan-retry");
+        const auto path = qgetenv("PATH");
+        const auto restore = qScopeGuard([path] { qputenv("PATH", path); });
+        write(bin + "/clamscan", R"sh(#!/bin/sh
+cd "$(/usr/bin/dirname -- "$0")" || exit 1
+if [ -e first ]; then
+    trap '' TERM
+    echo ready > second
+else
+    echo ready > first
+fi
+exec /usr/bin/sleep 10
+)sh");
+        QVERIFY(QFile::setPermissions(bin + "/clamscan", QFile::ReadOwner | QFile::ExeOwner));
+        qputenv("PATH", bin.toUtf8());
+        ClamAV::Scan scan;
+        connect(&scan, &ClamAV::Scan::working, &scan, &ClamAV::Scan::setBusy);
+        scan.show();
+        scan.findChild<QComboBox *>()->setCurrentText("Custom folder");
+        scan.findChild<QLineEdit *>()->setText(bin);
+        auto *start = button(&scan, "Start scan");
+        auto *stop = button(&scan, "Stop scan");
+        QVERIFY(start && stop);
+        start->click();
+        QTRY_VERIFY(QFile::exists(bin + "/first"));
+        stop->click();
+        QTRY_VERIFY(start->isEnabled());
+        start->click();
+        QTRY_VERIFY(QFile::exists(bin + "/second"));
+        // The previous grace period must not shorten the second one.
+        QTest::qWait(1000);
+        QElapsedTimer grace;
+        grace.start();
+        stop->click();
+        QVERIFY(!stop->isEnabled());
+        QTRY_VERIFY(start->isEnabled());
+        QVERIFY(grace.elapsed() >= 1700);
+        QCOMPARE(scan.findChild<QProgressBar *>()->value(), 0);
+    }
+
     void virusTotal() {
+        QVERIFY(QDir().mkpath(root.filePath("data")));
         VirusTotalNetwork network;
         ClamAV::VirusTotal page(&network);
         page.resize(760, 345);
@@ -795,8 +1285,14 @@ exit 1
         write(target, sample);
         auto *recent = button(&page, "New files")->menu();
         recent->aboutToShow();
-        QTRY_COMPARE(recent->actions().last()->text(), "private file.txt");
-        recent->actions().last()->trigger();
+        const auto sampleAction = [recent]() -> QAction * {
+            for (auto *action : recent->actions())
+                if (action->text() == "private file.txt")
+                    return action;
+            return nullptr;
+        };
+        QTRY_VERIFY(sampleAction());
+        sampleAction()->trigger();
         auto *lookup = button(&page, "Look up SHA-256…");
         auto *upload = button(&page, "Upload and scan…");
         auto *cancel = button(&page, "Cancel");
@@ -815,6 +1311,7 @@ exit 1
         QVERIFY(upload->isEnabled());
         auto answer = QMessageBox::No;
         bool replace = false;
+        bool cancelDuringPrompt = false;
         QTimer respond;
         connect(&respond, &QTimer::timeout, this, [&] {
             auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
@@ -822,6 +1319,8 @@ exit 1
                 return;
             if (replace)
                 write(target, "replacement");
+            if (cancelDuringPrompt)
+                cancel->click();
             box->button(answer)->click();
         });
         respond.start(10);
@@ -829,6 +1328,12 @@ exit 1
         QTRY_VERIFY(upload->isEnabled());
         QCOMPARE(network.requests.size(), 0);
         answer = QMessageBox::Yes;
+        cancelDuringPrompt = true;
+        lookup->click();
+        QTRY_VERIFY(lookup->isEnabled() || !network.requests.isEmpty());
+        QVERIFY(network.requests.isEmpty());
+        QVERIFY(hasMessage("cancelled"));
+        cancelDuringPrompt = false;
         lookup->click();
         QTRY_COMPARE(network.requests.size(), 1);
         QCOMPARE(network.requests.last().url(), QUrl("https://www.virustotal.com/api/v3/files/" + digest));
@@ -987,6 +1492,105 @@ printf 'stderr-tail' >&2
         QVERIFY(text.endsWith("promptstderr-tail"));
         QVERIFY(!text.contains("private"));
         QVERIFY(!text.contains('\x1b'));
+    }
+
+    void diskMapLimits() {
+        struct Updates : QObject {
+            int count = 0;
+            bool eventFilter(QObject *, QEvent *event) override {
+                if (event->type() == QEvent::UpdateRequest)
+                    ++count;
+                return false;
+            }
+        } updates;
+        const auto dir = root.filePath("disk-zoom");
+        write(dir + "/largest", QByteArray(4096, 'x'));
+        for (int i = 0; i < 127; ++i)
+            write(dir + "/" + QString::number(i), "item");
+        const auto tree = DiskUsage::scan(dir, true);
+        const auto items = rankedItems(*tree, 0, DiskUsage::Metric::Size, true);
+        QCOMPARE(items.size(), 128);
+        DiskUsage::Treemap map;
+        map.display(tree, items, DiskUsage::Metric::Size, true, 4);
+        map.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&map));
+        QCoreApplication::processEvents();
+        map.installEventFilter(&updates);
+        auto zoom = [&](double factor) {
+            updates.count = 0;
+            for (int i = 0; i < 32; ++i) {
+                map.zoomBy(factor, map.rect().center());
+                QCoreApplication::sendPostedEvents(&map, QEvent::UpdateRequest);
+            }
+            return updates.count;
+        };
+        QCOMPARE(zoom(0.8), 0);
+        QCOMPARE(zoom(12), 1);
+        QCOMPARE(zoom(0), 1);
+        updates.count = 0;
+        QTest::mousePress(&map, Qt::MiddleButton);
+        QTest::mouseMove(&map, {20, 20});
+        QTest::mouseRelease(&map, Qt::MiddleButton);
+        QCoreApplication::sendPostedEvents(&map, QEvent::UpdateRequest);
+        QCOMPARE(updates.count, 0);
+        QSignalSpy selected(&map, &DiskUsage::Treemap::selected);
+        QTest::mouseClick(&map, Qt::LeftButton, {}, {4, 4});
+        QCOMPARE(selected.size(), 1);
+        QCOMPARE(selected.first().first().toInt(), tree->find(dir + "/largest"));
+    }
+
+    void diskTreeLatestNavigation() {
+        const auto first = root.filePath("disk-first");
+        const auto other = root.filePath("disk-other");
+        write(first + "/sub/first.txt", "first");
+        write(other + "/other.txt", "other");
+        Explorer window(first);
+        window.show();
+        auto *tool = window.findChild<QToolButton *>("diskTree");
+        QVERIFY(tool);
+        tool->click();
+        auto *panel = window.findChild<QDialog *>("diskTreeWindow");
+        QVERIFY(panel);
+        auto *address = panel->findChild<QLineEdit *>("diskTreeAddress");
+        auto *items = panel->findChild<QTreeView *>("diskItems");
+        auto *refresh = panel->findChild<QPushButton *>("rescan");
+        QVERIFY(address && items && refresh);
+        QTRY_COMPARE(refresh->text(), "Rescan");
+        QCOMPARE(address->text(), first);
+        QCOMPARE(items->model()->index(0, 0).data().toString(), "sub");
+
+        // A refresh of this root follows navigation inside its current snapshot.
+        refresh->click();
+        address->setText(first + "/sub");
+        address->returnPressed();
+        QTRY_COMPARE(refresh->text(), "Rescan");
+        QCOMPARE(address->text(), first + "/sub");
+        QCOMPARE(items->model()->index(0, 0).data().toString(), "first.txt");
+
+        // Navigate in the displayed snapshot before Qt delivers the other scan.
+        address->setText(other);
+        address->returnPressed();
+        QCOMPARE(refresh->text(), "Stop");
+        address->setText(first + "/sub");
+        address->returnPressed();
+        QCOMPARE(items->model()->index(0, 0).data().toString(), "first.txt");
+        QTRY_COMPARE(refresh->text(), "Rescan");
+        QCOMPARE(address->text(), first + "/sub");
+        QCOMPARE(items->model()->index(0, 0).data().toString(), "first.txt");
+
+        // The worker may finish before the user presses Stop and before delivery.
+        address->setText(other);
+        address->returnPressed();
+        QVERIFY(QThreadPool::globalInstance()->waitForDone(5000));
+        refresh->click();
+        QTRY_COMPARE(refresh->text(), "Rescan");
+        QCOMPARE(address->text(), first + "/sub");
+        QCOMPARE(items->model()->index(0, 0).data().toString(), "first.txt");
+
+        address->setText(other);
+        address->returnPressed();
+        QTRY_COMPARE(refresh->text(), "Rescan");
+        QCOMPARE(items->model()->index(0, 0).data().toString(), "other.txt");
     }
 
     void devices() {
@@ -1789,8 +2393,18 @@ printf 'stderr-tail' >&2
         viewer->resize(480, 330);
         QTRY_VERIFY(image->width() <= viewport->width());
         QTRY_VERIFY(image->height() <= viewport->height());
+        viewer->resize(320, 240);
+        QCOMPARE(viewer->width(), 320);
+        for (auto *tool : viewer->findChildren<QToolButton *>()) {
+            if (!tool->isVisible())
+                continue;
+            QVERIFY2(viewer->rect().contains(tool->geometry()), qPrintable(tool->accessibleName()));
+            QVERIFY(!tool->accessibleName().isEmpty());
+        }
         viewer->resize(initialSize);
         QTRY_COMPARE(image->size(), fitted);
+        QTest::keyClick(viewer, Qt::Key_1, Qt::ControlModifier);
+        QTRY_COMPARE(image->size(), picture.size());
         QTest::keyClick(viewer, Qt::Key_Right);
         QTRY_VERIFY(dialog("b.jpg — Picture Viewer") == viewer);
         QTest::keyClick(viewer, Qt::Key_Left);
@@ -1817,23 +2431,191 @@ printf 'stderr-tail' >&2
         QCOMPARE(read(first), original);
         QVERIFY(!Preview::writePicture(dir + "/abc.txt", "jpg", 75, 640, output).isEmpty());
         QVERIFY(output.isEmpty());
-        bool saved = false;
-        QTimer confirm;
-        connect(&confirm, &QTimer::timeout, &window, [&] {
-            auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
-            if (auto *message = qobject_cast<QMessageBox *>(dialog)) {
-                saved = message->text().startsWith("2 pictures saved.");
-                message->accept();
-            } else if (dialog && dialog->findChild<QComboBox *>()) {
-                dialog->accept();
-            }
-        });
-        confirm.start(30);
+        const auto second = read(dir + "/b.jpg");
         Preview::compress(&window, {first, dir + "/b.jpg"});
-        confirm.stop();
-        QVERIFY(saved);
-        QVERIFY(QFile::exists(dir + "/b-compressed.jpg"));
+        auto *compressor = dialog("Reduce File Size");
+        QVERIFY(compressor);
+        auto *compress = button(compressor, "Compress");
+        QVERIFY(compress);
+        compress->click();
+        QTRY_VERIFY(compress->isEnabled());
+        auto *rows = compressor->findChild<QTreeWidget *>();
+        QVERIFY(rows);
+        QCOMPARE(rows->topLevelItemCount(), 2);
+        const auto firstCopy = rows->topLevelItem(0)->toolTip(2);
+        const auto secondCopy = rows->topLevelItem(1)->toolTip(2);
+        QCOMPARE(QImage(firstCopy).size(), picture.size());
+        QCOMPARE(secondCopy, dir + "/b-compressed.jpg");
+        QCOMPARE(QImage(secondCopy).size(), QSize(640, 320));
+        const auto totalSize = QFileInfo(firstCopy).size() + QFileInfo(secondCopy).size();
+        const auto summary = QString("Saved 2 of 2. %1 → %2")
+            .arg(prettySize(original.size() + second.size()), prettySize(totalSize));
+        QVERIFY(std::ranges::any_of(compressor->findChildren<QLabel *>(), [&](QLabel *label) {
+            return label->isVisible() && label->text() == summary;
+        }));
         QCOMPARE(read(first), original);
+        QCOMPARE(read(dir + "/b.jpg"), second);
+    }
+
+    void readingPreview() {
+        const auto dir = root.filePath("reader");
+        const auto file = dir + "/notes.txt";
+        const QByteArray paragraph = QByteArray("文字閱讀与换行 A long mixed paragraph. ").repeated(10)
+                                     + QByteArray(160, 'w') + "\n";
+        const auto body = paragraph.repeated(20);
+        write(file, body);
+        Explorer window(dir);
+        window.show();
+        auto *model = window.findChild<Catalog *>();
+        auto *icons = window.findChild<IconView *>("icons");
+        QTRY_VERIFY(model->find(file).isValid());
+        icons->setCurrentIndex(model->find(file));
+        QTest::keyClick(icons, Qt::Key_Space);
+        QTRY_VERIFY(window.findChild<QDialog *>("quickView"));
+        QPointer<QDialog> viewer = window.findChild<QDialog *>("quickView");
+        viewer->resize(320, 260);
+        auto *text = viewer->findChild<QPlainTextEdit *>();
+        auto *wrap = viewer->findChild<QCheckBox *>();
+        QVERIFY(text && wrap && wrap->isChecked());
+        QTRY_COMPARE(text->toPlainText().toUtf8(), body);
+        QVERIFY(text->isReadOnly());
+        const auto base = text->fontInfo().pixelSize();
+        QVERIFY(base >= 16);
+        QVERIFY(text->fontMetrics().height() > base);
+        QCOMPARE(text->lineWrapMode(), QPlainTextEdit::WidgetWidth);
+        QTRY_VERIFY(text->document()->firstBlock().lineCount() > 1);
+        QCOMPARE(text->horizontalScrollBar()->maximum(), 0);
+        QTest::keyClick(text, Qt::Key_Z, Qt::AltModifier);
+        QTRY_COMPARE(text->lineWrapMode(), QPlainTextEdit::NoWrap);
+        QTRY_VERIFY(text->horizontalScrollBar()->maximum() > 0);
+        wrap->click();
+        QTRY_COMPARE(text->horizontalScrollBar()->maximum(), 0);
+        text->verticalScrollBar()->setValue(14);
+        const auto position = text->cursorForPosition(QPoint()).position();
+        QTest::keyClick(text, Qt::Key_Equal, Qt::ControlModifier);
+        QTRY_VERIFY(text->fontInfo().pixelSize() > base);
+        QVERIFY(qAbs(text->cursorForPosition(QPoint()).position() - position) < 45);
+        QTest::keyClick(text, Qt::Key_Minus, Qt::ControlModifier);
+        QTRY_COMPARE(text->fontInfo().pixelSize(), base);
+        const auto anchor = text->viewport()->rect().center();
+        QWheelEvent wheel(anchor, text->viewport()->mapToGlobal(anchor), {}, QPoint(0, 120), Qt::NoButton,
+                          Qt::ControlModifier, Qt::NoScrollPhase, false);
+        QApplication::sendEvent(text->viewport(), &wheel);
+        QVERIFY(text->fontInfo().pixelSize() > base);
+        QTest::keyClick(text, Qt::Key_0, Qt::ControlModifier);
+        QTRY_COMPARE(text->fontInfo().pixelSize(), base);
+        text->selectAll();
+        QTest::keyClick(text, Qt::Key_C, Qt::ControlModifier);
+        QCOMPARE(QApplication::clipboard()->text().toUtf8(), body);
+        wrap->setFocus();
+        QTest::keyClick(wrap, Qt::Key_Space);
+        QTRY_VERIFY(!viewer);
+    }
+
+    void previewReplacement() {
+        QWidget parent;
+        const auto dir = root.filePath("replacing");
+        write(dir + "/empty.txt", {});
+        write(dir + "/code.cpp", "\tint main() {}\n");
+        write(dir + "/binary.bin", QByteArray("test\0file", 9));
+        write(dir + "/long.txt", QByteArray("A long file.\n").repeated(90000));
+        const auto large = Preview::readDocument(dir + "/long.txt");
+        QVERIFY(large.truncated);
+        QCOMPARE(large.text.size(), 1024 * 1024);
+        QPointer<QDialog> first = Preview::show(&parent, dir + "/long.txt");
+        QPointer<QDialog> second = Preview::show(&parent, dir + "/empty.txt");
+        QPointer<QDialog> viewer = Preview::show(&parent, dir + "/code.cpp");
+        QTRY_VERIFY(!first && !second && viewer->isVisible());
+        auto *text = viewer->findChild<QPlainTextEdit *>();
+        QTRY_COMPARE(text->toPlainText(), "\tint main() {}\n");
+        QCOMPARE(text->fontMetrics().horizontalAdvance('w'), text->fontMetrics().horizontalAdvance('i'));
+        QVERIFY(qAbs(text->tabStopDistance() - 4 * QFontMetricsF(text->font()).horizontalAdvance(' ')) < 1);
+        write(dir + "/token.txt", QByteArray(12000, 'x'));
+        viewer = Preview::show(&parent, dir + "/token.txt");
+        text = viewer->findChild<QPlainTextEdit *>();
+        QTRY_COMPARE(text->wordWrapMode(), QTextOption::WrapAnywhere);
+        QTRY_COMPARE(text->horizontalScrollBar()->maximum(), 0);
+        viewer = Preview::show(&parent, dir + "/empty.txt");
+        text = viewer->findChild<QPlainTextEdit *>();
+        QTRY_COMPARE(text->placeholderText(), "This file is empty.");
+        viewer = Preview::show(&parent, dir + "/binary.bin");
+        text = viewer->findChild<QPlainTextEdit *>();
+        QTRY_COMPARE(text->placeholderText(), "A preview is unavailable for this file.");
+        QVERIFY(text->toPlainText().isEmpty());
+        QTest::keyClick(text, Qt::Key_Escape);
+        QTRY_VERIFY(!viewer);
+    }
+
+    void spreadsheetPreview() {
+        const auto dir = root.filePath("sheets");
+        write(dir + "/xl/sharedStrings.xml", "<sst><si><t>駅名</t></si></sst>");
+        write(dir + "/xl/worksheets/sheet1.xml",
+              "<worksheet><row r='3'><c r='A3' t='s'><v>0</v></c><c r='C3'><v>91</v></c></row>"
+              "<row r='8'><c r='B8' t='inlineStr'><is><t>second</t></is></c></row></worksheet>");
+        write(dir + "/xl/worksheets/sheet2.xml", "<worksheet><row><c><v>17</v></c></row></worksheet>");
+        const auto path = root.filePath("rail.xlsx");
+        Files::Change zip{Files::Action::Compress, dir, path + ".zip", {}, {}, {dir + "/xl"}};
+        QVERIFY(Files::apply({zip}).error.isEmpty());
+        QVERIFY(QFile::rename(zip.to, path));
+        QWidget parent;
+        parent.show();
+        QPointer<QDialog> viewer = Preview::show(&parent, path);
+        viewer->resize(320, 240);
+        QTRY_VERIFY(viewer->findChild<QTableView *>());
+        auto *table = viewer->findChild<QTableView *>();
+        QTRY_VERIFY(viewer->isActiveWindow() && table->hasFocus());
+        auto *model = table->model();
+        QCOMPARE(model->rowCount(), 2);
+        QCOMPARE(model->columnCount(), 3);
+        QCOMPARE(model->headerData(1, Qt::Vertical), 8);
+        QCOMPARE(model->headerData(2, Qt::Horizontal), "C");
+        QCOMPARE(model->index(0, 0).data().toString(), "駅名");
+        QVERIFY(model->index(0, 1).data().toString().isEmpty());
+        QCOMPARE(model->index(0, 2).data().toString(), "91");
+        QCOMPARE(model->index(1, 1).data().toString(), "second");
+        table->selectAll();
+        QTest::keyClick(table, Qt::Key_C, Qt::ControlModifier);
+        QCOMPARE(QApplication::clipboard()->text(), "駅名\t\t91\n\tsecond\t");
+        const int base = table->font().pixelSize();
+        QTest::keyClick(table, Qt::Key_Plus, Qt::ControlModifier);
+        QVERIFY(table->font().pixelSize() > base);
+        auto *selector = viewer->findChild<QComboBox *>();
+        QVERIFY(selector && selector->isVisible());
+        selector->setCurrentIndex(1);
+        QCOMPARE(model->columnCount(), 1);
+        QCOMPARE(model->index(0, 0).data().toString(), "17");
+        QTest::keyClick(table, Qt::Key_Space);
+        QTRY_VERIFY(!viewer);
+
+        write(dir + "/content.xml",
+              "<document xmlns:table='urn:test'><table:table table:name='Routes'>"
+              "<table:table-row table:number-rows-repeated='3'/>"
+              "<table:table-row><table:table-cell table:number-columns-repeated='2'/>"
+              "<table:table-cell><p>Line one</p><p>Line two</p></table:table-cell>"
+              "<table:table-cell table:number-columns-repeated='16381'/></table:table-row>"
+              "<table:table-row table:number-rows-repeated='1000000'>"
+              "<table:table-cell><p>X</p></table:table-cell></table:table-row></table:table></document>");
+        zip.members = {dir + "/content.xml"};
+        QVERIFY(Files::apply({zip}).error.isEmpty());
+        const auto ods = root.filePath("rail.ods");
+        QVERIFY(QFile::rename(zip.to, ods));
+        auto result = Preview::readDocument(ods);
+        QVERIFY(result.truncated);
+        QCOMPARE(result.sheets.size(), 1);
+        const auto sheet = result.sheets.first();
+        QCOMPARE(sheet.name, "Routes");
+        QCOMPARE(sheet.rows.size(), 1);
+        QCOMPARE(sheet.rows.first().number, 4);
+        QCOMPARE(sheet.rows.first().cells, QStringList({"", "", "Line one\nLine two"}));
+        viewer = Preview::show(&parent, ods);
+        QTRY_VERIFY(viewer->findChild<QTableView *>());
+        table = viewer->findChild<QTableView *>();
+        table->setCurrentIndex(table->model()->index(0, 2));
+        auto *cell = viewer->findChild<QPlainTextEdit *>();
+        QTRY_VERIFY(cell && cell->isVisible());
+        QCOMPARE(cell->toPlainText(), "Line one\nLine two");
+        table->setCurrentIndex(table->model()->index(0, 0));
+        QTRY_VERIFY(!cell->isVisible());
     }
 
     void documents() {
@@ -1865,10 +2647,30 @@ printf 'stderr-tail' >&2
             QPdfWriter document(pdf);
             QPainter painter(&document);
             painter.drawText(20, 120, "PDF");
+            QVERIFY(document.newPage());
+            painter.drawText(20, 120, "PDF page two");
         }
         QWidget parent;
-        Preview::show(&parent, pdf);
+        parent.show();
+        QPointer<QDialog> viewer = Preview::show(&parent, pdf);
+        QTRY_VERIFY(viewer->isActiveWindow());
         QTRY_VERIFY(parent.findChild<QPdfView *>());
+        viewer->resize(320, 260);
+        auto *pages = parent.findChild<QPdfView *>();
+        QCOMPARE(pages->pageMode(), QPdfView::PageMode::MultiPage);
+        QCOMPARE(pages->zoomMode(), QPdfView::ZoomMode::FitToWidth);
+        pages->pageNavigator()->jump(1, {});
+        QTRY_COMPARE(pages->pageNavigator()->currentPage(), 1);
+        QTest::keyClick(pages, Qt::Key_1, Qt::ControlModifier);
+        QTRY_COMPARE(pages->zoomMode(), QPdfView::ZoomMode::Custom);
+        QCOMPARE(pages->zoomFactor(), 1.0);
+        QCOMPARE(pages->pageNavigator()->currentPage(), 1);
+        QTest::keyClick(pages, Qt::Key_Plus, Qt::ControlModifier);
+        QVERIFY(pages->zoomFactor() > 1);
+        QTest::keyClick(pages, Qt::Key_0, Qt::ControlModifier);
+        QCOMPARE(pages->zoomMode(), QPdfView::ZoomMode::FitToWidth);
+        QTest::keyClick(pages, Qt::Key_Space);
+        QTRY_VERIFY(!viewer);
     }
 
     void video() {
@@ -1878,10 +2680,21 @@ printf 'stderr-tail' >&2
         QCOMPARE(QProcess::execute("ffmpeg", {"-v", "error", "-f", "lavfi", "-i", "color=c=red:s=160x90:d=2",
                                              "-c:v", "mpeg4", video}), 0);
         QWidget parent;
-        Preview::show(&parent, video);
+        QPointer<QDialog> viewer = Preview::show(&parent, video);
         auto *player = parent.findChild<QMediaPlayer *>();
         QVERIFY(player);
         QTRY_VERIFY(player->hasVideo() && player->position() > 0);
+        auto *pause = button(viewer, "Pause");
+        QVERIFY(pause);
+        pause->click();
+        QTRY_VERIFY(!player->isPlaying());
+        auto *slider = viewer->findChild<QSlider *>();
+        QTRY_VERIFY(slider && slider->isEnabled() && slider->maximum() > 1000);
+        QTest::keyClick(slider, Qt::Key_Home);
+        QTest::keyClick(slider, Qt::Key_Right);
+        QTRY_COMPARE(player->position(), 1000);
+        QTest::keyClick(slider, Qt::Key_Space);
+        QTRY_VERIFY(!viewer);
     }
 
     void broadbandConnection() {
@@ -1986,7 +2799,11 @@ printf 'stderr-tail' >&2
         QTRY_VERIFY(tabs->isEnabled() && nodes->topLevelItemCount() == 2);
         nodes->setCurrentItem(nodes->topLevelItem(1));
         auto *switchButton = button(&window, "Switch node");
-        QVERIFY(switchButton && switchButton->isEnabled());
+        QVERIFY(enabledOnlyWithSelection(nodes, switchButton));
+        search->setText("one");
+        QVERIFY(!switchButton->isEnabled());
+        search->clear();
+        QVERIFY(switchButton->isEnabled());
         switchButton->click();
         reply("PUT /proxies/" + QUrl::toPercentEncoding("组 / A"), {}, {{"name", "two"}}, "204 No Content");
         reply("GET /group", groups.replace("\"now\":\"one\"", "\"now\":\"two\""));
@@ -2023,7 +2840,7 @@ printf 'stderr-tail' >&2
         QVERIFY(records && records->topLevelItemCount() == 1);
         records->setCurrentItem(records->topLevelItem(0));
         auto *disable = button(&window, "Disable rule");
-        QVERIFY(disable && disable->isEnabled());
+        QVERIFY(enabledOnlyWithSelection(records, disable));
         disable->click();
         reply("GET /rules", rules);
         reply("PATCH /rules/disable", {}, {{"0", true}}, "204 No Content");
@@ -2081,9 +2898,16 @@ printf 'stderr-tail' >&2
         QTRY_VERIFY(tabs->isEnabled());
         QCOMPARE(mode->currentData().toString(), "rule");
         QCOMPARE(http->value(), 17080);
+        button(&window, "&Refresh")->click();
+        QTRY_VERIFY(server.hasPendingConnections());
+        auto *previous = server.nextPendingConnection();
+        QTRY_VERIFY(previous->canReadLine());
         controller->setValue(server.serverPort() == 9090 ? 9091 : 9090);
         QVERIFY(secret->text().isEmpty());
         QVERIFY(!tabs->isTabEnabled(0));
+        QTRY_COMPARE(previous->state(), QAbstractSocket::UnconnectedState);
+        QVERIFY(tabs->isEnabled() && connectButton->isEnabled());
+        QCOMPARE(connectButton->text(), "Connect");
     }
 
     void synchronizationUnavailable() {
@@ -2132,7 +2956,21 @@ printf 'stderr-tail' >&2
         const auto port = QByteArray::number(server.serverPort());
         write(config, "<configuration><gui><address>0.0.0.0:" + port +
                       "</address><apikey>private-key</apikey></gui></configuration>");
-        auto respond = [&](const QByteArray &response) {
+        refresh->click();
+        QTRY_VERIFY(server.hasPendingConnections());
+        auto *interrupted = server.nextPendingConnection();
+        QTRY_VERIFY(interrupted->canReadLine());
+        manager->hide();
+        QTRY_COMPARE_WITH_TIMEOUT(interrupted->state(), QAbstractSocket::UnconnectedState, 1000);
+        manager->show();
+        QTRY_VERIFY(server.hasPendingConnections());
+        auto *retry = server.nextPendingConnection();
+        QTRY_VERIFY(retry->canReadLine());
+        retry->write("HTTP/1.1 503 Unavailable\r\nContent-Length: 0\r\n\r\n");
+        retry->disconnectFromHost();
+        QTRY_VERIFY(refresh->isEnabled());
+        QVERIFY(!browser->isEnabled());
+        auto respond = [&](const QByteArray &response, bool disableGui = false) {
             refresh->click();
             QTRY_VERIFY(server.hasPendingConnections());
             auto *socket = server.nextPendingConnection();
@@ -2140,6 +2978,8 @@ printf 'stderr-tail' >&2
             const auto request = socket->readAll();
             QVERIFY(request.startsWith("GET /rest/noauth/health "));
             QVERIFY(!request.contains("private-key"));
+            if (disableGui)
+                write(config, R"(<configuration><gui enabled="false"/></configuration>)");
             socket->write("HTTP/1.1 " + response);
             socket->disconnectFromHost();
             QTRY_VERIFY(refresh->isEnabled());
@@ -2154,6 +2994,11 @@ printf 'stderr-tail' >&2
         browser->click();
         QCOMPARE(urls.size(), 1);
         QCOMPARE(urls.first().first().toUrl(), QUrl("http://127.0.0.1:" + port + "/"));
+        // The old endpoint can still respond while Syncthing reloads config.xml.
+        respond("200 OK\r\nX-Syncthing-Version: v2\r\nContent-Length: 15\r\n\r\n{\"status\":\"OK\"}", true);
+        QVERIFY(!browser->isEnabled());
+        browser->click();
+        QCOMPARE(urls.size(), 1);
         manager->close();
     }
 
@@ -2311,8 +3156,348 @@ printf 'stderr-tail' >&2
         manager->close();
     }
 
+    void localSendBackground() {
+        QTemporaryDir desktop;
+        QVERIFY(desktop.isValid());
+        const auto entry = desktop.filePath(".local/share/applications/luna-files.desktop");
+        write(entry, "[Desktop Entry]\nX-Luna-Managed=true\n");
+        write(desktop.filePath(".config/alextjy.luna/localsend/settings.json"), R"({"settings":{"paused":true}})");
+        QProcess daemon, owner, watcher;
+        const auto cleanup = qScopeGuard([&] {
+            QFile::remove(entry);
+            for (auto *process : {&watcher, &owner, &daemon}) {
+                if (process->state() != QProcess::NotRunning) {
+                    process->terminate();
+                    process->waitForFinished(2000);
+                }
+            }
+            QDBusConnection::disconnectFromBus("testLocalSend");
+        });
+        daemon.start("dbus-daemon", {"--session", "--nofork", "--print-address=1",
+                     "--address=unix:abstract=luna-files-" + QUuid::createUuid().toString(QUuid::WithoutBraces)});
+        QVERIFY(daemon.waitForReadyRead());
+        const QString address = QString::fromUtf8(daemon.readLine().trimmed());
+        const auto bus = QDBusConnection::connectToBus(address, "testLocalSend");
+        QVERIFY(bus.isConnected());
+        const QString name = "org.alextjy.LunaFiles.LocalSend";
+        const auto program = QCoreApplication::applicationDirPath() + "/luna-files";
+        QProcessEnvironment env;
+        env.insert("HOME", desktop.path());
+        env.insert("PATH", qEnvironmentVariable("PATH"));
+        env.insert("XDG_RUNTIME_DIR", desktop.path());
+        env.insert("QT_QPA_PLATFORM", "offscreen");
+        env.insert("DBUS_SESSION_BUS_ADDRESS", address);
+        owner.setProcessEnvironment(env);
+        watcher.setProcessEnvironment(env);
+        owner.start(program, {"--background"});
+        QVERIFY(owner.waitForStarted());
+        const auto original = uint(owner.processId());
+        auto ownerPid = [&] { return bus.interface()->servicePid(name).value(); };
+        QTRY_COMPARE(ownerPid(), original);
+        watcher.start(program, {"-platform", "offscreen", "--watch-desktop"});
+        QVERIFY(watcher.waitForReadyRead());
+        QCOMPARE(ownerPid(), original);
+        owner.terminate();
+        QVERIFY(owner.waitForFinished());
+        QTRY_VERIFY(ownerPid() != original);
+        QTRY_VERIFY_WITH_TIMEOUT(ownerPid() > 0, 8000);
+        QVERIFY(QFile::remove(entry));
+        QTRY_VERIFY(!bus.interface()->isServiceRegistered(name).value());
+    }
+
+    void localSendIdentity() {
+        const auto directory = root.filePath("device");
+        QString saved;
+        LocalSend phone(nullptr, root.filePath("phone"));
+        QVERIFY(phone.start(QHostAddress::LocalHost, 0));
+        for (int launch = 0; launch < 2; ++launch) {
+            LocalSend desktop(nullptr, directory);
+            QVERIFY2(desktop.start(QHostAddress::LocalHost, 0), qPrintable(desktop.status()));
+            const auto id = desktop.info()["fingerprint"].toString();
+            QCOMPARE(id.size(), 64);
+            QCOMPARE(id, id.toUpper());
+            QCOMPARE(id, LocalSend::certificateId(desktop.credentials().localCertificate()));
+            QVERIFY(id != phone.info()["fingerprint"].toString());
+            if (launch) {
+                QCOMPARE(id, saved);
+                QCOMPARE(desktop.info()["alias"].toString(), "Luna");
+                QVERIFY(desktop.isFavorite(phone.info()["fingerprint"].toString()));
+                QVERIFY(!desktop.neighbors().first().seen.isValid());
+            }
+            const auto permissions = QFileInfo(directory + "/identity.pem").permissions();
+            QVERIFY(!(permissions & (QFile::ReadGroup | QFile::WriteGroup | QFile::ReadOther | QFile::WriteOther)));
+            const auto endpoint = Peer::fromAddress("127.0.0.1", desktop.info()["port"].toInt(), "https");
+            QNetworkAccessManager client;
+            for (const auto &version : {"v1", "v2"}) {
+                auto url = endpoint.url("info");
+                url.setPath(QString("/api/localsend/%1/info").arg(version));
+                url.setQuery(QUrlQuery{{"fingerprint", phone.info()["fingerprint"].toString()}});
+                auto *reply = client.get(phone.request(url));
+                LocalSend::verifyPeer(reply, saved);
+                QTRY_VERIFY(reply->isFinished());
+                QCOMPARE(reply->error(), QNetworkReply::NoError);
+                QCOMPARE(QJsonDocument::fromJson(reply->readAll()).object()["fingerprint"].toString(), id);
+            }
+            auto target = endpoint;
+            target.fingerprint = saved;
+            bool registered = false;
+            phone.probe(target, &desktop, [&](const Peer &peer, const QString &error) {
+                registered = true;
+                QVERIFY2(error.isEmpty(), qPrintable(error));
+                QCOMPARE(peer.fingerprint, id);
+            });
+            QTRY_VERIFY(registered);
+            QTRY_COMPARE(desktop.neighbors().size(), 1);
+            QCOMPARE(desktop.neighbors().first().fingerprint, phone.info()["fingerprint"].toString());
+            QVERIFY(desktop.neighbors().first().seen.isValid());
+            QVERIFY(desktop.setFavorite(desktop.neighbors().first(), true));
+            QVERIFY(desktop.configure({{"alias", "Luna"}}));
+            saved = id;
+            target.fingerprint = QString(64, '0');
+            bool rejected = false;
+            phone.probe(target, &desktop, [&](const Peer &peer, const QString &error) {
+                rejected = peer.fingerprint.isEmpty() && !error.isEmpty();
+            });
+            QTRY_VERIFY(rejected);
+        }
+        write(directory + "/identity.pem", "broken");
+        LocalSend damaged(nullptr, directory);
+        QVERIFY(!damaged.start(QHostAddress::LocalHost, 0));
+        QCOMPARE(read(directory + "/identity.pem"), "broken");
+    }
+
+    void localSendPreferences() {
+        const auto directory = root.filePath("prefs");
+        QTcpServer occupied;
+        QVERIFY(occupied.listen(QHostAddress::LocalHost, 0));
+        {
+            LocalSend service(nullptr, directory);
+            QVERIFY(service.start(QHostAddress::LocalHost, 0));
+            service.Send({});
+            auto *panel = dialog("LocalSend");
+            QVERIFY(panel);
+            auto *tabs = panel->findChild<QTabWidget *>();
+            QCOMPARE(tabs->count(), 4);
+            QCOMPARE(tabs->currentIndex(), 0);
+            const auto id = service.info()["fingerprint"].toString();
+            button(panel, "Stop")->click();
+            QVERIFY(!service.online());
+            button(panel, "Start")->click();
+            QVERIFY(service.online());
+            button(panel, "Restart")->click();
+            QCOMPARE(service.info()["fingerprint"].toString(), id);
+            tabs->setCurrentIndex(3);
+            auto *settings = tabs->currentWidget();
+            for (auto *field : settings->findChildren<QLineEdit *>())
+                if (field->accessibleName() == "Device name")
+                    field->setText("Luna 传输");
+            for (auto *combo : settings->findChildren<QComboBox *>())
+                if (combo->accessibleName() == "Quick save")
+                    combo->setCurrentText("Verified favorites only");
+            button(panel, "Apply")->click();
+            QCOMPARE(service.info()["alias"].toString(), "Luna 传输");
+            QCOMPARE(service.settings()["quick"].toString(), "favorites");
+            const auto old = service.settings();
+            auto invalid = old;
+            invalid["group"] = "127.0.0.1";
+            QVERIFY(!service.configure(invalid));
+            QCOMPARE(service.settings(), old);
+            QVERIFY(service.online());
+            service.record("Phone", "/folder/one", 12);
+            QTRY_COMPARE_WITH_TIMEOUT(tabs->widget(2)->findChild<QTreeWidget *>()->topLevelItemCount(), 1, 2000);
+            tabs->setCurrentIndex(0);
+            button(panel, "Stop")->click();
+            panel->close();
+        }
+        LocalSend next(nullptr, directory);
+        QVERIFY(next.start(QHostAddress::LocalHost));
+        QVERIFY(!next.online());
+        QCOMPARE(next.info()["alias"].toString(), "Luna 传输");
+        QCOMPARE(next.settings()["quick"].toString(), "favorites");
+        QCOMPARE(next.history().size(), 1);
+        auto settings = next.settings();
+        settings["paused"] = false;
+        settings["port"] = occupied.serverPort();
+        QVERIFY(!next.configure(settings));
+        QVERIFY(!next.online());
+        QVERIFY(next.settings()["paused"].toBool());
+        occupied.close();
+        QVERIFY(next.configure(settings));
+        QVERIFY(next.online());
+        QVERIFY(next.saveHistory({}));
+        QVERIFY(next.history().isEmpty());
+    }
+
+    void localSendSelection() {
+        LocalSend sender(nullptr, root.filePath("desktop")), receiver(nullptr, root.filePath("tablet"));
+        QVERIFY(sender.start(QHostAddress::LocalHost, 0));
+        QVERIFY(receiver.start(QHostAddress::LocalHost, 0));
+        const auto folder = root.filePath("Projects");
+        write(folder + "/archive/a.txt", "hello");
+        write(folder + "/ignore.bin", "ignore");
+        QVERIFY(QFile::link(folder + "/ignore.bin", folder + "/shortcut"));
+        const auto cancelled = std::make_shared<std::atomic_bool>(false);
+        auto files = collectFiles({folder}, cancelled);
+        QCOMPARE(files.items.size(), 2);
+        files = checksums(files.items, cancelled);
+        for (const auto &entry : files.items)
+            QCOMPARE(entry.checksum.size(), 64);
+        auto peer = Peer::fromAddress("127.0.0.1", receiver.info()["port"].toInt(), "https");
+        peer.fingerprint = receiver.info()["fingerprint"].toString();
+        peer.name = "Tablet";
+        QWidget parent;
+        Outgoing outgoing(&sender, &parent);
+        QSignalSpy done(&outgoing, &Outgoing::finished);
+        outgoing.start(files.items, {peer});
+        const auto title = QString("Receive with LocalSend");
+        QTRY_VERIFY(dialog(title));
+        auto *list = dialog(title)->findChild<QListWidget *>();
+        QCOMPARE(list->count(), 2);
+        for (int i = 0; i < list->count(); ++i)
+            if (list->item(i)->text().contains("ignore.bin"))
+                list->item(i)->setCheckState(Qt::Unchecked);
+        button(dialog(title), "Receive")->click();
+        QTRY_COMPARE(done.count(), 1);
+        QCOMPARE(read(downloads + "/Projects/archive/a.txt"), "hello");
+        QVERIFY(!QFileInfo::exists(downloads + "/Projects/ignore.bin"));
+        QCOMPARE(receiver.history().size(), 1);
+        dialog(title)->close();
+
+        SendItem text;
+        text.name = "message.txt";
+        text.id = "text";
+        text.bytes = QString("Hello 你好").toUtf8();
+        text.size = text.bytes.size();
+        outgoing.start({text}, {peer});
+        QTRY_VERIFY(button(dialog(title), "Copy text"));
+        button(dialog(title), "Copy text")->click();
+        QTRY_COMPARE(done.count(), 2);
+        QCOMPARE(QApplication::clipboard()->text(), QString::fromUtf8(text.bytes));
+        QCOMPARE(receiver.history().first().toObject()["message"].toString(), QString::fromUtf8(text.bytes));
+        QVERIFY(!QFileInfo::exists(downloads + "/message.txt"));
+    }
+
+    void localSendTrust() {
+        LocalSend sender(nullptr, root.filePath("trusted")), receiver(nullptr, root.filePath("inbox-device"));
+        QVERIFY(sender.start(QHostAddress::LocalHost, 0));
+        QVERIFY(receiver.start(QHostAddress::LocalHost, 0));
+        QVERIFY(receiver.configure({{"quick", "favorites"}, {"pin", "7132"}, {"autoFinish", true}}));
+        const auto address = QHostAddress(QHostAddress::LocalHost);
+        receiver.remember(address, sender.info());
+        QVERIFY(receiver.setFavorite(receiver.neighbors().first(), true));
+        const auto peer = Peer::fromAddress("127.0.0.1", receiver.info()["port"].toInt(), "https");
+        const QJsonObject file{{"id", "a"}, {"fileName", "test.txt"}, {"size", 3}};
+        const auto body = QJsonDocument(QJsonObject{{"info", sender.info()}, {"files", QJsonObject{{"a", file}}}}).toJson();
+        QNetworkAccessManager client;
+        auto offer = [&](const QString &pin, bool authenticated) {
+            auto url = peer.url("prepare-upload");
+            if (!pin.isEmpty())
+                url.setQuery(QUrlQuery{{"pin", pin}});
+            auto request = authenticated ? sender.request(url) : QNetworkRequest(url);
+            request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+            auto *reply = client.post(request, body);
+            LocalSend::verifyPeer(reply, receiver.info()["fingerprint"].toString());
+            return reply;
+        };
+        auto status = [](QNetworkReply *reply) {
+            return reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        };
+        for (auto pin : {"", "1234"}) {
+            auto *reply = offer(pin, true);
+            QTRY_VERIFY(reply->isFinished());
+            QCOMPARE(status(reply), 401);
+        }
+        auto *anonymous = offer("7132", false);
+        const auto title = QString("Receive with LocalSend");
+        QTRY_VERIFY(button(dialog(title), "Decline"));
+        QVERIFY(button(dialog(title), "Receive"));
+        QVERIFY(!dialog(title)->testAttribute(Qt::WA_ShowWithoutActivating));
+        QVERIFY(!anonymous->isFinished());
+        button(dialog(title), "Decline")->click();
+        QTRY_VERIFY(anonymous->isFinished());
+        QCOMPARE(status(anonymous), 403);
+        auto *accepted = offer("7132", true);
+        QTRY_VERIFY(accepted->isFinished());
+        QCOMPARE(status(accepted), 200);
+        auto *receiving = dialog(title);
+        QVERIFY(receiving && !receiving->parentWidget());
+        QVERIFY(receiving->testAttribute(Qt::WA_ShowWithoutActivating));
+        QVERIFY(receiving->findChild<QProgressBar *>()->isVisible());
+        QCOMPARE(receiving->findChild<QDialogButtonBox *>()->standardButtons(), QDialogButtonBox::Cancel);
+        QVERIFY(!button(receiving, "Receive"));
+        QVERIFY(!button(receiving, "Browse…"));
+        auto *busy = offer("7132", true);
+        QTRY_VERIFY(busy->isFinished());
+        QCOMPARE(status(busy), 409);
+        QCOMPARE(dialog(title), receiving);
+        const auto response = QJsonDocument::fromJson(accepted->readAll()).object();
+        auto url = peer.url("upload");
+        url.setQuery(QUrlQuery{{"sessionId", response["sessionId"].toString()}, {"fileId", "a"},
+                               {"token", response["files"].toObject()["a"].toString()}});
+        auto request = sender.request(url);
+        request.setHeader(QNetworkRequest::ContentTypeHeader, "application/octet-stream");
+        auto *upload = client.post(request, "abc");
+        LocalSend::verifyPeer(upload, receiver.info()["fingerprint"].toString());
+        QTRY_VERIFY(upload->isFinished());
+        QCOMPARE(status(upload), 200);
+        QCOMPARE(read(downloads + "/test.txt"), "abc");
+        QCOMPARE(dialog(title), receiving);
+        QCOMPARE(receiving->findChild<QProgressBar *>()->value(), 1000);
+        QVERIFY(button(receiving, "Open folder"));
+        QTRY_VERIFY(!dialog(title));
+
+        // The saved location can become unusable while the listener is running.
+        auto settings = receiver.settings();
+        settings["destination"] = downloads + "/test.txt";
+        QVERIFY(receiver.configure(settings));
+        auto *blocked = offer("7132", true);
+        QTRY_VERIFY(button(dialog(title), "Browse…"));
+        QVERIFY(button(dialog(title), "Receive"));
+        QVERIFY(!blocked->isFinished());
+        dialog(title)->close();
+        QTRY_VERIFY(blocked->isFinished());
+        QCOMPARE(status(blocked), 403);
+        QCOMPARE(read(downloads + "/test.txt"), "abc");
+    }
+
+    void localSendLink() {
+        LocalSend desktop(nullptr, root.filePath("web"));
+        QVERIFY(desktop.start(QHostAddress::LocalHost, 0));
+        QVERIFY(desktop.configure({{"autoDownload", true}}));
+        SendItem item;
+        item.name = "测试.txt";
+        item.id = "message";
+        item.bytes = "Hello";
+        item.size = item.bytes.size();
+        desktop.showLink(nullptr, {item});
+        QVERIFY(desktop.info()["download"].toBool());
+        const auto target = Peer::fromAddress("127.0.0.1", desktop.info()["port"].toInt(), "https");
+        QNetworkAccessManager client;
+        auto fetch = [&](const QUrl &url, bool post = false) {
+            QNetworkRequest request(url);
+            request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+            auto *reply = post ? client.post(request, QByteArray{}) : client.get(request);
+            LocalSend::verifyPeer(reply, desktop.info()["fingerprint"].toString());
+            return reply;
+        };
+        auto *prepare = fetch(target.url("prepare-download"), true);
+        QTRY_VERIFY(prepare->isFinished());
+        auto transfer = QJsonDocument::fromJson(prepare->readAll()).object();
+        QCOMPARE(transfer["files"].toObject()[item.id].toObject()["fileName"].toString(), item.name);
+        auto url = target.url("download");
+        url.setQuery(QUrlQuery{{"sessionId", transfer["sessionId"].toString()}, {"fileId", item.id}});
+        auto *download = fetch(url);
+        QTRY_VERIFY(download->isFinished());
+        QCOMPARE(download->readAll(), item.bytes);
+        desktop.share()->reject();
+        QVERIFY(!desktop.info()["download"].toBool());
+        auto *expired = fetch(url);
+        QTRY_VERIFY(expired->isFinished());
+        QCOMPARE(expired->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt(), 404);
+    }
+
     void transfer() {
-        LocalSend sender(qApp), receiver;
+        LocalSend sender(qApp, root.filePath("sender")), receiver;
         QVERIFY2(receiver.start(QHostAddress::LocalHost, 0), qPrintable(receiver.status()));
         QVERIFY2(sender.start(QHostAddress::LocalHost, 0), qPrintable(sender.status()));
         QByteArray data(2 * 1024 * 1024, 'X');
@@ -2333,6 +3518,7 @@ printf 'stderr-tail' >&2
         auto *outgoing = dialog("LocalSend");
         auto *send = button(outgoing, "Send");
         QVERIFY(send && !send->isEnabled());
+        QTRY_VERIFY(button(outgoing, "Enter IP…")->isEnabled());
         QTimer::singleShot(80, outgoing, [port = receiver.info()["port"].toInt()] {
             if (auto *input = qobject_cast<QInputDialog *>(QApplication::activeModalWidget())) {
                 input->setTextValue("127.0.0.1:" + QString::number(port));
@@ -2341,6 +3527,32 @@ printf 'stderr-tail' >&2
         });
         button(outgoing, "Enter IP…")->click();
         QTRY_VERIFY(send->isEnabled());
+        QSignalSpy changes(&sender, &LocalSend::peersChanged);
+        auto info = receiver.info();
+        for (int i = 0; i < 1000; ++i)
+            sender.remember(QHostAddress::LocalHost, info);
+        QCOMPARE(changes.size(), 0);
+        info["alias"] = "Renamed receiver";
+        sender.remember(QHostAddress::LocalHost, info);
+        sender.remember(QHostAddress::LocalHost, {{"alias", "Other"}, {"fingerprint", "0000"}});
+        QCOMPARE(changes.size(), 2);
+        QTreeWidget *devices = nullptr;
+        for (auto *tree : outgoing->findChildren<QTreeWidget *>())
+            if (!tree->selectedItems().isEmpty() && tree->selectedItems().first()->text(0) == "Renamed receiver")
+                devices = tree;
+        QVERIFY(devices && devices->topLevelItemCount() == 2);
+        devices->setCurrentItem(devices->selectedItems().first());
+        QVERIFY(enabledOnlyWithSelection(devices, send));
+        auto *save = button(outgoing, "Add favorite");
+        QVERIFY(save && save->isEnabled());
+        save->click();
+        const auto fingerprint = receiver.info()["fingerprint"].toString();
+        QTRY_VERIFY(sender.isFavorite(fingerprint));
+        QTRY_VERIFY(send->isEnabled());
+        auto *forget = button(outgoing, "Remove favorite");
+        QVERIFY(forget);
+        forget->click();
+        QVERIFY(!sender.isFavorite(fingerprint));
         send->click();
         const auto title = QString("Receive with LocalSend");
         QTRY_VERIFY_WITH_TIMEOUT(dialog(title) || send->isEnabled(), 7000);
@@ -2353,6 +3565,11 @@ printf 'stderr-tail' >&2
         QVERIFY(!QFileInfo::exists(downloads + "/empty"));
         send->click();
         QTRY_VERIFY(button(dialog(title), "Receive"));
+        button(outgoing, "Cancel")->click();
+        QVERIFY(send->isEnabled());
+        QTRY_VERIFY(!dialog(title));
+        send->click();
+        QTRY_VERIFY(button(dialog(title), "Receive"));
         button(dialog(title), "Receive")->click();
         QTRY_VERIFY_WITH_TIMEOUT(send->isEnabled(), 8000);
         QCOMPARE(read(downloads + name), "previous");
@@ -2360,9 +3577,53 @@ printf 'stderr-tail' >&2
         QVERIFY(QFileInfo::exists(downloads + "/empty"));
         QCOMPARE(QFileInfo(downloads + "/empty").size(), 0);
         QVERIFY(dialog(title));
+        QCOMPARE(outgoing->findChild<QProgressBar *>()->value(), 1000);
         QCOMPARE(dialog(title)->findChild<QProgressBar *>()->value(), 1000);
         outgoing->close();
         dialog(title)->close();
+    }
+
+    void transferPin() {
+        QTcpServer server;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        LocalSend sender;
+        QVERIFY(sender.start(QHostAddress::LocalHost, 0));
+        sender.remember(QHostAddress::LocalHost, {{"alias", "PIN receiver"}, {"fingerprint", "pin-test"},
+                                                 {"port", server.serverPort()}, {"protocol", "http"}});
+        const auto path = root.filePath("pin-test");
+        write(path, "sample");
+        sender.Send({path});
+        auto *outgoing = dialog("LocalSend");
+        QVERIFY(outgoing);
+        auto *send = button(outgoing, "Send");
+        QTRY_VERIFY(send && send->isEnabled());
+        send->click();
+        auto challenge = [&](const QByteArray &query) {
+            QTRY_VERIFY(server.hasPendingConnections());
+            auto *socket = server.nextPendingConnection();
+            QTRY_VERIFY(socket->peek(socket->bytesAvailable()).contains("pin-test"));
+            QVERIFY(socket->readLine().startsWith("POST /api/localsend/v2/prepare-upload" + query + " HTTP/"));
+            socket->write("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
+            socket->disconnectFromHost();
+        };
+        int prompts = 0;
+        QTimer answer;
+        connect(&answer, &QTimer::timeout, outgoing, [&] {
+            auto *pin = qobject_cast<QInputDialog *>(QApplication::activeModalWidget());
+            if (!pin)
+                return;
+            pin->setTextValue("1234");
+            if (++prompts == 2)
+                button(outgoing, "Cancel")->click();
+            pin->accept();
+        });
+        answer.start(10);
+        challenge({});
+        challenge("?pin=1234");
+        QTRY_COMPARE(prompts, 2);
+        QVERIFY(send->isEnabled());
+        QVERIFY(!server.hasPendingConnections());
+        outgoing->close();
     }
 
     void protocol() {
@@ -2388,6 +3649,9 @@ printf 'stderr-tail' >&2
         QCOMPARE(status(bad), 400);
         auto *prepare = post("prepare-upload", offer);
         QTRY_VERIFY(button(dialog("Receive with LocalSend"), "Receive"));
+        auto *competing = post("prepare-upload", offer);
+        QTRY_VERIFY(competing->isFinished());
+        QCOMPARE(status(competing), 409);
         button(dialog("Receive with LocalSend"), "Receive")->click();
         QTRY_VERIFY(prepare->isFinished());
         QCOMPARE(status(prepare), 200);
@@ -2400,6 +3664,20 @@ printf 'stderr-tail' >&2
         auto *shortFile = post("upload", "123", query);
         QTRY_VERIFY(shortFile->isFinished());
         QCOMPARE(status(shortFile), 400);
+        auto *progress = dialog("Receive with LocalSend")->findChild<QProgressBar *>();
+        QVERIFY(progress);
+        QSslSocket partial;
+        partial.setPeerVerifyMode(QSslSocket::VerifyNone);
+        partial.connectToHostEncrypted("127.0.0.1", receiver.info()["port"].toInt());
+        QTRY_VERIFY(partial.isEncrypted());
+        partial.write("POST /api/localsend/v2/upload?" + query.toString().toUtf8()
+                      + " HTTP/1.1\r\nHost: localhost\r\nContent-Length: 5\r\n\r\n12");
+        QTRY_COMPARE(progress->value(), 400);
+        auto *duplicate = post("upload", "12345", query);
+        QTRY_VERIFY(duplicate->isFinished());
+        QCOMPARE(status(duplicate), 403);
+        partial.abort();
+        QTRY_COMPARE(progress->value(), 0);
         auto *cancel = post("cancel", {}, query);
         QTRY_VERIFY(cancel->isFinished());
         QCOMPARE(status(cancel), 200);
@@ -2407,6 +3685,20 @@ printf 'stderr-tail' >&2
         QTRY_VERIFY(late->isFinished());
         QCOMPARE(status(late), 403);
         QVERIFY(!QFile::exists(downloads + "/item.txt"));
+
+        auto *retry = post("prepare-upload", offer);
+        QTRY_VERIFY(button(dialog("Receive with LocalSend"), "Receive"));
+        button(dialog("Receive with LocalSend"), "Receive")->click();
+        QTRY_VERIFY(retry->isFinished());
+        auto *stale = post("cancel", {}, query);
+        QTRY_VERIFY(stale->isFinished());
+        QCOMPARE(status(stale), 403);
+        const auto next = QJsonDocument::fromJson(retry->readAll()).object();
+        auto *upload = post("upload", "12345", {{"sessionId", next["sessionId"].toString()}, {"fileId", "abc"},
+                                                {"token", next["files"].toObject()["abc"].toString()}});
+        QTRY_VERIFY(upload->isFinished());
+        QCOMPARE(status(upload), 200);
+        QCOMPARE(read(downloads + "/item.txt"), "12345");
     }
 };
 

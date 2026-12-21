@@ -1,10 +1,12 @@
 #include "package_browser.h"
+#include "operations.h"
 #include "skin.h"
 
 #include <QApplication>
 #include <QClipboard>
 #include <QDialogButtonBox>
 #include <QDir>
+#include <QFileDialog>
 #include <QHeaderView>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -19,6 +21,7 @@
 #include <QScrollBar>
 #include <QShortcut>
 #include <QSplitter>
+#include <QStandardPaths>
 #include <QTabBar>
 #include <QTextDocument>
 #include <QToolButton>
@@ -118,6 +121,8 @@ QString key(const QJsonObject &pkg) {
 
 // Search results may include the same name from more than one Arch repository.
 QString rowId(const QJsonObject &pkg) {
+    if (pkg["source"] == "AppImage" && pkg.contains("id"))
+        return "AppImage:" + pkg["id"].toString();
     return pkg["source"].toString() + ':' + key(pkg);
 }
 
@@ -176,7 +181,8 @@ private:
 PackageBrowser::PackageBrowser() {
     icons = {{"", art("computer")}, {"Omarchy", art("omarchy")}, {"Pacman", art("archive")},
              {"AUR", art("programs")}, {"mise", art("settings")}, {"Plugins", art("config")},
-             {"npm", art("folder")}, {"uv", art("app")}, {"Flatpak", art("download")}};
+             {"npm", art("folder")}, {"uv", art("app")}, {"Flatpak", art("download")},
+             {"AppImage", art("programs")}};
     auto *body = new QHBoxLayout(this);
     body->setContentsMargins(0, 0, 0, 0);
     body->setSpacing(0);
@@ -255,6 +261,13 @@ PackageBrowser::PackageBrowser() {
     toolbar->addWidget(term, 1, Qt::AlignVCenter);
     search = new QPushButton(tr("Search"));
     toolbar->addWidget(search);
+    addImage = new QToolButton;
+    addImage->setText(tr("Install AppImage…"));
+    addImage->setToolTip(addImage->text());
+    addImage->setAccessibleName(addImage->text());
+    addImage->setIcon(art("add"));
+    toolbar->addWidget(addImage);
+    connect(addImage, &QToolButton::clicked, this, [this] { chooseAppImage(false); });
     right->setSpacing(0);
 
     split = new QSplitter(Qt::Vertical);
@@ -308,7 +321,10 @@ PackageBrowser::PackageBrowser() {
     auto *detail = new QVBoxLayout(details);
     detail->setContentsMargins(10, 6, 10, 9);
     detail->setSpacing(4);
+    detailHeader = new QBoxLayout(QBoxLayout::LeftToRight);
+    detail->addLayout(detailHeader);
     auto *row = new QHBoxLayout;
+    detailHeader->addLayout(row, 1);
     toggleDetails = new QToolButton;
     toggleDetails->setCheckable(true);
     toggleDetails->setAccessibleName(tr("Package details"));
@@ -323,12 +339,15 @@ PackageBrowser::PackageBrowser() {
     metadata = new QLabel;
     metadata->setTextFormat(Qt::PlainText);
     row->addWidget(metadata);
+    auto *actions = new QHBoxLayout;
+    detailHeader->addLayout(actions);
     install = new QPushButton(art("add"), tr("Install"));
+    editImage = new QPushButton(art("settings"), tr("Edit settings…"));
+    replaceImage = new QPushButton(art("folder"), tr("Update from file…"));
     upgrade = new QPushButton(art("updates"), tr("Update"));
     remove = new QPushButton(art("remove"), tr("Uninstall"));
-    for (auto *button : {install, upgrade, remove})
-        row->addWidget(button);
-    detail->addLayout(row);
+    for (auto *button : {install, editImage, upgrade, replaceImage, remove})
+        actions->addWidget(button);
     detailContent = new QWidget;
     auto *bodyLayout = new QVBoxLayout(detailContent);
     bodyLayout->setContentsMargins(0, 0, 0, 0);
@@ -385,8 +404,8 @@ PackageBrowser::PackageBrowser() {
         if (views[page].text == term->text())
             return;
         views[page].text = term->text();
-        if (page == Discover && !results.isEmpty()) {
-            results = {};
+        if (page == Discover && !discovery.results.isEmpty()) {
+            discovery = {};
             populate(false);
         } else {
             filter(true);
@@ -394,8 +413,12 @@ PackageBrowser::PackageBrowser() {
     });
     connect(new QShortcut(QKeySequence::Find, this), &QShortcut::activated, this, [this] {
         toggleDetails->setChecked(false);
-        term->setFocus();
-        term->selectAll();
+        if (term->isHidden()) {
+            addImage->setFocus();
+        } else {
+            term->setFocus();
+            term->selectAll();
+        }
     });
     connect(term, &QLineEdit::returnPressed, this, [this] {
         if (page == Discover)
@@ -429,7 +452,7 @@ PackageBrowser::PackageBrowser() {
         QMenu menu(this);
         menu.addAction(art("copy"), tr("Copy package name"), QKeySequence::Copy, this, &PackageBrowser::copyNames);
         menu.addSeparator();
-        for (auto *button : {install, upgrade, remove}) {
+        for (auto *button : {install, editImage, upgrade, replaceImage, remove}) {
             if (button->isVisible())
                 menu.addAction(button->icon(), button->text(), button, &QPushButton::click)->setEnabled(button->isEnabled());
         }
@@ -443,6 +466,8 @@ PackageBrowser::PackageBrowser() {
     });
     back->setShortcut(QKeySequence(Qt::ALT | Qt::Key_Left));
     connect(install, &QPushButton::clicked, this, [this] { manage("install"); });
+    connect(editImage, &QPushButton::clicked, this, &PackageBrowser::editAppImage);
+    connect(replaceImage, &QPushButton::clicked, this, [this] { chooseAppImage(true); });
     connect(remove, &QPushButton::clicked, this, [this] { manage("remove"); });
     connect(upgrade, &QPushButton::clicked, this, [this] { manage("update"); });
     connectQuery(inventory, false);
@@ -478,6 +503,11 @@ void PackageBrowser::fitPanes() {
     sidebar->setVisible(!narrow);
     filterMenu->setVisible(narrow);
     filterMenu->setToolButtonStyle(width() < 560 ? Qt::ToolButtonTextOnly : Qt::ToolButtonTextBesideIcon);
+    const bool filePicker = channel == "AppImage" && page == Discover;
+    addImage->setToolButtonStyle(filePicker || width() >= 900 ? Qt::ToolButtonTextBesideIcon : Qt::ToolButtonIconOnly);
+    const bool stackActions = !editImage->isHidden() && width() < 620;
+    detailHeader->setDirection(stackActions ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+    metadata->setVisible(stackActions || width() >= 860 || editImage->isHidden());
     if (page != Discover) {
         term->setToolTip(tr("Filter packages (Ctrl+F)"));
         term->setPlaceholderText(width() < 780 ? tr("Filter") : term->toolTip());
@@ -514,16 +544,17 @@ void PackageBrowser::connectQuery(QProcess &process, bool searching) {
             local = result;
             if (!channel.isEmpty() && !local.contains(channel) && !local.contains("error")) {
                 channel.clear();
-                results = {};
+                discovery.results = {};
                 updateSearch();
             }
             indexPackages();
-        } else if (page == Discover && queryText == term->text().trimmed()
-                   && (querySource.isEmpty() || querySource == channel)) {
-            results = result;
+        } else if (matchesSearch()) {
+            discovery.results = result;
         }
-        populate();
-        emit statusChanged();
+        if (searching && page != Discover)
+            filter();
+        else
+            populate();
     };
     connect(&process, &QProcess::finished, this, [finish](int code, QProcess::ExitStatus status) {
         finish(code == 0 && status == QProcess::NormalExit);
@@ -543,15 +574,18 @@ int PackageBrowser::installedCount() const {
 }
 
 void PackageBrowser::refresh() {
+    imageOptions.reset();
     if (inventory.state() == QProcess::NotRunning) {
         inventory.start("python3", {"-B", packageHelper("packages.py"), "installed"}, QIODevice::ReadOnly);
         filter();
-        emit statusChanged();
     }
 }
 
-void PackageBrowser::setReport(const QJsonObject &data) {
-    report = data;
+void PackageBrowser::setReport(QJsonObject data) {
+    data.remove("checkedAt");
+    if (report == data)
+        return;
+    report = std::move(data);
     indexPackages();
     populate();
 }
@@ -564,8 +598,8 @@ void PackageBrowser::enableUpdates(bool enabled) {
 void PackageBrowser::selectSource(const QString &source) {
     channel = source;
     updateSearch();
-    if (page == Discover && !querySource.isEmpty() && querySource != channel && !results.isEmpty()) {
-        results = {};
+    if (page == Discover && !discovery.results.isEmpty() && !matchesSearch()) {
+        discovery = {};
         populate(false);
     } else {
         filter();
@@ -591,10 +625,9 @@ void PackageBrowser::selectPage(int index) {
     term->setText(state.text);
     if (page == Discover && channel == "Omarchy")
         channel = "Pacman";
-    if (page == Discover && querySource != channel && !querySource.isEmpty())
-        results = {};
+    if (page == Discover && !discovery.results.isEmpty() && !matchesSearch())
+        discovery = {};
     reasonPane->setVisible(page == Installed);
-    search->setVisible(page == Discover);
     table->setColumnHidden(Size, page == Discover);
     table->setColumnHidden(Description, page != Discover);
     table->sortByColumn(state.column, state.order);
@@ -603,6 +636,14 @@ void PackageBrowser::selectPage(int index) {
 }
 
 void PackageBrowser::updateSearch() {
+    const bool filePicker = page == Discover && channel == "AppImage";
+    addImage->setVisible(page != Updates && (channel.isEmpty() || channel == "AppImage"));
+    term->setVisible(!filePicker);
+    search->setVisible(page == Discover && !filePicker);
+    if (filePicker) {
+        addImage->setFocus();
+        return;
+    }
     if (page != Discover)
         return;
     term->setToolTip({});
@@ -616,15 +657,18 @@ void PackageBrowser::updateSearch() {
     term->selectAll();
 }
 
+bool PackageBrowser::matchesSearch() const {
+    return discovery.text == views[Discover].text.trimmed()
+        && (discovery.source.isEmpty() || discovery.source == channel);
+}
+
 void PackageBrowser::findPackages() {
-    if (page != Discover || !search->isEnabled())
+    if (page != Discover || channel == "AppImage" || !search->isEnabled())
         return;
-    queryText = term->text().trimmed();
-    querySource = channel;
-    results = {};
-    lookup.start("python3", {"-B", packageHelper("packages.py"), "search", channel, queryText}, QIODevice::ReadOnly);
+    discovery = {term->text().trimmed(), channel, {}};
+    lookup.start("python3", {"-B", packageHelper("packages.py"), "search", discovery.source, discovery.text},
+                 QIODevice::ReadOnly);
     populate(false);
-    emit statusChanged();
 }
 
 void PackageBrowser::indexPackages() {
@@ -645,6 +689,9 @@ void PackageBrowser::indexPackages() {
             QJsonObject pkg{{"name", row[0]}, {"source", source}, {"version", row[1]}};
             const auto id = key(pkg);
             const auto installed = packages.value(id);
+            if (source == "AppImage" && !local.isEmpty()
+                && (installed["version"] != row[1] || !installed["updatable"].toBool()))
+                continue;
             if (installed["source"] == source)
                 pkg = installed;
             pkg.insert("available", row[2]);
@@ -669,7 +716,7 @@ void PackageBrowser::populate(bool restore) {
     for (const auto &source : packageSources) {
         const bool available = corePackageSources.contains(source) || local.contains(source) || report.contains(source);
         filters[source]->setVisible(available && (page != Discover || source != "Omarchy"));
-        for (const auto &data : {local, report, page == Discover ? results : QJsonObject()}) {
+        for (const auto &data : {local, report, page == Discover ? discovery.results : QJsonObject()}) {
             const auto error = data[source].toObject()["error"].toString();
             if (!error.isEmpty())
                 errors << sourceTitle(source) + " · " + error;
@@ -677,15 +724,15 @@ void PackageBrowser::populate(bool restore) {
     }
     if (local.contains("error"))
         errors << local.value("error").toString();
-    if (page == Discover && results.contains("error"))
-        errors << results.value("error").toString();
+    if (page == Discover && discovery.results.contains("error"))
+        errors << discovery.results.value("error").toString();
 
     auto addRow = [&](const QJsonObject &pkg) {
         const auto source = pkg["source"].toString();
         const auto available = pkg["available"].toString();
         auto *row = new PackageRow(table, {pkg["name"].toString(), sourceTitle(source), pkg["version"].toString(),
                                            available, pkg["size"].toString(), pkg["description"].toString()});
-        row->setIcon(Name, icons[source]);
+        row->setIcon(Name, source == "AppImage" && pkg.contains("icon") ? QIcon(pkg["icon"].toString()) : icons[source]);
         row->setData(Name, Qt::UserRole, pkg);
         row->setTextAlignment(Size, Qt::AlignRight | Qt::AlignVCenter);
         if (pkg["sizeBytes"].isDouble())
@@ -696,6 +743,11 @@ void PackageBrowser::populate(bool restore) {
         }
         for (int i = 0; i < row->columnCount(); ++i)
             row->setToolTip(i, Qt::convertFromPlainText(row->text(i)));
+        if (source == "AppImage") {
+            // Keep the build fingerprint in the tooltip and confirmation.
+            for (auto column : {Version, Available})
+                row->setText(column, row->text(column).section(" · ", 0, 0));
+        }
         if (state.selected.contains(rowId(pkg))) {
             row->setSelected(true);
             if (rowId(pkg) == state.current)
@@ -714,7 +766,7 @@ void PackageBrowser::populate(bool restore) {
                 installed.insert(id, pkg);
         }
         for (const auto &source : packageSources) {
-            const auto items = results.value(source).toObject().value("items").toArray();
+            const auto items = discovery.results.value(source).toObject().value("items").toArray();
             for (const auto &item : items) {
                 QJsonObject pkg = item.toObject();
                 const auto id = key(source, pkg.value("name").toString());
@@ -742,8 +794,10 @@ void PackageBrowser::filter(bool matchName) {
     const auto text = term->text().simplified();
     const auto words = text.split(' ', Qt::SkipEmptyParts);
     const bool searching = page == Discover;
-    const bool canSearch = lookup.state() == QProcess::NotRunning && !text.isEmpty() && !text.startsWith('-');
+    const bool canSearch = channel != "AppImage" && lookup.state() == QProcess::NotRunning
+                           && !text.isEmpty() && !text.startsWith('-');
     search->setEnabled(canSearch);
+    addImage->setEnabled(!loading());
 
     const QSignalBlocker block(table);
     QHash<QString, int> sourceCounts;
@@ -790,8 +844,8 @@ void PackageBrowser::filter(bool matchName) {
     }
     for (auto it = filters.begin(); it != filters.end(); ++it) {
         it.value()->setChecked(it.key() == channel);
-        const bool unsearched = searching && (results.isEmpty() || (!querySource.isEmpty() && it.key() != querySource)
-                                              || (querySource.isEmpty() && it.key() == "uv"));
+        const bool unsearched = searching && (it.key() == "AppImage" || discovery.results.isEmpty() ||
+            (discovery.source.isEmpty() ? it.key() == "uv" : it.key() != discovery.source));
         setCount(it.value(), unsearched ? -1 : sourceCounts.value(it.key()));
     }
     for (auto it = reasons.begin(); it != reasons.end(); ++it) {
@@ -816,16 +870,20 @@ void PackageBrowser::filter(bool matchName) {
     }
     showListStatus(visible);
     selectionChanged();
+    emit statusChanged();
 }
 
 void PackageBrowser::showListStatus(const QList<QJsonObject> &visible) {
     const bool blank = visible.isEmpty();
-    const bool entering = page == Discover && results.isEmpty();
+    const bool entering = page == Discover && discovery.results.isEmpty();
     table->setVisible(!blank);
     empty->parentWidget()->setVisible(blank);
     findOnline->setVisible(blank && page == Installed && search->isEnabled() && !loading());
     if (loading())
         empty->setText(tr("Loading…"));
+    else if (channel == "AppImage" && (page == Discover || (page == Installed && term->text().isEmpty()
+             && reason == All && local["AppImage"].toObject()["error"].toString().isEmpty())))
+        empty->setText(tr("Choose Install AppImage to add a local .AppImage file to the Start menu."));
     else if (entering)
         empty->setText(channel == "Plugins" ? tr("Enter the HTTPS Git URL of an Omarchy plugin.")
                      : channel == "uv" ? tr("Enter a PyPI tool name to install with uv.")
@@ -839,8 +897,10 @@ void PackageBrowser::showListStatus(const QList<QJsonObject> &visible) {
         empty->setText(tr("No matching packages."));
 
     QStringList summary{visible.size() == 1 ? tr("1 package") : tr("%1 packages").arg(visible.size())};
-    if (blank && entering)
+    if (blank && entering && channel != "AppImage")
         summary = {tr("Choose a source to narrow your search.")};
+    if (page == Discover && channel == "AppImage")
+        summary = {tr("The original file is kept.")};
     if (!blank) {
         const auto size = reportedSize(visible);
         if (!size.isEmpty() && page == Installed)
@@ -851,7 +911,6 @@ void PackageBrowser::showListStatus(const QList<QJsonObject> &visible) {
             summary << tr("Use Ctrl or Shift to select multiple packages.");
     }
     listSummary = summary.join("   ·   ");
-    emit summaryChanged();
 }
 
 void PackageBrowser::selectionChanged() {
@@ -954,6 +1013,10 @@ void PackageBrowser::showDetails() {
     const auto available = targets("update");
     const auto installs = targets("install");
     action(install, tr("Install"), installs.size());
+    for (auto *button : {editImage, replaceImage}) {
+        button->setVisible(source == "AppImage" && pkg["removable"].toBool());
+        button->setEnabled(ready);
+    }
     action(remove, tr("Uninstall"), installs.isEmpty() ? targets("remove").size() : 0);
     action(upgrade, tr("Update"), installs.isEmpty() ? available.size() : 0);
     if (std::all_of(available.begin(), available.end(), systemPackage)
@@ -1007,6 +1070,72 @@ void PackageBrowser::addDependencies(QTreeWidgetItem *parent, const QString &fie
     }
 }
 
+void PackageBrowser::chooseAppImage(bool replace) {
+    if (loading() || (replace && history.isEmpty()))
+        return;
+    const auto current = replace ? history.last() : QJsonObject();
+    const auto verb = replace ? tr("Update from file…") : tr("Install AppImage…");
+    const auto path = QFileDialog::getOpenFileName(this, verb,
+        QStandardPaths::writableLocation(QStandardPaths::DownloadLocation),
+        tr("AppImage files (*.AppImage *.appimage *.APPIMAGE)"), nullptr, QFileDialog::DontResolveSymlinks);
+    if (path.isEmpty())
+        return;
+    const QFileInfo file(path);
+    const auto identity = Files::identity(path);
+    if (!file.isFile() || file.isSymLink() || identity.isEmpty() || file.suffix().compare("AppImage", Qt::CaseInsensitive)) {
+        QMessageBox::warning(this, verb, tr("Choose a regular .AppImage file."));
+        return;
+    }
+    if (replace) {
+        QMessageBox prompt(QMessageBox::Question, verb, {}, QMessageBox::Ok | QMessageBox::Cancel, this);
+        prompt.setTextFormat(Qt::PlainText);
+        prompt.setText(tr("Replace %1 with the selected AppImage?").arg(current["name"].toString()));
+        prompt.setInformativeText(path);
+        prompt.button(QMessageBox::Ok)->setText(tr("Update"));
+        prompt.setDefaultButton(QMessageBox::Cancel);
+        if (prompt.exec() != QMessageBox::Ok)
+            return;
+    } else if (!configureAppImage({}, path, identity)) {
+        return;
+    }
+    if (loading() || Files::identity(path) != identity || (replace && (history.isEmpty() || history.last() != current))) {
+        if (!replace)
+            imageOptions.reset();
+        QMessageBox::information(this, verb, tr("The package list changed. Review your selection and try again."));
+        return;
+    }
+    QStringList args{"package", replace ? "replace" : "install", "AppImage"};
+    if (replace)
+        args << current["name"].toString() << current["version"].toString();
+    args << path << QString::fromLatin1(identity);
+    if (!replace) {
+        args << "--options" << imageOptions->fileName();
+        reason = All;
+        tabs->setCurrentIndex(Installed);
+        term->clear();
+        selectSource("AppImage");
+    }
+    emit packageRequested(args, verb);
+}
+
+void PackageBrowser::editAppImage() {
+    if (loading() || history.isEmpty())
+        return;
+    const auto current = history.last();
+    if (current["source"] != "AppImage" || !current["removable"].toBool() || !configureAppImage(current))
+        return;
+    if (loading() || history.isEmpty() || rowId(history.last()) != rowId(current)
+        || history.last()["version"] != current["version"] || history.last()["name"] != current["name"]) {
+        imageOptions.reset();
+        QMessageBox::information(this, tr("AppImage settings"),
+                                 tr("The package list changed. Review your selection and try again."));
+        return;
+    }
+    emit packageRequested({"package", "configure", "AppImage", current["name"].toString(),
+                           current["version"].toString(), "--options", imageOptions->fileName()},
+                          tr("AppImage settings"));
+}
+
 void PackageBrowser::manage(const QString &action) {
     const auto rows = targets(action);
     if (rows.isEmpty() || loading() || (action == "update" && !canUpdate))
@@ -1025,6 +1154,8 @@ void PackageBrowser::manage(const QString &action) {
             if (args.isEmpty())
                 args << "package" << action;
             args << pkg["source"].toString() << pkg["name"].toString() << pkg["version"].toString();
+            if (action == "update" && pkg["source"] == "AppImage")
+                args << pkg["available"].toString();
         }
     }
 

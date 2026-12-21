@@ -1,364 +1,392 @@
-#include "localsend.h"
-#include "skin.h"
+#include "send.h"
+#include "control.h"
 #include "language.h"
+#include "skin.h"
 
+#include <QBuffer>
 #include <QCryptographicHash>
-#include <QDialog>
-#include <QFileDialog>
+#include <QDirIterator>
 #include <QInputDialog>
 #include <QJsonDocument>
-#include <QLabel>
-#include <QListWidget>
 #include <QMimeDatabase>
-#include <QNetworkAccessManager>
 #include <QNetworkProxy>
 #include <QNetworkReply>
-#include <QPointer>
-#include <QProgressBar>
-#include <QPushButton>
 #include <QUrlQuery>
 #include <QUuid>
-#include <QVBoxLayout>
 
-namespace {
-QString certificateId(QNetworkReply *reply) {
-    return QString::fromLatin1(reply->sslConfiguration().peerCertificate().digest(QCryptographicHash::Sha256).toHex());
+QJsonObject SendItem::metadata(bool single) const {
+    QJsonObject data{{"id", id}, {"fileName", name}, {"size", size},
+                     {"fileType", QMimeDatabase().mimeTypeForFile(name, QMimeDatabase::MatchExtension).name()}};
+    if (modified.isValid())
+        data["metadata"] = QJsonObject{{"modified", modified.toUTC().toString(Qt::ISODateWithMs)}};
+    if (!checksum.isEmpty())
+        data["sha256"] = checksum;
+    if (path.isEmpty() && single && data["fileType"] == "text/plain" && size <= 16384)
+        data["preview"] = QString::fromUtf8(bytes);
+    return data;
 }
 
-struct Transfer {
-    QString path;
-    QString id;
-    qint64 size;
-    QString token;
-};
+QIODevice *SendItem::open() const {
+    if (path.isEmpty()) {
+        auto *buffer = new QBuffer;
+        buffer->setData(bytes);
+        buffer->open(QIODevice::ReadOnly);
+        return buffer;
+    }
+    const QFileInfo info(path);
+    if (!info.isFile() || info.size() != size || info.lastModified() != modified)
+        return nullptr;
+    auto *file = new QFile(path);
+    if (!file->open(QIODevice::ReadOnly) || file->size() != size) {
+        delete file;
+        return nullptr;
+    }
+    return file;
+}
 
-class Sender final : public QDialog {
-public:
-    Sender(LocalSend *service, const QStringList &paths) : service(service) {
-        setObjectName("localSend");
-        setWindowTitle("LocalSend");
-        setWindowIcon(art("networkdrive"));
-        resizeForScreen(this, {560, 468});
-        network.setProxy(QNetworkProxy::NoProxy);
-        auto *layout = new QVBoxLayout(this);
-        auto *identity = new QLabel;
-        identity->setTextFormat(Qt::PlainText);
-        identity->setWordWrap(true);
-        identity->setTextInteractionFlags(Qt::TextSelectableByMouse);
-        identity->setText(service->status());
-        layout->addWidget(identity);
-        auto *source = new QHBoxLayout;
-        source->addWidget(new QLabel(tr("Files to send")), 1);
-        source->addWidget(add);
-        source->addWidget(remove);
-        layout->addLayout(source);
-        files->setSelectionMode(QAbstractItemView::ExtendedSelection);
-        layout->addWidget(files, 1);
-        auto *targets = new QHBoxLayout;
-        targets->addWidget(new QLabel(tr("Nearby devices")), 1);
-        targets->addWidget(manual);
-        auto *reload = new QPushButton(tr("&Refresh"));
-        targets->addWidget(reload);
-        layout->addLayout(targets);
-        layout->addWidget(devices, 1);
-        layout->addWidget(progress);
-        auto *actions = new QHBoxLayout;
-        status->setWordWrap(true);
-        status->setTextFormat(Qt::PlainText);
-        actions->addWidget(status, 1);
-        actions->addWidget(send);
-        actions->addWidget(cancel);
-        layout->addLayout(actions);
-        progress->setRange(0, 1000);
-        progress->setValue(0);
-        connect(add, &QPushButton::clicked, this, [this] {
-            addPaths(QFileDialog::getOpenFileNames(this, tr("Files to send")));
-        });
-        connect(remove, &QPushButton::clicked, this, [this] {
-            qDeleteAll(files->selectedItems());
-            controls();
-        });
-        connect(service, &LocalSend::peersChanged, this, &Sender::updateDevices);
-        connect(service, &QObject::destroyed, this, &QObject::deleteLater);
-        connect(reload, &QPushButton::clicked, this, [service] { service->discover(); });
-        connect(devices, &QListWidget::currentRowChanged, this, &Sender::controls);
-        connect(manual, &QPushButton::clicked, this, &Sender::enterAddress);
-        connect(send, &QPushButton::clicked, this, [this] {
-            if (!devices->currentItem())
+Selection collectFiles(const QStringList &paths, const std::shared_ptr<std::atomic_bool> &cancel) {
+    Selection result;
+    auto append = [&](const QFileInfo &file, const QString &name) {
+        if (result.items.size() >= 4096)
+            result.error = QObject::tr("Select up to 4096 files at a time.");
+        else if (!file.isReadable() || !file.isFile() || name.contains('\\') || name.contains('\n') || name.contains('\r'))
+            result.error = QObject::tr("Cannot open %1.").arg(file.filePath());
+        else
+            result.items.append({file.absoluteFilePath(), name, file.size(),
+                                 QUuid::createUuid().toString(QUuid::WithoutBraces), {}, {}, file.lastModified()});
+    };
+    for (const auto &path : paths) {
+        if (*cancel || !result.error.isEmpty())
+            break;
+        const QFileInfo root(path);
+        if (!root.isDir()) {
+            append(root, root.fileName());
+            continue;
+        }
+        const auto initial = result.items.size();
+        const auto base = root.absoluteDir();
+        QDirIterator it(root.absoluteFilePath(), QDir::Files | QDir::Hidden | QDir::NoSymLinks, QDirIterator::Subdirectories);
+        while (!*cancel && result.error.isEmpty() && it.hasNext()) {
+            const auto file = it.nextFileInfo();
+            append(file, base.relativeFilePath(file.absoluteFilePath()));
+        }
+        if (initial == result.items.size() && result.error.isEmpty())
+            result.error = QObject::tr("No readable files in %1.").arg(path);
+    }
+    return result;
+}
+
+Selection checksums(QList<SendItem> items, const std::shared_ptr<std::atomic_bool> &cancel) {
+    for (auto &item : items) {
+        std::unique_ptr<QIODevice> source(item.open());
+        if (!source)
+            return {{}, QObject::tr("Cannot open %1.").arg(item.name)};
+        QCryptographicHash hash(QCryptographicHash::Sha256);
+        qint64 remaining = item.size;
+        while (remaining && !*cancel) {
+            const auto block = source->read(qMin<qint64>(remaining, 1024 * 1024));
+            if (block.isEmpty())
+                return {{}, QObject::tr("Cannot open %1.").arg(item.name)};
+            hash.addData(block);
+            remaining -= block.size();
+        }
+        if (*cancel)
+            return {};
+        item.checksum = QString::fromLatin1(hash.result().toHex());
+    }
+    return {items, {}};
+}
+
+Outgoing::Outgoing(LocalSend *service, QWidget *parent) : QObject(parent), service(service) {
+    network.setProxy(QNetworkProxy::NoProxy);
+}
+
+void Outgoing::start(const QList<SendItem> &files, const QList<Peer> &devices) {
+    items = files;
+    targets = devices;
+    results.clear();
+    nextDevice();
+}
+
+void Outgoing::nextDevice() {
+    if (targets.isEmpty()) {
+        items.clear();
+        queue.clear();
+        emit finished(results.join("\n"));
+        return;
+    }
+    network.clearConnectionCache();
+    peer = targets.takeFirst();
+    prepare();
+}
+
+void Outgoing::prepare(const QString &pin) {
+    QJsonObject offer;
+    for (const auto &item : std::as_const(items))
+        offer[item.id] = item.metadata(items.size() == 1);
+    const auto body = QJsonDocument(QJsonObject{{"info", service->info()}, {"files", offer}}).toJson(QJsonDocument::Compact);
+    if (body.size() > 2 * 1024 * 1024)
+        return endDevice(tr("Select fewer files."), true);
+    emit progress(peer.name + "  ·  " + tr("Waiting for the other device…"), 0);
+    auto url = peer.url("prepare-upload");
+    if (!pin.isEmpty())
+        url.setQuery(QUrlQuery{{"pin", pin}});
+    request(url, nullptr, body, [this](const QJsonObject &response) {
+        session = response["sessionId"].toString();
+        tokens = response["files"].toObject();
+        queue = items;
+        queue.removeIf([this](const auto &item) { return tokens[item.id].toString().isEmpty(); });
+        if (session.isEmpty() || queue.isEmpty())
+            return endDevice(tr("Transfer declined."), true);
+        accepted = queue.size();
+        total = sent = 0;
+        for (const auto &item : std::as_const(queue))
+            total += item.size;
+        elapsed.start();
+        upload();
+    });
+}
+
+void Outgoing::request(const QUrl &url, QIODevice *file, const QByteArray &json, std::function<void(QJsonObject)> done) {
+    auto req = service->request(url);
+    QNetworkReply *reply;
+    if (file) {
+        req.setHeader(QNetworkRequest::ContentTypeHeader, "application/octet-stream");
+        req.setHeader(QNetworkRequest::ContentLengthHeader, file->size());
+        req.setAttribute(QNetworkRequest::DoNotBufferUploadDataAttribute, true);
+        reply = network.post(req, file);
+        file->setParent(reply);
+        connect(reply, &QNetworkReply::uploadProgress, this, [this, reply](qint64 bytes, qint64) {
+            if (active != reply || !total || queue.isEmpty())
                 return;
-            peer = choices.value(devices->currentItem()->data(Qt::UserRole).toString());
-            prepare();
+            const auto completed = sent + bytes;
+            const auto speed = qint64(completed * 1000.0 / qMax<qint64>(elapsed.elapsed(), 1));
+            const auto eta = speed > 0 ? tr("%1 s left").arg((total - completed) / speed) : QString();
+            emit progress(QString("%1  ·  %2  ·  %3/s  %4").arg(peer.name, queue.first().name, prettySize(speed), eta),
+                          int(1000.0 * completed / total));
         });
-        connect(cancel, &QPushButton::clicked, this, [this] {
-            if (busy)
-                stop(tr("Transfer cancelled."));
-            else
-                close();
-        });
-        connect(this, &QDialog::rejected, this, [this] {
-            if (busy)
-                stop(tr("Transfer cancelled."));
-        });
-        addPaths(paths);
-        updateDevices();
-        service->discover();
+    } else {
+        req.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+        reply = network.post(req, json);
     }
-
-private:
-    void controls() {
-        send->setEnabled(!busy && files->count() && devices->currentItem());
-        files->setEnabled(!busy);
-        devices->setEnabled(!busy);
-        manual->setEnabled(!busy);
-        add->setEnabled(!busy);
-        remove->setEnabled(!busy && files->count());
-        cancel->setText(busy ? tr("Cancel") : tr("&Close"));
-    }
-
-    void addPaths(const QStringList &paths) {
-        for (const auto &path : paths) {
-            const QFileInfo info(path);
-            if (!info.isFile() || !info.isReadable()) {
-                status->setText(tr("Select readable files to send."));
-                continue;
-            }
-            auto *item = new QListWidgetItem(art("file"), info.fileName() + "  ·  " + prettySize(info.size()), files);
-            item->setToolTip(path);
-            item->setData(Qt::UserRole, path);
-        }
-        controls();
-    }
-
-    void updateDevices() {
-        const auto selected = devices->currentItem() ? devices->currentItem()->data(Qt::UserRole).toString() : QString();
-        QSignalBlocker block(devices);
-        devices->clear();
-        choices.clear();
-        for (const auto &entry : service->neighbors()) {
-            choices.insert(entry.fingerprint, entry);
-            auto *item = new QListWidgetItem(art("computer"), entry.name + "   " + entry.address.toString()
-                                              + "   " + entry.protocol.toUpper(), devices);
-            item->setData(Qt::UserRole, entry.fingerprint);
-            item->setToolTip(entry.fingerprint);
-            if (entry.fingerprint == selected)
-                devices->setCurrentItem(item);
-        }
-        if (!devices->currentItem() && devices->count() == 1)
-            devices->setCurrentRow(0);
-        controls();
-    }
-
-    void enterAddress() {
-        const auto input = QInputDialog::getText(this, "LocalSend", tr("Device IP address (IP or IP:port)")).trimmed();
-        if (input.isEmpty())
+    active = reply;
+    LocalSend::verifyPeer(reply, peer.fingerprint);
+    connect(reply, &QNetworkReply::readyRead, reply, [reply] {
+        if (reply->bytesAvailable() > 2 * 1024 * 1024)
+            reply->abort();
+    });
+    connect(reply, &QNetworkReply::finished, this, [this, reply, done] {
+        reply->deleteLater();
+        if (reply != active)
             return;
-        QUrl url("https://" + input);
-        const auto address = QHostAddress(url.host());
-        if (address.protocol() != QAbstractSocket::IPv4Protocol || address.isMulticast() || address.isBroadcast() ||
-            url.port(53317) < 1 || !url.isValid()) {
-            status->setText(tr("Enter an IPv4 address."));
+        active = nullptr;
+        const int code = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        const auto actual = LocalSend::certificateId(reply->sslConfiguration().peerCertificate());
+        if (peer.protocol == "https" && !actual.isEmpty() && actual != peer.fingerprint)
+            return endDevice(tr("Device certificate mismatch."), true);
+        if (code == 403)
+            return endDevice(tr("Transfer declined."), true);
+        if (code == 409)
+            return endDevice(tr("The other device is busy."), true);
+        if (code == 429)
+            return endDevice(tr("Too many PIN attempts."), true);
+        if (code == 401 && session.isEmpty()) {
+            auto *input = new QInputDialog(qobject_cast<QWidget *>(parent()));
+            prompt = input;
+            input->setWindowTitle("LocalSend");
+            input->setAttribute(Qt::WA_DeleteOnClose);
+            input->setLabelText(tr("The other device requires a PIN."));
+            input->setTextEchoMode(QLineEdit::Password);
+            connect(input, &QDialog::finished, this, [this, input](int code) {
+                if (prompt != input)
+                    return;
+                prompt = nullptr;
+                if (code == QDialog::Accepted && !input->textValue().isEmpty())
+                    prepare(input->textValue());
+                else
+                    endDevice(tr("Transfer cancelled."), true);
+            });
+            input->open();
             return;
         }
-        peer = Peer{};
-        peer.address = address;
-        peer.port = url.port(53317);
-        begin(tr("Connecting…"));
-        start(peer.url("info"), nullptr, {}, [this](const QJsonObject &data) {
-            if (data["fingerprint"].toString().toLower() != peer.fingerprint || data["protocol"].toString("https") != "https")
-                return stop(tr("Device certificate mismatch."));
-            auto details = data;
-            details["port"] = peer.port;
-            service->remember(peer.address, details);
-            for (int i = 0; i < devices->count(); ++i)
-                if (devices->item(i)->data(Qt::UserRole).toString() == peer.fingerprint)
-                    devices->setCurrentRow(i);
-            stop({});
+        if (code == 204 && session.isEmpty())
+            return endDevice(tr("Finished"));
+        if (reply->error() || code != 200)
+            return endDevice(tr("Transfer failed.") + (code ? " HTTP " + QString::number(code) : QString()), true);
+        done(QJsonDocument::fromJson(reply->readAll()).object());
+    });
+}
+
+void Outgoing::upload() {
+    if (queue.isEmpty())
+        return endDevice(tr("Sent %1 of %2.").arg(accepted).arg(fileCount(items.size())));
+    const auto &item = queue.first();
+    auto *file = item.open();
+    if (!file)
+        return endDevice(tr("Cannot open %1.").arg(item.name), true);
+    auto url = peer.url("upload");
+    url.setQuery(QUrlQuery{{"sessionId", session}, {"fileId", item.id}, {"token", tokens[item.id].toString()}});
+    request(url, file, {}, [this](const QJsonObject &) {
+        sent += queue.takeFirst().size;
+        upload();
+    });
+}
+
+void Outgoing::cancelRemote() {
+    if (session.isEmpty())
+        return;
+    auto url = peer.url("cancel");
+    url.setQuery(QUrlQuery{{"sessionId", session}});
+    auto *reply = network.post(service->request(url, 5), QByteArray{});
+    LocalSend::verifyPeer(reply, peer.fingerprint);
+    connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
+    session.clear();
+}
+
+void Outgoing::endDevice(const QString &message, bool failed) {
+    if (failed)
+        cancelRemote();
+    else {
+        session.clear();
+        emit progress(message, 1000);
+    }
+    results.append(peer.name + "  ·  " + message);
+    nextDevice();
+}
+
+void Outgoing::cancel() {
+    targets.clear();
+    if (prompt) {
+        auto *input = prompt.data();
+        prompt = nullptr;
+        input->reject();
+    }
+    if (active) {
+        auto *reply = active.data();
+        active = nullptr;
+        reply->abort();
+    }
+    cancelRemote();
+    items.clear();
+    queue.clear();
+}
+
+QJsonObject localSendControl(const QString &operation, const QJsonObject &args) {
+    const bool receive = operation == "localsend.receive";
+    const bool discover = operation == "localsend.discover";
+    LocalSend service;
+    service.headless = true;
+    if (receive) {
+        service.receiveFolder = args.value("destination").toString();
+        if (controlJob().isEmpty() || !QFileInfo(service.receiveFolder).isDir() ||
+            QFileInfo(service.receiveFolder).canonicalFilePath() != service.receiveFolder)
+            return {{"error", "invalid"}};
+    }
+    const bool multicast = discover || (receive && !args.value("localOnly").toBool());
+    if (!service.start(multicast ? QHostAddress::AnyIPv4 : QHostAddress::LocalHost, 0))
+        return {{"error", "unavailable"}};
+    if (receive || discover) {
+        const int seconds = args.value("seconds").toInt(receive ? 120 : 3);
+        if (seconds < 1 || seconds > (receive ? 600 : 30)) return {{"error", "invalid"}};
+        QEventLoop loop;
+        QJsonObject result{{"error", "timeout"}};
+        QObject::connect(&service, &LocalSend::transferFinished, &loop, [&](bool success) {
+            result = success ? QJsonObject{{"received", QJsonArray::fromStringList(service.receivedPaths)}}
+                             : QJsonObject{{"error", "cancelled"}};
+            loop.quit();
         });
+        if (receive) {
+            auto info = service.info();
+            info["fingerprint"] = info["fingerprint"].toString().toLower();
+            controlProgress(info);
+        }
+        QTimer::singleShot(seconds * 1000, &loop, &QEventLoop::quit);
+        loop.exec();
+        if (receive) return result;
+        QJsonArray items;
+        for (const auto &entry : service.neighbors())
+            items.append(QJsonObject{{"name", entry.name}, {"address", entry.address.toString()}, {"port", entry.port},
+                                     {"protocol", entry.protocol}, {"fingerprint", entry.fingerprint}});
+        return {{"items", items}};
     }
 
-    QNetworkRequest request(const QUrl &url) const {
-        QNetworkRequest request(url);
-        request.setTransferTimeout(std::chrono::seconds(125));
-        request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
-        auto config = service->credentials();
-        config.setPeerVerifyMode(QSslSocket::VerifyPeer);
-        request.setSslConfiguration(config);
-        return request;
-    }
-
-    void verifyPeer(QNetworkReply *reply) {
-        const auto fingerprint = peer.fingerprint;
-        connect(reply, &QNetworkReply::sslErrors, reply, [reply, fingerprint](const QList<QSslError> &errors) {
-            if (fingerprint.isEmpty() || certificateId(reply) == fingerprint)
-                reply->ignoreSslErrors(errors);
-        });
-        connect(reply, &QNetworkReply::encrypted, reply, [reply, fingerprint] {
-            if (!fingerprint.isEmpty() && certificateId(reply) != fingerprint)
-                reply->abort();
-        });
-    }
-
-    void start(const QUrl &url, QFile *file, const QJsonObject &data, std::function<void(QJsonObject)> done) {
-        auto req = request(url);
+    Peer peer;
+    peer.address = QHostAddress(args.value("address").toString());
+    const int port = args.value("port").toInt(53317);
+    if (port < 1 || port > 65535 || peer.address.protocol() != QAbstractSocket::IPv4Protocol ||
+        peer.address.isMulticast() || peer.address.isBroadcast() || peer.address == QHostAddress::AnyIPv4)
+        return {{"error", "invalid"}};
+    peer.port = port;
+    peer.fingerprint = args.value("fingerprint").toString().toLower();
+    QNetworkAccessManager network;
+    network.setProxy(QNetworkProxy::NoProxy);
+    auto exchange = [&](const QUrl &url, const QJsonObject &data, QFile *file = nullptr) -> QJsonObject {
+        auto req = service.request(url);
         QNetworkReply *reply;
         if (file) {
             req.setHeader(QNetworkRequest::ContentTypeHeader, "application/octet-stream");
             req.setHeader(QNetworkRequest::ContentLengthHeader, file->size());
             req.setAttribute(QNetworkRequest::DoNotBufferUploadDataAttribute, true);
             reply = network.post(req, file);
-            file->setParent(reply);
-            connect(reply, &QNetworkReply::uploadProgress, this, [this](qint64 bytes, qint64) {
-                if (total > 0 && busy)
-                    progress->setValue(int(1000.0 * (sent + bytes) / total));
-            });
         } else if (data.isEmpty()) {
             reply = network.get(req);
         } else {
             req.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
             reply = network.post(req, QJsonDocument(data).toJson(QJsonDocument::Compact));
         }
-        active = reply;
-        verifyPeer(reply);
-        connect(reply, &QNetworkReply::readyRead, reply, [reply] {
-            if (reply->bytesAvailable() > 2 * 1024 * 1024)
-                reply->abort();
+        LocalSend::verifyPeer(reply, peer.fingerprint.toUpper());
+        QEventLoop loop;
+        QObject::connect(reply, &QNetworkReply::readyRead, reply, [reply] {
+            if (reply->bytesAvailable() > 2 * 1024 * 1024) reply->abort();
         });
-        connect(reply, &QNetworkReply::finished, this, [this, reply, done] {
-            reply->deleteLater();
-            if (reply != active)
-                return;
-            active = nullptr;
-            const int code = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-            if (code == 403)
-                return stop(tr("Transfer declined."));
-            if (code == 409)
-                return stop(tr("The other device is busy."));
-            if (code == 401 && reply->url().path().endsWith("/prepare-upload")) {
-                const auto pin = QInputDialog::getText(this, "LocalSend", tr("The other device requires a PIN."),
-                                                       QLineEdit::Password);
-                if (!pin.isEmpty())
-                    return prepare(pin);
-                return stop(tr("Transfer cancelled."));
-            }
-            if (reply->error() || code != 200)
-                return stop(reply->errorString());
-            if (peer.protocol == "https" && peer.fingerprint.isEmpty())
-                peer.fingerprint = certificateId(reply);
-            done(QJsonDocument::fromJson(reply->readAll()).object());
-        });
+        QObject::connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
+        if (!reply->isFinished()) loop.exec();
+        const auto status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        reply->deleteLater();
+        if (reply->error() || status != 200) return {{"error", status == 403 || status == 401 ? "permission" : "failed"}};
+        const auto fingerprint = LocalSend::certificateId(reply->sslConfiguration().peerCertificate()).toLower();
+        if (peer.fingerprint.isEmpty()) peer.fingerprint = fingerprint;
+        if (fingerprint != peer.fingerprint) return {{"error", "conflict"}};
+        return QJsonDocument::fromJson(reply->readAll()).object();
+    };
+    if (operation == "localsend.info") {
+        const auto info = exchange(peer.url("info"), {});
+        if (info.contains("error")) return {{"error", "failed"}};
+        if (info.value("fingerprint").toString().toLower() != peer.fingerprint || peer.fingerprint.isEmpty())
+            return {{"error", "conflict"}};
+        return {{"name", info.value("alias")}, {"fingerprint", peer.fingerprint}, {"port", port}};
     }
-
-    void begin(const QString &message) {
-        network.clearConnectionCache();
-        busy = true;
-        status->setText(message);
-        progress->setValue(0);
-        controls();
+    if (!args.value("confirm").toBool() || peer.fingerprint.size() != 64) return {{"error", "invalid"}};
+    QJsonObject offer;
+    QList<SendItem> queue;
+    const QMimeDatabase mime;
+    for (const auto &item : args.value("paths").toArray()) {
+        const QFileInfo file(item.toString());
+        if (!file.isAbsolute() || !file.isReadable() || !file.isFile() || file.isSymLink())
+            return {{"error", "invalid"}};
+        const auto id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        queue.append({file.filePath(), file.fileName(), file.size(), id, {}, {}, {}});
+        offer.insert(id, QJsonObject{{"id", id}, {"fileName", file.fileName()}, {"size", file.size()},
+                     {"fileType", mime.mimeTypeForFile(file, QMimeDatabase::MatchExtension).name()}});
     }
-
-    void prepare(const QString &pin = {}) {
-        queue.clear();
-        total = sent = 0;
-        const QMimeDatabase mime;
-        QJsonObject offer;
-        for (int i = 0; i < files->count(); ++i) {
-            const auto path = files->item(i)->data(Qt::UserRole).toString();
-            const QFileInfo file(path);
-            if (!file.isFile() || !file.isReadable())
-                return stop(tr("Cannot open %1.").arg(path));
-            const auto id = QUuid::createUuid().toString(QUuid::WithoutBraces);
-            queue.append({path, id, file.size(), {}});
-            total += file.size();
-            offer.insert(id, QJsonObject{{"id", id}, {"fileName", file.fileName()}, {"size", file.size()},
-                         {"fileType", mime.mimeTypeForFile(file, QMimeDatabase::MatchExtension).name()}});
-        }
-        begin(tr("Waiting for the other device…"));
-        auto target = peer.url("prepare-upload");
-        if (!pin.isEmpty())
-            target.setQuery(QUrlQuery{{"pin", pin}});
-        start(target, nullptr, {{"info", service->info()}, {"files", offer}},
-              [this](const QJsonObject &response) {
-            session = response["sessionId"].toString();
-            const auto accepted = response["files"].toObject();
-            for (auto &file : queue)
-                file.token = accepted[file.id].toString();
-            queue.removeIf([](const auto &file) { return file.token.isEmpty(); });
-            if (session.isEmpty() || queue.isEmpty())
-                return stop(tr("Transfer declined."));
-            total = 0;
-            for (const auto &file : std::as_const(queue))
-                total += file.size;
-            acceptedCount = queue.size();
-            next();
-        });
+    if (queue.isEmpty() || queue.size() > 4096) return {{"error", "invalid"}};
+    auto url = peer.url("prepare-upload");
+    if (args.contains("pin")) url.setQuery(QUrlQuery{{"pin", args.value("pin").toString()}});
+    const auto response = exchange(url, {{"info", service.info()}, {"files", offer}});
+    const auto session = response.value("sessionId").toString();
+    const auto accepted = response.value("files").toObject();
+    if (session.isEmpty() || accepted.isEmpty()) return {{"error", "permission"}};
+    QJsonArray sent;
+    for (const auto &entry : std::as_const(queue)) {
+        const auto token = accepted.value(entry.id).toString();
+        if (token.isEmpty()) continue;
+        auto target = peer.url("upload");
+        target.setQuery(QUrlQuery{{"sessionId", session}, {"fileId", entry.id}, {"token", token}});
+        QFile source(entry.path);
+        if (!source.open(QIODevice::ReadOnly) || source.size() != entry.size || exchange(target, {}, &source).contains("error"))
+            return {{"error", "failed"}, {"sent", sent}};
+        sent.append(entry.path);
     }
-
-    void next() {
-        if (queue.isEmpty()) {
-            session.clear();
-            progress->setValue(1000);
-            return stop(tr("Sent %1 of %2.").arg(acceptedCount).arg(fileCount(files->count())));
-        }
-        const auto item = queue.takeFirst();
-        auto *file = new QFile(item.path);
-        if (!QFileInfo(item.path).isFile() || !file->open(QIODevice::ReadOnly) || file->size() != item.size) {
-            delete file;
-            return stop(tr("Cannot open %1.").arg(item.path));
-        }
-        auto url = peer.url("upload");
-        url.setQuery(QUrlQuery{{"sessionId", session}, {"fileId", item.id}, {"token", item.token}});
-        status->setText(QFileInfo(item.path).fileName());
-        start(url, file, {}, [this, item](const QJsonObject &) {
-            sent += item.size;
-            next();
-        });
-    }
-
-    void stop(const QString &message) {
-        if (active) {
-            auto *reply = active.data();
-            active = nullptr;
-            reply->abort();
-        }
-        if (!session.isEmpty()) {
-            auto url = peer.url("cancel");
-            url.setQuery(QUrlQuery{{"sessionId", session}});
-            auto *reply = network.post(request(url), QByteArray{});
-            verifyPeer(reply);
-            connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
-            session.clear();
-        }
-        status->setText(message);
-        busy = false;
-        controls();
-    }
-
-    LocalSend *service;
-    QNetworkAccessManager network;
-    QPointer<QNetworkReply> active;
-    QMap<QString, Peer> choices;
-    Peer peer;
-    QString session;
-    QList<Transfer> queue;
-    bool busy = false;
-    int acceptedCount = 0;
-    qint64 total = 0, sent = 0;
-    QPushButton *add = new QPushButton(tr("Add files…"));
-    QPushButton *remove = new QPushButton(tr("Remove"));
-    QPushButton *manual = new QPushButton(tr("Enter IP…"));
-    QListWidget *files = new QListWidget;
-    QListWidget *devices = new QListWidget;
-    QProgressBar *progress = new QProgressBar;
-    QLabel *status = new QLabel;
-    QPushButton *send = new QPushButton(tr("Send"));
-    QPushButton *cancel = new QPushButton;
-};
-}
-
-void LocalSend::Send(const QStringList &paths) {
-    auto *sender = new Sender(this, paths);
-    sender->setAttribute(Qt::WA_DeleteOnClose);
-    sender->show();
-    sender->raise();
-    sender->activateWindow();
+    if (sent.isEmpty()) return {{"error", "permission"}};
+    return {{"sent", sent}};
 }

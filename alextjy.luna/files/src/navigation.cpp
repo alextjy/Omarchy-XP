@@ -182,7 +182,7 @@ void Explorer::FilePane::savePosition() {
     place.order = catalog->order();
     place.mode = mode;
     // A second navigation can arrive before the saved rows have loaded.
-    if (scanner.isRunning() && catalog->totalCount() == 0)
+    if (scanPhase != ScanPhase::Ready && catalog->totalCount() == 0)
         return;
     place.selection = selectedPaths();
     const auto index = view()->currentIndex();
@@ -255,7 +255,6 @@ void Explorer::displayActive() {
     pattern->setText(form.pattern);
     contents->setText(form.contents);
     recursive->setChecked(form.recursive);
-    stop->setEnabled(current.searching() && active->scanner.isRunning());
     const QSignalBlocker block(filter);
     filter->setText(page().place().filter);
     if (!filter->text().isEmpty())
@@ -265,17 +264,16 @@ void Explorer::displayActive() {
 }
 
 void Explorer::FilePane::load(const QString &selectPath) {
-    const auto &place = page().place();
+    auto &place = page().place();
     const auto &current = place.location;
     hasPictures = false;
-    pendingSelection.clear();
     if (!selectPath.isEmpty())
-        pendingSelection.append(selectPath);
+        place.pendingSelection = {selectPath};
     pendingEdit.clear();
-    pendingProperties = false;
+    pendingProperties.clear();
     if (!monitor.directories().isEmpty())
         monitor.removePaths(monitor.directories());
-    if (current.folder())
+    if (current.folder() && !current.searching())
         monitor.addPath(current.path);
 
     catalog->resetLocation(current, place.filter, place.order);
@@ -283,12 +281,10 @@ void Explorer::FilePane::load(const QString &selectPath) {
         const QSignalBlocker header(details->header());
         details->header()->setSortIndicator(place.order.column, place.order.direction);
     }
-    const auto defaultMode = current.searching() || current.path == recycleBin ? View::Details : View::Tiles;
-    const auto saved = owner->settings.value(viewKey(), owner->settings.value("view", int(defaultMode))).toInt();
-    setView(place.mode.value_or(View(qBound(0, saved, int(View::Details)))));
+    setView(place.mode.value_or(View(savedView(owner->settings, current))));
     header->setIcon(art(current.searching() ? "search" : locationIcon(current.path)));
     updateHeader();
-    refresh(true);
+    refresh();
 }
 
 void Explorer::travel(int step) {

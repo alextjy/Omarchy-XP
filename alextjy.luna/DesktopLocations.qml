@@ -10,14 +10,18 @@ Item {
     signal openNetwork(bool settings)
     signal openBroadband()
     readonly property string explorer: Quickshell.env("HOME") + "/.local/state/omarchy/luna-files/luna-files"
-    property var favorites: []
-    property var folderIcons: ({})
-    property var fileTypes: ({})
-    property bool full: false
+    readonly property var favorites: watcher.snapshot.favorites ?? []
+    readonly property var folderIcons: watcher.snapshot.folderIcons ?? {}
+    readonly property var fileTypes: watcher.snapshot
+    readonly property bool full: watcher.snapshot.full ?? false
 
-    // On login the active theme can already be staged. The session bus
-    // keeps one receiver even when the theme hook runs at the same time.
-    onActiveChanged: if (active) Util.execArgv([explorer, "--background"])
+    onActiveChanged: {
+        if (active) {
+            if (watcher.phase !== "stopping") watcher.phase = "watching"
+        } else {
+            watcher.phase = watcher.running ? "stopping" : "idle"
+        }
+    }
 
     function folderArtwork(path) {
         const name = path.slice(path.lastIndexOf("/") + 1).toLowerCase()
@@ -54,29 +58,31 @@ Item {
 
     Process {
         id: watcher
-        command: ["env", "QT_QPA_PLATFORM=offscreen", places.explorer, "--watch-desktop"]
-        running: places.active
+        property var snapshot: ({})
+        property string phase: "idle"
+        // Keep only the watcher offscreen. The receiver it starts needs the session display.
+        command: [places.explorer, "-platform", "offscreen", "--watch-desktop"]
+        running: phase === "watching"
         stdout: SplitParser {
             onRead: data => {
+                if (watcher.phase !== "watching") return
                 try {
-                    const next = JSON.parse(data)
-                    places.favorites = next.favorites
-                    places.folderIcons = next.folderIcons ?? {}
-                    places.fileTypes = {
-                        archiveExtensions: next.archiveExtensions,
-                        volumeExtensions: next.volumeExtensions,
-                        ageExtensions: next.ageExtensions,
-                        vaultMarkers: next.vaultMarkers
-                    }
-                    places.full = next.full
+                    watcher.snapshot = JSON.parse(data)
                 } catch (error) {
                     console.warn("Luna desktop locations:", error)
                 }
             }
         }
-        onExited: (code, status) => {
-            if (places.active && (code || status)) retry.restart()
+        // If the primary role returned while stopping, start a fresh watcher
+        // immediately. Any unsolicited end of the stream needs a retry.
+        onRunningChanged: if (!running) {
+            if (!places.active) phase = "idle"
+            else phase = phase === "stopping" ? "watching" : "retry"
         }
     }
-    Timer { id: retry; interval: 3000; onTriggered: if (places.active) watcher.running = true }
+    Timer {
+        interval: 3000
+        running: watcher.phase === "retry"
+        onTriggered: watcher.phase = "watching"
+    }
 }

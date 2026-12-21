@@ -4,6 +4,7 @@
 #include <QHash>
 #include <QList>
 #include <QSet>
+#include <QTimer>
 #include <QWidget>
 #include <functional>
 
@@ -35,6 +36,7 @@ struct History {
     void readJournal(const QByteArray &data);
     void sortAndMerge();
     void loadLocal();
+    QList<Detection> filtered(bool includeHandled) const;
     int recentDetections(const QDateTime &now) const;
 };
 
@@ -42,6 +44,8 @@ QString dataDirectory();
 QStringList scanOptions();
 bool saveDetections(const QList<Detection> &items);
 void askAgent(QWidget *parent, const QJsonObject &report);
+QJsonObject analysis(const QJsonObject &evidence);
+QList<Detection> isolatedItems();
 QString detectionLabel(const QString &value);
 bool confirmDetection(const Detection &item, const std::function<bool()> &cancelled = {});
 
@@ -54,11 +58,11 @@ public:
     void setBusy(bool busy);
 
 signals:
-    void changed();
     void working(bool busy);
     void checkFile(const QString &path, const Detection &item);
 
 private:
+    int selectedRow() const;
     void populate();
     void controls();
     void apply(const QString &action);
@@ -87,6 +91,7 @@ signals:
     void checkFile(const QString &path);
 
 private:
+    enum class Phase { Idle, Scanning, Stopping };
     void startScan();
     void readOutput(bool final);
     void finish(int code);
@@ -106,9 +111,14 @@ private:
     QStringList signatures;
     QString lastScanned;
     int scanned = 0, found = 0;
-    bool stopped = false, saveFailed = false;
+    Phase phase = Phase::Idle;
+    QTimer stopDeadline;
+    bool saveFailed = false;
 };
 
+QJsonObject control(const QString &operation, const QJsonObject &args);
+QJsonObject controlScan(QJsonObject changes, bool reset = false);
+QString handle(const Detection &item, const QString &action, bool isolated);
 int printStatus();
 int editConfiguration(const QString &name, const QString &file);
 int run();

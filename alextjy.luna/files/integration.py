@@ -6,11 +6,11 @@ import re
 import shlex
 import subprocess
 import sys
-import tempfile
 
 plugin = Path(__file__).resolve().parent
 sys.path.insert(0, str(plugin.parent))
 from luna_i18n import tr
+from luna_state import atomic_write, record_is_current
 
 program = Path.home() / ".local/state/omarchy/luna-files/luna-files"
 config = Path(os.getenv("XDG_CONFIG_HOME") or Path.home() / ".config")
@@ -23,12 +23,16 @@ chooser_name = "org.freedesktop.impl.portal.desktop.luna"
 chooser_interface = b"org.freedesktop.impl.portal.FileChooser"
 chooser_service = service.with_name(chooser_name + ".service")
 descriptor = data / "xdg-desktop-portal/portals/luna.portal"
+chooser_files = ((descriptor, "descriptor"), (chooser_service, "service"))
 portal_config = config / "xdg-desktop-portal/hyprland-portals.conf"
 portal_record = record.with_name("luna-file-chooser.json")
+generic = config / "mimeapps.list"
+hypr = config / "hyprland-mimeapps.list"
 desktop_id = entry.name.encode()
 defaults = b"[Default Applications]"
 created = b"# Luna Explorer temporary defaults"
 owned = b"X-Luna-Managed=true"
+inactive = b"X-Luna-Managed=false"
 preference = re.compile(rb"^[ \t]*([^ \t=]+)[ \t]*=[ \t]*(.*)$")
 
 
@@ -47,16 +51,10 @@ def write(path, content, *, keep_empty=False):
     if not content and not keep_empty:
         path.unlink(missing_ok=True)
         return
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
-        try:
-            tmp.write(content)
-            tmp.flush()
-            if path not in (record, portal_record):
-                os.fchmod(tmp.fileno(), path.stat().st_mode & 0o777 if path.exists() else 0o644)
-            os.replace(tmp.name, path)
-        finally:
-            Path(tmp.name).unlink(missing_ok=True)
+    mode = None
+    if path not in (record, portal_record):
+        mode = path.stat().st_mode & 0o777 if path.exists() else 0o644
+    atomic_write(path, content, mode=mode)
 
 
 def desktop_entry():
@@ -73,14 +71,11 @@ def desktop_entry():
 
 
 def file_manager_service(active):
-    if service.is_symlink() or (service.exists() and owned not in read(service).splitlines()):
-        return
-    if not active:
-        write(service, b"")
-        return
     content = ("[D-BUS Service]\nName=org.freedesktop.FileManager1\n"
-               f"Exec={shlex.quote(str(program))} --service\nX-Luna-Managed=true\n")
-    write(service, content.encode())
+               f"Exec={shlex.quote(str(program))} --service\nX-Luna-Managed=true\n").encode()
+    if service.is_symlink() or (service.exists() and read(service) != content):
+        return
+    write(service, content if active else b"")
 
 
 def inherited_portals():
@@ -148,7 +143,43 @@ def reload_portals():
             raise OSError(str(error)) from error
 
 
+def matches_registration(path, expected):
+    return path.resolve() == path and path.is_file() and read(path) == bytes.fromhex(expected)
+
+
+def chooser_phase(saved):
+    if saved.get("restoring"):
+        return "restoring"
+    if saved["applied"]:
+        return "active"
+    if not all(matches_registration(path, saved[key]) for path, key in chooser_files):
+        return "registering"
+    # Preferences are published last. After that, a new backend picked
+    # while the portal was reloading must win over the recorded choice.
+    if portal_config.resolve() != portal_config or not portal_config.is_file():
+        return "registering"
+    if saved["configured"] != saved["original"] and read(portal_config) == bytes.fromhex(saved["original"]):
+        return "registering"
+    return "reloading"
+
+
+def reload_chooser():
+    # Installer rollback can run chooser-off while the theme hook waits for
+    # systemd. Only the registration that requested this reload can finish it.
+    with portal_record.open("rb") as pending:
+        try:
+            reload_portals()
+        except OSError:
+            if record_is_current(pending):
+                raise
+            return False
+        return record_is_current(pending)
+
+
 def restore_chooser(saved):
+    # Both cancellation and a failed first reload can interrupt cleanup.
+    saved.update(applied=False, restoring=True)
+    write(portal_record, json.dumps(saved).encode())
     if portal_config.resolve() == portal_config and (not portal_config.exists() or portal_config.is_file()):
         current = read(portal_config)
         expected = bytes.fromhex(saved["configured"])
@@ -157,11 +188,21 @@ def restore_chooser(saved):
         elif saved["added"] and b"luna" in current:
             content, _ = chooser_preference(current, remove=True, inserted=saved["inserted"])
             write(portal_config, content, keep_empty=saved["existed"])
-    for path, key in ((descriptor, "descriptor"), (chooser_service, "service")):
-        if path.resolve() == path and path.is_file() and read(path) == bytes.fromhex(saved[key]):
+    for path, key in chooser_files:
+        if matches_registration(path, saved[key]):
             write(path, b"")
-    reload_portals()
+    if not reload_chooser():
+        return False
     portal_record.unlink()
+    return True
+
+
+def finish_chooser(saved):
+    if not reload_chooser():
+        return False
+    saved["applied"] = True
+    write(portal_record, json.dumps(saved).encode())
+    return True
 
 
 def file_chooser(active):
@@ -169,13 +210,14 @@ def file_chooser(active):
         raise OSError(tr("Unexpected link at {0}", portal_record))
     if portal_record.exists():
         saved = json.loads(portal_record.read_text())
-        if active and saved["applied"]:
+        if active:
+            phase = chooser_phase(saved)
+            if phase == "active":
+                return False
+            if phase == "reloading":
+                return finish_chooser(saved)
+        if not restore_chooser(saved):
             return False
-        # Interrupted activation or deactivation. Preserve the original
-        # snapshot until all three files and the live service agree.
-        saved["applied"] = False
-        write(portal_record, json.dumps(saved).encode())
-        restore_chooser(saved)
     if not active:
         return False
     for path in (chooser_service, descriptor, portal_config):
@@ -197,13 +239,10 @@ def file_chooser(active):
         write(chooser_service, activation)
         write(descriptor, backend)
         write(portal_config, configured)
-        reload_portals()
-        saved["applied"] = True
-        write(portal_record, json.dumps(saved).encode())
+        return finish_chooser(saved)
     except OSError:
         restore_chooser(saved)
         raise
-    return True
 
 
 def mime_types(launcher):
@@ -211,6 +250,50 @@ def mime_types(launcher):
         if line.startswith(b"MimeType="):
             return line.removeprefix(b"MimeType=").rstrip(b";").split(b";")
     return []
+
+
+def launcher_state(launcher, saved):
+    if entry.is_symlink():
+        return "linked", b""
+    if not entry.exists():
+        return "absent", b""
+    previous = entry.read_bytes()
+    if previous == launcher:
+        return "stock", previous
+    lines = previous.splitlines()
+    if owned in lines:
+        if not saved and mime_types(previous) == [b"inode/directory"]:
+            return "legacy", previous
+        return "custom", previous
+    return ("inactive" if inactive in lines else "foreign"), previous
+
+
+def launcher_content(owner, previous, launcher, saved):
+    if owner in ("absent", "stock", "legacy"):
+        return launcher
+    if owner == "linked":
+        raise OSError(tr("Refusing to replace a symbolic link at {0}", entry))
+    if owner == "foreign":
+        raise OSError(tr("Unexpected desktop entry at {0}", entry))
+    if owner == "inactive":
+        # An explicit opt-out during an active session takes precedence.
+        enabled = re.sub(rb"(?m)^" + inactive + rb"(?=\r?$)", owned, previous)
+        if saved or enabled == launcher:
+            return previous
+        command = next(line for line in launcher.splitlines() if line.startswith(b"Exec="))
+        if command not in previous.splitlines():
+            raise OSError(tr("Unexpected desktop entry at {0}", entry))
+        return enabled
+    if saved:
+        # A new release may extend MimeType. Don't mistake a user's removal
+        # of an already managed type for an older version of the launcher.
+        types = mime_types(launcher)
+        added = set(types) - set(mime_types(previous))
+        if added and added.isdisjoint(known_types(saved)):
+            old_types = b";".join(mime for mime in types if mime not in added) + b";"
+            if previous == re.sub(rb"(?m)^MimeType=.*$", b"MimeType=" + old_types, launcher):
+                return launcher
+    return previous
 
 
 def preferences(lines):
@@ -229,6 +312,33 @@ def preferences(lines):
 
 def has_luna(value):
     return any(item.strip() == desktop_id for item in value.split(b";"))
+
+
+def defaults_by_type(content):
+    _, rows = preferences(content.splitlines())
+    return {mime: match[2] for mime, (_, match) in rows.items()}
+
+
+def known_types(saved):
+    # A failed upgrade can roll the launcher back before a retry. Only
+    # completed registrations count as existing formats in that case.
+    pending = saved.get("pending", {}).get("types", [])
+    known = set(saved["types"]) - set(pending)
+    known.update(saved.get("unmanaged", []))
+    original = defaults_by_type(bytes.fromhex(saved["original"]))
+    return {mime.encode() for mime in known} | {mime for mime, value in original.items() if has_luna(value)}
+
+
+def pending_types(before, content, types):
+    # All defaults are replaced together. A surviving Luna value shows the
+    # write already happened, including when another row was deleted later.
+    if before == content:
+        return types
+    now = defaults_by_type(content)
+    if any(has_luna(now.get(mime, b"")) for mime in types):
+        return []
+    prior = defaults_by_type(before)
+    return [mime for mime in types if prior.get(mime) == now.get(mime)]
 
 
 def update(content, active, types):
@@ -264,30 +374,69 @@ def update(content, active, types):
     header = created + b"\n" + defaults + b"\n"
     if not active and result.startswith(header):
         rest = result[len(header):]
-        if not re.search(rb"(?m)^[^#\s\[].*=", rest.split(b"[", 1)[0]):
+        _, remaining = preferences(result.splitlines())
+        if not remaining:
             return rest
         return result[len(created) + 1:]
     return result
 
 
-def associations(active, types, previous):
-    generic = config / "mimeapps.list"
-    hypr = config / "hyprland-mimeapps.list"
-    if record.is_symlink():
-        raise OSError(tr("Unexpected link at {0}", record))
-    if not record.exists() and owned in previous.splitlines():
-        # Releases before archive support prepended a directory association
-        # without a journal. Retire it before taking the first snapshot.
-        for path in (hypr, generic):
-            content = read(path)
-            if desktop_id in content and not path.is_symlink():
-                write(path, update(content, False, [b"inode/directory"]))
+def retire_legacy_defaults():
+    # The directory-only launcher is the sole ownership record. Retire the
+    # defaults while it is still present so interruption is retryable.
+    for path in (hypr, generic):
+        if path.is_symlink():
+            continue
+        content = read(path)
+        if desktop_id in content:
+            write(path, update(content, False, [b"inode/directory"]))
 
-    if record.exists():
-        saved = json.loads(record.read_text())
+
+def association_phase(saved):
+    if saved is None:
+        return "inactive"
+    if "pending" in saved:
+        return "upgrading"
+    return "active" if saved.get("applied") else "activating"
+
+
+def stage_upgrade(saved, content, types):
+    # The desktop entry may already be from the new version after a crash.
+    # Consult the journal and the original choices, not the published entry.
+    known = known_types(saved)
+    new = [mime for mime in types if mime not in known]
+    if not new:
+        return
+    current = defaults_by_type(content)
+    added = [mime for mime in new if not has_luna(current.get(mime, b""))]
+    saved.setdefault("unmanaged", []).extend(mime.decode() for mime in new if mime not in added)
+    if added:
+        saved["pending"] = dict(before=content.hex(), types=[mime.decode() for mime in added])
+        saved["types"].extend(saved["pending"]["types"])
+    write(record, json.dumps(saved).encode())
+
+
+def finish_upgrade(saved, target, original, content):
+    pending = saved.pop("pending")
+    added = [mime.encode() for mime in pending["types"]]
+    remaining = pending_types(bytes.fromhex(pending["before"]), content, added)
+    all_types = [mime.encode() for mime in saved["types"]]
+    if remaining == added and content == update(original, True, all_types[:-len(added)]):
+        write(target, update(original, True, all_types))
+    elif remaining:
+        write(target, update(content, True, remaining))
+    write(record, json.dumps(saved).encode())
+
+
+def associations(active, types, saved):
+    phase = association_phase(saved)
+    if phase != "inactive":
         target = hypr if saved["hypr"] else generic
         original = bytes.fromhex(saved["original"])
         managed = [mime.encode() for mime in saved["types"]]
+        if not active and target.is_symlink():
+            record.unlink()
+            return
         content = read(target)
         if not active:
             # Restore byte-for-byte when possible. Otherwise remove only our
@@ -298,26 +447,13 @@ def associations(active, types, previous):
                 write(target, update(content, False, managed))
             record.unlink()
             return
-        # Upgrades can introduce new file types. Reapply only the new
-        # associations, even when a user has replaced an earlier default.
-        if saved.get("applied"):
-            known = set(mime_types(previous)) | set(managed)
-            _, rows = preferences(content.splitlines())
-            added = [mime for mime in types if mime not in known
-                     and (mime not in rows or not has_luna(rows[mime][1][2]))]
-            if not added:
-                return
-            prior = record.read_bytes()
-            saved["types"].extend(mime.decode() for mime in added)
-            write(record, json.dumps(saved).encode())
-            try:
-                before = update(original, True, managed)
-                amended = update(original, True, managed + added) if content == before else update(content, True, added)
-                write(target, amended)
-            except OSError:
-                write(record, prior)
-                raise
+        if phase != "activating":
+            if phase == "active":
+                stage_upgrade(saved, content, types)
+            if association_phase(saved) == "upgrading":
+                finish_upgrade(saved, target, original, content)
             return
+        managed = pending_types(original, content, managed)
     elif active:
         # A desktop-specific association wins over the generic one.
         _, overrides = preferences(read(hypr).splitlines())
@@ -325,51 +461,71 @@ def associations(active, types, previous):
         if target.is_symlink():
             raise OSError(tr("Refusing to replace a symbolic link at {0}", target))
         content = read(target)
-        _, rows = preferences(content.splitlines())
-        existing = {mime for mime, (_, match) in rows.items() if has_luna(match[2])}
-        managed = [mime for mime in types if mime not in existing]
+        current = defaults_by_type(content)
+        managed = [mime for mime in types if not has_luna(current.get(mime, b""))]
         saved = dict(hypr=target == hypr, existed=target.exists(), original=content.hex(),
                      types=[mime.decode() for mime in managed])
         write(record, json.dumps(saved).encode())
     else:
         return
+    if not managed:
+        saved["applied"] = True
+        write(record, json.dumps(saved).encode())
+        return
+    applied = update(content, True, managed)
     try:
-        write(target, update(content, True, managed))
+        write(target, applied)
         saved["applied"] = True
         write(record, json.dumps(saved).encode())
     except OSError:
-        if read(target) == update(content, True, managed):
+        if read(target) == applied:
             write(target, content, keep_empty=saved["existed"])
         record.unlink()
         raise
 
 
 def switch(active):
-    previous = read(entry)
+    if record.is_symlink():
+        raise OSError(tr("Unexpected link at {0}", record))
+    saved = json.loads(record.read_text()) if record.exists() else None
     launcher = desktop_entry()
     types = mime_types(launcher)
     if active:
-        if entry.exists() and owned not in previous.splitlines():
-            raise OSError(tr("Unexpected desktop entry at {0}", entry))
+        owner, previous = launcher_state(launcher, saved)
+        content = launcher_content(owner, previous, launcher, saved)
         if not os.access(program, os.X_OK):
             raise OSError(tr("Missing executable at {0}", program))
         activated = file_chooser(True)
         try:
-            write(entry, launcher)
-            associations(True, types, previous)
+            if launcher_state(launcher, saved) != (owner, previous):
+                raise OSError(tr("Unexpected desktop entry at {0}", entry))
+            if owner == "legacy":
+                retire_legacy_defaults()
+            write(entry, content)
+            associations(True, types, saved)
         except OSError:
             if activated:
                 file_chooser(False)
-            write(entry, previous)
+            if not entry.is_symlink() and read(entry) == content:
+                write(entry, previous)
             raise
     else:
+        # A portal restart can block while the user edits the launcher.
         file_chooser(False)
-        associations(False, types, previous)
-        if owned in previous.splitlines():
+        associations(False, types, saved)
+        owner, previous = launcher_state(launcher, saved)
+        if owner == "legacy":
+            retire_legacy_defaults()
+        if owner in ("stock", "legacy"):
             write(entry, b"")
+        elif owner == "custom":
+            # The background receiver follows this marker even on a customized entry.
+            write(entry, re.sub(rb"(?m)^" + owned + rb"(?=\r?$)", inactive, previous))
     try:
         file_manager_service(active)
     except OSError as error:
+        if not active:
+            raise
         print(tr("My Computer FileManager1: {0}", error), file=sys.stderr)
     if active and (os.getenv("WAYLAND_DISPLAY") or os.getenv("DISPLAY")):
         subprocess.Popen([program, "--background"], start_new_session=True, stdin=subprocess.DEVNULL,

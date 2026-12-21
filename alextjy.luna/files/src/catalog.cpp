@@ -23,6 +23,28 @@
 
 using Paths = QStandardPaths;
 
+QString folderViewKey(const Location &location, bool remember) {
+    if (!remember || location.path.isEmpty()) return "view";
+    if (location.searching()) return "folderViews/search";
+    return "folderViews/" + QUrl::toPercentEncoding(location.path);
+}
+
+int savedView(const QSettings &settings, const Location &location) {
+    const auto key = folderViewKey(location, settings.value("rememberViews", true).toBool());
+    const auto mode = location.searching() || location.path == recycleBin ? View::Details : View::Tiles;
+    return qBound(0, settings.value(key, settings.value("view", int(mode))).toInt(), int(View::Details));
+}
+
+QStringList toolbarOrder(const QSettings &settings) {
+    const QStringList tools{"archives", "compressor", "formatConverter", "imageUpload", "localSend",
+                            "syncthing", "diskTree", "mole", "privacy"};
+    auto order = settings.value("toolOrder").toStringList() + tools;
+    order.replaceInStrings(QRegularExpression("^veracrypt$"), "privacy");
+    order.removeDuplicates();
+    order.removeIf([&](const QString &id) { return !tools.contains(id); });
+    return order;
+}
+
 QString prettySize(qint64 bytes) {
     return QLocale().formattedDataSize(bytes, 1, QLocale::DataSizeTraditionalFormat);
 }

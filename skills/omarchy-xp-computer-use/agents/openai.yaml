@@ -1,0 +1,4 @@
+interface:
+  display_name: "Omarchy XP Computer Use"
+  short_description: "Control Omarchy XP with Cua and computer-use-linux"
+  default_prompt: "Use $omarchy-xp-computer-use to operate the requested desktop app in the background and verify the result."

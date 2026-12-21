@@ -22,9 +22,15 @@ FloatingWindow {
 
     property string page: "overview"
     property int minutes: 1
-    property var frozen: null
-    property bool paused: false
-    readonly property var reading: frozen ?? preferences.resourceSample
+    ResourceSnapshot { id: samplesView; latest: viewer.preferences.resourceSample }
+    readonly property bool paused: samplesView.phase === "paused"
+    readonly property bool frozen: samplesView.phase !== "live"
+    readonly property alias reading: samplesView.reading
+
+    function setPaused(value) {
+        if (value !== paused) samplesView.togglePause()
+        return value === paused
+    }
     readonly property var details: reading.details ?? {}
     readonly property var processes: details.processes ?? []
     readonly property var options: preferences.resourceOptions
@@ -76,16 +82,6 @@ FloatingWindow {
     function navigate(id) {
         page = id
         scroll.contentY = 0
-    }
-
-    // Basic taskbar samples lack a process table. Keep the snapshot until
-    // a detailed reply arrives so resuming doesn't look like a process exit.
-    Connections {
-        target: viewer.preferences
-        function onResourceSampleChanged() {
-            const next = viewer.preferences.resourceSample
-            if (!viewer.paused && viewer.frozen && (next.details || next.time == null)) viewer.frozen = null
-        }
     }
 
     function cycle(step) {
@@ -340,10 +336,7 @@ FloatingWindow {
                     id: pause
                     enabled: viewer.paused || !!viewer.reading.details
                     text: viewer.t(viewer.paused ? "resume" : "pause")
-                    onClicked: {
-                        if (!viewer.paused) viewer.frozen = viewer.reading
-                        viewer.paused = !viewer.paused
-                    }
+                    onClicked: viewer.setPaused(!viewer.paused)
                 }
                 LunaButton {
                     visible: viewer.narrow

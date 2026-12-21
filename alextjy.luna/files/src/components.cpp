@@ -5,6 +5,8 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLabel>
 #include <QMessageBox>
 #include <QProcess>
@@ -32,6 +34,12 @@ ComponentInfo componentInfo(Component component) {
     case Component::AgeInspect: return {"age-inspect", "age-inspect", "age"};
     case Component::CryptomatorCli: return {"Cryptomator CLI", "cryptomator-cli", "cryptomator"};
     case Component::Cryptomator: return {"Cryptomator", "cryptomator", "cryptomator"};
+    case Component::ImageHost: return {QObject::tr("Image Hosting"), "image-host", "download"};
+    case Component::FFmpeg: return {"FFmpeg", "ffmpeg", "download"};
+    case Component::Ghostscript: return {"Ghostscript", "ghostscript", "download"};
+    case Component::ImageMagick: return {"ImageMagick", "imagemagick", "download"};
+    case Component::LibHeif: return {"libheif", "libheif", "download"};
+    case Component::LibreOffice: return {"LibreOffice", "libreoffice", "download"};
     }
     Q_UNREACHABLE();
 }
@@ -156,6 +164,33 @@ private:
 QString componentExecutable(Component component) {
     auto paths = qEnvironmentVariable("PATH").split(QDir::listSeparator(), Qt::SkipEmptyParts);
     paths << QDir::home().filePath(".local/bin") << QDir::home().filePath("bin");
+    auto executable = componentInfo(component).command;
+    switch (component) {
+    case Component::ImageHost: executable = "picgo"; break;
+    case Component::Ghostscript: executable = "gs"; break;
+    case Component::ImageMagick: executable = "magick"; break;
+    case Component::LibHeif: executable = "heif-enc"; break;
+    case Component::LibreOffice: executable = "soffice"; break;
+    case Component::ClamAV: executable = "clamscan"; break;
+    default: break;
+    }
+    if (component == Component::ImageHost) {
+        // Both the original and the extended uploader install a command called picgo.
+        const QStringList candidates{QStandardPaths::findExecutable(executable),
+            QDir::home().filePath(".local/state/omarchy/luna-image-host/node_modules/piclist/bin/picgo")};
+        for (const auto &candidate : candidates) {
+            const QFileInfo cli(candidate);
+            if (!cli.isExecutable() || !cli.isFile())
+                continue;
+            QFile manifest(cli.canonicalPath() + "/../package.json");
+            if (!manifest.open(QIODevice::ReadOnly))
+                continue;
+            const auto package = QJsonDocument::fromJson(manifest.read(65536)).object();
+            if (package["name"] == "piclist" && package["version"].toString().section('.', 0, 0).toInt() >= 3)
+                return cli.canonicalFilePath();
+        }
+        return {};
+    }
     if (component == Component::Mole) {
         paths << QDir::home().filePath(".local/state/omarchy/luna-mole");
         for (const auto *name : {"mole", "mo"}) {
@@ -167,11 +202,12 @@ QString componentExecutable(Component component) {
     }
     if (component == Component::ClamAV) {
         const auto daemon = QStandardPaths::findExecutable("clamd");
-        return daemon.isEmpty() ? QStandardPaths::findExecutable("clamscan") : daemon;
+        if (!daemon.isEmpty())
+            return daemon;
     }
     if (component == Component::Cryptomator || component == Component::CryptomatorCli)
         return cryptomatorExecutable(component, paths);
-    return QStandardPaths::findExecutable(componentInfo(component).command, paths);
+    return QStandardPaths::findExecutable(executable, paths);
 }
 
 bool requireComponent(QWidget *parent, Component component) {

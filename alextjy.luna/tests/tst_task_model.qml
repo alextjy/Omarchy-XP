@@ -1,8 +1,61 @@
 import QtTest
+import ".." as Luna
 import "../TaskModel.js" as TaskModel
 
 TestCase {
     name: "TaskModel"
+
+    Luna.OverviewSession { id: overview }
+    SignalSpy { id: activations; target: overview; signalName: "activate" }
+
+    function cleanup() {
+        overview.dismiss()
+        overview.mapped = false
+        activations.clear()
+    }
+
+    function test_shortcutBeforeReveal() {
+        overview.begin(true)
+        verify(overview.held && !overview.shown)
+        overview.accept("first", 1)
+        overview.accept("duplicate", 2)
+        wait(100)
+        verify(!overview.active)
+        compare(activations.count, 1)
+        compare(Array.from(activations.signalArguments[0]), ["first", 1])
+    }
+
+    function test_acceptWaitsForLayerClose() {
+        overview.begin(true)
+        tryCompare(overview, "shown", true)
+        verify(overview.held)
+        overview.mapped = true
+        overview.accept("second", 2)
+        verify(!overview.active)
+        compare(activations.count, 0)
+        overview.mapped = false
+        compare(activations.count, 1)
+        compare(Array.from(activations.signalArguments[0]), ["second", 2])
+    }
+
+    function test_reopenAndCancelInvalidatePendingActivation() {
+        overview.begin(false)
+        verify(overview.shown && !overview.held)
+        overview.mapped = true
+        overview.accept("old", 2)
+        overview.begin(true)
+        overview.mapped = false
+        verify(overview.held)
+        overview.dismiss()
+        wait(100)
+        verify(!overview.active)
+        overview.begin(false)
+        overview.mapped = true
+        overview.accept(null, 3)
+        overview.dismiss()
+        overview.mapped = false
+        compare(activations.count, 0)
+    }
 
     function test_refreshKeepsOrderAndRestoreTargets() {
         const first = {}, second = {}, dialog = {parent: first}, minimized = {parent: first}, other = {}
@@ -30,6 +83,36 @@ TestCase {
         compare(spaces[0].tasks, [])
         compare(spaces[1].tasks, [tasks[0]])
         compare(spaces[2].tasks, [tasks[1], tasks[2]])
+    }
+
+    function test_refreshWhileAnAddressIsPending() {
+        const first = {}, second = {}, pending = {}
+        const workspace = {id: 2, name: "2"}
+        const clients = [
+            {wayland: first, workspace, address: "0xaa"},
+            {wayland: second, workspace, address: "0xbb"},
+            {wayland: pending, workspace}
+        ]
+        for (const windows of [[second, pending, first], [pending, first, second], [first, second, pending]]) {
+            const tasks = TaskModel.ordered(windows, clients)
+            verify(tasks[0].window === first)
+            verify(tasks[1].window === second)
+            verify(tasks[2].window === pending)
+        }
+    }
+
+    function test_overviewSelectionDuringRefresh() {
+        const workspace = {id: 2, name: "2"}
+        const tasks = [
+            {key: "pending", client: {workspace}},
+            {key: "recent", client: {workspace, lastIpcObject: {focusHistoryID: 1}}},
+            {key: "older", client: {workspace, lastIpcObject: {focusHistoryID: 3}}}
+        ]
+        const windows = TaskModel.spaces([{id: 1, name: "1"}, workspace], tasks)[1].tasks
+        compare(TaskModel.windowIndex(windows, "gone"), 1)
+        compare(TaskModel.windowIndex(windows, "pending"), 0)
+        tasks[0].window = {activated: true}
+        compare(TaskModel.windowIndex(windows, null), 0)
     }
 
     function test_overviewSelectionAfterRemoval() {

@@ -201,6 +201,35 @@ class CableTests(unittest.TestCase):
             viewer.eject("77")
         eject.assert_not_called()
 
+    def external_partition(self, name, dev):
+        drive = self.node("bus/usb/devices/1-2", product="SSD")
+        block = self.node(drive / "disk" / name, dev=dev)
+        (self.node("class/block") / name).symlink_to(block)
+
+    def test_eject_uses_full_path_with_unicode_and_escaped_spaces(self):
+        self.external_partition("sda1", "8:1")
+        viewer.MOUNTINFO.write_text("77 29 8:1 / /run/media/sam/Photos\u30002026\\040A rw - ext4 /dev/sda1 rw\n")
+        volume = self.connections()["1-2"]["devices"][0]["volumes"][0]
+        with patch.object(viewer.os, "execlp", side_effect=SystemExit(0)) as eject, self.assertRaises(SystemExit):
+            viewer.eject(volume["mount"])
+        eject.assert_called_once_with("gio", "gio", "mount", "--eject", "--", "/run/media/sam/Photos\u30002026 A")
+        self.assertEqual(volume["name"], "Photos\u30002026 A")
+
+    def test_eject_rejects_a_reused_id_or_covered_mount(self):
+        self.external_partition("sda1", "8:1")
+        self.external_partition("sda2", "8:2")
+        selected = ("77", "8:1", "/media/Photos")
+        for changed in ([("77", "8:2", "/media/Photos")],
+                        [("77", "8:2", "/media/Backup")],
+                        [("77", "8:1", "/media/Other")],
+                        [selected, ("88", "8:2", "/media/Photos")]):
+            with (self.subTest(changed=changed),
+                  patch.object(viewer, "mounts", side_effect=[[selected], changed, changed]),
+                  patch.object(viewer.os, "execlp") as eject):
+                with self.assertRaises(SystemExit):
+                    viewer.eject("77")
+                eject.assert_not_called()
+
     def test_reverse_links_and_asymmetric_usb4(self):
         port = self.node("class/typec/port3")
         peer = self.node("class/typec/port3-partner")

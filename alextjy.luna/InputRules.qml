@@ -173,7 +173,7 @@ RuleEditor {
         }
         LunaButton {
             text: page.strings.t("cancel")
-            enabled: page.changed && (!!page.pending || !!page.selection || page.rules.length > 0)
+            enabled: page.canCancel
             onClicked: page.cancel()
         }
     }

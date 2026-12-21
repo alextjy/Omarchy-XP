@@ -24,6 +24,7 @@ struct Gesture {
     bool waiting = false, offered = false, keyboard = false;
 };
 static Gesture gesture;
+static PHLLSREF pressedLayer;
 
 static void dismiss() {
     if (gesture.offered)
@@ -91,15 +92,22 @@ static void changed() {
         dismiss();
 }
 
-static void press(Vector2D point, bool left, std::optional<int32_t> contact = {}) {
+static PHLLS toolbarAt(Vector2D point) {
+    if (!gesture.offered)
+        return nullptr;
     const auto monitor = State::monitorState()->query().vec(point).run();
     const auto layer = monitor ? panelAt(point, monitor) : nullptr;
-    if (layer && layer->m_namespace == "luna-clip" && gesture.offered)
-        return;
+    return layer && layer->m_namespace == "luna-clip" ? layer : nullptr;
+}
+
+static void press(Vector2D point, bool left, std::optional<int32_t> contact = {}) {
     const auto previous = gesture;
     dismiss();
     const auto mods = g_pInputManager->getModsFromAllKBs() & Touch::modifiers;
-    if (!automatic || !left || !monitor || layer || (mods & ~Input::HL_MODIFIER_SHIFT) || !Sources::available() || hitTest(point).frame)
+    if (!automatic || !left || (mods & ~Input::HL_MODIFIER_SHIFT) || !Sources::available())
+        return;
+    const auto monitor = State::monitorState()->query().vec(point).run();
+    if (!monitor || panelAt(point, monitor) || hitTest(point).frame)
         return;
     const auto window = Desktop::viewState()->hitTest().windowAt(point, Desktop::View::ALLOW_FLOATING);
     if (!validMapped(window))
@@ -129,10 +137,41 @@ static void release(Vector2D point, bool cancelled) {
         offer(false);
 }
 
+// Hyprland clears the active window on a layer click even for a layer with
+// keyboard_interactivity=none. Deliver this one pointer sequence directly.
+static void button(IPointer::SButtonEvent event, Event::SCallbackInfo& info) {
+    const auto point = g_pInputManager->getMouseCoordsInternal();
+    if (event.state == WL_POINTER_BUTTON_STATE_PRESSED) {
+        const bool left = !info.cancelled && event.button == BTN_LEFT;
+        const auto layer = toolbarAt(point);
+        if (!left || !layer || !current())
+            return press(point, left && !layer);
+        const auto box = layer->surfaceLogicalBox();
+        if (!box)
+            return;
+        pressedLayer = layer;
+        g_pSeatManager->setPointerFocus(layer->resource(), point - box->pos());
+    } else if (event.button != BTN_LEFT)
+        return;
+    else if (!pressedLayer) {
+        if (!gesture.contact)
+            release(point, info.cancelled);
+        return;
+    }
+    info.cancelled = true;
+    if (g_pSeatManager->m_state.pointerFocus == pressedLayer->resource()) {
+        g_pSeatManager->sendPointerButton(event.timeMs, event.button, event.state);
+        g_pSeatManager->sendPointerFrame();
+    }
+    if (event.state == WL_POINTER_BUTTON_STATE_RELEASED)
+        pressedLayer.reset();
+}
+
 static void touchDown(const ITouch::SDownEvent& event, const Event::SCallbackInfo& info) {
     if (info.cancelled || pointer.contacts.size() != 1 || !pointer.contacts.contains(event.touchID))
         return dismiss();
-    press(pointer.touchPoint, true, event.touchID);
+    if (!toolbarAt(pointer.touchPoint))
+        press(pointer.touchPoint, true, event.touchID);
 }
 
 static void touchMove(const ITouch::SMotionEvent& event) {
@@ -215,13 +254,7 @@ static void start() {
     }));
     listeners.push_back(input.keyboard.key.listen(key));
     listeners.push_back(input.mouse.axis.listen([](auto, auto&) { dismiss(); }));
-    listeners.push_back(input.mouse.button.listen([](auto event, auto& info) {
-        const auto point = g_pInputManager->getMouseCoordsInternal();
-        if (event.state == WL_POINTER_BUTTON_STATE_PRESSED)
-            press(point, !info.cancelled && event.button == BTN_LEFT);
-        else if (event.button == BTN_LEFT && !gesture.contact)
-            release(point, info.cancelled);
-    }));
+    listeners.push_back(input.mouse.button.listen(button));
     listeners.push_back(input.mouse.move.listen([](Vector2D point, auto&) {
         if (!gesture.offered || gesture.keyboard || point.distance(gesture.point) < 95)
             return;
@@ -239,6 +272,7 @@ static void stop() {
     listeners.clear();
     dismiss();
     owner.reset();
+    pressedLayer.reset();
     consumed.clear();
 }
 

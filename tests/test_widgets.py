@@ -15,7 +15,18 @@ from luna_installer.journal import Journal
 from luna_installer.lifecycle import revert
 
 ROOT = Path(__file__).resolve().parents[1]
-RENDERER = bool(shutil.which("bwrap") and Path("/usr/lib/qt6/bin/qml").exists())
+
+
+def renderer_available():
+    if not shutil.which("bwrap") or not Path("/usr/lib/qt6/bin/qml").is_file():
+        return False
+    # Some build containers install Bubblewrap but prohibit nested user namespaces.
+    probe = subprocess.run(["bwrap", "--unshare-all", "--ro-bind", "/", "/", "--", "/usr/bin/true"],
+                           capture_output=True, timeout=10)
+    return probe.returncode == 0
+
+
+RENDERER = renderer_available()
 
 
 class WidgetTests(unittest.TestCase):
@@ -227,7 +238,7 @@ class WidgetTests(unittest.TestCase):
             self.assertTrue(stale["stale"])
             self.assertEqual(stale["value"], {"tasks": 5})
 
-    @unittest.skipUnless(RENDERER, "needs the local Bubblewrap and Qt Quick preview tools")
+    @unittest.skipUnless(RENDERER, "needs working Bubblewrap namespaces and Qt Quick")
     def test_isolated_sources_preview_provider_and_permissions(self):
         widget_packages.create(self.package, "custom")
         path = self.package / "manifest.json"
@@ -282,7 +293,7 @@ class WidgetTests(unittest.TestCase):
         self.assertTrue(paused["sources"]["jobs"]["offline"])
         self.assertTrue(paused["sources"]["system"]["disabled"])
 
-    @unittest.skipUnless(RENDERER, "needs the local Bubblewrap and Qt Quick preview tools")
+    @unittest.skipUnless(RENDERER, "needs working Bubblewrap namespaces and Qt Quick")
     def test_package_preview_and_rollback(self):
         self.cli("create", self.package)
         manifest = self.package / "manifest.json"
@@ -310,7 +321,7 @@ class WidgetTests(unittest.TestCase):
         self.assertEqual(self.cli("uninstall", "local.desk")["instances"], [])
         self.assertTrue(manifest.exists())
 
-    @unittest.skipUnless(RENDERER, "needs the local Bubblewrap and Qt Quick preview tools")
+    @unittest.skipUnless(RENDERER, "needs working Bubblewrap namespaces and Qt Quick")
     def test_every_builtin_renders(self):
         from PIL import Image
         for identifier, spec in widget_packages.BUILTINS.items():

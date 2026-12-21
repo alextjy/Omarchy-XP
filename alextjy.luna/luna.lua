@@ -181,7 +181,7 @@ end
 
 -- Let the desktop repaint its icons immediately after a menu closes.
 hl.layer_rule({
-  match = { namespace = "^luna-(desktop|menu|start|selection|window-menu|window-tip|expose|task-preview|input)$" },
+  match = { namespace = "^luna-(desktop|menu|start|selection|window-menu|window-tip|expose|task-preview|input|shelf)$" },
   no_anim = true,
   animation = "none",
 })

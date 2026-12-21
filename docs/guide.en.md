@@ -62,6 +62,8 @@ Open **Omarchy XP Theme Settings → About and diagnostics** to see the version 
 
 Use `omarchy-xp update --desktop-only` to skip boot changes on an update. If the installer reports interrupted boot changes, run the full `./luna install` from the source directory to recover.
 
+Rollback checks the previous version’s file list and backups before making changes. If an older rebuild left an incomplete record or a backup is damaged, run `omarchy-xp doctor` to check the installation journal and the first backup. Keep `~/.local/state/omarchy/luna-install/` and restore any missing originals from a trusted backup before retrying.
+
 If the command is missing, reopen the terminal and check that `~/.local/bin` is on `PATH`. For an older installation, run the installer from the source directory. If window borders or previews stop working after a Hyprland upgrade, match the development files to the running version and rebuild.
 
 The installer keeps the original backup in `~/.local/state/omarchy/luna-install/` across upgrades. A failed upgrade restores the previous installation. After an interruption, rerun the install command to recover. If you installed 1.2.0 manually and an older installer recorded XP as your original theme, pass the actual previous theme directory name on the first upgrade, for example `./luna install --adopt-legacy vantablack`.
@@ -88,6 +90,23 @@ Right-click the desktop and open **Omarchy XP Theme Settings**. Search with Ctrl
 - **Icons**. Set rows, columns, size and sort order. Grid snapping allows gaps. Auto-arrange fills them. Shift-click a range or Ctrl-click individual icons, then drag the group. Esc cancels the drag.
 - **Sound and appearance**. Preview desktop event sounds in settings. Volume follows the system. Switching themes restores the previous cursor and icon settings. See the [terminal palette](../alextjy.luna/terminal/preview.png) and [cursor set](../alextjy.luna/Omarchy-XP/preview.png).
 - **Input**. In **Touch and input**, enable automatic switching to associate input sources with applications. Super+I cycles sources. Click the taskbar language button to move forward or right-click to go back. Fcitx5 users can also use the [Smart ABC skin](../alextjy.luna/fcitx5/preview.png).
+
+### Edge shelf
+
+Rest the pointer on the top edge for 350 ms or drag a file or text there to open the shelf immediately. The corners stay available for hot corners. In **Omarchy XP Theme Settings → Edge shelf**, choose an edge, set the delay and select or reorder the panels. Side edges and narrow screens use tabs. Drag over a tab to choose a destination.
+
+Choose **Keep open** while working across apps. After editing, press **Esc** or click the close button to put the shelf away. Run `omarchy-shell alextjy.luna shelf` to toggle it on the current screen.
+
+The default storage folder is `~/Documents/Luna Shelf`. Type a path, browse or drop a folder into the path field, then choose **Apply**. Changing folders loads the new location. Existing files stay where you saved them, including when you switch themes or uninstall.
+
+| Panel | How to use it | Storage |
+| --- | --- | --- |
+| Notebooks | Click **+** to start a notebook or the magnifying glass to find one by title. Dropped text goes at the end. | Each notebook has a Markdown file in `Notes/`. Its name starts with the title and ends with an ID to distinguish duplicate titles. |
+| To-do lists | Press Enter to add another task. Drop multiple lines to add several tasks at once. | Each list has a Markdown file in `Tasks/` with `- [ ]` and `- [x]` checkboxes. |
+| Clipboard | Click to copy. Star an entry to save it. Use the star in the header to show saved clips. | `Clipboard/` holds saved clips and dropped text. History comes from Omarchy, with the current clipboard text available when the history service is off. |
+| Temporary files | Drop local files or folders to keep copies. Drag them into apps or open the folder from the header. | `Files/` keeps copies until you remove them. Duplicate names get a number. Dropped text becomes a text file. |
+
+Notebooks and lists save as you type. Closing the shelf or switching documents submits pending edits immediately. If a file changed in another app, the shelf saves your edits in a separate file. If saving fails, fix the folder and click **Retry** while the shell is running.
 
 ### Theme releases
 

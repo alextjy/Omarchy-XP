@@ -3,6 +3,7 @@ import Quickshell.Io
 import qs.Commons
 import "WindowOptions.js" as WindowOptions
 import "HotCornerOptions.js" as HotCorners
+import "ShelfOptions.js" as Shelf
 import "TouchOptions.js" as TouchOptions
 import "InputOptions.js" as InputOptions
 import "CalendarOptions.js" as CalendarOptions
@@ -50,6 +51,7 @@ FileView {
     readonly property var windows: WindowOptions.normalize(values.windows)
     readonly property string windowConfig: WindowOptions.luaTable(windows)
     readonly property var hotCorners: HotCorners.normalize(values.hotCorners)
+    readonly property var shelf: Shelf.normalize(values.shelf)
     readonly property string hotCornerConfig: HotCorners.luaTable(hotCorners)
     readonly property bool touchEnabled: values.touchEnabled === true
     readonly property bool touchPreview: values.touchPreview !== false
@@ -83,6 +85,10 @@ FileView {
 
     function setResourceOptions(changes) {
         return update({resources: Object.assign({}, values.resources, changes)})
+    }
+
+    function setShelf(changes) {
+        return update({shelf: Object.assign({}, values.shelf, changes)})
     }
 
     function toggleResource(id) {

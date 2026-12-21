@@ -327,14 +327,19 @@ static PHLLS layerForSurface(const SP<CWLSurfaceResource>& resource) {
     return Desktop::View::CLayerSurface::fromView(view);
 }
 
-// With follow_mouse=0, crossing into an unfocused client can leave the bar
-// hovered indefinitely. Deliver the pointer leave, preserving button grabs.
-static void leaveTaskbar(Vector2D point) {
+// With follow_mouse=0, crossing into an unfocused client can leave a panel
+// hovered indefinitely. The shelf's input region shrinks to its edge strip.
+static void leavePanel(Vector2D point) {
     const auto layer = layerForSurface(g_pSeatManager->m_state.pointerFocus.lock());
-    if (!layer || layer->m_namespace != "omarchy-bar" || g_pSeatManager->m_seatGrab || g_pInputManager->hasHeldButtons())
+    if (!layer || g_pSeatManager->m_seatGrab || g_pInputManager->hasHeldButtons())
         return;
-    if (const auto box = layer->surfaceLogicalBox(); box && !box->containsPoint(point))
-        g_pSeatManager->setPointerFocus(nullptr, {});
+    if (layer->m_namespace == "luna-shelf") {
+        if (const auto monitor = layer->m_monitor.lock(); monitor && panelAt(point, monitor) != layer)
+            g_pSeatManager->setPointerFocus(nullptr, {});
+    } else if (layer->m_namespace == "omarchy-bar") {
+        if (const auto box = layer->surfaceLogicalBox(); box && !box->containsPoint(point))
+            g_pSeatManager->setPointerFocus(nullptr, {});
+    }
 }
 
 } // namespace Luna
@@ -427,7 +432,8 @@ static void focusAtPress(Vector2D point, bool dismissedMenu) {
         const auto area = Snap::taskAreas.find(monitor->m_name);
         if (area != Snap::taskAreas.end() && (area->second.controls.containsPoint(point) || area->second.overGroup(point)))
             return;
-    } else if (layer && (dismissedMenu || layer->m_namespace == "luna-expose" || layer->m_namespace == "luna-window-menu")) {
+    } else if (layer && (dismissedMenu || layer->m_namespace == "luna-expose" || layer->m_namespace == "luna-window-menu"
+                         || layer->m_namespace == "luna-shelf")) {
         return;
     } else if (!layer) {
         const auto target = query.windowAt(point, Desktop::View::ALLOW_FLOATING | Desktop::View::INPUT_EXTENTS | Desktop::View::RESERVED_EXTENTS);
@@ -855,7 +861,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE plugin) {
     appClass = events.window.class_.listen(refreshCaption);
     motion = events.input.mouse.move.listen([](Vector2D point, Event::SCallbackInfo&) {
         if (!pointer.touch) {
-            leaveTaskbar(point);
+            leavePanel(point);
             const bool dragging = pointer.grab.dragging();
             pointer.move(point);
             if (!dragging && pointer.grab.dragging())

@@ -47,12 +47,18 @@ int desktopAction(const QString &action, const QStringList &arguments) {
         return 1;
     auto paths = arguments;
     QList<Files::Change> changes;
-    if (action == "copy" || action == "move" || action == "link") {
+    if (action == "copy" || action == "move" || action == "link" || action == "shelf-copy") {
         const auto folder = paths.takeFirst();
         paths.removeDuplicates();
-        if (paths.isEmpty() || (folder != desktop && QFileInfo(folder).path() != desktop)
-            || !QFileInfo(folder).isDir())
+        const QFileInfo target(folder);
+        if (paths.isEmpty() || !target.isDir())
             return 1;
+        if (action == "shelf-copy") {
+            if (!target.isAbsolute() || target.fileName() != "Files" || target.isSymLink())
+                return 1;
+        } else if (folder != desktop && target.path() != desktop) {
+            return 1;
+        }
         QStringList reserved;
         auto operation = Files::Action::Copy;
         if (action == "move")

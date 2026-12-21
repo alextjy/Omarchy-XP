@@ -572,6 +572,11 @@ LunaDialog {
             }
             Loader {
                 width: sections.width
+                active: dialog.page === "shelfTab"
+                sourceComponent: ShelfSettings { host: dialog.preferences }
+            }
+            Loader {
+                width: sections.width
                 active: dialog.page === "calendarSettings"
                 sourceComponent: CalendarSettings { host: dialog.preferences }
             }

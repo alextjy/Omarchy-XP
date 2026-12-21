@@ -51,6 +51,12 @@ BarWidget {
         function start(): void {
             root.toggleStart(Hyprland.focusedMonitor?.name)
         }
+        function shelf(): void {
+            const widgets = root.bar.moduleWidgets(root.moduleName)
+            const output = widgets.find(item => item.fullBar && item.barWindow?.screen?.name === Hyprland.focusedMonitor?.name)
+            const widget = output ?? root
+            widget.edgeShelf?.toggle()
+        }
     }
 
     function toggleStart(screen) {
@@ -545,6 +551,21 @@ BarWidget {
     }
 
     readonly property bool overviewOpen: !!overview.item?.visible || !!overview.item?.held
+    readonly property alias edgeShelf: shelfWindow.item
+    Loader {
+        id: shelfWindow
+        active: root.fullBar && !!root.barWindow
+        sourceComponent: EdgeShelf {
+            screen: root.barWindow?.screen ?? null
+            options: root.options.shelf
+            strings: translations
+            locations: root.places
+            clipboard: root.shellRoot?.panelLoaders?.["omarchy.clipboard"]?.item ?? null
+            blocked: !root.options.ready || !!root.bar?.sessionLocked || !!root.firstBar?.overviewOpen || !!root.bar?.activePopout
+                || !!desktop.item?.mode || !!frameControls.item?.visible
+            onSettings: if (desktop.item) desktop.item.mode = "shelfTab"
+        }
+    }
     Loader {
         id: overview
         active: root.primary && !!tasks.item && !root.bar?.sessionLocked
@@ -566,6 +587,7 @@ BarWidget {
         active: tasks.active
         sourceComponent: Desktop {
             appLibrary: root.appLibrary
+            shelf: root.edgeShelf
             primary: root.primary
             preferences: root.options
             backgroundService: root.shellRoot?.services?.["omarchy.background"] ?? null

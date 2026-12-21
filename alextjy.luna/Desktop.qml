@@ -20,6 +20,7 @@ PanelWindow {
     required property bool primary
     property point menuPoint: Qt.point(-1, -1)
     property string mode: ""
+    property var shelf
     property string settingsPicker: ""
     readonly property bool pickerBusy: !!shortcutsPicker.item?.modified || !!picturePicker.item?.modified
         || !!picturePicker.item?.saving
@@ -456,6 +457,7 @@ PanelWindow {
 
     DesktopIcons {
         id: grid
+        shelf: desktop.shelf
         overlayKeyTarget: desktop.mode ? outside : null
         locations: desktop.locations
         appLibrary: desktop.appLibrary
@@ -562,11 +564,12 @@ PanelWindow {
 
         Loader {
             id: settings
-            active: desktop.mode === "settings" || desktop.mode === "resourceSettings"
+            active: ["settings", "resourceSettings", "shelfTab"].includes(desktop.mode)
             visible: !desktop.settingsPicker
             anchors.centerIn: parent
             sourceComponent: ThemeSettings {
-                initialTab: desktop.mode === "resourceSettings" ? "resourceTab" : "desktop"
+                initialTab: desktop.mode === "resourceSettings" ? "resourceTab"
+                    : desktop.mode === "shelfTab" ? "shelfTab" : "desktop"
                 workHeight: desktop.height
                 desktopGrid: grid
                 strings: desktop.strings

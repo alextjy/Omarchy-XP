@@ -2,7 +2,7 @@
 import shutil
 import sys
 
-from . import read_json, run, tr
+from . import run, tr
 from .boot import install_boot, plan_boot, uninstall_boot
 from .components import Components
 from .diagnostics import preflight
@@ -10,11 +10,12 @@ from .legacy import adopt
 from .releases import verify_update
 
 
-def revert(desktop, journal, info):
+def revert(desktop, journal, info, previous=None):
     if info["phase"] == "preparing":
         journal.discard()
         return
     desktop.check_integrations(info)
+    journal.verify_backups(info, previous)
     # Legacy journals lack a write plan. Keep files whose owner is uncertain.
     info.pop("pending", None)
     info["phase"] = "removing"
@@ -32,6 +33,13 @@ def recover(desktop, installed, upgrade, *, desktop_only=False):
             raise RuntimeError(tr("Run ./luna install to recover interrupted boot changes."))
         return rollback(desktop, installed, info)
     pending = upgrade.load()
+    if "replaces_rollback" in pending:
+        unused = (pending["replaces_rollback"] if pending["transaction"] == info.get("transaction")
+                  else pending["transaction"])
+        if unused and unused != info.get("rollback"):
+            record = installed.rollback_record(unused)
+            if record.directory.exists():
+                record.discard()
     if pending and pending["transaction"] == info.get("transaction"):
         upgrade.discard()
         pending = {}
@@ -40,7 +48,7 @@ def recover(desktop, installed, upgrade, *, desktop_only=False):
             continue
         if desktop_only and (attempt.get("boot") or attempt.get("boot_pending")):
             raise RuntimeError(tr("Run ./luna install to recover interrupted boot changes."))
-        revert(desktop, journal, attempt)
+        revert(desktop, journal, attempt, info if journal is upgrade else None)
     return info if info.get("phase") == "installed" else {}
 
 
@@ -55,6 +63,8 @@ def install(desktop, installed, upgrade, info, args):
     desktop.preflight(paths, info)
     if args.adopt_legacy:
         adopt(installed, info, args.adopt_legacy, desktop)
+    if info:
+        installed.verify_backups(info)
     changes = None if args.desktop_only else plan_boot(info, desktop.source)
     journal = upgrade if info else installed
     try:
@@ -84,13 +94,10 @@ def install(desktop, installed, upgrade, info, args):
 
 
 def rollback(desktop, installed, info):
-    record = installed.rollback_record(info.get("rollback", ""))
-    attempt = record.load()
-    previous = read_json(record.directory / "previous.json")
-    if not previous or attempt.get("transaction") != info["rollback"]:
-        raise RuntimeError(tr("No previous version available."))
+    record, attempt, previous = installed.load_rollback(info)
     desktop.check_integrations(info)
     if info["phase"] != "rolling_back":
+        installed.verify_backups(previous)
         record.verify(attempt)
         info["phase"] = "rolling_back"
         installed.save(info)

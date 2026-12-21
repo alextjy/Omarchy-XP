@@ -57,6 +57,10 @@ Right-click an empty spot on the desktop and open **Omarchy XP Theme Settings**.
 | ![Wallpaper choices, battery threshold and icon grid](docs/media/settings-en.png) | ![Portrait, system tray and sound preview controls](docs/media/sounds-en.png) |
 | Choose a wallpaper, set the icon grid and decide when to switch to a still image on battery. Locking or covering the desktop pauses playback. | Click your picture in Start to change it on both Start and the lock screen. Preview XP event sounds in settings. |
 
+### Edge shelf
+
+Rest the pointer at the top of a screen for 350 ms, or drag files or text to the edge to open the shelf immediately. Choose **Keep open** to work between apps. Open the shelf settings to change the edge, delay, panel selection, order and storage folder. Each notebook and to-do list saves automatically in its own Markdown file. Dropped files are copied. Search clipboard history and star the clips you want to keep. [Edge shelf guide](docs/guide.en.md#edge-shelf)
+
 ### Keyboard, mouse and touchpad
 
 Enable custom actions under **Touch and input → Touch actions** and choose **Add rule**. Try a three-finger swipe to the right to move to the next browser tab. Select your browser and press **Ctrl+S** to save. [Gesture and shortcut controls](docs/guide.en.md#windows-and-gestures)

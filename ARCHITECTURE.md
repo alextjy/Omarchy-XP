@@ -10,14 +10,14 @@
 | `ThemeUpdates.qml`、`luna_installer/releases.py` | 主任务栏解锁且启用后按报告时间调度。检查和安装共享更新锁，在会话运行目录原子更新状态。手动安装重查版本，定时安装复核自动安装开关。获取安装锁及构建后再次核对原版本、主题和用户设置。切出清理报告。 |
 | `diagnostics.py`、`AboutSettings.qml` | 依赖检查与安装预检共用探测逻辑。诊断只输出已知标签、状态、数字和版本。设置页按可见性和语言取消旧请求，读取 JSON 结果，允许复制脱敏文本。 |
 | `luna`、`luna_installer/lifecycle.py` | 会话锁串行执行安装、卸载和可选组件操作。无记录 → 准备文件 → 应用 → 已安装 → 撤销 → 无记录。构建结束再查锁屏。准备阶段失败只清理暂存区。应用阶段失败按写入前的清单恢复。旧记录按 `ready` 读取。 |
-| `Journal.begin/commit_upgrade` | 首次备份保留到卸载。升级在 `luna-install/upgrade` 单独记录本次起点。提交时合并新增目标，原子写主清单。重启时两个事务 ID 相同表示已提交，可清理升级目录。不同则撤销未完成的升级。 |
-| `lifecycle.rollback` | 跨版本提交前保留上一个版本的逆向写入计划和原清单。同版本重装保留回滚记录。回滚前核对文件，写入 `rolling_back` 后还原并切回旧清单。中断时下次启动接续。可选组件独立记录所有权。 |
+| `Journal.begin/commit_upgrade` | 首次实际写入前备份原件，保留到卸载。记录 shell.json 的备份摘要或原本缺失的状态。升级在 `luna-install/upgrade` 记录本次起点和被替换的回滚记录。核验本次备份、合并新增目标后原子写主清单。中断后两个事务 ID 相同则清理旧回滚记录，若不同则清理本次新建的记录并撤销升级。 |
+| `lifecycle.rollback` | 跨版本升级保留上一版的逆向写入计划和原清单。同版本重装把新写入的文件和启动项合入计划，沿用首次备份并更新预期内容。回滚前核对清单覆盖范围、桌面与启动文件备份及当前内容。旧重装记录漏项时停止。写入 `rolling_back` 后还原并切回旧清单，中断时下次启动接续。可选组件独立记录所有权。 |
 | `Journal.restore`、`legacy.py` | 原内容、预期内容和当前内容做三方比较。已恢复则跳过，仍属项目则还原或移除，冲突则保留现状并另存原件。子项先于父目录。撤销前核对脚本路径和 shell.json 的实际目标。旧版手工安装须核实发行文件清单及先前主题才可迁移。 |
 | `desktop.py`、`luna-bar` | 准备插件、可执行文件、主题和钩子 → 发布 → 应用主题 → 核验布局、窗口装饰和锁屏。更新运行中的任务栏代码时与锁屏共用一次 Shell 重启，避免旧的 QML 缓存继续响应。横向任务栏须通过 `omarchy-shell alextjy.luna ping`。主题钩子取得锁后重读实际主题，处理快速切换。切出时停用集成，重新进入时重新取基线。卸载时沿用用户主动切换到的其他主题。 |
 | `layout.py` | 首次启用保存 bar、dock → 布局迁移至 v4 → 保持激活。切出时对照 applied，把用户对每个同名部件实例的修改合回原布局，恢复仍由 Luna 隐藏的 dock。 |
 | `icons.py`、`sound.py`、`abc.py`、`files/integration.py` | 各自维护激活记录。图标核对选择时间和渲染完成状态，音效核对 GSettings 和链接，输入法按键恢复 ClassicUI。文件关联选择通用或 Hyprland 专属清单，升级只补新类型，退出时去除受管关联。 |
 | `luna-lock`、`lock/Luna*.qml` | 原生锁屏 → 校验并准备本机版本的克隆 → 等待服务可用。热升级重启失败回换前一个目录。输入、验证、指纹、失败和唤醒由原生服务推进，视图同步提示与焦点。 |
-| `luna_installer/boot.py`、`boot/` | 检查支持和冲突 → 记录待写文件 → 最后启用启动钩子 → 重建镜像。撤销反序操作。配色匹配且处于启动或进度阶段才显示 Luna，解锁和错误信息交给原生界面。桌面启动遮罩等待 Shell 揭幕或超时。 |
+| `luna_installer/boot.py`、`boot/` | 检查支持和冲突 → 记录待写文件 → 最后启用启动钩子 → 重建镜像。升级为每项记录原件摘要或缺失状态。中断恢复和回滚先检查备份，再逆序撤销。旧版文件名列表按上一版清单核验。配色匹配且处于启动或进度阶段才显示 Luna，解锁和错误信息交给原生界面。桌面启动遮罩等待 Shell 揭幕或超时。 |
 | `luna_installer/components.py`、`files/src/components.cpp` | 可用或缺失 → 确认 → 安装 → 验证。Mole 校验后发布到专用目录。系统包记录新增项与安装标记，卸载时逐层检查依赖、重装和配置变化。 |
 
 ## 桌面与设置
@@ -36,6 +36,8 @@
 | `WindowFeed.qml`、`PreviewWindows.js`、`capture/Feed.qml`、`capture/capture.cpp` | 按稳定标识发现窗口 → 协商会话 → 请求缓冲区 → 收帧 → 定时刷新。同一事件循环内合并多屏预览请求。尺寸变化换缓冲，无法捕获时回退图标，最后一个消费者退出时释放会话和挂起豁免。 |
 | `DesktopIcons.qml`、`DesktopLayout.js` | 空闲 → 按住图标、背景或右键 → 框选、拖动、放下或撤销。Esc 恢复选择和焦点。手动布局先保留已有格位，再安放新增项。小屏临时位移保留原位置。导入等候所有标识到齐或超时。 |
 | `DesktopFiles.qml`、`DesktopLocations.qml`、`desktop-files` | 监听收藏、桌面、回收站和剪贴板 → 合并刷新 → 发布。文件操作串行，缩略图按批次丢弃旧结果。区分复制、剪切、链接和虚拟快捷方式。 |
+| `ShelfSettings.qml`、`ShelfOptions.js`、`EdgeShelf.qml`、`ShelfPanel.qml` | 每屏边缘命中 → 等待或拖入即开 → 编辑、保持展开或移出收回。提前离开取消等待，主动关闭须移出后再触发。`frame.cpp` 按输入区域补发指针离开事件。桌面图标抓取和外部拖放共用投递入口。锁屏、总览和设置隐藏面板，收回完成且无待处理请求时释放内容。 |
+| `ShelfDocument.qml`、`ShelfTasks.qml`、`ShelfEntries.qml`、`ShelfRequest.qml`、`shelf.py` | 每次展开按存放目录和模块顺序恢复待处理的编辑与复制。连续输入合并写入，收起或切换文档时立即提交，回执只更新文件身份。目录锁串行化多屏写入，版本冲突保留两个副本，失败保留草稿。剪贴板复用 Omarchy 历史，收藏独立保存，文件交给 `desktop.cpp` 的 `shelf-copy`。 |
 | `ShortcutPicker.qml`、`AvatarPicker.qml`、`Avatar.qml` | 搜索、翻页、多选 → 计算增删 → 写入或保留草稿。移除快捷方式可撤销。头像在内置、浏览和预览间切换，解码、保存失败时保留原头像。 |
 | `ThemeSettings.qml`、`SettingsNavigation.qml`、`SettingsForm.qml` | 选择分类 → 搜索 → 定位、滚动和高亮。窄屏切换导航和内容。规则编辑器首次访问才加载，切页保持草稿。 |
 | `SettingsConfirmation.qml`、`RuleEditor.qml`、`RecordKey.qml` | 规则新增或修改 → 录入 → 检查冲突 → 保存、撤销或丢弃。离开、重置、卸载共用确认流程。取消恢复焦点，设备写入时禁止离开。确认卸载后由独立终端执行已安装入口。 |

@@ -78,6 +78,9 @@ class TranslationTests(unittest.TestCase):
                 self.assertFalse(set(keys) - labels.keys(), (path.name, set(keys) - labels.keys()))
 
         labels = catalog(PLUGIN / "i18n", "en")
+        for key in ("notes", "tasks", "clipboard", "files", "trash", "pin", "addTask", "conflict",
+                    "newList", "newNote", "listTitle", "noteTitle", "error", "retry", "dropFiles", "dropClip"):
+            self.assertIn("shelf." + key, labels)
         key_codes = (PLUGIN / "TouchOptions.js").read_text().split("var codes = {")[1].split("}")[0]
         for name in re.findall(r"\b([A-Za-z]{2,}): \d+", key_codes):
             self.assertIn("key." + name, labels)

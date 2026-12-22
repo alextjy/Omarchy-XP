@@ -70,8 +70,9 @@ Item {
             try { result = JSON.parse(command.stdout.text) } catch (e) { ok = false }
         }
         const report = result?.instances && result?.catalog && result?.settings
-        const message = result?.error?.detail || result?.error?.message || command.stderr.text.trim()
-            || strings.t("widget.error")
+        const message = ok && (report || current.development) ? ""
+            : result?.error?.detail || result?.error?.message || command.stderr.text.trim()
+                || strings.t("widget.error")
         if (ok && report) {
             if (JSON.stringify(result) !== JSON.stringify(snapshot)) snapshot = result
             if (result.selected) selected = result.selected
@@ -84,7 +85,7 @@ Item {
         }
         if (current.development && !locked) {
             const directory = current.changes.directory ?? current.changes.target
-            packageFinished(current.args[0], directory, result, ok ? "" : message.slice(0, 1600))
+            packageFinished(current.args[0], directory, result, message.slice(0, 1600))
         }
         current = null
         Qt.callLater(start)

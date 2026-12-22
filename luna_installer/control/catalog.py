@@ -80,6 +80,9 @@ ANY = {}
 SCOPES = ("theme", "rules", "desktop", "menu", "system", "devices", "files", "network", "packages", "security",
           "transfer", "lifecycle", "notifications", "tailscale-tools", "agent")
 OPERATIONS = {}
+CONDITIONAL_SCOPES = {
+    "mole.run": {"command": {"uninstall": ["packages"]}},
+}
 
 
 def authorized(name, scopes):

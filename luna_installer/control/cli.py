@@ -6,7 +6,7 @@ import sys
 from .. import tr
 from . import call
 from .catalog import OPERATIONS, SCOPES
-from .common import ControlError, decode, require
+from .common import ControlError, decode, require, same_json
 
 
 def register(commands):
@@ -70,7 +70,7 @@ def parse(args):
             data = decode(raw if from_stdin or raw.lstrip().startswith("{") else Path(raw).read_bytes())
             require(isinstance(data, dict))
             if "schema" in data:
-                require(data["schema"] == 1 and data.keys() == {"schema", "changes"})
+                require(same_json(data["schema"], 1) and data.keys() == {"schema", "changes"})
                 data = data["changes"]
             body["changes"] = data
         elif raw is not None:

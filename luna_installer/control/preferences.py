@@ -7,7 +7,7 @@ import shutil
 import subprocess
 
 from .. import write_json
-from .common import ControlError, MESSAGES, decode, require
+from .common import ControlError, MESSAGES, decode, require, same_json
 
 
 def read_file(path, kind):
@@ -53,9 +53,9 @@ def offline(context, request):
     updated = result.pop("next", None)
     if updated is not None and not request.get("preview") and result["changes"]:
         require(not context.session(), "conflict")
-        require(values == read_file(context.settings, dict), "conflict")
+        require(same_json(values, read_file(context.settings, dict)), "conflict")
         write_json(context.settings, updated)
-        require(updated == read_file(context.settings, dict), "save")
+        require(same_json(updated, read_file(context.settings, dict)), "save")
     if updated is None or request.get("preview"):
         require(not context.session(), "conflict")
     return result
@@ -129,6 +129,6 @@ def snapshot(context, action, args):
             path.unlink()
         return {"removed": name}
     saved = read_file(path, dict)
-    require(saved.get("schema") == 1 and isinstance(saved.get("changes"), dict), "corrupt")
+    require(same_json(saved.get("schema"), 1) and isinstance(saved.get("changes"), dict), "corrupt")
     return config(context, "apply", {"changes": saved["changes"],
                                       "preview": action == "diff" or args.get("preview", False)})

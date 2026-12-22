@@ -25,6 +25,8 @@ omarchy-xp config set windows.gap 8 --expected 0
 omarchy-xp config get windows.gap
 ```
 
+按读取到的 JSON 类型传入 `expected`，区分布尔值和数字。核对能力清单中的 `scopes` 和 `conditionalScopes`。例如 `mole.run` 的 `command` 为 `uninstall` 时，需要同时授权 `files` 和 `packages`。
+
 将示例的 0 换成读取到的当前值。批量变更前可用 `snapshot create before-layout` 保存主题偏好，选择未使用的名字。用 `config apply - --dry-run` 输入 JSON，如 `{"windows":{"gap":8},"resources.interval":2000}`。核对返回的所有联动项后去掉 `--dry-run`。用 `snapshot diff before-layout` 检查回退影响，确需回退才执行 `snapshot restore before-layout`。快照范围为主题偏好。图标位置、触控规则和自定义启动项需要相应授权。
 
 MCP 可用 `set_theme_setting({"key":"windows.gap","value":8,"expected":0,"preview":true})` 或 `apply_config({"changes":{"windows.gap":8},"expected":{"windows.gap":0},"preview":true})`。核对后以相同条件提交并读回。用 `reset_config` 重置指定键、组或 `all`。`windows` 重置与窗口管理页一致，保留触控页的 holdTime 和 turnAngle。完整数组会替换原数组，编辑规则时保留无关项。

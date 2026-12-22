@@ -3,8 +3,8 @@ from contextlib import nullcontext
 import subprocess
 
 from . import actions, network, preferences, system
-from .catalog import OPERATIONS, authorized
-from .common import Context, ControlError, require
+from .catalog import CONDITIONAL_SCOPES, OPERATIONS, authorized
+from .common import Context, ControlError, require, same_json
 
 
 HANDLERS = {
@@ -29,6 +29,8 @@ def capabilities(context, name=None):
         allowed = authorized(key, scopes)
         entries[key] = {"scopes": list(spec.scopes), "authorized": allowed, "session": spec.live,
                         "write": spec.write, "background": spec.background}
+        if key in CONDITIONAL_SCOPES:
+            entries[key]["conditionalScopes"] = CONDITIONAL_SCOPES[key]
         if name:
             entries[key]["inputSchema"] = spec.schema()
     return {"schema": 1, "operations": entries, "granted": sorted(scopes)}
@@ -39,6 +41,8 @@ def execute(context, name, args):
     spec = OPERATIONS[name]
     spec.check(args)
     context.allow(*spec.scopes)
+    for field, choices in CONDITIONAL_SCOPES.get(name, {}).items():
+        context.allow(*choices.get(args[field], ()))
     require(authorized(name, context.scopes), "permission")
     if "confirm" in args:
         require(args["confirm"] is True, "permission")
@@ -48,7 +52,7 @@ def execute(context, name, args):
         live = bool(context.session())
         status = context.shell(status=True) if live else {}
         if live:
-            require(status.get("version") == 1, "version")
+            require(same_json(status.get("version"), 1), "version")
             require(status.get("instance") == context.env["HYPRLAND_INSTANCE_SIGNATURE"], "session")
         return {"live": live, "schema": 1, "ready": status.get("ready", not live),
                 "version": (context.desktop.source / "VERSION").read_text().strip(),

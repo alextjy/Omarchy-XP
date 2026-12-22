@@ -395,20 +395,22 @@ def mole(context, action, args):
         folder = context.config.parent / "mole"
         require(not folder.is_symlink(), "corrupt")
         current = {}
+        comments = {}
         for key in ("whitelist", "purge_paths"):
             path = folder / key
             require(not path.is_symlink(), "corrupt")
             lines = path.read_text().splitlines() if path.exists() else []
             current[key] = [s.strip() for s in lines if s.strip() and not s.strip().startswith("#")]
-            if action == "configure" and args["key"] == key:
-                require(current[key] == args["expected"], "conflict")
-                entries = args["entries"]
-                require(all(s.strip() == s and not s.startswith("#") and len(s.splitlines()) == 1
-                            and (key == "whitelist" or s.startswith(("/", "~/"))) for s in entries))
-                comments = [s for s in lines if s.lstrip().startswith("#")]
-                if entries != current[key]:
-                    save_text(path, "".join(line + "\n" for line in comments + entries))
-                    current[key] = entries
+            comments[key] = [s for s in lines if s.lstrip().startswith("#")]
+        if action == "configure":
+            key = args["key"]
+            require(current[key] == args["expected"], "conflict")
+            entries = args["entries"]
+            require(all(s.strip() == s and not s.startswith("#") and len(s.splitlines()) == 1
+                        and (key == "whitelist" or s.startswith(("/", "~/"))) for s in entries))
+            if entries != current[key]:
+                save_text(folder / key, "".join(line + "\n" for line in comments[key] + entries))
+                current[key] = entries
         return current
     name = args["command"]
     search = os.pathsep.join([os.getenv("PATH", ""), str(context.desktop.home / ".local/bin"),
@@ -431,7 +433,6 @@ def mole(context, action, args):
             if name in ("uninstall", "purge"):
                 command.append("--yes")
         if name == "uninstall":
-            context.allow("packages")
             require(args.get("applications"))
             command.extend(["--", *args["applications"]])
     return {"report": run(command, seconds=300)}

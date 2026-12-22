@@ -188,6 +188,45 @@ class ControlTests(unittest.TestCase):
         self.assertEqual(self.cli("config", "set", "showIcons", "false", code=1)["error"]["code"], "corrupt")
         self.assertEqual(self.settings.read_text(), "corrupt")
 
+    def test_boolean_schema_rejected_for_import_and_restore(self):
+        data = json.dumps({"schema": True, "changes": {"largeIcons": True}})
+        snapshots = self.desktop.state / "luna-control/snapshots"
+        snapshots.mkdir(parents=True)
+        (snapshots / "bad.json").write_text(data)
+        with self.subTest(entry="cli"):
+            result = self.cli("config", "apply", "-", data=data, code=1)
+            self.assertEqual(result["error"]["code"], "invalid")
+        with self.subTest(entry="mcp"):
+            result, = self.mcp(["files", "rules", "theme"], [
+                ("run_action", {"action": "snapshot.restore", "arguments": {"name": "bad"}})])
+            self.assertEqual(result["error"]["code"], "corrupt")
+        self.assertFalse(self.settings.exists())
+
+    def test_offline_write_detects_concurrent_boolean_to_number_change(self):
+        self.settings.parent.mkdir(parents=True)
+        self.settings.write_text('{"newer":[true]}')
+
+        def concurrent_edit(context, *, values, request):
+            self.settings.write_text('{"newer":[1]}')
+            return {"next": {**values, **request["patch"]}, "changes": request["patch"]}
+
+        with patch.dict(os.environ, self.env, clear=True), \
+                patch("luna_installer.control.preferences.qt_core", side_effect=concurrent_edit):
+            result = call(self.desktop, ["theme"], "config.set", {"key": "largeIcons", "value": True})
+        self.assertEqual(result.get("error", {}).get("code"), "conflict")
+        self.assertEqual(self.settings.read_text(), '{"newer":[1]}')
+
+    def test_boolean_version_rejected_for_shell_and_native_replies(self):
+        with self.subTest(endpoint="native"), patch.dict(os.environ, self.env, clear=True), \
+                patch("luna_installer.control.common.run", return_value='{"version":true,"result":{}}'):
+            result = call(self.desktop, ["files"], "files.help", {})
+            self.assertEqual(result.get("error", {}).get("code"), "version")
+        with self.subTest(endpoint="shell"), patch.dict(os.environ, self.env, clear=True), \
+                patch("luna_installer.control.common.Context.session", return_value=True), \
+                patch("luna_installer.control.common.Context.shell", return_value={"version": True}):
+            result = call(self.desktop, [], "status", {})
+            self.assertEqual(result["error"]["code"], "version")
+
     def test_snapshots_and_compare_before_write(self):
         self.cli("snapshot", "create", "old")
         self.cli("snapshot", "create", "old", code=1)
@@ -342,6 +381,72 @@ fi""")):
             self.desktop.refresh_frame(journal, info)
         self.assertEqual(build.read_text(), "user edit")
 
+    def test_mole_validates_both_files_before_saving(self):
+        folder = self.home / ".config/mole"
+        folder.mkdir(parents=True)
+        whitelist = folder / "whitelist"
+        whitelist.write_text("# keep\nold\n")
+        other = folder / "purge_paths"
+        other.symlink_to(whitelist)
+        args = {"key": "whitelist", "entries": ["new"], "expected": ["old"]}
+        result = self.cli("mole", "configure", json.dumps(args), code=1)
+        self.assertEqual(result["error"]["code"], "corrupt")
+        self.assertEqual(whitelist.read_text(), "# keep\nold\n")
+        other.unlink()
+        result, = self.mcp(["files"], [("run_action", {"action": "mole.configure", "arguments": args})])
+        self.assertEqual(result, {"whitelist": ["new"], "purge_paths": []})
+        self.assertEqual(whitelist.read_text(), "# keep\nnew\n")
+
+    def test_mole_uninstall_checks_packages_scope_before_dependency_lookup(self):
+        args = {"command": "uninstall", "applications": ["example"]}
+        cli = self.cli("capabilities", "mole.run")["operations"]["mole.run"]
+        listing, denied = self.mcp(["files"], [
+            ("list_capabilities", {"name": "mole.run"}),
+            ("run_action", {"action": "mole.run", "arguments": args})])
+        self.assertEqual(listing["operations"]["mole.run"], cli)
+        self.assertEqual(cli.get("conditionalScopes"), {"command": {"uninstall": ["packages"]}})
+        self.assertEqual(denied["error"]["code"], "permission")
+        self.assertEqual(denied["error"]["scopes"], ["packages"])
+        with patch.dict(os.environ, self.env, clear=True), \
+                patch("luna_installer.control.actions.shutil.which", return_value=None) as lookup:
+            result = call(self.desktop, ["files"], "mole.run", args)
+            self.assertEqual(result["error"]["code"], "permission")
+            self.assertEqual(result["error"]["scopes"], ["packages"])
+            lookup.assert_not_called()
+
+    def test_network_expected_values_distinguish_booleans_from_numbers(self):
+        before = {"tun": {"enable": True, "mtu": 1500}}
+        args = {"changes": {"tun": {"mtu": 1400}}, "expected": {"tun": {"mtu": 1500, "enable": 1}}}
+        with self.subTest(service="mihomo"), \
+                patch("luna_installer.control.network.local_request", return_value=before) as request:
+            with self.assertRaises(ControlError) as error:
+                mihomo(None, "configure", args)
+            self.assertEqual(error.exception.code, "conflict")
+            self.assertEqual(request.call_count, 1)
+        args = {"changes": {"ssh": True}, "expected": {"ssh": 0}}
+        with self.subTest(service="tailscale"), \
+                patch("luna_installer.control.network.tailscale_settings", return_value={"ssh": False}), \
+                patch("luna_installer.control.network.run", return_value='{"Self":{"ID":"one"}}') as run:
+            with self.assertRaises(ControlError) as error:
+                tailscale(None, "configure", args)
+            self.assertEqual(error.exception.code, "conflict")
+            self.assertEqual(run.call_count, 1)
+
+    def test_network_readback_rejects_numbers_for_boolean_settings(self):
+        before = {"tun": {"enable": True, "mtu": 1500}}
+        after = {"tun": {"enable": 0, "mtu": 1500}}
+        with self.subTest(service="mihomo"), \
+                patch("luna_installer.control.network.local_request", side_effect=[before, {}, after]):
+            with self.assertRaises(ControlError) as error:
+                mihomo(None, "configure", {"changes": {"tun": {"enable": False}}})
+            self.assertEqual(error.exception.code, "save")
+        with self.subTest(service="tailscale"), \
+                patch("luna_installer.control.network.tailscale_settings", side_effect=[{"ssh": False}, {"ssh": 1}]), \
+                patch("luna_installer.control.network.run", return_value='{"Self":{"ID":"one"}}'):
+            with self.assertRaises(ControlError) as error:
+                tailscale(None, "configure", {"changes": {"ssh": True}})
+            self.assertEqual(error.exception.code, "save")
+
     def test_mihomo_partial_updates_keep_enable_and_redact_credentials(self):
         before = {"tun": {"enable": True, "mtu": 1500}, "port": 8080, "socks-port": 8081,
                   "tuic-server": {"users": {"id": "password"}, "private-key": "key", "enable": False},
@@ -375,6 +480,15 @@ fi""")):
             with self.assertRaises(ControlError):
                 mihomo(None, "configure", {"changes": {"tun": {"route-address": ["bad"]}}})
             self.assertEqual(request.call_args.args[2], "GET")
+
+    def test_mihomo_rule_rejects_boolean_index_in_snapshot(self):
+        rule = {"type": "Domain", "payload": "host", "proxy": "DIRECT", "extra": {"disabled": False}}
+        args = {"index": 0, "expected": {**rule, "index": False}, "disabled": True}
+        with patch("luna_installer.control.network.local_request", return_value={"rules": [rule]}) as request:
+            with self.assertRaises(ControlError) as error:
+                mihomo(None, "rule", args)
+            self.assertEqual(error.exception.code, "conflict")
+            self.assertEqual(request.call_count, 1)
 
     def test_mihomo_search_preserves_targets_and_checks_pinned_nodes(self):
         group = {"name": "Automatic", "now": "fallback", "fixed": "TW", "all": ["TW", "JP"]}

@@ -11,7 +11,11 @@ from urllib.parse import quote, urlencode, urlsplit
 from xml.etree import ElementTree
 
 from .catalog import tailscale_options
-from .common import ControlError, decode, native_call, require, run
+from .common import ControlError, decode, native_call, require, run, same_json
+
+
+def matches_fields(actual, expected):
+    return all(key in actual and same_json(actual[key], value) for key, value in expected.items())
 
 
 def public(data, section=""):
@@ -127,7 +131,7 @@ def mihomo(context, action, args):
         before = request("/configs", redact=False)
         edits = args["changes"].copy()
         require(edits and edits.keys() <= before.keys())
-        require(args.get("expected", {}).items() <= public(before).items(), "conflict")
+        require(matches_fields(public(before), args.get("expected", {})), "conflict")
         check_ranges(edits)
         # Omitting enable disables the entire section on a partial update.
         for key in ("tun", "tuic-server"):
@@ -149,8 +153,11 @@ def mihomo(context, action, args):
                 raise ControlError("invalid") from None
         request("/configs", "PATCH", edits)
         actual = request("/configs", redact=False)
-        require(all(actual.get(k) == v or (isinstance(v, dict) and isinstance(actual.get(k), dict)
-                    and v.items() <= actual[k].items()) for k, v in edits.items()), "save")
+        for key, value in edits.items():
+            if isinstance(value, dict):
+                require(isinstance(actual.get(key), dict) and matches_fields(actual[key], value), "save")
+            else:
+                require(same_json(actual.get(key), value), "save")
         return public(actual)
     if action in ("reload", "replace"):
         return request("/configs?force=true", "PUT", {"payload": args["yaml"]} if action == "replace" else {"path": ""})
@@ -167,7 +174,7 @@ def mihomo(context, action, args):
         rule = rules[index]
         expected = args["expected"]
         disabled = (rule.get("extra") or {}).get("disabled")
-        require(rule.get("index", index) == expected.get("index", index) == index
+        require(same_json(rule.get("index", index), index) and same_json(expected.get("index", index), index)
                 and all(key in expected and expected[key] == rule.get(key) for key in ("type", "payload", "proxy"))
                 and type(disabled) is bool and (expected.get("extra") or {}).get("disabled") is disabled, "conflict")
         request("/rules/disable", "PATCH", {str(index): args["disabled"]})
@@ -327,7 +334,7 @@ def tailscale(context, action, args):
         current = tailscale_settings(context)
         edits = args["changes"].copy()
         require(edits and edits.keys() <= tailscale_options.keys() and edits.keys() <= current.keys())
-        require(args.get("expected", {}).items() <= current.items(), "conflict")
+        require(matches_fields(current, args.get("expected", {})), "conflict")
         for key, value in edits.items():
             if isinstance(value, str):
                 edits[key] = value.strip()
@@ -377,7 +384,7 @@ def tailscale(context, action, args):
                 require(any(peer.get("ID") == actual.get(key) and value in peer.get("TailscaleIPs", [])
                             for peer in peers.values()), "save")
             else:
-                require(actual.get(key) == value, "save", key=key)
+                require(same_json(actual.get(key), value), "save", key=key)
         return actual
     if action == "ip":
         return {"addresses": invoke("ip").splitlines()}

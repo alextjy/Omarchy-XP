@@ -44,6 +44,19 @@ def require(condition, code="invalid", **details):
         raise ControlError(code, **details)
 
 
+def same_json(left, right):
+    """JSON booleans are distinct from numbers, including inside lists and objects."""
+    if isinstance(left, bool) or isinstance(right, bool):
+        return left is right
+    if isinstance(left, dict):
+        return (isinstance(right, dict) and left.keys() == right.keys()
+                and all(same_json(value, right[key]) for key, value in left.items()))
+    if isinstance(left, list):
+        return (isinstance(right, list) and len(left) == len(right)
+                and all(same_json(a, b) for a, b in zip(left, right)))
+    return left == right
+
+
 def decode(text):
     def reject(value):
         raise ValueError(value)
@@ -80,7 +93,8 @@ def native_call(program, name, args, *, job=None, env=None):
     packet = json.dumps({"version": 1, "action": name, "arguments": args, "job": job})
     response = run([program, "--control"], data=packet, seconds=3600, env=env)
     reply = decode(response)
-    require(isinstance(reply, dict) and reply.get("version") == 1 and isinstance(reply.get("result"), dict), "version")
+    require(isinstance(reply, dict) and same_json(reply.get("version"), 1)
+            and isinstance(reply.get("result"), dict), "version")
     data = reply["result"]
     if "error" in data:
         code = data.pop("error")

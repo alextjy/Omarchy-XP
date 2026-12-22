@@ -1094,6 +1094,7 @@
   "remote.start": "Autoriser le contrôle",
   "remote.stop": "Arrêter le contrôle",
   "remote.off": "Le téléphone peut voir et contrôler le bureau via Tailscale. Le verrouillage met fin à l’accès.",
+  "remote.starting": "Vérification de la connexion Tailscale…",
   "remote.waiting": "Saisissez cette IP et ce code unique sur le téléphone dans les deux minutes.",
   "remote.connected": "Téléphone connecté",
   "remote.paused": "En pause. Le téléphone associé peut reprendre dans les cinq minutes.",

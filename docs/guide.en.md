@@ -219,7 +219,7 @@ Set `ANDROID_HOME` to an Android SDK with Platform 35 and Build Tools 35.0.0. Wi
 
 ### Android phone remote
 
-1. Connect both devices to Tailscale. Allow the phone to reach TCP port 47931 on the computer over Tailscale. The computer needs an unlocked XP desktop, the Tailscale CLI and an active `tailscale0` interface. Let Omarchy XP use the Tailscale VPN on Android.
+1. Connect both devices to Tailscale. Allow the phone to reach TCP port 47931 on the computer over Tailscale. The computer needs an unlocked XP desktop and the Tailscale CLI. Both the `tailscale0` interface and userspace networking use the computer's Tailscale IPv4 address. Let Omarchy XP use the Tailscale VPN on Android.
 2. Choose **Theme settings → Android phone → Allow remote control**. On the phone, open **Omarchy XP → Remote desktop**. Enter the displayed Tailscale IPv4 address and eight-digit code within two minutes and tap **Connect**. Start again on the computer after five failures or a timeout.
 3. Tap a window in **Windows** to switch workspaces or restore a minimized window. The number on the right identifies its workspace. **Apps** lists application shortcuts on the XP desktop. Tap to launch one. Adding or removing a shortcut updates the drawer.
 4. **Desktop** starts sharing the focused monitor. Tap to click, hold to right-click, drag with one finger and scroll with two. Choose **Keyboard** to send text, Enter, Backspace, Tab or Esc. The computer needs Wayland screen capture and virtual pointer access, plus `wtype` for keyboard input.

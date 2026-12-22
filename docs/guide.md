@@ -911,7 +911,7 @@ Android 12 及以上使用同一个 Omarchy XP 应用。首页有「随行锁」
 
 ### Android 手机遥控
 
-1. 电脑和手机连上 Tailscale，允许手机经 Tailscale 访问电脑的 TCP 47931 端口。电脑需要运行中的 `tailscale0`、Tailscale 命令行和已解锁的 XP 桌面。手机需允许 Omarchy XP 使用 Tailscale VPN。
+1. 电脑和手机连上 Tailscale，允许手机经 Tailscale 访问电脑的 TCP 47931 端口。电脑需要 Tailscale 命令行和已解锁的 XP 桌面。支持 `tailscale0` 网卡和用户态网络，两种模式都使用电脑的 Tailscale IPv4 地址。手机需允许 Omarchy XP 使用 Tailscale VPN。
 2. 在电脑「主题设置 → Android 手机」点「允许手机遥控」。打开手机「Omarchy XP → 远程桌面」，两分钟内输入电脑显示的 Tailscale IPv4 地址和八位一次性配对码，点「连接」。五次失败或超时后，在电脑重新开启遥控。
 3. 在「窗口」点选标题可跨工作区切换或恢复最小化窗口。右侧数字表示工作区。打开「应用」点选 XP 桌面上的应用快捷方式即可启动，添加和移除快捷方式会同步更新抽屉。
 4. 进入「桌面」才开始传送当前焦点所在显示器的画面。轻点单击，长按右键，单指拖动，双指滑动滚屏。点「键盘」发送文字、回车、退格、Tab 或 Esc。画面和指针需要 Wayland 采集和虚拟指针权限，键盘输入需要电脑上的 `wtype`。

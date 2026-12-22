@@ -20,6 +20,7 @@ mkdir -p /tmp/shell/plugins "$HOME/.config/omarchy"
 cp -r "$OMARCHY_PATH"/shell/{Commons,Ui} /tmp/shell/
 cp -r "$OMARCHY_PATH"/shell/plugins/menu /tmp/shell/plugins/
 cp -r alextjy.luna /tmp/shell/Luna
+bash /tmp/shell/Luna/capture/build
 cat > /tmp/shell/shell.qml <<'QML'
 import Quickshell
 import QtQuick
@@ -76,6 +77,11 @@ cat > /tmp/bin/omarchy-shell <<'SCRIPT'
 #!/bin/bash
 exec qs -p /tmp/shell ipc call "$@"
 SCRIPT
+cat > /tmp/bin/tailscale <<'SCRIPT'
+#!/bin/bash
+[[ $1 == status && -f /tmp/remote-status.json ]] || exit 1
+cat /tmp/remote-status.json
+SCRIPT
 cat > /tmp/shell/alextjy.luna-lock/luna-nearby <<'SCRIPT'
 #!/usr/bin/python3
 import json, time
@@ -83,7 +89,7 @@ while True:
     print(json.dumps(dict(event="reading", fingerprint="ab"*32, rssi=-52, at=time.time_ns()//1000000)), flush=True)
     time.sleep(.15)
 SCRIPT
-chmod +x /tmp/bin/{hyprctl,omarchy-shell} /tmp/shell/alextjy.luna-lock/luna-nearby
+chmod +x /tmp/bin/{hyprctl,omarchy-shell,tailscale} /tmp/shell/alextjy.luna-lock/luna-nearby
 export PATH="/tmp/bin:$PATH"
 qs -p /tmp/shell >/tmp/bar.log 2>&1 &
 python3 tests/atspi.py || {

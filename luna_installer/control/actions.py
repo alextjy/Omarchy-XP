@@ -154,7 +154,15 @@ def nearby(context, action, args):
 
 
 def remote(context, action, args):
-    return context.shell(remote=action, arguments=args)
+    result = context.shell(remote=action, arguments=args)
+    if action == "start":
+        deadline = time.monotonic() + 6
+        while result.get("state") == "starting":
+            require(time.monotonic() < deadline, "timeout")
+            time.sleep(0.1)
+            result = context.shell(remote="status", arguments={})
+        require(result.get("state") == "waiting", "unavailable")
+    return result
 
 
 def devices(context, action, args):

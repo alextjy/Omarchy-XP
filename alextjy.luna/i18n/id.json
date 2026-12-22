@@ -1076,6 +1076,7 @@
   "remote.start": "Izinkan kendali jarak jauh",
   "remote.stop": "Akhiri kendali jarak jauh",
   "remote.off": "Ponsel dapat melihat dan mengendalikan desktop melalui Tailscale. Akses berakhir saat komputer dikunci.",
+  "remote.starting": "Memeriksa koneksi Tailscale…",
   "remote.waiting": "Masukkan IP dan kode sekali pakai ini di ponsel dalam dua menit.",
   "remote.connected": "Ponsel terhubung",
   "remote.paused": "Dijeda. Ponsel yang sama dapat tersambung lagi dalam lima menit.",

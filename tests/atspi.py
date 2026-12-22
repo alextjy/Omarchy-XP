@@ -1,6 +1,7 @@
 """Drive the isolated Quickshell instance started by tools/check-atspi."""
 import json
 from pathlib import Path
+import socket
 import subprocess
 import time
 
@@ -113,10 +114,14 @@ def resource_controls(labels):
 
 
 def remote_controls(labels):
-    # The isolated network namespace only has loopback. Starting from any
-    # entry must fail closed instead of binding a wildcard or LAN address.
+    # A missing kernel interface alone must never enable loopback forwarding.
     scopes = ["desktop", "files", "network", "devices", "security", "transfer"]
+    fixture = Path("/tmp/remote-status.json")
+    status_data = {"BackendState": "Running", "TUN": True,
+                   "Self": {"ID": "desk", "Online": True, "TailscaleIPs": ["fd7a::1", "100.75.0.1"]}}
+    fixture.write_text(json.dumps(status_data))
     press(Atspi.Role.PUSH_BUTTON, labels["remote.start"])
+    find(Atspi.Role.PUSH_BUTTON, labels["remote.start"])
     status = mcp_action("remote.status", scopes, {})
     assert status["state"] == "failed" and not status.get("code")
     result = subprocess.run(["./luna", "remote", "start", '{"confirm":true}'],
@@ -125,6 +130,18 @@ def remote_controls(labels):
     assert mcp_action("remote.start", scopes, {"confirm": True}) == json.loads(result.stdout)
     assert mcp_action("remote.list", ["desktop", "files"], {}) == json.loads(
         subprocess.check_output(["./luna", "remote", "list"], timeout=12))
+    fixture.write_text(json.dumps(dict(status_data, TUN=False)))
+    pairing = json.loads(subprocess.check_output(["./luna", "remote", "start", '{"confirm":true}'], timeout=12))
+    assert pairing["state"] == "waiting" and pairing["address"] == "100.75.0.1"
+    assert len(pairing["code"]) == 8 and pairing["port"] == 47931
+    # Even a correct PIN cannot authorize a local socket without a WhoIs mapping.
+    with socket.create_connection(("127.0.0.1", pairing["port"]), timeout=4) as client:
+        client.sendall((json.dumps({"version": 1, "code": pairing["code"]}) + "\n").encode())
+        assert client.recv(1) == b""
+    assert mcp_action("remote.status", scopes, {}) == pairing
+    press(Atspi.Role.PUSH_BUTTON, labels["remote.stop"])
+    assert mcp_action("remote.status", scopes, {})["state"] == "off"
+    fixture.unlink()
 
 
 def nearby_controls(labels):

@@ -46,7 +46,7 @@ def capabilities(context, name=None):
             phone = key in ("remote.view", "remote.pointer", "remote.type")
             entries[key]["remote"] = {"unlocked": True, "phoneRequired": phone}
             if "network" in spec.scopes:
-                entries[key]["remote"].update(transport="tailscale0", tcp=47931)
+                entries[key]["remote"].update(transport="tailscale", modes=["tailscale0", "userspace"], tcp=47931)
             if phone:
                 entries[key]["android"] = {"unlocked": True, "foreground": "RemoteActivity"}
                 entries[key]["requires"] = ["tailscale", "wayland.capture"]

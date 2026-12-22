@@ -1094,6 +1094,7 @@
   "remote.start": "Permitir controlo remoto",
   "remote.stop": "Terminar controlo remoto",
   "remote.off": "O telemóvel pode ver e controlar o ambiente de trabalho via Tailscale. O bloqueio termina o acesso.",
+  "remote.starting": "A verificar a ligação ao Tailscale…",
   "remote.waiting": "Introduza este IP e o código de utilização única no telemóvel em dois minutos.",
   "remote.connected": "Telemóvel ligado",
   "remote.paused": "Em pausa. O mesmo telemóvel pode retomar dentro de cinco minutos.",

@@ -1058,6 +1058,7 @@
   "remote.start": "允許手機遙控",
   "remote.stop": "結束遙控",
   "remote.off": "允許手機透過 Tailscale 查看並操作桌面。電腦鎖定時結束授權。",
+  "remote.starting": "正在檢查 Tailscale 連線…",
   "remote.waiting": "請在兩分鐘內到手機「遠端桌面」輸入以下 IP 和一次性配對碼。",
   "remote.connected": "已連線手機",
   "remote.paused": "已暫停，原手機可在五分鐘內恢復連線。",

@@ -114,7 +114,7 @@ class TranslationTests(unittest.TestCase):
             self.assertIn("wallpaper." + image.name, labels)
         for key in ("off", "lid", "lock", "touch", "auto", "armed", "arming", "pair", "trust"):
             self.assertIn("nearby." + key, labels)
-        for state in ("off", "waiting", "connected", "paused", "expired", "failed"):
+        for state in ("off", "starting", "waiting", "connected", "paused", "expired", "failed"):
             self.assertIn("remote." + state, labels)
 
     def test_android_labels(self):

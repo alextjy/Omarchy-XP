@@ -218,6 +218,7 @@ class ControlTests(unittest.TestCase):
     def test_remote_access_requires_grants_confirmation_and_session(self):
         operations = self.cli("capabilities")["operations"]
         self.assertFalse(operations["remote.list"]["remote"]["phoneRequired"])
+        self.assertEqual(operations["remote.start"]["remote"]["modes"], ["tailscale0", "userspace"])
         self.assertEqual(operations["remote.pointer"]["android"]["foreground"], "RemoteActivity")
         self.assertIn("wtype", operations["remote.type"]["requires"])
         denied, = self.mcp(["desktop", "files", "network"], [

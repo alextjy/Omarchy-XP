@@ -1058,6 +1058,7 @@
   "remote.start": "允许手机遥控",
   "remote.stop": "结束遥控",
   "remote.off": "允许手机通过 Tailscale 查看和操作桌面。电脑锁屏时结束授权。",
+  "remote.starting": "正在检查 Tailscale 连接…",
   "remote.waiting": "请在两分钟内到手机「远程桌面」输入以下 IP 和一次性配对码。",
   "remote.connected": "已连接手机",
   "remote.paused": "已暂停，原手机可在五分钟内恢复连接。",

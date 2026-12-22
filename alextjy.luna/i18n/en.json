@@ -1085,6 +1085,7 @@
   "remote.start": "Allow remote control",
   "remote.stop": "End remote control",
   "remote.off": "Let your phone see and control this desktop over Tailscale. Locking the computer ends access.",
+  "remote.starting": "Checking the Tailscale connection…",
   "remote.waiting": "Enter this IP and one-time code in Remote desktop within two minutes.",
   "remote.connected": "Connected phone",
   "remote.paused": "Paused. The paired phone can resume within five minutes.",

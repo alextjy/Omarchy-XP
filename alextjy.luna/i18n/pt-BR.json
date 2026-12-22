@@ -1094,6 +1094,7 @@
   "remote.start": "Permitir controle remoto",
   "remote.stop": "Encerrar controle remoto",
   "remote.off": "O celular pode ver e controlar a área de trabalho pelo Tailscale. Bloquear o computador encerra o acesso.",
+  "remote.starting": "Verificando a conexão do Tailscale…",
   "remote.waiting": "Digite este IP e o código de uso único no celular em até dois minutos.",
   "remote.connected": "Celular conectado",
   "remote.paused": "Pausado. O mesmo celular pode reconectar em até cinco minutos.",

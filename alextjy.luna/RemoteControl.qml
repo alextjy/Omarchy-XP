@@ -9,6 +9,7 @@ Item {
     required property var desktopView
     required property string output
     readonly property var status: host.item?.status ?? {state: host.status === Loader.Error ? "failed" : "off"}
+    readonly property bool active: ["starting", "waiting", "connected", "paused"].includes(status.state)
     readonly property bool connected: !locked && status.state === "connected"
     readonly property var snapshot: connected ? model(true) : null
     readonly property var handles: ({pending: [], next: 0})
@@ -88,7 +89,7 @@ Item {
         }
         if (action === "start") {
             if (args.confirm !== true) return {error: "permission"}
-            if (["waiting", "connected", "paused"].includes(status.state)) return {error: "busy"}
+            if (active) return {error: "busy"}
             host.active = true
             return host.item?.start() ? status : {error: "unavailable"}
         }

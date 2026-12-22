@@ -31,11 +31,24 @@ bool tailAddress(const QHostAddress &address) {
         && address.isInSubnet(QHostAddress("100.64.0.0"), 10);
 }
 
+// Status gives bare addresses, while WhoIs returns the node's host prefixes.
+QHostAddress tailIPv4(const QJsonArray &addresses, bool prefixes = false) {
+    for (const auto &entry : addresses) {
+        auto text = entry.toString();
+        if (prefixes) {
+            if (!text.endsWith("/32")) continue;
+            text.chop(3);
+        }
+        const QHostAddress address(text);
+        if (tailAddress(address)) return address;
+    }
+    return {};
+}
+
 // The IP alone does not constrain Linux's ingress interface. Bind both
 // before listen(), including when the service is used without a firewall.
 bool listenOnTailnet(QTcpServer &server, const QNetworkInterface &device) {
-    if (!(device.flags() & QNetworkInterface::IsUp) || QStandardPaths::findExecutable("tailscale").isEmpty())
-        return false;
+    if (!(device.flags() & QNetworkInterface::IsUp)) return false;
     for (const auto &entry : device.addressEntries()) {
         if (!tailAddress(entry.ip())) continue;
         int fd = socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
@@ -116,6 +129,8 @@ public:
         firstFrame.setSingleShot(true);
         connect(&deadline, &QTimer::timeout, this, [this] { stop("expired"); });
         connect(&networkCheck, &QTimer::timeout, this, [this] {
+            if (probe) return stop("failed");
+            if (!interfaceIndex) return checkUserspace();
             const auto device = QNetworkInterface::interfaceFromName("tailscale0");
             if (device.index() == interfaceIndex && device.flags().testFlag(QNetworkInterface::IsUp)) {
                 for (const auto &entry : device.addressEntries())
@@ -138,30 +153,39 @@ public:
     ~RemoteHost() override { stop(); }
 
     QVariantMap status() const {
-        return {{"state", state}, {"address", server.serverAddress().toString()}, {"port", port},
+        return {{"state", state}, {"address", address.toString()}, {"port", port},
                 {"code", pin}, {"peer", peer}, {"viewing", bool(display)}, {"frame", generation}};
     }
 
     Q_INVOKABLE bool start() {
-        if (server.isListening()) return false;
+        if (server.isListening() || probe) return false;
+        if (QStandardPaths::findExecutable("tailscale").isEmpty()) {
+            stop("failed");
+            return false;
+        }
         const auto device = QNetworkInterface::interfaceFromName("tailscale0");
+        interfaceIndex = device.index();
+        networkCheck.start(5000);
+        if (!device.isValid()) {
+            state = "starting";
+            checkUserspace();
+            emit changed();
+            return true;
+        }
         if (!listenOnTailnet(server, device)) {
             stop("failed");
             return false;
         }
-        state = "waiting";
-        attempts = 5;
-        interfaceIndex = device.index();
-        networkCheck.start(5000);
-        pin = QString::number(QRandomGenerator::system()->bounded(10000000, 100000000));
-        deadline.start(120000);
-        emit changed();
+        beginPairing(server.serverAddress());
         return true;
     }
 
     Q_INVOKABLE void stop(const QString &reason = "off") {
         server.close();
         networkCheck.stop();
+        cancel(probe);
+        address.clear();
+        localIdentity.clear();
         deadline.stop();
         state = reason;
         pin.clear();
@@ -256,6 +280,9 @@ private:
     QTcpServer server;
     QTcpSocket *client = nullptr;
     QProcess *whois = nullptr;
+    QProcess *probe = nullptr;
+    QHostAddress address;
+    QString localIdentity;
     QTimer deadline, idle, firstFrame, networkCheck;
     QString state = "off", pin, token, peer, identity;
     int attempts = 0, interfaceIndex = 0;
@@ -267,6 +294,42 @@ private:
     bool powerSaving = false, encoding = false;
     QImage previous, pending;
     int orientation = 0, generation = 0, keyboardGeneration = 0, outstanding = 0;
+
+    void beginPairing(const QHostAddress &ip) {
+        address = ip;
+        state = "waiting";
+        attempts = 5;
+        pin = QString::number(QRandomGenerator::system()->bounded(10000000, 100000000));
+        deadline.start(120000);
+        emit changed();
+    }
+
+    // With --tun=userspace-networking tailscaled forwards to the same
+    // loopback port and records the original peer against the source port.
+    // Never advertise the loopback address or use it for a missing kernel TUN.
+    void checkUserspace() {
+        probe = new QProcess(this);
+        connect(probe, &QProcess::finished, this, [this](int code, QProcess::ExitStatus exit) {
+            const auto data = QJsonDocument::fromJson(probe->readAllStandardOutput()).object();
+            probe->deleteLater();
+            probe = nullptr;
+            const auto self = data["Self"].toObject();
+            const auto ip = tailIPv4(self["TailscaleIPs"].toArray());
+            const auto id = self["ID"].toString();
+            if (code || exit != QProcess::NormalExit || data["TUN"] != QJsonValue(false)
+                || data["BackendState"] != "Running" || !self["Online"].toBool()
+                || id.isEmpty() || ip.isNull()) return stop("failed");
+            if (state == "starting") {
+                if (!server.listen(QHostAddress::LocalHost, port)) return stop("failed");
+                localIdentity = id;
+                beginPairing(ip);
+            } else if (ip != address || id != localIdentity) {
+                stop("failed");
+            }
+        });
+        connect(probe, &QProcess::errorOccurred, this, [this] { stop("failed"); });
+        probe->start("tailscale", {"status", "--json", "--peers=false"});
+    }
 
     void clearDisplay() {
         firstFrame.stop();
@@ -323,13 +386,23 @@ private:
 
     void error(const QString &code) { message({{"error", code}}); }
 
-    void drop() {
-        if (whois) {
-            whois->disconnect(this);
-            whois->kill();
-            whois->deleteLater();
-            whois = nullptr;
+    void cancel(QProcess *&process) {
+        if (!process) return;
+        process->disconnect(this);
+        if (process->state() == QProcess::NotRunning) {
+            process->deleteLater();
+        } else {
+            connect(process, &QProcess::finished, process, &QObject::deleteLater);
+            connect(process, &QProcess::errorOccurred, process, [process](QProcess::ProcessError reason) {
+                if (reason == QProcess::FailedToStart) process->deleteLater();
+            });
+            process->kill();
         }
+        process = nullptr;
+    }
+
+    void drop() {
+        cancel(whois);
         if (client) {
             client->disconnect(this);
             client->abort();
@@ -350,7 +423,9 @@ private:
     void accept() {
         while (server.hasPendingConnections()) {
             auto *socket = server.nextPendingConnection();
-            if (client || !tailAddress(socket->peerAddress())) {
+            const auto source = socket->peerAddress();
+            const bool allowed = interfaceIndex ? tailAddress(source) : source == QHostAddress::LocalHost;
+            if (client || !allowed) {
                 socket->abort();
                 socket->deleteLater();
                 continue;
@@ -378,11 +453,14 @@ private:
         connect(whois, &QProcess::finished, this, [this, ip](int code, QProcess::ExitStatus exit) {
             const auto node = QJsonDocument::fromJson(whois->readAllStandardOutput()).object()["Node"].toObject();
             const auto id = node["StableID"].toString();
-            if (code || exit != QProcess::NormalExit || id.isEmpty() || (!identity.isEmpty() && id != identity)
-                || !node["Addresses"].toArray().contains(ip + "/32")) return reject();
+            const auto addresses = node["Addresses"].toArray();
+            const auto remote = interfaceIndex ? QHostAddress(ip) : tailIPv4(addresses, true);
+            if (code || exit != QProcess::NormalExit || id.isEmpty() || id == localIdentity
+                || (!identity.isEmpty() && id != identity) || remote.isNull() || remote == address
+                || !addresses.contains(remote.toString() + "/32")) return reject();
             whois->deleteLater();
             whois = nullptr;
-            peer = ip;
+            peer = remote.toString();
             identity = id;
             pin.clear();
             if (token.isEmpty()) token = sessionKey();

@@ -45,7 +45,6 @@ Column {
         id: remote
         readonly property var control: panel.host.remoteControl
         readonly property var status: control.status
-        readonly property bool active: ["waiting", "connected", "paused"].includes(status.state)
         title: panel.strings.t("remote.title")
         art: "computer"
         contentItem: Column {
@@ -55,15 +54,15 @@ Column {
                 text: panel.strings.t("remote." + remote.status.state)
             }
             Label {
-                visible: remote.active
+                visible: !!(remote.status.code || remote.status.peer)
                 text: remote.status.code ? remote.status.address + "     " + remote.status.code : remote.status.peer || ""
                 font.bold: true
                 color: "#164b94"
             }
             LunaButton {
                 width: Math.min(implicitWidth, parent.width)
-                text: panel.strings.t(remote.active ? "remote.stop" : "remote.start")
-                onClicked: remote.active ? remote.control.run("stop") : remote.control.run("start", {confirm: true})
+                text: panel.strings.t(remote.control.active ? "remote.stop" : "remote.start")
+                onClicked: remote.control.active ? remote.control.run("stop") : remote.control.run("start", {confirm: true})
             }
         }
     }

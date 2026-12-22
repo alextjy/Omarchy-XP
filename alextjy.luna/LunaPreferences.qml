@@ -60,7 +60,7 @@ SettingsFile {
     readonly property string windowConfig: WindowOptions.luaTable(windows)
     readonly property var hotCorners: HotCorners.normalize(values.hotCorners)
     readonly property var shelf: Shelf.normalize(values.shelf)
-    readonly property var selection: Clip.normalize(values.selection)
+    readonly property var selection: model.selection
     readonly property string hotCornerConfig: HotCorners.luaTable(hotCorners)
     readonly property bool touchEnabled: model.touchEnabled
     readonly property bool touchPreview: model.touchPreview
@@ -115,7 +115,7 @@ SettingsFile {
     }
 
     function setSelection(changes) {
-        return update({selection: Object.assign({}, values.selection, changes)})
+        return update({selection: Clip.patch(values.selection, changes)})
     }
 
     function toggleResource(id) {

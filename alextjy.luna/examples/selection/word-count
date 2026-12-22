@@ -1,0 +1,6 @@
+#!/usr/bin/python3
+"""Count whitespace-separated words and copy just the number."""
+import sys
+
+text = sys.stdin.buffer.read().decode("utf-8")
+sys.stdout.write(str(len(text.split())))

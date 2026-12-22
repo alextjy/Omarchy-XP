@@ -214,4 +214,5 @@ XP 的每个内置功能和设置都需要对应的 CLI 与 MCP 调用。新增�
 | --- | --- |
 | `frame/selection.hpp`、`luna.lua` | 按下记录窗口与 PRIMARY 版本 → 松开核对拖选、多击、长按或触控 → 接受同次操作在松开后 300 毫秒内到达的选区。快捷键显式唤出。插件重新加载时，仅在 Wayland 选区来源唯一对应当前窗口时恢复关联。公开事件只带位置、窗口、序号和能力。图层点击直接送往工具栏，剪切和粘贴复核序号、原窗口与键盘焦点。 |
 | `BarWidget.qml`、`SelectionBar.qml`、`selection.py` | 主实例合并选区事件，过滤应用，单次检查辅助功能并限时读取主选区。只显示当前请求的操作。失焦、后续输入、超时、锁屏和切换主题取消待处理请求并释放内容。键盘导航只在手动唤出的图层可见时生效。 |
-| `SelectionOptions.js`、`SelectionSettings.qml`、`OrderedChecks.qml` | 规范化偏好并按内容和编辑能力筛选操作。与随手栏共用勾选及排序控件，写入成功后才更新顺序。网页操作只在用户选择时编码参数并交给浏览器。 |
+| `SelectionOptions.js`、`SelectionSettings.qml`、`OrderedChecks.qml`、`Settings.js` | GUI、CLI、MCP 共用 `selection.*` 偏好和校验。`local` 登记文件名，`items` 明确启用并排序，移除登记同步清掉对应按钮。网页操作只在用户选择时编码参数并交给浏览器。 |
+| `SelectionBar.qml`、`SelectionAction.qml`、`selection_action.py` | `selection.show/list/dismiss/invoke` 经已解锁的主实例执行。调用核对当前可见操作、选区版本和确认，轮询只读本次状态。按钮与无头调用共用 `invoke`。仅触发本地动作时打开并核验目录、文件及权限，按文件描述符启动，标准输入传选文，限时 3 秒，输出最多 64 KiB。成功才写剪贴板。新选区请求、剪贴板更新、焦点或配置变化、锁屏和切换主题撤销在途任务，丢弃过期结果。 |

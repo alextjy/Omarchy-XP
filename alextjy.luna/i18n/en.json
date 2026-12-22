@@ -1324,6 +1324,12 @@
   "clip.join": "Copy as one line",
   "clip.custom": "Custom web action",
   "clip.template": "Enter an HTTPS address with {text} where the selection should go. Clear the address to remove the action.",
+  "clip.local": "Local actions",
+  "clip.localHint": "Put trusted executables in %1. Enter filenames separated by commas, click Apply, then check the actions above. When invoked, each program reads the selection from standard input. Its output goes to the clipboard.",
+  "clip.localInvalid": "Use up to %1 distinct names of 1–32 characters. Start with an ASCII letter or digit. Hyphens and underscores are also allowed after the first character.",
+  "clip.localUnavailable": "Could not start the local action. Check the filename, ownership and execute permissions.",
+  "clip.localFailed": "Local action failed. Check the exit code and UTF-8 output (1 byte to 64 KiB).",
+  "clip.localTimeout": "Stopped the local action after 3 seconds.",
   "clip.unavailable": "Select text or focus an editable field to paste.",
   "clip.failed": "Could not open the link."
 }

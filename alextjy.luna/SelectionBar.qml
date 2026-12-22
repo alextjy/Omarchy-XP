@@ -63,6 +63,7 @@ PanelWindow {
     }
 
     function show(fields) {
+        localAction.cancel()
         dismiss("")
         const [, , serial, output, windowId, x, y, below, keyboard, selection, clipboard, field, terminal, pid] = fields
         if (!/^\d+$/.test(serial)) return
@@ -72,7 +73,8 @@ PanelWindow {
             return
         }
         screen = target
-        request = {serial, x: Number(x), y: Number(y), below: below === "true", keyboard: keyboard === "true",
+        request = {serial, revision: Date.now() + "-" + serial,
+            x: Number(x), y: Number(y), below: below === "true", keyboard: keyboard === "true",
             selection: selection === "true", clipboard: clipboard === "true", field: field === "true",
             terminal: terminal === "true", app, pid: Number(pid)}
         delay.restart()
@@ -95,28 +97,73 @@ PanelWindow {
         Util.execArgv(["omarchy-notification-send", strings.t("clipTab"), strings.t(key)])
     }
 
+    function control(data) {
+        if (data.selection === "show") {
+            localAction.cancel()
+            dismiss("")
+            dispatch("show", 0)
+            return {requested: "show"}
+        }
+        if (data.selection === "list")
+            return visible ? {items: actions.concat("settings"), revision: request.revision} : {items: []}
+        if (data.selection === "result")
+            return data.revision === localAction.revision ? localAction.status : {error: "cancelled"}
+        if (!visible || !request || data.revision !== request.revision) return {error: "conflict"}
+        if (data.selection === "dismiss") {
+            dismiss()
+            return {dismissed: true}
+        }
+        if (data.selection !== "invoke" || data.confirm !== true) return {error: "permission"}
+        return invoke(data.id)
+    }
+
     function invoke(id) {
-        if (!visible || !request || !result) return
+        if (!visible || !request || !result || (id !== "settings" && !actions.includes(id)))
+            return {error: "unavailable"}
         const value = result
+        const revision = request.revision
         const output = screen.name
         if (id === "cut" || id === "paste") {
             dismiss(id === "paste" && value.terminal ? "terminalPaste" : id)
-            return
+            return {requested: id}
         }
         dismiss()
+        const program = Clip.program(id)
+        if (program) {
+            localAction.start(revision, program, value.text)
+            return localAction.status
+        }
         if (id === "settings") settings(output)
         else if (id === "folder") Util.execArgv([explorer, "--", value.folder])
         else if (["copy", "upper", "lower", "join"].includes(id)) Quickshell.clipboardText = Clip.copied(id, value.text)
-        else if (!Qt.openUrlExternally(Clip.url(id, options, value, strings.language))) notify("clip.failed")
+        else if (!Qt.openUrlExternally(Clip.url(id, options, value, strings.language))) {
+            notify("clip.failed")
+            return {error: "failed"}
+        }
+        return {requested: id}
     }
 
-    onAddressChanged: if (request) dismiss()
-    onOptionsChanged: if (request) dismiss()
+    SelectionAction {
+        id: localAction
+        onCopied: text => Quickshell.clipboardText = text
+        onFailed: reason => bar.notify(reason === "timeout" ? "clip.localTimeout" :
+                                      reason === "unavailable" ? "clip.localUnavailable" : "clip.localFailed")
+    }
+    Connections {
+        target: localAction.active ? Quickshell : null
+        function onClipboardTextChanged() { localAction.cancel() }
+    }
+    function invalidate() {
+        localAction.cancel()
+        if (request) dismiss()
+    }
+    onAddressChanged: invalidate()
+    onOptionsChanged: invalidate()
     Connections {
         target: Hyprland
         function onRawEvent(event) {
             if (["workspace", "movewindow", "fullscreen", "configreloaded", "monitorremoved"].includes(event.name)) {
-                if (bar.request) bar.dismiss()
+                bar.invalidate()
                 return
             }
             if (event.name !== "custom" || !event.data.startsWith("luna-clip,")) return
@@ -224,7 +271,7 @@ PanelWindow {
                     height: bar.cell
                     hoverEnabled: true
                     focusPolicy: Qt.NoFocus
-                    text: bar.strings.t(Clip.label(modelData))
+                    text: Clip.title(modelData, bar.options, bar.strings)
                     Accessible.name: text
                     Accessible.focused: selected
                     onClicked: bar.invoke(modelData)
@@ -262,7 +309,7 @@ PanelWindow {
                             anchors.centerIn: parent
                             anchors.verticalCenterOffset: button.down ? 1 : 0
                             textFormat: Text.PlainText
-                            text: Clip.glyphs[button.modelData] ?? ""
+                            text: Clip.glyph(button.modelData, bar.options)
                             font.family: Style.font.family
                             font.pixelSize: Style.space(button.modelData === "translate" ? 15 : 19)
                             font.bold: true

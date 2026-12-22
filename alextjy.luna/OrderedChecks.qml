@@ -13,11 +13,11 @@ Column {
     spacing: Style.space(3)
     Repeater {
         id: orderRows
-        model: panel.kinds.length
+        model: panel.order.length
         delegate: Item {
             id: row
             required property int index
-            readonly property string key: panel.order[index]
+            readonly property string key: panel.order[index] ?? ""
             width: parent.width
             height: Style.space(26)
             function move(offset) {
@@ -31,7 +31,7 @@ Column {
             LunaCheck {
                 id: check
                 width: Math.max(0, controls.x - Style.space(5))
-                text: panel.strings.t(panel.label(row.key))
+                text: row.key ? panel.label(row.key) : ""
                 checked: panel.items.includes(row.key)
                 enabled: !checked || panel.items.length > 1
                 onPicked: next => panel.save(next ? panel.items.concat(row.key)

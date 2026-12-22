@@ -166,6 +166,8 @@ class ControlTests(unittest.TestCase):
             "inputSources.fallback": "remember",
             "inputSources.rules": [dict(fields["inputSources.rules"]["example"], match="example")],
             "inputSources.shortcuts": [fields["inputSources.shortcuts"]["example"]],
+            "selection.template": "https://example.org/?q={text}", "selection.excluded": ["editor"],
+            "selection.local": ["unique-lines"], "selection.items": ["local:unique-lines", "custom", "copy"],
         }
         for key in ("windows.anywhere", "windows.displays", "windows.spaces", "windows.thirds"):
             edits[key] = "disabled"
@@ -184,6 +186,49 @@ class ControlTests(unittest.TestCase):
         self.assertEqual(self.cli("config", "export")["changes"], edits)
         self.assertEqual(self.cli("config", "reset", "all")["changes"].keys(), fields.keys())
         self.assertEqual(self.cli("config", "export")["changes"], {k: v["current"] for k, v in fields.items()})
+
+    def test_selection_registration_permissions_and_removal(self):
+        key = "selection.local"
+        change = {"selection": {"local": ["unique-lines"]}}
+        self.cli("config", "apply", json.dumps(change))
+        before = self.cli("config", "get", "selection")["settings"]
+        self.assertEqual(before["selection.items"]["current"], before["selection.items"]["default"])
+        values = {"key": "selection.items", "value": ["copy", "local:unique-lines"]}
+        private, denied = self.mcp(["theme"], [("get_theme_settings", {"key": key}), ("set_theme_setting", values)])
+        self.assertNotIn("current", private["settings"][key])
+        self.assertEqual(denied["error"]["code"], "permission")
+        enabled, = self.mcp(["rules"], [("set_theme_setting", values)])
+        self.assertEqual(enabled["changes"]["selection.items"]["current"], values["value"])
+        original = self.settings.read_bytes()
+        for name, value in [(key, ["../test"]), (key, ["x", "x"]), (key, ["x y"]), (key, ["a"] * 9),
+                            ("selection.items", ["local:unknown"]), ("selection.items", ["custom"])]:
+            error = self.cli("config", "set", name, json.dumps(value), code=1)["error"]
+            self.assertEqual(error["code"], "invalid")
+        self.assertEqual(original, self.settings.read_bytes())
+        removed = self.cli("config", "reset", key)
+        self.assertEqual(removed["changes"]["selection.items"]["current"], ["copy"])
+        self.cli("config", "apply", json.dumps(change))
+        self.assertEqual(self.cli("config", "get", "selection.items")["settings"]["selection.items"]["current"], ["copy"])
+
+    def test_selection_requires_a_live_confirmed_request_and_polls_once_started(self):
+        args = {"id": "local:unique-lines", "revision": "123-1", "confirm": True}
+        operation = "selection.invoke"
+        scopes = ["desktop", "rules", "files"]
+        self.assertFalse(OPERATIONS[operation].background)
+        for params, code in [(args, "session"), (dict(args, confirm=False), "permission"),
+                             (dict(args, text="payload"), "invalid"), (dict(args, command="test"), "invalid")]:
+            cli = self.cli("selection", "invoke", json.dumps(params), code=1)
+            result, = self.mcp(scopes, [("run_action", {"action": operation, "arguments": params})])
+            self.assertEqual(result, cli)
+            self.assertEqual(result["error"]["code"], code)
+        denied, = self.mcp(scopes, [("run_action", {"action": operation, "arguments": dict(args, id="custom")})])
+        self.assertEqual(denied["error"]["code"], "permission")
+        with patch("luna_installer.control.common.Context.session"), \
+                patch("luna_installer.control.common.Context.shell", side_effect=[{"pending": True},
+                                                                              {"copied": True}]) as shell:
+            self.assertEqual(call(self.desktop, scopes, operation, args), {"copied": True})
+            self.assertEqual([item.kwargs for item in shell.call_args_list],
+                             [dict(selection="invoke", **args), {"selection": "result", "revision": "123-1"}])
 
     def test_large_layout_survives_qt_input_and_round_trips(self):
         positions = {f"file:项目-{index}": {"column": index // 10, "row": index % 10}

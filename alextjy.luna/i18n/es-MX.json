@@ -1333,6 +1333,12 @@
   "clip.join": "Copiar en una sola línea",
   "clip.custom": "Acción web personalizada",
   "clip.template": "Escribe una dirección HTTPS con {text} donde irá la selección. Borra la dirección para quitar la acción.",
+  "clip.local": "Acciones locales",
+  "clip.localHint": "Coloca los ejecutables de confianza en %1. Separa los nombres de archivo con comas, haz clic en Aplicar y marca las acciones arriba. Al ejecutarse, el programa lee la selección de la entrada estándar. La salida se copia al portapapeles.",
+  "clip.localInvalid": "Usa hasta %1 nombres distintos de 1 a 32 caracteres. Admite letras ASCII y dígitos. También puedes usar guiones y guiones bajos después del primer carácter.",
+  "clip.localUnavailable": "No se pudo iniciar la acción local. Revisa el nombre del archivo, el propietario y los permisos de ejecución.",
+  "clip.localFailed": "Falló la acción local. Revisa el código de salida y el texto UTF-8 generado (de 1 byte a 64 KiB).",
+  "clip.localTimeout": "Se detuvo la acción local después de 3 segundos.",
   "clip.unavailable": "Selecciona texto o haz clic en un campo de texto para pegar.",
   "clip.failed": "No se pudo abrir el enlace."
 }

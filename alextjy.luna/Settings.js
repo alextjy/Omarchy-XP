@@ -3,6 +3,7 @@
 .import "TouchOptions.js" as Touch
 .import "InputOptions.js" as Inputs
 .import "ResourceStats.js" as Resources
+.import "SelectionOptions.js" as Clip
 
 var flags = {
     showIcons: true, autoArrange: false, alignToGrid: true, largeIcons: false,
@@ -30,6 +31,7 @@ function normalize(saved) {
     model.positions = record(saved.positions) ? saved.positions : {}
     model.order = Array.isArray(saved.order) ? saved.order : []
     model.resources = Resources.normalize(saved.resources)
+    model.selection = Clip.normalize(saved.selection)
     model.windows = Windows.normalize(saved.windows)
     model.touchRules = Touch.normalize(saved.touchRules)
     model.inputSources = Inputs.normalize(saved.inputSources)
@@ -132,6 +134,14 @@ function catalog(model, grid) {
         app: {scope: "rules", presets: ["", "viewer", "btop"], prefix: "app:"}
     }
     for (const key of Object.keys(defaults.resources)) add("resources." + key, options[key])
+    const selection = {
+        engine: {choices: Object.keys(Clip.engines)},
+        template: {example: "https://example.org/?q={text}"},
+        local: {limit: Clip.maxLocal, itemPattern: Clip.localName.source, example: ["unique-lines"]},
+        items: {builtins: Clip.actions, localPrefix: Clip.localPrefix, example: ["copy", "local:unique-lines"]}
+    }
+    for (const key of Object.keys(defaults.selection))
+        add("selection." + key, Object.assign({scope: "rules"}, selection[key]))
     result.touchEnabled.scope = "rules"
     const devices = {}
     for (const id of Touch.devices) devices[id] = Touch.inputs(id)
@@ -203,6 +213,7 @@ function edit(saved, request, desktop) {
     }
     const changes = {}
     const windowChanges = {}
+    const selectionChanges = {}
     const patch = request.patch ?? {}
     if (request.reset) {
         for (const key of known) {
@@ -221,6 +232,7 @@ function edit(saved, request, desktop) {
         const [group, option] = key.split(".")
         if (!option) changes[key] = value
         else if (group === "windows") windowChanges[option] = value
+        else if (group === "selection") selectionChanges[option] = value
         else {
             if (!changes[group]) changes[group] = Object.assign({}, saved[group])
             changes[group][option] = value
@@ -228,6 +240,7 @@ function edit(saved, request, desktop) {
     }
     if (request.reset === "windows") changes.windows = resetWindows(saved.windows)
     else if (Object.keys(windowChanges).length) changes.windows = windowPatch(saved, windowChanges)
+    if (Object.keys(selectionChanges).length) changes.selection = Clip.patch(saved.selection, selectionChanges)
     if (("sortMode" in patch && patch.sortMode !== model.sortMode)
             || ("descending" in patch && patch.descending !== model.descending)) {
         const mode = patch.sortMode ?? model.sortMode

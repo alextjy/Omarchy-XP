@@ -1297,6 +1297,12 @@
   "clip.join": "合并为一行并复制",
   "clip.custom": "自定义网页操作",
   "clip.template": "输入 HTTPS 网址，用 {text} 表示选中文字。清空网址可移除该操作。",
+  "clip.local": "本地操作",
+  "clip.localHint": "把可信的可执行文件放入 %1。用逗号分隔文件名，点「应用」后在上方勾选。执行时，程序从标准输入读取选文，输出会复制到剪贴板。",
+  "clip.localInvalid": "最多 %1 个不同的文件名，每个 1–32 个字符。可用英文字母、数字、短横线和下划线，首字符须为字母或数字。",
+  "clip.localUnavailable": "无法启动本地操作。请检查文件名、所有者和执行权限。",
+  "clip.localFailed": "本地操作失败。请检查退出码和输出的 UTF-8 文本（1 字节到 64 KiB）。",
+  "clip.localTimeout": "本地操作超过 3 秒，已停止。",
   "clip.unavailable": "请选择文字，或在输入框中使用粘贴。",
   "clip.failed": "无法打开链接。"
 }

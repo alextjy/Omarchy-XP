@@ -51,7 +51,9 @@ Item {
         font.hintingPreference: Font.PreferVerticalHinting
     }
     onLayoutChanged: surface.hideTip()
-    onShowingChanged: if (!showing) {
+    onShowingChanged: if (!showing) resetSelection()
+
+    function resetSelection() {
         surface.cancel()
         surface.hideTip()
         surface.focusKey = surface.mark = surface.prefix = ""

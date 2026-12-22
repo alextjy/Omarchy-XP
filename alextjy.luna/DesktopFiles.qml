@@ -32,11 +32,13 @@ DropArea {
     }
 
     function refresh() {
-        const retained = {}
+        let retained = null
         for (const key in thumbnails) {
-            if (thumbnails[key]) retained[key] = thumbnails[key]
+            if (thumbnails[key]) continue
+            if (!retained) retained = Object.assign({}, thumbnails)
+            delete retained[key]
         }
-        thumbnails = retained
+        if (retained) thumbnails = retained
         if (!makeFolder.running) makeFolder.running = true
     }
 
@@ -72,9 +74,16 @@ DropArea {
             }
             rows.push(item)
         }
-        items = rows
+        // Replacing an identical array would rebuild every icon on F5.
+        if (rows.length !== items.length || rows.some((row, index) => {
+            const old = items[index]
+            return old.path !== row.path || old.art !== row.art
+                || old.size !== row.size || old.modified !== row.modified
+        })) {
+            items = rows
+            thumbnails = retained
+        }
         ready = true
-        thumbnails = retained
         Qt.callLater(nextBatch)
     }
 

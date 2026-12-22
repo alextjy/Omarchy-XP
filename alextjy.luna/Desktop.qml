@@ -406,16 +406,15 @@ PanelWindow {
         return [row("arrange", {submenu: "arrange"}), row("refresh"), separator,
             row("paste", {disabled: !canPaste && !files.clipboard.paste}), row("pasteShortcut", {disabled: !canPaste && !canLink}),
             separator, row("new", {submenu: "new"}),
-            row("widget.tab", {submenu: "widgets", art: "apps"}),
-            row("privacyPanel", {label: strings.t("privacy"), art: "lock"}), separator,
+            row("widget.tab", {submenu: "widgets", art: "apps"}), separator,
             row("themeSettings", {art: "appearance"}), row("properties")]
     }
 
     function refresh() {
-        grid.selection = []
+        grid.resetSelection()
+        if (visible && !covered && !Style.reduceMotion) repaint.start()
         file.reload()
         files.refresh()
-        repaint.restart()
     }
 
     function configureWidget(key) {
@@ -593,7 +592,8 @@ PanelWindow {
         primary: desktop.primary
         ready: desktop.preferences.ready && files.ready && file.ready &&
             (!desktop.shortcuts.length || DesktopEntries.applications.values.length > 0)
-        showing: desktop.preferences.showIcons && !repaint.running
+        showing: desktop.preferences.showIcons
+        opacity: repaint.running ? 0.35 : 1
         onCommand: action => desktop.invoke(action)
         onActivate: item => desktop.activate(item)
         onMenu: (item, position, fromKeys) => desktop.showMenu(item ? "icons" : "desktop", item, position, fromKeys)
@@ -640,9 +640,8 @@ PanelWindow {
         }
     }
 
-    // Explorer dismisses the menu, clears the icon view and paints it
-    // again. The last highlighted command lingers briefly over the wallpaper.
-    Timer { id: repaint; interval: 80 }
+    // Keep delegates and thumbnails alive through the refresh pulse.
+    Timer { id: repaint; interval: 32 }
     Rectangle {
         anchors.fill: parent
         color: "#12000000"

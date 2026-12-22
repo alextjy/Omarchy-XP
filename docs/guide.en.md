@@ -79,7 +79,7 @@ To uninstall from settings, press Ctrl+F, search for **uninstall** and confirm i
 - Hover over a workspace number to preview its windows, including minimized ones. Click the number to switch. Drag a task button horizontally to move its whole workspace group and reassign the occupied workspace numbers.
 - Click an active task to minimize it and click again to restore. Right-click a task or title bar for window commands. Hovering leaves keyboard focus where it is.
 - Click the arrow by the clock to expand the tray. Right-click to pin or hide icons. Hover over a notification to expand it.
-- Right-click the desktop to create shortcuts. Toggle apps with Space and confirm the selection. Drag local files onto the desktop to copy them into `~/Desktop`. Press F2 to rename, Alt+Enter for properties or Shift+F10 for the context menu.
+- Right-click the desktop to create shortcuts. Toggle apps with Space and confirm the selection. Drag local files onto the desktop to copy them into `~/Desktop`. Press F2 to rename, Alt+Enter for properties or Shift+F10 for the context menu. Press F5 or choose **Refresh** to reload the desktop. Icons briefly dim unless reduced motion is enabled. Right-click a file or folder for **Encryption and Privacy**.
 
 ## Desktop widgets
 
@@ -280,7 +280,7 @@ Use `run OPERATION 'JSON'` or `run OPERATION -` for input over stdin. MCP accept
 
 | Task | Entry points |
 | --- | --- |
-| Desktop | `system.list`, `wallpaper.list`, `avatar.list`, `sounds.list`, `apps.list`, `tray.drawer`, `tray.set`. Pass a key from `desktop.icons` to `desktop.open`. Use `desktop.action` for volume, brightness and media controls. Pass the current ids as expected to `shortcuts.edit`. To undo a removal, supply the new ids as expected and the removed list to `shortcuts.undo`. |
+| Desktop | `system.list`, `wallpaper.list`, `avatar.list`, `sounds.list`, `apps.list`, `tray.drawer`, `tray.set`. Pass a key from `desktop.icons` to `desktop.open`. Use `desktop.refresh` to refresh the desktop and `desktop.action` for volume, brightness and media controls. Pass the current ids as expected to `shortcuts.edit`. To undo a removal, supply the new ids as expected and the removed list to `shortcuts.undo`. |
 | Windows and workspaces | Use both id and pid from `windows.list` with `windows.action`. Grid choices include `2x2`, `3x2` and `3x3`. The middle cell requires three columns. Use `workspaces.action` to minimize or restore a group of windows and `workspaces.reorder` to change the workspace order. |
 | Notifications and clipboard | `notifications.list` returns live notifications. Add `{"history":true}` for history. Use the current id and revision to close or activate a notification. Copy text with `clipboard.copyText` and paths with `clipboard.copyPaths`. Before pasting, pass items and mode from `clipboard.list` as expected and mode. |
 | Start menu | `menu.list` returns visible entries. Use a returned submenu as the next parent. Pass parent, id, revision and `confirm: true` to `menu.activate`. XP refreshes the menu before activating a selection. |

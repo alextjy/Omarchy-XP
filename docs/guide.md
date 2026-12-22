@@ -131,7 +131,7 @@ bash install.sh --version 1.6.0-rc.2 --desktop-only
 - 「对齐到网格」默认开启，拖放可留下空位。关闭后可按像素摆放。「自动排列」可收拢图标，拖动可调整顺序，关闭后从当前排列继续摆放。屏幕变小时，超出边界的图标会临时移到可见位置，换回大屏后恢复原位。图标超出屏幕时用滚轮横向浏览。
 - 按住 Shift 点击可按行连续选择，Ctrl 点击或框选可切换选中状态。多选后拖动任一图标或文件名可整组移动，松手时才吸附到网格，按 Esc 取消拖动。拖到桌面文件夹可移动文件，按住 Ctrl 拖动可复制文件，拖到回收站会先请求确认。
 - 复制桌面文件后，在桌面空白处右键选择「粘贴快捷方式」，可一次为多个文件创建快捷方式。也可以按住 Ctrl+Shift 拖动文件，或用右键拖动后选择复制、移动、创建快捷方式或取消。桌面上的快捷方式保存在主题的快捷方式列表里，放入文件夹的快捷方式使用文件系统链接。
-- 右键菜单也可隐藏图标或打开 Omarchy 的「关于」页面。「刷新」或 F5 会短暂清空图标并重绘。
+- 右键菜单也可隐藏图标或打开 Omarchy 的「关于」页面。选择「刷新」或按 F5 会重新读取桌面，图标会快速闪动一次。开启减少动画后会跳过闪动。要使用「加密与隐私」，请右键选中的文件或文件夹。
 - 点击开始菜单头像，从 24 张 Windows XP 内置头像中选择，或浏览本地图片。方向键可切换预览，浏览文件夹时按 Backspace 或 Alt+↑ 返回上一级。点「更改图片」后，开始菜单和 Luna 欢迎屏幕共用 `~/.config/omarchy/luna-avatar`。自定义图片会按中心裁剪后保存副本，原文件可移动。默认使用飞机头像，原先选择 Omarchy 图标的账户也会显示飞机。
 
 ## 主题设置
@@ -471,7 +471,7 @@ omarchy-xp snapshot delete before-layout
 | 任务 | 入口与使用方式 |
 | --- | --- |
 | 主题与系统 | `wallpaper.list`、`avatar.list`、`sounds.list`、`system.list`。用 `system.get` 查候选项，`system.set` 支持预览和条件更新。 |
-| 桌面 | 从 `desktop.icons` 取 key 交给 `desktop.open`。用 `desktop.action` 调节音量、亮度或控制媒体。用 `apps.list` 搜索应用，`shortcuts.edit` 按原 ids 增删快捷方式，`shortcuts.undo` 用最新 ids 和 removed 撤销移除。用 `tray.drawer` 展开托盘，`tray.set` 调整图标。 |
+| 桌面 | 从 `desktop.icons` 取 key 交给 `desktop.open`。用 `desktop.refresh` 刷新桌面，用 `desktop.action` 调节音量、亮度或控制媒体。用 `apps.list` 搜索应用，`shortcuts.edit` 按原 ids 增删快捷方式，`shortcuts.undo` 用最新 ids 和 removed 撤销移除。用 `tray.drawer` 展开托盘，`tray.set` 调整图标。 |
 | 窗口与工作区 | 从 `windows.list` 获取 id 和 pid，交给 `windows.action`。网格可选 `2x2`、`3x2`、`3x3`，中间格 `middle` 需要三列。用 `workspaces.action` 批量最小化、还原或切换工作区，用 `workspaces.reorder` 调整顺序。 |
 | 通知与剪贴板 | `notifications.list` 读取当前通知，传 `{"history":true}` 读取历史。按当前 id、revision 关闭或确认激活。用 `clipboard.copyText` 复制文本，`clipboard.copyPaths` 复制路径。粘贴前读取 `clipboard.list`，将 items 和 mode 作为 expected 和 mode 提交。 |
 | 开始菜单 | `menu.list` 列出当前可见项。用返回的 submenu 作为下一次的 parent。`menu.activate` 需要 parent、id、revision 和 `confirm: true`，执行前会重新检查菜单项。 |

@@ -70,7 +70,29 @@ def mcp_action(action, scopes, args):
                    for i, (name, params) in enumerate(calls))
     options = [option for scope in scopes for option in ("--allow", scope)]
     result = subprocess.check_output(["./luna", "mcp", *options], input=data, text=True, timeout=12)
-    return json.loads(result.splitlines()[-1])["result"]["structuredContent"]
+    response = json.loads(result.splitlines()[-1])
+    return response if "error" in response else response["result"]["structuredContent"]
+
+
+def desktop_refresh(labels):
+    document = Path.home() / "Desktop" / "refresh.txt"
+    document.parent.mkdir(exist_ok=True)
+    document.touch()
+    desktop = find(Atspi.Role.LIST, labels["desktop"])
+    icon = find(Atspi.Role.LIST_ITEM, document.name)
+    invoke(desktop, "Press")
+    refresh = find(Atspi.Role.MENU_ITEM, labels["refresh"])
+    assert labels["privacy"] not in [entry.get_name() for entry in visible(Atspi.Role.MENU_ITEM)]
+    invoke(refresh, "Press")
+    wait("desktop menu closed", lambda: not any(visible(Atspi.Role.MENU_ITEM)))
+    result = json.loads(subprocess.check_output(["./luna", "desktop", "refresh"], timeout=12))
+    assert result == {"requested": "refresh"}
+    assert mcp_action("desktop.refresh", ["desktop"], {}) == result
+    assert mcp_action("desktop.refresh", [], {})["error"]["code"] == -32602
+    assert find(Atspi.Role.LIST_ITEM, document.name) == icon
+    document.unlink()
+    wait("removed icon", lambda: all(node.get_name() != document.name for node in visible(Atspi.Role.LIST_ITEM)))
+    print("Desktop menu and persistent icons after GUI, CLI and MCP refresh OK", flush=True)
 
 
 def resource_controls(labels):
@@ -150,6 +172,7 @@ def exercise(language):
     labels = json.loads(Path(f"alextjy.luna/i18n/{language}.json").read_text())
     Path.home().joinpath(".config/omarchy/language").write_text(language + "\n")
     if language == "en":
+        desktop_refresh(labels)
         press(Atspi.Role.PUSH_BUTTON, labels["shelfTab"])
         find(Atspi.Role.PANEL, labels["shelfTab"])
         # Read the panel after the pointer-only dismissal deadline.

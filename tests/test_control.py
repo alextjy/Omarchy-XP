@@ -115,6 +115,43 @@ class ControlTests(unittest.TestCase):
             with self.subTest(operation=name):
                 self.assertEqual(result["error"]["code"], "invalid")
 
+    def test_widget_source_and_layout_use_the_same_commands(self):
+        folder = self.home / "my widgets" / "desk-card"
+        source = {"directory": str(folder)}
+        scopes = ["desktop", "files"]
+        created, duplicate, feeds, trusted = self.mcp(scopes, [
+            ("run_action", {"action": "widget.create", "arguments": source}),
+            ("run_action", {"action": "widget.create", "arguments": source}),
+            ("run_action", {"action": "widget.install", "arguments": dict(source, allowFeeds=True)}),
+            ("run_action", {"action": "widget.install", "arguments": dict(source, trust=True, confirm=True)}),
+        ])
+        self.assertEqual(created, {**source, "id": "local.desk-card"})
+        self.assertTrue((folder / "Widget.qml").is_file())
+        self.assertEqual(duplicate, self.cli("run", "widget.create", json.dumps(source), code=1))
+        self.assertEqual(duplicate["error"]["code"], "invalid")
+        self.assertEqual(feeds["error"]["scopes"], ["network"])
+        self.assertEqual(trusted["error"]["scopes"], ["lifecycle", "network"])
+        self.assertEqual(self.cli("run", "widget.install", json.dumps(dict(source, trust=True)),
+                                  code=1)["error"]["code"], "permission")
+        self.assertFalse((self.home / ".config/omarchy/luna-widgets.json").exists())
+        for size in ([], [144], [144, 108, 1]):
+            request = {"target": str(folder), "size": size}
+            self.assertEqual(self.cli("run", "widget.preview", json.dumps(request), code=1)["error"]["key"], "size")
+        self.assertNotIn("widget.list", available(["files"])["run_action"]["inputSchema"]["properties"]["action"]["enum"])
+
+        placed = self.cli("run", "widget.place", '{"id":"luna.note","key":"desk"}')
+        self.assertEqual(placed["selected"], "desk")
+        updated, invalid, state = self.mcp(scopes, [
+            ("run_action", {"action": "widget.set", "arguments": {
+                "key": "desk", "changes": {"options": {"text": "工作室"}, "position": [25, 45]}}}),
+            ("run_action", {"action": "widget.set", "arguments": {"key": "desk", "changes": {"size": [10]}}}),
+            ("run_action", {"action": "widget.list"}),
+        ])
+        self.assertEqual(updated["instances"][0]["options"]["text"], "工作室")
+        self.assertEqual(invalid["error"]["code"], "invalid")
+        self.assertEqual(updated, state)
+        self.assertEqual(self.cli("widget", "list"), state)
+
     def test_nearby_requires_unlocked_session_and_explicit_trust(self):
         trust = {"fingerprint": "ab" * 32, "confirm": True}
         self.assertEqual(self.cli("nearby", "status", code=1)["error"]["code"], "session")

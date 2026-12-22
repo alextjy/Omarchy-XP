@@ -54,7 +54,7 @@ curl -fsSL https://raw.githubusercontent.com/alextjy/Omarchy-XP/main/install.sh 
 
 ### 桌面与开始菜单
 
-- 右键桌面选择「桌面小组件 → 添加小组件」。在主题设置的[桌面小组件](docs/guide.md#桌面小组件)页可以摆放八种内置组件、管理组件包和一键安装 Agent 技能。
+- 右键桌面选择「桌面小组件 → 添加小组件」。可以摆放八种内置组件，也可以在「自定义小组件」中创建 QML 示例、校验预览并安装，或一键安装 Agent 技能。[桌面小组件开发与使用](docs/guide.md#桌面小组件)
 
 右键桌面空白处，打开「Omarchy XP 主题设置」。按 **Ctrl+F** 搜索选项，按回车跳到对应控件。桌面、开始菜单和「我的电脑」共用收藏夹。右键桌面还可以添加快捷方式，框选多个图标后一起拖动。[开始菜单与任务栏](docs/guide.md#使用) · [显示语言](docs/guide.md#显示语言)
 

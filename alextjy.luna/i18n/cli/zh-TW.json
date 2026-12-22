@@ -238,6 +238,7 @@
   "Allow the host to fetch declared HTTPS feeds": "允許主程式讀取已宣告的 HTTPS 資料來源",
   "Preview with named sample values from a JSON file": "使用 JSON 檔案中的資料來源範例預覽",
   "Local component values as JSON, or - for stdin": "本機元件的 JSON 資料，可用 - 從標準輸入讀取",
+  "Choose a new folder. {0} already exists.": "{0} 已存在。請選擇新的資料夾。",
   "Invalid widget field: {0}": "小工具欄位無效：{0}",
   "Manage desktop widgets and the Agent skill": "管理桌面小工具和 Agent 技能",
   "Run this QML inside the desktop shell": "在桌面程序中執行此 QML",

@@ -10,7 +10,8 @@ from .common import Context, ControlError, require, same_json
 HANDLERS = {
     "selection": actions.selection,
     "clipboard": actions.clipboard, "tray": actions.tray, "notifications": actions.notifications,
-    "desktop": actions.desktop, "menu": actions.menu, "config": preferences.config, "snapshot": preferences.snapshot,
+    "desktop": actions.desktop, "widget": actions.widget, "menu": actions.menu,
+    "config": preferences.config, "snapshot": preferences.snapshot,
     "system": system.system, "wallpaper": system.wallpaper, "avatar": actions.avatar,
     "shortcuts": actions.shortcuts, "sounds": actions.sounds, "input": actions.input_source,
     "nearby": actions.nearby, "devices": actions.devices, "cables": actions.cables, "resources": actions.resources,
@@ -43,7 +44,7 @@ def execute(context, name, args):
     spec.check(args)
     context.allow(*spec.scopes)
     for field, choices in CONDITIONAL_SCOPES.get(name, {}).items():
-        context.allow(*choices.get(args[field], ()))
+        context.allow(*choices.get(args.get(field), ()))
     require(authorized(name, context.scopes), "permission")
     if "confirm" in args:
         require(args["confirm"] is True, "permission")

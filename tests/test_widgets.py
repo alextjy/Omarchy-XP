@@ -1,9 +1,11 @@
 """Widget CLI, reversible publication, shared data sources and offline previews."""
+import base64
 from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
 import shutil
+import struct
 import subprocess
 import tempfile
 import unittest
@@ -294,6 +296,51 @@ class WidgetTests(unittest.TestCase):
         paused = snapshot()
         self.assertTrue(paused["sources"]["jobs"]["offline"])
         self.assertTrue(paused["sources"]["system"]["disabled"])
+
+    @unittest.skipUnless(RENDERER, "needs working Bubblewrap namespaces and Qt Quick")
+    def test_custom_example_edit_preview_publish_and_update(self):
+        def control(action, **params):
+            data = subprocess.check_output([ROOT / "luna", "run", "widget." + action, "-", "--json"],
+                                           text=True, input=json.dumps(params), cwd=self.home, timeout=25)
+            return json.loads(data)
+
+        self.assertEqual(self.cli("create", "desk"), "desk")
+        source = self.package / "Widget.qml"
+        original = source.read_text()
+        self.cli("create", "desk", fail=True)
+        self.assertEqual(source.read_text(), original)
+        labels = self.package / "i18n/zh-TW.json"
+        labels.write_text(json.dumps({"name": "今日", "greeting": "早安"}))
+        edited = original.replace("pixels: 22", "pixels: 18")
+        source.write_text(edited)
+        self.assertEqual(self.cli("validate", "desk"), "local.desk")
+        preview = control("preview", target=str(self.package), language="zh-TW", size=[144, 108])
+        self.assertEqual(preview["id"], "local.desk")
+        self.assertEqual(preview["template"], "custom")
+        png = base64.b64decode(preview["image"].split(",")[1])
+        self.assertEqual(struct.unpack_from(">II", png, 16), (144, 108))
+        self.assertFalse(self.path.exists())
+        self.assertFalse(list(self.home.glob("*.png")))
+        first = control("install", directory=str(self.package), expected=preview["digest"])
+        self.assertEqual(first["installedId"], preview["id"])
+        self.assertTrue(first["catalog"][-1]["isolated"])
+        key = control("place", id=first["installedId"])["selected"]
+        self.cli("set", key, '{"options":{"label":"Studio"}}')
+        self.assertTrue(control("frame", key=key)["image"].startswith("data:image/png;base64,"))
+        source.write_text(original.replace('widget.api.t("greeting")', '"Luna"'))
+        stale = subprocess.run([ROOT / "luna", "run", "widget.install", "-"], cwd=self.home, text=True,
+                               input=json.dumps({"directory": str(self.package), "expected": preview["digest"],
+                                                 "trust": True, "confirm": True}), capture_output=True, timeout=25)
+        self.assertEqual(stale.returncode, 1)
+        self.assertEqual(self.cli("list")["catalog"], first["catalog"])
+        updated = control("install", directory=str(self.package))
+        self.assertEqual(updated["instances"][0]["options"]["label"], "Studio")
+        revision = updated["catalog"][-1]["revision"]
+        self.assertEqual((widgets.Registry().base / revision / "Widget.qml").read_text(), source.read_text())
+        restored = control("rollback", id=first["installedId"])
+        self.assertEqual(restored["catalog"][-1]["revision"], first["catalog"][-1]["revision"])
+        self.assertEqual(control("uninstall", id=first["installedId"], confirm=True)["instances"], [])
+        self.assertTrue(source.exists())
 
     @unittest.skipUnless(RENDERER, "needs working Bubblewrap namespaces and Qt Quick")
     def test_package_preview_and_rollback(self):

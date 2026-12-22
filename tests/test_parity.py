@@ -209,16 +209,19 @@ class GuiParityTests(unittest.TestCase):
             "archive.create": "archiveCreate archive7z archiveZip", "avatar.set": "avatar",
             "system.set": "language", "wallpaper.set": "wallpaper", "packages.updates": "updates",
             "cables.list": "cables", "system.about": "properties",
+            "widget.list": "widget.tab widget.edit widget.add",
+            "widget.settings": "widget.enabled widget.lockAll",
+            "widget.set": ("widget.resize widget.style widget.lock widget.small widget.medium widget.large "
+                           "widget.default widget.classic widget.glass widget.minimal"),
+            "widget.duplicate": "widget.duplicate", "widget.remove": "widget.remove",
         }
         labels = set(re.findall(r'(?:case |row\()"([^"]+)"', source("Desktop.qml")))
-        # Password prompts stay interactive. Widget edits have a separate CLI.
+        # Password prompts and entering drag mode stay interactive.
         interactive = {
             "cancel", "installThemeUpdate", "privacy", "privacyPanel", "volumes", "volumeNew", "volumeOpen",
             "volumePanel", "volumeAdd", "volumeCreate", "ageFiles", "agePanel", "ageEncrypt", "ageDecrypt",
             "ageInspect", "vaults", "vaultPanel", "vaultOpen", "vaultNew", "vaultCreate", "vaultAdd",
-            "widget.", "widget.tab", "widget.edit", "widget.layout", "widget.resize", "widget.style", "widget.lock",
-            "widget.duplicate", "widget.remove", "widget.add", "widget.enabled", "widget.lockAll", "widget.small",
-            "widget.medium", "widget.large", "widget.default", "widget.classic", "widget.glass", "widget.minimal",
+            "widget.", "widget.layout",
         }
         self.assertEqual(labels, {key for ids in bindings.values() for key in ids.split()} | interactive)
         return set(bindings)
@@ -447,6 +450,9 @@ class GuiParityTests(unittest.TestCase):
         self.assertEqual(enum("mole.run", "command"), (commands - {"--version"}) | {"version", "applications"})
         # Actions outside literal menus, including dynamic lists and system-backed panels.
         sources = {
+            "WidgetSettings.qml": ('project.submit("create"', "widget.create widget.preview widget.install "
+                                   "widget.uninstall widget.place widget.reload widget.rollback widget.skill"),
+            "WidgetRequest.qml": ('spec.isolated ? "frame"', "widget.frame widget.data"),
             "ThemeSettings.qml": ("resetWindowOptions", "config.list config.get config.set config.apply config.reset lifecycle.uninstall"),
             "NearbySettings.qml": ("control.run(", "nearby.status nearby.pair nearby.cancel nearby.trust nearby.forget "
                                    "nearby.preview nearby.mode nearby.threshold nearby.adjust nearby.calibrate"),
@@ -478,6 +484,7 @@ class GuiParityTests(unittest.TestCase):
             mapped.update(names.split())
         # Transport helpers and commands provided by the installer and external clients.
         helpers = {
+            "widget.validate",
             # The embedded Syncthing web interface owns its device and share controls.
             "syncthing.add", "syncthing.pause", "syncthing.update", "syncthing.scan", "syncthing.remove",
             "capabilities", "config.export", "snapshot.list", "snapshot.create", "snapshot.restore",

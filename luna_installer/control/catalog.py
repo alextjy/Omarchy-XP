@@ -4,6 +4,7 @@ from pathlib import Path
 import re
 
 from ..boot import desktop_only_help
+from .. import widget_packages
 from .common import require
 from .system import SYSTEM
 
@@ -43,6 +44,7 @@ def check_field(field, value, key):
         if field.get("format") == "path":
             require(Path(value).is_absolute() and ".." not in Path(value).parts, key=key)
     if isinstance(value, list) and "items" in field:
+        require(field.get("minItems", 0) <= len(value) <= field.get("maxItems", len(value)), key=key)
         for index, item in enumerate(value):
             require(item != "", key=key)
             check_field(field["items"], item, f"{key}[{index}]")
@@ -90,6 +92,7 @@ OPERATIONS = {}
 CONDITIONAL_SCOPES = {
     "mole.run": {"command": {"uninstall": ["packages"]}},
     "selection.invoke": {"id": {key: ["transfer"] for key in ("link", "mail", "search", "translate", "custom")}},
+    "widget.install": {"allowFeeds": {True: ["network"]}, "trust": {True: ["network", "lifecycle"]}},
 }
 
 
@@ -145,6 +148,33 @@ add("desktop.action", "desktop", {"action": choice("start", "volumeUp", "volumeD
     live=True, write=True)
 add("desktop.refresh", "desktop", live=True, write=True)
 add("desktop.show", "desktop", {"show": BOOL}, live=True, write=True)
+add("widget.create", "files", {"directory": PATH}, {"template": choice(*widget_packages.CREATE_TEMPLATES)}, write=True)
+widget_preview = {"options": OBJECT, "language": choice(*widget_packages.LANGUAGES), "samples": PATH}
+widget_pair = {"type": "array", "items": INT, "minItems": 2, "maxItems": 2}
+widget_style = choice(*widget_packages.STYLES)
+widget_anchor = choice(*widget_packages.ANCHORS)
+add("widget.validate", "files", {"target": TEXT}, widget_preview)
+add("widget.preview", "files", {"target": TEXT}, {**widget_preview, "size": widget_pair, "style": widget_style})
+add("widget.list", "desktop files")
+add("widget.install", "desktop files", {"directory": PATH}, {"allowFeeds": BOOL, "trust": BOOL,
+    "confirm": BOOL, "expected": TEXT}, write=True)
+add("widget.uninstall", "desktop files", {"id": TEXT, "confirm": BOOL}, write=True)
+for verb in ("reload", "rollback"):
+    add("widget." + verb, "desktop files", {"id": TEXT}, write=True)
+add("widget.place", "desktop files", {"id": TEXT}, {"key": TEXT, "screen": TEXT, "anchor": widget_anchor,
+    "position": widget_pair, "size": widget_pair, "options": OBJECT}, write=True)
+widget_flags = {"locked": BOOL, "network": BOOL, "localData": BOOL, "opacity": integer(30, 100)}
+add("widget.set", "desktop files", {"key": TEXT, "changes": fields({**widget_flags, "hidden": BOOL,
+    "style": choice("", *widget_packages.STYLES), "screen": TEXT, "anchor": widget_anchor,
+    "position": {"anyOf": [widget_pair, {"type": "null"}]},
+    "size": widget_pair, "options": OBJECT})}, write=True)
+add("widget.settings", "desktop files", {"changes": fields({**widget_flags, "enabled": BOOL, "snap": BOOL,
+    "avoidIcons": BOOL, "powerSave": BOOL, "style": widget_style})}, write=True)
+for verb in ("remove", "duplicate"):
+    add("widget." + verb, "desktop files", {"key": TEXT}, write=True)
+for verb in ("data", "frame"):
+    add("widget." + verb, "desktop files network", {"key": TEXT}, {"snapshot": OBJECT})
+add("widget.skill", "desktop files agent", {"operation": choice("status", "install", "remove")}, write=True)
 add("shortcuts.list", "files")
 add("shortcuts.set", "files", {"ids": LIST}, {"expected": LIST}, write=True)
 add("shortcuts.edit", "desktop files", {"expected": LIST}, {"add": LIST, "remove": LIST}, live=True, write=True)

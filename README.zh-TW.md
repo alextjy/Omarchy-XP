@@ -57,6 +57,12 @@ curl -fsSL https://raw.githubusercontent.com/alextjy/Omarchy-XP/main/install.sh 
 | ![桌面設定中的桌布縮圖、電量門檻和圖示網格](docs/media/settings-zh-TW.png) | ![開始功能表頭像、系統匣與事件音效試聽](docs/media/sounds-zh-TW.png) |
 | 選擇桌布、設定圖示網格。動態桌布可按電量切換為靜態圖片，鎖定螢幕或桌面被遮擋時暫停。 | 點選開始功能表的頭像即可換圖，歡迎螢幕也會同步。可在「開始功能表與音效」試聽 XP 音效。 |
 
+### 桌面小工具
+
+在桌面按右鍵，選擇「桌面小工具 → 新增小工具」。可直接放置八種內建小工具，或在「自訂小工具」輸入新資料夾的絕對路徑，例如家目錄下的 `desk-card`。選擇「自訂 QML」並按「建立範例」，編輯 `Widget.qml` 的字級和 `i18n/zh-TW.json` 的 `greeting`，再按「驗證並預覽 → 安裝 → 新增小工具」。在「標籤」填入要顯示的名字。修改原始碼後用相同 ID 重新安裝，保留位置與標籤。
+
+命令列可用 `omarchy-xp widget create desk-card`，接著用 `widget validate desk-card`、`widget preview desk-card --language zh-TW`、`widget install desk-card` 和 `widget place local.desk-card`。XP MCP 透過 `run_action` 使用 `widget.create`、`widget.validate`、`widget.preview`、`widget.install` 和 `widget.place`。[開發範例與權限](docs/guide.md#桌面小组件)
+
 ### 隨手欄
 
 把滑鼠停在螢幕上緣 350 毫秒，或直接拖入檔案和文字。點「保持展開」就能在應用程式之間來回整理。點設定圖示可調整觸發邊緣、停留時間、面板順序及儲存位置。每本筆記和每份待辦清單會自動存成獨立的 Markdown 檔案。拖入檔案時會保留原檔，剪貼簿支援搜尋及收藏。

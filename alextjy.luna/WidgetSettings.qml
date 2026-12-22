@@ -29,6 +29,13 @@ Column {
     function choices(keys) { return keys.map(key => ({value: key, label: t(key)})) }
     function patch(values) { if (current) service.patch(current.key, values) }
     function option(values) { patch({options: values}) }
+    function canPlace(spec) {
+        return !!spec && !spec.broken && (spec.allowMultiple !== false || !service.instances.some(item => item.id === spec.id))
+    }
+    function place(spec) {
+        if (!settings.enabled) service.configure({enabled: true})
+        service.run(["place", spec.id, "--screen", outputName])
+    }
     function image(kind) {
         return ({"calendar":"desktop", "metrics":"computer", "weather":"internet", "music":"music",
             "note":"editor", "countdown":"updates", "analog-clock":"system", "digital-clock":"config"})[kind] ?? "app"
@@ -114,16 +121,12 @@ Column {
                         required property var modelData
                         width: Math.floor((catalog.width + catalog.spacing) / catalog.columns) - catalog.spacing
                         height: Style.space(35)
-                        enabled: !modelData.broken && (modelData.allowMultiple !== false ||
-                            !panel.service.instances.some(item => item.id === modelData.id))
+                        enabled: panel.canPlace(modelData)
                         text: panel.service.title(modelData)
                         Accessible.name: panel.t("add") + " " + text
                         hoverEnabled: true
                         focusPolicy: Qt.StrongFocus
-                        onClicked: {
-                            if (!panel.settings.enabled) panel.service.configure({enabled: true})
-                            panel.service.run(["place", modelData.id, "--screen", panel.outputName])
-                        }
+                        onClicked: panel.place(modelData)
                         background: Rectangle {
                             color: add.down ? "#c2d8f6" : add.hovered ? "#e5f1ff" : "white"
                             border.color: add.visualFocus ? "#f8a226" : add.hovered ? "#316ac5" : "#b3c5e0"
@@ -258,6 +261,7 @@ Column {
             }
             Field {
                 visible: panel.kind === "countdown" || panel.kind === "digital-clock"
+                    || (panel.kind === "custom" && typeof panel.opts.label === "string")
                 caption: panel.t("label")
                 value: panel.opts.label ?? ""
                 onChanged: next => panel.option({label: next})
@@ -383,6 +387,127 @@ Column {
         }
     }
     SettingsSection {
+        title: panel.t("development")
+        dense: true
+        contentItem: Column {
+            id: project
+            spacing: Style.space(6)
+            property string template: "custom"
+            property var result: null
+            property string issue: ""
+            readonly property bool ready: folder.text.startsWith("/") && !panel.service.busy && !panel.service.locked
+            readonly property var loaded: panel.service.find(result?.installedId)
+            function reset() {
+                result = null
+                issue = ""
+                allowFeeds.checked = false
+                trust.checked = false
+            }
+            function submit(action, args) {
+                reset()
+                panel.service.develop(action, args)
+            }
+            Connections {
+                target: panel.service
+                function onPackageFinished(action, directory, result, message) {
+                    if (directory !== folder.text) return
+                    project.issue = message
+                    if (message) return
+                    if (action === "install") {
+                        panel.packageId = result.installedId
+                        panel.removal = ""
+                        project.result = {installedId: result.installedId}
+                    } else project.result = result
+                }
+            }
+            Hint { text: panel.t("projectHint") }
+            TextField {
+                id: folder
+                width: parent.width
+                height: Style.space(25)
+                placeholderText: panel.t("path")
+                Accessible.name: placeholderText
+                selectByMouse: true
+                color: "black"
+                font.family: Style.font.family
+                font.pixelSize: Style.font.body
+                padding: Style.space(4)
+                onTextChanged: project.reset()
+                background: Rectangle { color: "white"; border.color: folder.activeFocus ? "#1966c2" : "#7f9db9" }
+            }
+            PreferenceChoice {
+                caption: panel.t("template")
+                selection: project.template
+                choices: panel.choices(["custom", ...panel.service.catalog.filter(spec =>
+                    spec.id.startsWith("luna.")).map(spec => spec.template)])
+                onPicked: value => project.template = value
+            }
+            Actions {
+                LunaButton {
+                    text: panel.t("create")
+                    enabled: project.ready
+                    onClicked: project.submit("create", {directory: folder.text, template: project.template})
+                }
+                LunaButton {
+                    text: panel.t("preview")
+                    enabled: project.ready
+                    onClicked: project.submit("preview", {target: folder.text})
+                }
+                LunaButton {
+                    text: panel.t("install")
+                    enabled: project.ready
+                    onClicked: {
+                        const args = {directory: folder.text, allowFeeds: allowFeeds.checked}
+                        if (trust.checked) Object.assign(args, {trust: true, confirm: true})
+                        if (trust.checked || allowFeeds.checked) args.expected = project.result?.digest
+                        project.submit("install", args)
+                    }
+                }
+            }
+            Hint {
+                visible: !!text
+                color: project.issue ? "#ac260c" : "#154289"
+                text: project.issue || (project.result?.directory ? panel.t("created").arg(project.result.id)
+                    : project.result?.image ? panel.t("validated").arg(project.result.id)
+                    : project.loaded ? panel.t("loaded").arg(panel.service.title(project.loaded)) : "")
+            }
+            Image {
+                visible: !!project.result?.image
+                width: parent.width
+                height: Math.min(Style.space(220), implicitHeight)
+                source: project.result?.image ?? ""
+                cache: false
+                fillMode: Image.PreserveAspectFit
+                Accessible.role: Accessible.Graphic
+                Accessible.name: panel.t("preview")
+            }
+            Hint {
+                visible: !!text
+                text: Object.values(project.result?.feeds ?? {}).join("\n")
+            }
+            Check {
+                id: allowFeeds
+                key: "allowFeeds"
+                wrapLabel: true
+                visible: folder.text.startsWith("/") && !trust.checked
+                onPicked: value => checked = value
+            }
+            Check {
+                id: trust
+                key: "trust"
+                wrapLabel: true
+                visible: project.result?.template === "custom"
+                onPicked: value => checked = value
+            }
+            LunaButton {
+                visible: !!project.loaded
+                enabled: panel.canPlace(project.loaded) && !panel.service.busy
+                text: panel.t("add")
+                onClicked: panel.place(project.loaded)
+            }
+        }
+    }
+    SettingsSection {
         title: panel.t("installed")
         dense: true
         contentItem: Column {
@@ -428,41 +553,6 @@ Column {
                     }
                 }
                 LunaButton { text: panel.service.strings.t("cancel"); onClicked: panel.removal = "" }
-            }
-            Row {
-                width: parent.width
-                spacing: Style.space(6)
-                TextField {
-                    id: folder
-                    width: parent.width - install.width - parent.spacing
-                    height: install.height
-                    placeholderText: panel.t("path")
-                    Accessible.name: placeholderText
-                    selectByMouse: true
-                    color: "black"
-                    font.family: Style.font.family
-                    font.pixelSize: Style.font.body
-                    padding: Style.space(4)
-                    onTextChanged: allowFeeds.checked = false
-                    background: Rectangle { color: "white"; border.color: "#7f9db9" }
-                }
-                LunaButton {
-                    id: install
-                    text: panel.t("install")
-                    enabled: folder.text.startsWith("/") && !panel.service.busy
-                    onClicked: {
-                        const args = ["install", folder.text]
-                        if (allowFeeds.checked) args.push("--allow-feeds")
-                        panel.service.run(args)
-                        allowFeeds.checked = false
-                    }
-                }
-            }
-            Check {
-                id: allowFeeds
-                key: "allowFeeds"
-                visible: folder.text.startsWith("/")
-                onPicked: value => checked = value
             }
         }
     }

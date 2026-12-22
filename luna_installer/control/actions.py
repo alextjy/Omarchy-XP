@@ -53,6 +53,37 @@ def save_text(path, value):
     require(path.read_text() == value, "save")
 
 
+def widget(context, action, args):
+    from .. import widgets
+
+    request = SimpleNamespace(action=action, **args)
+    if action in ("create", "install"):
+        request.directory = Path(args["directory"])
+    if action == "create":
+        request.template = args.get("template", "custom")
+    elif action == "install":
+        request.allow_feeds = args.get("allowFeeds", False)
+        request.trust = args.get("trust", False)
+        require(not request.trust or args.get("confirm"), "permission")
+    elif action in ("validate", "preview"):
+        target = Path(args["target"])
+        require((target.is_absolute() and ".." not in target.parts) or widgets.packages.valid_id(args["target"]))
+        if "samples" in args:
+            request.samples = Path(args["samples"])
+    elif action == "place":
+        request.screen = args.get("screen", "primary")
+        request.anchor = args.get("anchor", "top-right")
+        request.key = args.get("key")
+        request.position = args.get("position")
+        request.size = args.get("size")
+    if action in ("validate", "preview", "place"):
+        request.options = args.get("options", {})
+    try:
+        return widgets.perform(request)
+    except ValueError as error:
+        raise ControlError("invalid", detail=str(error)) from None
+
+
 def shortcuts(context, action, args):
     if action == "edit":
         additions = args.get("add", [])

@@ -26,6 +26,7 @@ Item {
     readonly property bool busy: !!current || queue.length > 0
     readonly property var outputs: Quickshell.screens.map(s => s.name)
     readonly property bool showing: primary && !!settings.enabled && !locked
+    signal packageFinished(string action, string directory, var result, string message)
 
     function title(spec) {
         return spec?.translations?.[strings.language]?.name ?? spec?.translations?.en?.name
@@ -46,10 +47,18 @@ Item {
         queue.push({args, changes})
         start()
     }
+    function develop(action, parameters) {
+        if (!primary || locked || busy) return
+        queue.push({args: [action], changes: parameters, development: true})
+        start()
+    }
     function start() {
         if (current || !queue.length || !primary) return
         current = queue.shift()
-        command.command = [program, "widget", ...current.args]
+        command.command = current.development
+            ? [program, "run", "widget." + current.args[0], "-", "--json"]
+            : [program, "widget", ...current.args]
+        command.stdinEnabled = !!current.changes
         command.running = true
         timeout.restart()
     }
@@ -57,18 +66,25 @@ Item {
         if (!current) return
         timeout.stop()
         let result
-        if (ok) {
+        if (ok || current.development) {
             try { result = JSON.parse(command.stdout.text) } catch (e) { ok = false }
         }
-        if (ok && result?.instances && result?.catalog && result?.settings) {
+        const report = result?.instances && result?.catalog && result?.settings
+        const message = result?.error?.detail || result?.error?.message || command.stderr.text.trim()
+            || strings.t("widget.error")
+        if (ok && report) {
             if (JSON.stringify(result) !== JSON.stringify(snapshot)) snapshot = result
             if (result.selected) selected = result.selected
             if (settings.locked || !settings.enabled) editing = false
             if (current.args[0] !== "list") errorMessage = ""
             scheduleAlarm()
-        } else {
-            errorMessage = command.stderr.text.trim().slice(0, 500) || strings.t("widget.error")
+        } else if (!current.development) {
+            errorMessage = message.slice(0, 500)
             if (current.args[0] !== "list") Util.execArgv(["omarchy-notification-send", "Luna", errorMessage])
+        }
+        if (current.development && !locked) {
+            const directory = current.changes.directory ?? current.changes.target
+            packageFinished(current.args[0], directory, result, ok ? "" : message.slice(0, 1600))
         }
         current = null
         Qt.callLater(start)
@@ -100,8 +116,11 @@ Item {
     }
     Process {
         id: command
-        stdinEnabled: true
-        onStarted: if (service.current?.changes) write(JSON.stringify(service.current.changes) + "\n")
+        onStarted: {
+            if (!service.current?.changes) return
+            write(JSON.stringify(service.current.changes) + "\n")
+            stdinEnabled = false
+        }
         stdout: StdioCollector { waitForEnd: true }
         stderr: StdioCollector { waitForEnd: true }
         onExited: code => service.finish(code === 0)

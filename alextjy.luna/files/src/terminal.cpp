@@ -231,6 +231,10 @@ void UpdateTerminal::keyPressEvent(QKeyEvent *event) {
         writeInput(QByteArray(1, control));
         return;
     }
+    const auto cursorKey = [this](char key) {
+        const bool application = tsm_vte_get_flags(vte) & TSM_VTE_FLAG_CURSOR_KEY_MODE;
+        return QByteArray(application ? "\x1bO" : "\x1b[") + key;
+    };
     QByteArray bytes = event->text().toUtf8();
     switch (event->key()) {
     case Qt::Key_Tab: bytes = "\t"; break;
@@ -239,14 +243,14 @@ void UpdateTerminal::keyPressEvent(QKeyEvent *event) {
     case Qt::Key_Backspace: bytes = "\x7f"; break;
     case Qt::Key_Escape: bytes = "\x1b"; break;
     case Qt::Key_Delete: bytes = "\x1b[3~"; break;
-    case Qt::Key_Home: bytes = "\x1b[H"; break;
-    case Qt::Key_End: bytes = "\x1b[F"; break;
+    case Qt::Key_Home: bytes = cursorKey('H'); break;
+    case Qt::Key_End: bytes = cursorKey('F'); break;
     case Qt::Key_PageUp: bytes = "\x1b[5~"; break;
     case Qt::Key_PageDown: bytes = "\x1b[6~"; break;
-    case Qt::Key_Left: bytes = "\x1b[D"; break;
-    case Qt::Key_Right: bytes = "\x1b[C"; break;
-    case Qt::Key_Up: bytes = "\x1b[A"; break;
-    case Qt::Key_Down: bytes = "\x1b[B"; break;
+    case Qt::Key_Left: bytes = cursorKey('D'); break;
+    case Qt::Key_Right: bytes = cursorKey('C'); break;
+    case Qt::Key_Up: bytes = cursorKey('A'); break;
+    case Qt::Key_Down: bytes = cursorKey('B'); break;
     default: break;
     }
     writeInput(bytes);
@@ -328,6 +332,11 @@ void TerminalOutput::appendOutput(const QByteArray &bytes) {
     QString text;
     text.reserve(decoded.size());
     for (QChar ch : decoded) {
+        // CAN and SUB abort an unfinished escape sequence, including OSC.
+        if (ch == '\x18' || ch == '\x1a') {
+            escape = Escape::None;
+            continue;
+        }
         if (escape == Escape::String || escape == Escape::StringEnd) {
             if (ch == '\a' || (escape == Escape::StringEnd && ch == '\\'))
                 escape = Escape::None;

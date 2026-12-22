@@ -1512,6 +1512,47 @@ exit 2
         QVERIFY(!terminal.writeInput("late"));
     }
 
+    void terminalCursorKeys() {
+        UpdateTerminal terminal;
+        TerminalOutput history(&terminal);
+        QSignalSpy done(&terminal, &UpdateTerminal::completed);
+        terminal.show();
+        terminal.run("/bin/bash", {"-c", R"sh(
+set -e
+stty raw -echo
+check_keys() {
+    printf '%s' "$1"
+    IFS= read -r -N 18 keys
+    [[ $keys == "$2" ]]
+}
+normal=$'\e[A\e[B\e[C\e[D\e[H\e[F'
+check_keys normal "$normal"
+printf '\e[?1h'
+check_keys application $'\eOA\eOB\eOC\eOD\eOH\eOF'
+printf '\e[?1l'
+check_keys restored "$normal"
+)sh"});
+        QSignalSpy sent(&terminal, &UpdateTerminal::inputSent);
+        for (const auto *prompt : {"normal", "application", "restored"}) {
+            QTRY_VERIFY(history.toPlainText().endsWith(prompt) || !done.isEmpty());
+            QVERIFY(done.isEmpty());
+            for (auto key : {Qt::Key_Up, Qt::Key_Down, Qt::Key_Right, Qt::Key_Left, Qt::Key_Home, Qt::Key_End})
+                QTest::keyClick(&terminal, key);
+        }
+        QTRY_COMPARE(done.count(), 1);
+        QCOMPARE(done.first().first().toInt(), 0);
+        QCOMPARE(sent.count(), 18);
+    }
+
+    void terminalCancelledEscapes() {
+        UpdateTerminal terminal;
+        TerminalOutput history(&terminal);
+        terminal.output("start\x1b]0;unfinished");
+        terminal.output("\x18prompt\x1b[32");
+        terminal.output("\x1a ready");
+        QCOMPARE(history.toPlainText(), "startprompt ready");
+    }
+
     void completeTerminalOutput() {
         UpdateTerminal terminal;
         TerminalOutput history(&terminal);

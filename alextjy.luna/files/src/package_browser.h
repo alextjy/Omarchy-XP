@@ -14,6 +14,7 @@ class QPushButton;
 class QSplitter;
 class QScrollArea;
 class QTabBar;
+class QTextEdit;
 class QToolButton;
 class QTreeWidget;
 class QTreeWidgetItem;
@@ -106,6 +107,7 @@ private:
     QWidget *detailContent;
     DetailLabel *title;
     DetailLabel *description;
+    QTextEdit *updateDetails;
     QLabel *metadata;
     QTreeWidget *dependencies;
     QTreeWidget *dependents;

@@ -163,6 +163,7 @@ class GuiParityTests(unittest.TestCase):
         self.assertEqual(enum("packages.list", "reason"), {reason.lower() for reason in reasons})
         for name in ("packages.list", "packages.updates", "packages.change"):
             self.assertEqual(sources, enum(name, "source"))
+        self.assertEqual(properties("packages.updates")["details"]["type"], "boolean")
         batch = properties("packages.batch")["targets"]["items"]["properties"]
         self.assertEqual(set(batch["source"]["enum"]), sources)
         self.assertEqual(enum("packages.batch", "operation"), enum("packages.change", "operation"))

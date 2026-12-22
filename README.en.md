@@ -132,7 +132,7 @@ Hover over the taskbar readings to see CPU, memory, network and disk activity. *
 | Package Manager | ClamAV |
 | --- | --- |
 | ![Dependencies for curl and sample updates, shown in Chinese](alextjy.luna/files/updates.png) | ![ClamAV detection options, file types and scan limits](docs/media/clamav-en.png) |
-| Open Start to search software, inspect dependencies and choose updates from installed package sources. | Check protection status in Start. Open the panel to choose scan targets, review detections and manage quarantine. [Packages and ClamAV](docs/guide.en.md#packages-and-clamav) |
+| Open Start to find software and inspect dependencies. Select a package in **Updates** to review the version change, source and download size when available. | Check protection status in Start. Open the panel to choose scan targets, review detections and manage quarantine. [Packages and ClamAV](docs/guide.en.md#packages-and-clamav) |
 
 ### Manage updates, calendars and plugins
 

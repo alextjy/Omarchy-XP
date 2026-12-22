@@ -57,6 +57,7 @@
 #include <QTabWidget>
 #include <QTableView>
 #include <QTextBlock>
+#include <QTextEdit>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTemporaryDir>
@@ -201,6 +202,10 @@ fi
         tabs->setCurrentIndex(1);
         QCOMPARE(table->topLevelItemCount(), 1);
         QCOMPARE(table->currentItem()->text(3), "2");
+        auto *updateDetails = browser.findChild<QTextEdit *>("updateDetails");
+        QVERIFY(updateDetails && updateDetails->isReadOnly());
+        QVERIFY(updateDetails->toPlainText().contains("1 → 2"));
+        QVERIFY(updateDetails->toPlainText().contains("Video player"));
         QTRY_VERIFY(table->columnWidth(1) >= table->fontMetrics().horizontalAdvance(table->currentItem()->text(1)) + 4);
         for (auto *link : browser.findChildren<QToolButton *>("link"))
             if (link->isVisible())
@@ -220,6 +225,7 @@ fi
         QVERIFY(tree->topLevelItem(0)->isExpanded());
         QCOMPARE(resets.count(), 0);
         tree->itemActivated(tree->topLevelItem(0), 0);
+        QVERIFY(!updateDetails->isVisible());
         QCOMPARE(browser.findChild<QTreeWidget *>("requiredBy")->topLevelItemCount(), 1);
         browser.refresh();
         QTRY_VERIFY(!browser.loading());
@@ -235,6 +241,7 @@ fi
         QVERIFY(table->isVisible() && !tree->isVisible());
         details->click();
         QVERIFY(tree->isVisible() && !table->isVisible());
+        QVERIFY(updateDetails->isVisible());
         QTest::keyClick(&browser, Qt::Key_F, Qt::ControlModifier);
         QTRY_VERIFY(table->isVisible());
         QCOMPARE(table->currentItem()->text(0), "app");
@@ -321,6 +328,8 @@ fi
         table->setCurrentItem(table->findItems("lib", Qt::MatchExactly).first());
         table->findItems("app", Qt::MatchExactly).first()->setSelected(true);
         QVERIFY(button(&browser, "Update (2)"));
+        QVERIFY(updateDetails->toPlainText().contains("lib") && updateDetails->toPlainText().contains("2 → 3"));
+        QVERIFY(updateDetails->toPlainText().contains("app") && updateDetails->toPlainText().contains("1 → 2"));
         int planned = 0;
         QTimer::singleShot(0, this, [&] {
             auto *preview = qobject_cast<QDialog *>(QApplication::activeModalWidget());
@@ -370,6 +379,52 @@ fi
         QCOMPARE(table->topLevelItemCount(), 0);
         QTest::keyClick(search, Qt::Key_Return);
         QTRY_COMPARE(table->topLevelItemCount(), 2);
+    }
+
+    void packageUpdateDetails() {
+        const auto bin = root.filePath("flatpak");
+        const auto path = qgetenv("PATH");
+        const auto restore = qScopeGuard([path] { qputenv("PATH", path); });
+        write(bin + "/python3", R"sh(#!/bin/sh
+echo '{"Flatpak":{"items":[{"name":"user:org.example.Editor/x86_64/stable","version":"1","removable":true}]}}'
+)sh");
+        QVERIFY(QFile::setPermissions(bin + "/python3", QFile::ReadOwner | QFile::ExeOwner));
+        qputenv("PATH", bin.toUtf8());
+        PackageBrowser browser;
+        browser.resize(800, 460);
+        browser.show();
+        browser.refresh();
+        QTRY_COMPARE(browser.installedCount(), 1);
+        QSignalSpy requests(&browser, &PackageBrowser::packageRequested);
+        browser.setReport(QJsonDocument::fromJson(R"({
+            "Pacman":{"items":[["editor","4","5"]],"error":"offline"},
+            "Flatpak":{"items":[["user:org.example.Editor/x86_64/stable","abc","def"]],
+                       "details":[{"repository":"flathub","description":"<b>Text & graphics</b>","installedVersion":"1",
+                                   "downloadSize":"4 MB","installedSize":"9 MB"}]}})").object());
+        browser.findChild<QTabBar *>()->setCurrentIndex(1);
+        auto *table = browser.findChild<QTreeWidget *>("packages");
+        auto *search = browser.findChild<QLineEdit *>();
+        auto *details = browser.findChild<QTextEdit *>("updateDetails");
+        search->setText("FlatHub def graphics");
+        QCOMPARE(table->currentItem()->text(2), "abc");
+        QCOMPARE(table->currentItem()->text(3), "def");
+        QVERIFY(details->isVisible());
+        const auto text = details->toPlainText();
+        QVERIFY(text.contains("abc → def") && text.contains("Flatpak / flathub"));
+        QVERIFY(text.contains("Version 1"));
+        QVERIFY(text.contains("<b>Text & graphics</b>"));
+        QVERIFY(text.contains("Download size 4 MB") && text.contains("Size after update 9 MB"));
+        QVERIFY(!browser.issues().isEmpty());
+        browser.enableUpdates(true);
+        QTimer::singleShot(0, this, [] { static_cast<QDialog *>(QApplication::activeModalWidget())->accept(); });
+        button(&browser, "Update")->click();
+        QCOMPARE(requests.size(), 1);
+        QCOMPARE(requests.takeFirst().first().toStringList().last(), "1");
+        search->clear();
+        browser.setReport(QJsonDocument::fromJson(R"({"Pacman":{"items":[["editor","4","6"]]}})").object());
+        QVERIFY(details->toPlainText().contains("4 → 6"));
+        QVERIFY(!details->toPlainText().contains("flathub"));
+        QVERIFY(requests.isEmpty());
     }
 
     void appImageActions() {

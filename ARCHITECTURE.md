@@ -119,7 +119,7 @@ XP 的每个内置功能和设置都需要对应的 CLI 与 MCP 调用。新增�
 | `ResourceViewer.qml`、`ResourceSnapshot.qml`、`ResourceProcesses.qml`、`ResourceInspector.qml` | live → paused → resuming，等下一份详情或采样中断再解除冻结。暂停、最小化、离开所在普通工作区或输出休眠时停止进程详情，保留查看器的历史时长，其他可见入口仍按需采样。排序后按进程身份匹配行和详情，失效目标解除选择。 |
 | `ResourceProcessActions.qml`、`resource_monitor.py` | 选中后延迟读取命令行。提示框和请求携带 PID 与启动时刻，切换目标或冻结使旧确认失效。3.5 秒超时后等进程退出再释放请求。采样脚本通过固定进程句柄核对身份和权限。 |
 | `updates.cpp`、`terminal.cpp`、`control/actions.py` | 软件包命令独占 PTY。方向键和 Home、End 跟随终端光标模式，CAN 或 SUB 取消未完成的历史输出转义序列。键盘、输入法、粘贴与已确认的 `packages.input` 共用写入队列，可写时续写。仅子进程输出进入历史。`packages.terminal` 经会话总线读取末尾 8192 个 UTF-16 单元及版本。命令更换、已接受的输入或输出使旧版本失效，同步写入失败保留原版本，进程结束后关闭输入并丢弃待写数据。 |
-| `UpdateStatus.qml`、`updates.py`、`packages.py` | 读取本次会话的报告 → 校验来源和版本行 → 计算下轮时间。间隔为零停用定时检查，损坏报告清空计数。各渠道和 Flatpak 各安装范围独立报告错误，保留成功结果。 |
+| `UpdateStatus.qml`、`updates.py`、`packages.py` | 读取本次会话的报告 → 校验来源和版本行 → 计算下轮时间。间隔为零停用定时检查，损坏报告清空计数。各渠道和 Flatpak 各安装范围独立报告错误，保留成功结果。Pacman 在本轮临时数据库内批量读取目标包，按包名和版本匹配。可选的 details 与 items 逐行对应。旧报告或元数据查询失败时仍显示版本变化。CLI 和 MCP 用 `packages.updates` 的 details 布尔参数选择具名记录。 |
 | `Desktop.qml`、`Wallpaper.qml`、`wallpaper/identify`、`wallpaper/Scene.qml` | 切换进行中只排队最新选择。`probe.phase` 从 idle 经 queued、identifying 到 settling。同路径换图也让旧结果失效。恢复可见后再显示匹配的场景。电源、图形能力、减少动画、遮挡、全屏及输出休眠控制时钟。离线生成见 `tools/wallpaper/`。 |
 | `luna cua --print-config`、`luna_installer/cua.py` | 匹配唯一 Hyprland 会话并核对主题、锁屏、驱动清单 → 输出官方程序路径、`mcp --direct` 参数与进程级 Wayland 开关后退出。保留 mise 的 `latest/bin` 或 `global/bin` 入口。默认在支持时附加 `--legacy-mcp` 以列出独立工具。清单同时声明 `--legacy-mcp` 和 `--pid` 时，XP 的 `--live` 选项使用原生分组工具。客户端继承登录环境并直接持有 MCP 连接。 |
 | `luna cua --input on/auto/off`、`luna.lua` | 默认关闭。手动模式使用已加载的插件，自动模式按 Hyprland 会话签名授权。持安装锁检查 ABI、插件状态和现有配置，在安装记录目录写入 `cua-input.json`，重载并验证 v3 通道。停用时先写入关闭状态，确认后删除，失败可重试。切离 XP 撤销输入，插件负责锁屏拒绝与虚拟设备，模块随合成器退出。 |
@@ -175,7 +175,7 @@ XP 的每个内置功能和设置都需要对应的 CLI 与 MCP 调用。新增�
 | `conversion_dialog.cpp`、`conversion.cpp` | 工具栏、工具菜单、右键和图片预览共用批次窗口。按类型设置目标 → 检查组件 → 后台逐项处理 → 验证输出 → 同目录无覆盖发布或交给上传。格式转换跳过同格式和不支持的项目，沿用原名并更换扩展名。体积压缩添加 `-compressed`，PDF 分页生成 `-pages` 目录。取消、超时或失败清理当前暂存目录，保留已发布项。 |
 | `conversion_dialog.cpp`、`image_host.cpp`、`upload.mjs` | 图床上传复用体积压缩和格式转换的控件与处理引擎。每项按目标和参数直接上传或一次生成临时副本 → 校验成功后上传 → 确认链接并释放副本。仅转换且格式相同时直传，同时压缩时仍编码。转换失败或不支持时跳过上传。每批复用回环服务或单个按需引擎，重试跳过已有链接，取消时中止请求并释放进程。按列表顺序复制成功链接，全失败时保留剪贴板。密钥随窗口释放。 |
 | `components.cpp`、`mole.cpp`、`terminal.cpp` | 检查依赖并按需安装。报告可取消，交互任务启动 PTY → 读写与滚动 → 排空输出 → 结束。跨块保留字符和转义序列。 |
-| `package_browser.cpp`、`updates.cpp` | 已安装、更新和发现各有 `ListState`。在线 `Search` 持有关键词、渠道和结果。仅时间戳变化保留依赖树。`CheckState` 分 Idle、Running、Superseded、Failed。安装使旧检查过期，等两者都结束后再查。 |
+| `package_browser.cpp`、`updates.cpp` | 已安装、更新和发现各有 `ListState`。更新详情显示检查报告的版本或提交号，操作仍用安装清单中的版本核对目标。在线 `Search` 持有关键词、渠道和结果。仅时间戳变化保留依赖树。`CheckState` 分 Idle、Running、Superseded、Failed。安装使旧检查过期，等两者都结束后再查。 |
 | `clamav*.cpp` | 服务状态独立于 `ReportPhase`，Reading 时再刷新只排入一次 RefreshQueued。扫描 Idle → Scanning → 完成或 Stopping，结束撤销旧停止期限。按检测项身份隔离、忽略、删除或恢复。 |
 | `virustotal.cpp` | `preparing` 持有快照和确认。`Step` 区分 Lookup、UploadUrl、Upload、Analysis。请求或轮询期间保持忙碌。取消撤销待确认结果，已提交分析可通过记录的 ID 恢复。 |
 | `mihomo*.cpp` | `connected` 表示连接有效，`pending` 持有请求，`ready()` 统一判断可操作性。切换目标终止旧请求，验证失败断开。选择代理、测延迟、编辑和应用设置后核对目标再回读。 |

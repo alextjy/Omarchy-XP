@@ -374,27 +374,41 @@ def native(context, name, args):
 
 
 def filter_packages(report, args):
-    if not args:
-        return report
     source = args.get("source")
     words = args.get("filter", "").casefold().split()
     reason = args.get("reason", "all")
 
-    def matches(row):
-        if isinstance(row, list):
-            name, description = row[0], ""
-        else:
-            name, description = row["name"], row.get("description", "")
-            kind = "dependency" if row.get("automatic") else "explicit"
-            if reason == "orphan" and not row.get("orphan"):
-                return False
-            if reason not in ("all", "orphan", kind):
-                return False
-        text = (name + " " + description).casefold()
-        return all(word in text for word in words)
+    def selected(key, items, details):
+        for index, item in enumerate(items):
+            if isinstance(item, list):
+                name, version, available = item
+                extra = details[index] if len(details) == len(items) else {}
+                fields = (name, version, available, key, extra.get("repository", ""), extra.get("description", ""))
+                if args.get("details"):
+                    item = dict(extra, name=name, source=key, version=version, available=available)
+            else:
+                kind = "dependency" if item.get("automatic") else "explicit"
+                if reason == "orphan" and not item.get("orphan"):
+                    continue
+                if reason not in ("all", "orphan", kind):
+                    continue
+                fields = (item["name"], item.get("description", ""))
+            if words:
+                text = " ".join(fields).casefold()
+                if not all(word in text for word in words):
+                    continue
+            yield item
 
-    return {key: {**group, "items": [item for item in group["items"] if matches(item)]}
-            for key, group in report.items() if not source or key == source}
+    result = {}
+    for key, group in report.items():
+        if source and key != source:
+            continue
+        group = group.copy()
+        details = group.pop("details", [])
+        if words or reason != "all" or args.get("details"):
+            group["items"] = list(selected(key, group["items"], details))
+        result[key] = group
+    return result
 
 
 def packages(context, action, args):

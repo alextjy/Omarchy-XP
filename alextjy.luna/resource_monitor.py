@@ -216,24 +216,21 @@ class IntelActivity:
     """Estimate the busiest engine from visible DRM clients on Xe and i915."""
 
     def __init__(self):
-        self.paths = {}
+        self.paths = []
         self.refresh = 0
         self.previous = {}
 
     def sample(self, now):
         if now >= self.refresh:
-            self.paths = dict.fromkeys(graphics_descriptors())
+            self.paths = list(graphics_descriptors())
             self.refresh = now + 10
         current = {}
         engines = {}
         clients = set()
-        paths = {}
-        for path, previous_client in self.paths.items():
-            # Keep duplicate descriptors as fallbacks without reading a
-            # client's counters again while its first descriptor is live.
-            if previous_client in clients:
-                paths[path] = previous_client
-                continue
+        paths = []
+        for path in self.paths:
+            # A duplicate fd may be reused while the original remains open.
+            # Read its current identity before deduplicating engine counters.
             fields = {}
             for line in read(path).splitlines():
                 if line.startswith("drm-"):
@@ -243,7 +240,7 @@ class IntelActivity:
             client = fields.get("drm-client-id")
             if not device or not client:
                 continue
-            paths[path] = (device, client)
+            paths.append(path)
             if (device, client) in clients:
                 continue
             clients.add((device, client))

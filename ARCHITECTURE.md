@@ -108,7 +108,7 @@ XP 的每个内置功能和设置都需要对应的 CLI 与 MCP 调用。新增�
 | `OpenLogi.qml`、`openlogi.py` | `worker.request` 在启动前占用操作，携带草稿即写入。读取 → 可用、扫描或离线 → 编辑 → 身份和原值校验 → 写入 → 回读。编辑期间暂停刷新。扫描中断保存后只重读同一设备，启动失败释放请求。 |
 | `OpenLogiDesktop.qml`、`capture/Logitech.qml`、`capture/logitech.cpp` | 进入罗技设备页 → `openlogi.py` 检查宿主服务和依赖 → 私有 Xvfb → 内嵌 `openlogi-desktop`。客户端管理设备、外观资源、子窗口和保存，原服务负责硬件。按 XDamage 更新画面，焦点内转发输入。切页、锁屏或重载时关闭客户端和显示，等旧进程退出后再启动。启动超时、单实例冲突或缺少依赖时可重试或切到快捷设置。 |
 | `CablePeek.qml`、`CableInfo.js`、`cablepeek.py` | `popup` 同时持有模式 empty、devices 或 edge 及端口标识。热插拔、充电协商、悬停和常驻偏好决定显隐。`eject.mount` 防止重复弹出，执行前复核挂载，关闭后丢弃迟到提示。 |
-| `ResourceSampler.qml`、`resource_monitor.py`、`ResourceStats.js` | 按需启动 → 基础、GPU 或详细采样 → 发布。一次只等待一个响应。计数器回绕或设备更换重建基线，采样间隔改变清空历史。Intel 引擎按设备和 DRM 客户端去重，主描述符关闭后使用同客户端的备用描述符，所有 Intel 设备移除或停止 GPU 采样后释放计数器基线。 |
+| `ResourceSampler.qml`、`resource_monitor.py`、`ResourceStats.js` | 按需启动 → 基础、GPU 或详细采样 → 发布。一次只等待一个响应。计数器回绕或设备更换重建基线，采样间隔改变清空历史。Intel 引擎每次采样先读取各描述符当前的设备和 DRM 客户端编号，再去重计算负载。描述符复用为新客户端时单独建立基线，主描述符关闭后使用同客户端的备用描述符，所有 Intel 设备移除或停止 GPU 采样后释放计数器基线。 |
 | `ResourceMonitor.qml`、`ResourcePreview.qml` | 悬停半秒显示只读分区预览。任一屏幕显示预览时向主任务栏请求 GPU 读数，移出、按下或锁屏时关闭。单击执行已保存的应用动作，连续双击只执行一次。 |
 | `ResourceViewer.qml`、`ResourceSnapshot.qml`、`ResourceProcesses.qml`、`ResourceInspector.qml` | live → paused → resuming，等下一份详情或采样中断再解除冻结。暂停期间任务栏保持基础采样。排序后按进程身份匹配行和详情，失效目标解除选择。 |
 | `ResourceProcessActions.qml`、`resource_monitor.py` | 选中后延迟读取命令行。提示框和请求携带 PID 与启动时刻，切换目标或冻结使旧确认失效。3.5 秒超时后等进程退出再释放请求。采样脚本通过固定进程句柄核对身份和权限。 |

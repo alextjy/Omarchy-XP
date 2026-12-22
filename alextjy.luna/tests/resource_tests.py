@@ -131,6 +131,22 @@ class ResourceTests(unittest.TestCase):
             files.update(a="", b=client.format(500000000))
             self.assertEqual(sampler.sample(2), {"gpu0": 50})
 
+    def test_xe_duplicate_fd_reused_by_another_client(self):
+        sampler = monitor.IntelActivity()
+
+        def counters(client, busy, total):
+            return (f"drm-driver: xe\ndrm-pdev: gpu0\ndrm-client-id: {client}\n"
+                    f"drm-cycles-rcs: {busy}\ndrm-total-cycles-rcs: {total}")
+
+        files = {"a": counters(7, 10, 100), "b": counters(7, 10, 100)}
+        with (patch.object(monitor, "graphics_descriptors", return_value=files.keys()),
+              patch.object(monitor, "read", side_effect=files.get)):
+            self.assertEqual(sampler.sample(1), {})
+            files.update(a=counters(7, 20, 200), b=counters(8, 80, 200))
+            self.assertEqual(sampler.sample(2), {"gpu0": 10})
+            files.update(a=counters(7, 30, 300), b=counters(8, 120, 300))
+            self.assertEqual(sampler.sample(3), {"gpu0": 50})
+
     def test_nvidia_missing_sensors_and_timeout(self):
         with patch.object(monitor.subprocess, "check_output", return_value="75, N/A, 1125, 128, 4096\n") as query:
             self.assertEqual(monitor.nvidia_readings("gpu0"),

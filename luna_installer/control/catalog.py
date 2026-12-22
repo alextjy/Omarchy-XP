@@ -223,6 +223,19 @@ add("resources.processes", "devices", optional={"interval": INT, "search": TEXT,
 add("resources.history", "devices", optional={"minutes": {"type": "integer", "enum": [1, 5, 15]}}, live=True)
 add("resources.open", "desktop rules", optional={"viewer": BOOL}, live=True, write=True)
 add("resources.pause", "desktop devices", {"paused": BOOL}, live=True, write=True)
+remote_scopes = "desktop devices files network security transfer"
+add("remote.start", remote_scopes, {"confirm": BOOL}, live=True, write=True)
+add("remote.stop", remote_scopes, live=True, write=True)
+add("remote.status", remote_scopes, live=True)
+add("remote.list", "desktop files", live=True)
+for verb in ("focus", "launch"):
+    add("remote." + verb, "desktop files", {"id": TEXT}, live=True, write=True)
+add("remote.view", remote_scopes, {"enabled": BOOL}, live=True, write=True)
+add("remote.pointer", remote_scopes, {"frame": INT, "x": integer(0, 10000), "y": integer(0, 10000),
+    "kind": choice("tap", "right", "press", "move", "release", "up", "down")}, live=True, write=True)
+add("remote.type", remote_scopes, {"frame": INT},
+    {"text": TEXT | {"pattern": r"[\s\S]{1,512}"}, "key": choice("Return", "BackSpace", "Escape", "Tab")},
+    live=True, write=True)
 add("nearby.status", "devices security", live=True)
 for verb, arguments in {
     "pair": {}, "preview": {}, "cancel": {},

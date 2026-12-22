@@ -4,9 +4,8 @@
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="vertical" android:paddingHorizontal="20dp">
         <TextView style="@style/Body" android:text="@string/clipboard_pair_help" />
-        <EditText style="@style/Field" android:id="@+id/clipboard_address"
-            android:hint="@string/clipboard_address" android:inputType="textUri"
-            android:imeOptions="actionNext" />
+        <EditText style="@style/TailnetAddress" android:id="@+id/clipboard_address"
+            android:hint="@string/clipboard_address" />
         <EditText style="@style/Field" android:id="@+id/clipboard_code"
             android:hint="@string/clipboard_code" android:inputType="numberPassword"
             android:imeOptions="actionDone" />

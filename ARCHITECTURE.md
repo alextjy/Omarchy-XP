@@ -45,6 +45,10 @@ XP 的每个内置功能和设置都需要对应的 CLI 与 MCP 调用。新增�
 | `common.py`、`cua.session_environment` | 识别会话 → 校验 Hyprland 与 Shell 锁状态 → 复核主题和实例。会话不明确、锁状态未知或协议失配时返回错误。仅在缺少桌面会话或 XP 未激活时允许离线偏好读写。 |
 | `Settings.js`、`LunaPreferences.qml`、`Headless.qml` | 统一默认值、规则、修饰键互换、排序和布局。开启自动排列按当前桌面坐标排序。离线时按已设行数换算旧索引，缺少几何信息时在各坐标类型原有的槽位内排序。窗口页重置保留触控页的 holdTime、turnAngle，完整重置恢复所有已知项。在线经主任务栏的 `ShellIpc.control` 读取本次私有请求，串行调用 FileView 保存。离线用匿名内存文件作为 Qt Core 的标准输入，确保大布局和进程列表能完整读取。保存时持锁复核源文件，原子替换并读回。保留未知配置，损坏时停止写入。 |
 | `NearbyControl.qml`、`control/actions.py` | 主任务栏持有唯一配对窗口，页面和 `nearby.*` 共用读数及写入入口。CLI/MCP 要求已解锁的 XP 会话和 devices、security。trust 复核完整候选指纹、三次读数和最近五秒内的有效信号。绑定、模式切换、解绑要求确认。主题导出和快照排除手机授权。 |
+| `android/AndroidManifest.xml`、`MainActivity`、`android/build.sh` | 所有移动端功能共用 Omarchy XP 应用、包名 `io.github.alextjy.luna.nearby`、签名和 `luna-nearby.apk`。后续功能也从同一首页进入。随行锁通过 `NearbyActivity` 按需申请权限，通知返回随行锁。随手栏保留系统分享入口。剪贴板和远程桌面通过 `Tailnet` 校验地址、VPN 路由并绑定套接字，分别配对，默认网络失效时关闭连接。 |
+| `NearbySettings.qml`、`RemoteControl.qml`、`control/actions.py` | 设置页沿用 `nearbyTab`。主任务栏、CLI、MCP 和手机共用 `run`。窗口使用 `Tasks.liveOrder` 的实时对象与 Hyprland stableId，尚无标识时分配限该窗口生命周期的临时标识。切换走 `Tasks.switchTo`，启动前用 `Desktop.shortcuts` 与已解析应用的交集复核，再走 `Desktop.activate`。仅连接时订阅变化，36 毫秒内合并更新，相同列表跳过发送。 |
+| `capture/remote.cpp`、`RemoteClient` | 明确开启后从 `off` 进入 `waiting`。TCP 47931 绑定 `tailscale0` 及其 IPv4。八位一次性码有效两分钟，五次拒绝或超时进入 `expired`。用 `tailscale whois` 复核节点地址及 StableID 后进入 `connected`。断流或 20 秒无请求进入 `paused`，同一节点与内存凭据五分钟内可恢复。停止、电脑锁屏或退出主题释放连接与凭据，接口消失进入 `failed`。 |
+| `capture/capture.cpp`、`RemoteActivity`、`RemoteScreen` | 桌面标签申请当前显示器的 Wayland 输出流和虚拟指针。后台线程缩放到最长边 1440，比较上次画面，发送 JPEG 差异矩形。最多两帧待确认，电池模式延长采样间隔。切页按请求序号丢弃旧回执，重开或切换输出使旧 `frame` 失效，释放指针并终止键盘进程。输入前复核画面和动作，`wtype` 从标准输入读取文字。 |
 | `PhoneClipboard.qml`、`control/phone_clipboard.py`、Android `ShelfClipboard` | 主任务栏共享开关。开启后启动一次 Python 进程，在 Tailscale IPv4 或用户态转发的回环地址监听 TCP 47652。两分钟内核对一次性八位码、Tailscale whois 身份和在线 Android 节点，最多尝试五次。成功即关闭监听，用 UTF-8 JSON Lines 双向传递新文本，最多 128 KiB。复用 Omarchy 新复制事件，手机用前台监听器，双方过滤回声。关闭、失去手机前台、锁屏、断开后销毁连接。CLI/MCP 的 `phoneShelf.syncClipboard` 与 `phoneShelf.clipboardStatus` 需要已解锁的实时会话和 desktop、network、devices、files、transfer。 |
 | `ShelfActivity`、`ShelfEditor`、`ShelfStore`、`ShelfProvider`、`control/phone_shelf.py` | Android 随手栏在私有目录中保存 Markdown、文件、手动片段和收藏。界面与 `phoneShelf.*` 共用存储、版本复核和原子写入。输出分享仅授予指定版本的读取权。CLI/MCP 需要 devices、files、transfer，经已授权 ADB 的 shell UID 发送一次性请求，在手机解锁且随手栏位于前台时执行。内容经标准流传输。 |
 | `StartMenu.qml`、`BarWidget.qml`、`Desktop.qml` | 从同一菜单模型刷新可见条件和动态内容 → 按父菜单、条目标识和版本核对 → 仅在启用且已确认时激活。实际命令来自现有菜单。快捷方式增删核对列表，撤销核对移除记录并恢复原位置。通知正文和历史需 notifications 授权，激活通知或菜单另需 menu 授权，版本变化后重新读取。 |
@@ -211,6 +215,8 @@ XP 的每个内置功能和设置都需要对应的 CLI 与 MCP 调用。新增�
 运行 `./tools/check-atspi`，用仓库内隔离的 Sway、Quickshell 和 AT-SPI 总线检查边缘面板、开始菜单、三语设置页、下拉框及滑块动作和数值绑定。跨工作区核对设置窗口、任务按钮、CLI 和 MCP 跳页、关闭确认及锁屏前后的草稿。在查看器暂停后对照 CLI 与 MCP 的历史，恢复后核对进程表。模拟手机读数，交叉验证图形界面、CLI 和 MCP 的配对、取消、核对指纹、切换模式、校准和解绑。需要 Sway、PyGObject 和 Atspi 2.0。改动双 MCP 适配时，另在隔离的 Hyprland 桌面用最新官方发行版核验真实输入、读回、跨工作区焦点、主题切换与卸载，版本选择见 [开发约定](AGENTS.md)。
 
 运行 `./tools/check`。需要本机的 Omarchy、Bubblewrap、Qt 6 测试工具和 README 所列编译依赖。每次运行独占仓库内的临时目录，外部文件系统只读，隔离网络和会话。覆盖安装记录、组件、输入设备、QML、吸附、原生构建和资源管理器 CTest。安装 Xvfb 和 Qt 6 的 `qml` 工具后，另用 `tests/logitech/` 的单实例测试客户端验证内嵌视图的点击、剪贴板、子窗口和重载。
+
+`tst_remote.qml` 覆盖同名窗口、延迟出现的窗口标识、快捷方式撤销、模型未就绪和锁屏。用 `./tools/check-atspi` 比较三语设置页和无头接口。联调时从 Android 首页打开远程桌面，核对切换工作区、还原最小化窗口、抽屉更新、触控和输入，比较 `remote.status` 与手机画面。再验证切页、退后台、重连、锁屏和关闭授权。本次隔离验证使用 Hyprland 0.57.2、Cua Driver 0.84.1 与同版本插件、computer-use-linux 0.7.73、Android 15 模拟器，以及通过 Headscale 0.29.9 注册的两个 Tailscale 1.104.7 Linux 节点。模拟器通过测试 VPN 接入其中一个节点。
 
 随行锁的 `tst_nearby.qml` 覆盖信号和计时，`lock/proximity/test.py` 在私有 D-Bus 模拟 BlueZ 和 logind，覆盖绑定、签名、过期会话、睡眠和重放。设置 `JAVA_HOME` 后直接运行该测试可用 `android/tests/Phone.java` 调用手机端编码器。编译 APK 后，在已启动、无配对设备的独立英文 Android 15 模拟器上运行 `python3 android/tests/bluetooth.py emulator-5554`，核对前台蓝牙开关状态。手机界面使用 `android/res/values*`，按 Android 系统语言选择简中、繁中或英文。实体测试需覆盖口袋、桌下主机、灭屏、失联和重连。
 

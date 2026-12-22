@@ -2,30 +2,14 @@
 import json
 import os
 from pathlib import Path
-import re
 import subprocess
 import sys
 import tempfile
-import xml.etree.ElementTree as ET
 
-from bluetooth import adb, APK, PACKAGE
+from bluetooth import adb, APK, PACKAGE, tap
 
 
 ROOT = APK.parents[2]
-
-
-def tap(*, name=None, text=None, widget=None):
-    for _ in range(3):
-        xml = adb("exec-out", "uiautomator", "dump", "/dev/tty")
-        root = ET.fromstring(xml[:xml.rindex("</hierarchy>") + len("</hierarchy>")])
-        for node in root.iter("node"):
-            if widget and node.get("class") != widget:
-                continue
-            if (name and node.get("resource-id") == f"{PACKAGE}:id/{name}") or (text and node.get("text") == text):
-                left, top, right, bottom = map(int, re.findall(r"\d+", node.get("bounds")))
-                adb("shell", "input", "tap", str((left + right) // 2), str((top + bottom) // 2))
-                return
-    raise AssertionError((name, text, [node.get("text") for node in root.iter("node")]))
 
 
 def cli(action, **args):

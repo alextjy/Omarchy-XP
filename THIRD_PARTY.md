@@ -14,6 +14,7 @@
 | [Omarchy 4.6.1](https://github.com/omacom/omarchy/blob/v4.6.1/LICENSE) | [luna-lock](luna-lock) 复制本机锁屏插件，在 LockView 加入欢迎屏幕，在 Service 接入随行锁 | MIT 允许修改和分发。主题和锁屏副本附带 [Omarchy 许可](alextjy.luna/Omarchy.LICENSE) |
 | [Cua Hyprland 插件 0.82.1](https://github.com/trycua/cua/releases/tag/cua-driver-rs-v0.82.1) | [自动恢复](luna_installer/cua_plugin.py) 在需要本地构建时下载经 SHA-256 校验的独立源码包，版本为 `9daf84643781286443a1fcb949c0e76abfa9bd75`，归档 SHA-256 为 `051961f80e3dd7213df7036b93adcd37eb795fda23fed9c152794c3ce9734008`，使用上游 CMake 输入选项 | MIT，版权归 Cua AI, Inc. 所有。缓存的原始归档包含 `LICENSE.md` 和 `SOURCE-PROVENANCE.json` |
 | [wayland-protocols](https://gitlab.freedesktop.org/wayland/wayland-protocols) | [capture/build](alextjy.luna/capture/build) 从系统的三个 XML 生成窗口列表及捕获绑定 | 逐协议适用 MIT 或 X11 风格许可。允许生成和分发，保留版权及许可，遵守宣传限制。[1.50 版声明](alextjy.luna/capture/NOTICE) |
+| [wlr-protocols](https://github.com/swaywm/wlr-protocols/blob/c11408942e2fb54d41dadb84cdf844331076ae11/unstable/wlr-virtual-pointer-unstable-v1.xml) | [虚拟指针协议](alextjy.luna/capture/wlr-virtual-pointer-unstable-v1.xml) 由 `wayland-scanner` 生成客户端绑定，供手机远程桌面使用 | © 2019 Josef Gajdusek，MIT。协议文件保留原版权和许可全文 |
 | [CablePeek](https://github.com/diegobruegger-prog/cablepeek/blob/main/LICENSE) | [cablepeek.py](alextjy.luna/cablepeek.py) 和 CablePeek.qml 在 Linux 上实现线材检测与提示。可确认功能参考，未定位到直接移入的 Swift 源文件 | MIT 允许复用，已保留[上游许可](alextjy.luna/CablePeek.LICENSE) |
 
 ## 静态链接的压缩库
@@ -47,6 +48,8 @@
 - [VirusTotal](alextjy.luna/files/src/virustotal.cpp) 使用网络服务。公共 API 禁止用于商业产品、商业服务以及不贡献新文件的业务流程，并有限额。商业集成需单独核对服务授权。[官方条款](https://docs.virustotal.com/reference/public-vs-premium-api)
 
 ## 设计参考与资源授权
+
+手机远程桌面的交互参考 [TailRemote 的产品说明](https://github.com/LewisOrton/tailremote)。连接协议、Android 界面、窗口与应用操作、画面传输和输入实现由本项目独立开发。桌面端调用系统的 Tailscale CLI 和 `wtype`。手机首页沿用项目的 Omarchy 标识。
 
 [TrafficMonitor](https://github.com/zhongyang219/TrafficMonitor/blob/master/LICENSE) 的许可含 Anti-996 条件，包含原文展示及劳动用工要求。项目记录显示资源监控参考其布局，资源管理器参考 [Pulse](https://pulse.egoist.dev/)，未发现直接引入两者源码的证据。Pulse 官网链接的开源仓库是其开发框架 MyGo，尚未查到 Pulse 应用源码的复用许可。
 

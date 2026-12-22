@@ -2,29 +2,21 @@
     android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
     android:fillViewport="true">
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:orientation="vertical" android:padding="24dp">
-        <ImageView android:layout_width="64dp" android:layout_height="64dp"
-            android:src="@drawable/luna" android:importantForAccessibility="no" />
-        <TextView style="@style/Body" android:text="@string/app_name"
-            android:textColor="#164a9b" android:textStyle="bold" android:textSize="28sp" />
-        <TextView style="@style/Body" android:id="@+id/status" android:accessibilityLiveRegion="polite"
-            android:textStyle="bold" />
-        <Button style="@style/Action" android:id="@+id/shelf" android:text="@string/shelf"
-            android:layout_marginTop="12dp" android:background="@drawable/button" android:textColor="#ffffff" />
-        <TextView style="@style/Body" android:text="@string/instructions" />
-        <Button style="@style/Action" android:id="@+id/settings" android:text="@string/bluetooth" />
-        <Button style="@style/Action" android:id="@+id/grant" android:text="@string/grant" />
-        <TextView style="@style/Body" android:id="@+id/label"
-            android:labelFor="@+id/devices" android:text="@string/computer" />
-        <Spinner android:id="@id/devices" android:layout_width="match_parent"
-            android:layout_height="wrap_content" android:minHeight="52dp"
-            android:prompt="@string/computer" android:spinnerMode="dialog" />
-        <Button style="@style/Action" android:id="@+id/toggle"
-            android:layout_marginTop="12dp" android:background="@drawable/button"
-            android:textColor="#ffffff" android:padding="12dp" />
-        <TextView style="@style/Body" android:id="@+id/compare" android:text="@string/compare" />
-        <TextView style="@style/Body" android:id="@+id/code"
-            android:textSize="20sp" android:fontFamily="monospace" android:textColor="#174993"
-            android:textDirection="ltr" android:textStyle="bold" />
+        android:orientation="vertical">
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/app_name" android:textColor="#ffffff" android:textStyle="bold"
+            android:textSize="26sp" android:gravity="center_vertical" android:padding="24dp"
+            android:drawableStart="@drawable/omarchy" android:drawablePadding="16dp"
+            android:accessibilityHeading="true" android:background="@drawable/titlebar" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" android:background="#ffffff" android:elevation="2dp"
+            android:showDividers="middle" android:divider="?android:attr/listDivider">
+            <Button style="@style/Destination" android:id="@+id/nearby"
+                android:drawableStart="@drawable/luna" android:text="@string/nearby" />
+            <Button style="@style/Destination" android:id="@+id/shelf"
+                android:drawableStart="@drawable/clipboard" android:text="@string/shelf" />
+            <Button style="@style/Destination" android:id="@+id/remote"
+                android:drawableStart="@drawable/computer" android:text="@string/remote" />
+        </LinearLayout>
     </LinearLayout>
 </ScrollView>

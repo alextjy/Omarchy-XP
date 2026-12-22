@@ -30,13 +30,15 @@ public final class ShelfClipboardTest {
         check(true, "😃".repeat(32768));
         check(false, "😃".repeat(32768) + "a");
         check(false, "文".repeat(43691));
+        if (!Tailnet.address(" 100。90．1.2 ").equals("100.90.1.2"))
+            throw new AssertionError("Full-width address punctuation");
         for (String address : new String[]{"100.64.0.1", "100.127.255.254", "100.76.54.32"}) {
-            if (!ClipboardConnection.validAddress(address)) throw new AssertionError(address);
+            if (!Tailnet.validAddress(address)) throw new AssertionError(address);
         }
         for (String address : new String[]{"127.0.0.1", "100.63.255.255", "100.128.0.1", "100.80.00.1",
                 "100.65.10.256", "100.65.1", "100.65.1.", "100.77.88.1:22", "100.100.100.100",
                 "100.115.93.11", "100.100.0.9", "192.168.1.1", "example.com", "100.71.2.3\n"}) {
-            if (ClipboardConnection.validAddress(address)) throw new AssertionError(address);
+            if (Tailnet.validAddress(address)) throw new AssertionError(address);
         }
         String max = "😃".repeat(800 * 1024 / 4);
         ByteArrayInputStream input = new ByteArrayInputStream((max + "\nsecond\n").getBytes(UTF_8));

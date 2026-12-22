@@ -159,9 +159,11 @@ After sign-in, XP opens directly to the desktop. Omarchy handles disk unlock, lo
 
 ![Blue lock screen with clock, portrait and password field](alextjy.luna/lock/preview.png)
 
-Pair an Android 12 or newer phone under **Theme settings → Android lock**. Laptops default to locking when you close the lid and unlocking automatically when you open it with the paired phone nearby. You can also choose to lock when you walk away with your phone. Manual locks still require a password or fingerprint. [Install the phone app and calibrate the signal](docs/guide.en.md#android-lock)
+The Omarchy XP Android app brings Nearby lock, the shelf and Remote desktop together on one home screen. Pair an Android 12 or newer phone under **Theme settings → Android phone**. Laptops default to locking when you close the lid and unlocking automatically when you open it with the paired phone nearby. You can also choose to lock when you walk away with your phone. Manual locks still require a password or fingerprint. [Install the phone app and calibrate the signal](docs/guide.en.md#android-lock)
 
 Open **Luna Shelf** on the phone to write notes, check off tasks, keep file copies and favorite text you paste or share. The shelf works independently of pairing. Use the system file picker to exchange Markdown and files with the desktop. With both devices on Tailscale, click ⇄ in the desktop shelf’s Clipboard panel and enter the address and one-time code on the phone to sync new plain text in both directions. [Android shelf and headless controls](docs/guide.en.md#android-shelf)
+
+Connect both devices to Tailscale. Choose **Theme settings → Android phone → Allow remote control**, then enter the address and code in **Remote desktop**. Tap an open window, launch a desktop shortcut from the app drawer or use the live desktop with touch and keyboard input. [Phone remote](docs/guide.en.md#android-phone-remote)
 
 <details>
 <summary>View the XP cursors and terminal palette</summary>

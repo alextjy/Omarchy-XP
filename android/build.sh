@@ -14,7 +14,10 @@ trap 'rm -rf -- "$temp"' EXIT
 export TMPDIR="$temp"
 export JAVA_TOOL_OPTIONS="-Djava.io.tmpdir=$temp -XX:-UsePerfData"
 mkdir "$temp/classes" "$temp/dex"
-"$tools/aapt2" compile --dir res -o "$temp/res.zip"
+cp -R res "$temp/res"
+mkdir "$temp/res/drawable-xxxhdpi"
+cp ../alextjy.luna/art/omarchy.png "$temp/res/drawable-xxxhdpi/"
+"$tools/aapt2" compile --dir "$temp/res" -o "$temp/res.zip"
 "$tools/aapt2" link -I "$platform" --manifest AndroidManifest.xml --java "$temp" \
   -o "$temp/unsigned.apk" "$temp/res.zip"
 sources=src/io/github/alextjy/luna/nearby

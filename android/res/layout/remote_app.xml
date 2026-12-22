@@ -1,0 +1,9 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="vertical" android:gravity="center_horizontal" android:padding="8dp">
+    <ImageView android:id="@+id/remote_icon" android:layout_width="54dp" android:layout_height="54dp"
+        android:importantForAccessibility="no" />
+    <TextView android:id="@+id/remote_name" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:textSize="14sp" android:textColor="#183762" android:layout_marginTop="6dp"
+        android:gravity="center_horizontal" android:lines="2" android:ellipsize="end" />
+</LinearLayout>

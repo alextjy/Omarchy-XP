@@ -153,6 +153,10 @@ def nearby(context, action, args):
     return context.shell(nearby=action, arguments=args)
 
 
+def remote(context, action, args):
+    return context.shell(remote=action, arguments=args)
+
+
 def devices(context, action, args):
     request = {"start": True} if action == "start" else args
     result = decode(helper(context, "openlogi.py", json.dumps(request), seconds=40))

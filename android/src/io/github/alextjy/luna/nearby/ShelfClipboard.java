@@ -63,9 +63,9 @@ final class ShelfClipboard implements ClipboardManager.OnPrimaryClipChangedListe
         Button connect = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
         connect.setFilterTouchesWhenObscured(true);
         connect.setOnClickListener(view -> {
-            String host = address.getText().toString().trim();
+            String host = Tailnet.address(address.getText());
             String pin = code.getText().toString();
-            if (!ClipboardConnection.validAddress(host)) {
+            if (!Tailnet.validAddress(host)) {
                 address.setError(activity.getString(R.string.clipboard_address));
                 address.requestFocus();
             } else if (!pin.matches("[0-9]{8}")) {

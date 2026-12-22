@@ -215,6 +215,28 @@ class ControlTests(unittest.TestCase):
             self.assertEqual(result["error"]["code"], error)
             self.assertEqual(peer, result)
 
+    def test_remote_access_requires_grants_confirmation_and_session(self):
+        operations = self.cli("capabilities")["operations"]
+        self.assertFalse(operations["remote.list"]["remote"]["phoneRequired"])
+        self.assertEqual(operations["remote.pointer"]["android"]["foreground"], "RemoteActivity")
+        self.assertIn("wtype", operations["remote.type"]["requires"])
+        denied, = self.mcp(["desktop", "files", "network"], [
+            ("run_action", {"action": "remote.status", "arguments": {}})])
+        self.assertEqual(denied["error"]["code"], -32602)
+        for action, args, error in [
+            ("start", {"confirm": False}, "permission"),
+            ("start", {"confirm": True}, "session"),
+            ("launch", {"path": "/bin/app"}, "invalid"),
+            ("pointer", {"frame": 3, "kind": "tap", "x": 10001, "y": 1}, "invalid"),
+            ("type", {"frame": 1, "key": "unknown"}, "invalid"),
+            ("type", {"frame": 1, "text": "x" * 513}, "invalid"),
+            ("stop", {}, "session"),
+        ]:
+            result = self.cli("remote", action, json.dumps(args), code=1)
+            peer, = self.mcp(SCOPES, [("run_action", {"action": "remote." + action, "arguments": args})])
+            self.assertEqual(result["error"]["code"], error)
+            self.assertEqual(peer, result)
+
     def test_nearby_requires_unlocked_session_and_explicit_trust(self):
         trust = {"fingerprint": "ab" * 32, "confirm": True}
         self.assertEqual(self.cli("nearby", "status", code=1)["error"]["code"], "session")

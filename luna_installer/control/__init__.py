@@ -10,6 +10,7 @@ from .common import Context, ControlError, require, same_json
 HANDLERS = {
     "selection": actions.selection,
     "phoneShelf": phone_shelf.execute,
+    "remote": actions.remote,
     "clipboard": actions.clipboard, "tray": actions.tray, "notifications": actions.notifications,
     "desktop": actions.desktop, "widget": actions.widget, "menu": actions.menu,
     "config": preferences.config, "snapshot": preferences.snapshot,
@@ -41,6 +42,18 @@ def capabilities(context, name=None):
                 entries[key]["requires"] = ["shelf.clipboard", "omarchy.clipboard", "tailscale"]
             else:
                 entries[key]["android"]["adb"] = "authorized"
+        if key.startswith("remote."):
+            phone = key in ("remote.view", "remote.pointer", "remote.type")
+            entries[key]["remote"] = {"unlocked": True, "phoneRequired": phone}
+            if "network" in spec.scopes:
+                entries[key]["remote"].update(transport="tailscale0", tcp=47931)
+            if phone:
+                entries[key]["android"] = {"unlocked": True, "foreground": "RemoteActivity"}
+                entries[key]["requires"] = ["tailscale", "wayland.capture"]
+            if key == "remote.pointer":
+                entries[key]["requires"].append("wayland.virtualPointer")
+            if key == "remote.type":
+                entries[key]["requires"].append("wtype")
         if name:
             entries[key]["inputSchema"] = spec.schema()
     return {"schema": 1, "operations": entries, "granted": sorted(scopes)}

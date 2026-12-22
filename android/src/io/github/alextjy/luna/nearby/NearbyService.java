@@ -5,6 +5,7 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.app.TaskStackBuilder;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothGatt;
@@ -100,12 +101,13 @@ public final class NearbyService extends Service {
     }
 
     private Notification notification() {
-        PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class),
-                PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent open = TaskStackBuilder.create(this)
+                .addNextIntentWithParentStack(new Intent(this, NearbyActivity.class))
+                .getPendingIntent(0, PendingIntent.FLAG_IMMUTABLE);
         PendingIntent stop = PendingIntent.getService(this, 1,
                 new Intent(this, NearbyService.class).setAction("stop"), PendingIntent.FLAG_IMMUTABLE);
         return new Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.notification)
-                .setContentTitle(getString(R.string.app_name)).setContentText(getString(status))
+                .setContentTitle(getString(R.string.nearby)).setContentText(getString(status))
                 .setOnlyAlertOnce(true).setOngoing(true).setContentIntent(open)
                 .addAction(new Notification.Action.Builder(null, getString(R.string.stop), stop).build()).build();
     }
@@ -130,7 +132,7 @@ public final class NearbyService extends Service {
         }
         try {
             getSystemService(NotificationManager.class).createNotificationChannel(
-                    new NotificationChannel(CHANNEL, getString(R.string.app_name), NotificationManager.IMPORTANCE_LOW));
+                    new NotificationChannel(CHANNEL, getString(R.string.nearby), NotificationManager.IMPORTANCE_LOW));
             status = R.string.connecting;
             startForeground(1, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE);
             running = true;

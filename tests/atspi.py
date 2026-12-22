@@ -112,6 +112,21 @@ def resource_controls(labels):
     print("Resource viewer and frozen history OK", flush=True)
 
 
+def remote_controls(labels):
+    # The isolated network namespace only has loopback. Starting from any
+    # entry must fail closed instead of binding a wildcard or LAN address.
+    scopes = ["desktop", "files", "network", "devices", "security", "transfer"]
+    press(Atspi.Role.PUSH_BUTTON, labels["remote.start"])
+    status = mcp_action("remote.status", scopes, {})
+    assert status["state"] == "failed" and not status.get("code")
+    result = subprocess.run(["./luna", "remote", "start", '{"confirm":true}'],
+                            capture_output=True, text=True, timeout=12)
+    assert result.returncode == 1 and json.loads(result.stdout)["error"]["code"] == "unavailable"
+    assert mcp_action("remote.start", scopes, {"confirm": True}) == json.loads(result.stdout)
+    assert mcp_action("remote.list", ["desktop", "files"], {}) == json.loads(
+        subprocess.check_output(["./luna", "remote", "list"], timeout=12))
+
+
 def nearby_controls(labels):
     def mcp(action, **args):
         return mcp_action("nearby." + action, ["devices", "security"], args)
@@ -236,6 +251,7 @@ def settings_pages(labels):
             invoke(node, "Show on Screen")
         press(Atspi.Role.PAGE_TAB, name)
         if name == labels["nearbyTab"]:
+            remote_controls(labels)
             nearby_controls(labels)
         if name == labels["logiTab"]:
             # The full device view can hide the sidebar on scaled screens.

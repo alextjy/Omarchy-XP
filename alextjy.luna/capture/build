@@ -5,20 +5,22 @@ temp=$(mktemp -d .build.XXXXXXXX)
 trap 'rm -rf -- "$temp"' EXIT
 
 protocols=$(pkg-config --variable=pkgdatadir wayland-protocols)
-for name in ext-foreign-toplevel-list ext-image-capture-source ext-image-copy-capture; do
+for name in ext-foreign-toplevel-list ext-image-capture-source ext-image-copy-capture wlr-virtual-pointer; do
   xml="$protocols/staging/$name/$name-v1.xml"
+  if [[ $name == wlr-virtual-pointer ]]; then xml="$name-unstable-v1.xml"; fi
   wayland-scanner client-header "$xml" "$temp/$name.h"
   wayland-scanner private-code "$xml" "$temp/$name.c"
   gcc -fPIC -c "$temp/$name.c" -o "$temp/$name.o"
 done
-modules=(Qt6Quick wayland-client xcb xcb-damage xcb-xtest xcb-xfixes)
+modules=(Qt6Quick Qt6Network Qt6Concurrent wayland-client xcb xcb-damage xcb-xtest xcb-xfixes)
 flags=$(pkg-config --cflags "${modules[@]}")
 libs=$(pkg-config --libs "${modules[@]}")
 read -ra includes <<< "$flags"
 read -ra libraries <<< "$libs"
-"$(pkg-config --variable=libexecdir Qt6Core)/moc" "${includes[@]}" capture.cpp -o "$temp/capture.moc"
-"$(pkg-config --variable=libexecdir Qt6Core)/moc" "${includes[@]}" logitech.cpp -o "$temp/logitech.moc"
-g++ -std=c++20 -shared -fPIC -O2 -Wall -Wextra -I"$temp" "${includes[@]}" capture.cpp logitech.cpp "$temp"/*.o \
+for unit in capture logitech remote; do
+  "$(pkg-config --variable=libexecdir Qt6Core)/moc" "${includes[@]}" "$unit.cpp" -o "$temp/$unit.moc"
+done
+g++ -std=c++20 -shared -fPIC -O2 -Wall -Wextra -I"$temp" "${includes[@]}" capture.cpp logitech.cpp remote.cpp "$temp"/*.o \
   "${libraries[@]}" -Wl,-z,defs -o "$temp/liblunacapture.so"
 flags=$(pkg-config --cflags Qt6Gui)
 if [[ ${1:-} == --test ]]; then

@@ -86,6 +86,8 @@ BarWidget {
                     display: Quickshell.env("WAYLAND_DISPLAY"), instance: Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE")})
                 if (data.nearby)
                     return JSON.stringify(phoneControl.run(data.nearby, data.arguments))
+                if (data.remote)
+                    return JSON.stringify(remote.run(data.remote, data.arguments))
                 if (data.menu)
                     return JSON.stringify(startPopup.item?.menuModel.control(data) ?? {error: "unavailable"})
                 if (data.selection)
@@ -335,9 +337,18 @@ BarWidget {
         locked: !root.primary || root.bar?.sessionLocked !== false
     }
 
+    RemoteControl {
+        id: remote
+        locked: !root.primary || root.bar?.sessionLocked !== false || !preferences.ready
+        taskbar: tasks.item
+        desktopView: desktop.item
+        output: Hyprland.focusedMonitor?.name || root.barWindow?.screen?.name || ""
+    }
+
     LunaPreferences {
         id: preferences
         nearbyControl: phoneControl
+        remoteControl: remote
         iconGrid: desktop.item?.iconGrid ?? null
         themeUpdater: releases
         path: root.primary ? I18n.configHome + "/omarchy/luna-settings.json" : ""

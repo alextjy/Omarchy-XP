@@ -1,0 +1,18 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:minHeight="74dp" android:gravity="center_vertical"
+    android:paddingHorizontal="16dp" android:paddingVertical="10dp">
+    <ImageView android:id="@+id/remote_icon" android:layout_width="38dp" android:layout_height="38dp"
+        android:importantForAccessibility="no" />
+    <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+        android:orientation="vertical" android:paddingHorizontal="12dp">
+        <TextView android:id="@+id/remote_name" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textStyle="bold" android:textSize="16sp" android:textColor="#143d7e"
+            android:maxLines="2" android:ellipsize="end" />
+        <TextView android:id="@+id/remote_detail" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textSize="14sp" android:textColor="#475b79" android:maxLines="2" android:ellipsize="end" />
+    </LinearLayout>
+    <TextView android:id="@+id/remote_space" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:minWidth="28dp" android:minHeight="28dp" android:paddingHorizontal="6dp" android:gravity="center"
+        android:textStyle="bold" android:textSize="14sp" android:textColor="#ffffff" android:background="@drawable/button" />
+</LinearLayout>

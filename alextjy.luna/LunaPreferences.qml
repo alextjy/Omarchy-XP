@@ -47,6 +47,7 @@ SettingsFile {
     readonly property int updateInterval: model.updateInterval
     property QtObject iconGrid
     property QtObject nearbyControl
+    property QtObject remoteControl
     property QtObject themeUpdater
     readonly property int themeUpdateMinutes: Number.isInteger(values.themeUpdateMinutes)
         && values.themeUpdateMinutes >= 15 && values.themeUpdateMinutes <= 10080 ? values.themeUpdateMinutes : 0

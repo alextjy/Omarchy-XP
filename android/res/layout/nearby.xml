@@ -1,0 +1,33 @@
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:fillViewport="true">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:padding="24dp">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:gravity="center_vertical">
+            <ImageView android:layout_width="36dp" android:layout_height="36dp"
+                android:src="@drawable/luna" android:importantForAccessibility="no" />
+            <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+                android:paddingHorizontal="12dp" android:text="@string/nearby"
+                android:textColor="#164a9b" android:textStyle="bold" android:textSize="22sp" />
+            <Button style="@style/Compact" android:id="@+id/back" android:text="@string/back" />
+        </LinearLayout>
+        <TextView style="@style/Body" android:id="@+id/status" android:accessibilityLiveRegion="polite"
+            android:textStyle="bold" />
+        <TextView style="@style/Body" android:text="@string/instructions" />
+        <Button style="@style/Action" android:id="@+id/settings" android:text="@string/bluetooth" />
+        <Button style="@style/Action" android:id="@+id/grant" android:text="@string/grant" />
+        <TextView style="@style/Body" android:id="@+id/label"
+            android:labelFor="@+id/devices" android:text="@string/computer" />
+        <Spinner android:id="@id/devices" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:minHeight="52dp"
+            android:prompt="@string/computer" android:spinnerMode="dialog" />
+        <Button style="@style/Action" android:id="@+id/toggle"
+            android:layout_marginTop="12dp" android:background="@drawable/button"
+            android:textColor="#ffffff" android:padding="12dp" />
+        <TextView style="@style/Body" android:id="@+id/compare" android:text="@string/compare" />
+        <TextView style="@style/Body" android:id="@+id/code"
+            android:textSize="20sp" android:fontFamily="monospace" android:textColor="#174993"
+            android:textDirection="ltr" android:textStyle="bold" />
+    </LinearLayout>
+</ScrollView>

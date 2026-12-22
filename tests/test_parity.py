@@ -446,6 +446,22 @@ class GuiParityTests(unittest.TestCase):
                 self.assertTrue(spec.live)
                 self.assertEqual(set(spec.scopes), {"security", "devices"})
 
+    def test_remote_phone_gestures_and_scopes(self):
+        phone = ROOT / "android/src/io/github/alextjy/luna/nearby"
+        screen = (phone / "RemoteScreen.java").read_text()
+        activity = (phone / "RemoteActivity.java").read_text()
+        gestures = set(re.findall(r'pointer\("([a-z]+)"', screen))
+        self.assertIn('? "down" : "up"', screen)
+        self.assertEqual(gestures | {"up", "down"}, enum("remote.pointer", "kind"))
+        self.assertEqual(set(re.findall(r'key\(R.id.remote_\w+, "(\w+)"', activity)), enum("remote.type", "key"))
+        for name, spec in OPERATIONS.items():
+            if name.startswith("remote."):
+                self.assertTrue(spec.live)
+                scopes = {"desktop", "files"}
+                if name not in ("remote.list", "remote.launch", "remote.focus"):
+                    scopes.update(("network", "transfer", "devices", "security"))
+                self.assertEqual(set(spec.scopes), scopes)
+
     def test_gui_bindings_and_control_catalog_match_both_ways(self):
         mapped = self.desktop_bindings() | self.native_bindings()
         phone = ROOT / "android/src/io/github/alextjy/luna/nearby"
@@ -468,7 +484,10 @@ class GuiParityTests(unittest.TestCase):
             "WidgetRequest.qml": ('spec.isolated ? "frame"', "widget.frame widget.data"),
             "ThemeSettings.qml": ("resetWindowOptions", "config.list config.get config.set config.apply config.reset lifecycle.uninstall"),
             "NearbySettings.qml": ("control.run(", "nearby.status nearby.pair nearby.cancel nearby.trust nearby.forget "
-                                   "nearby.preview nearby.mode nearby.threshold nearby.adjust nearby.calibrate"),
+                                   "nearby.preview nearby.mode nearby.threshold nearby.adjust nearby.calibrate "
+                                   "remote.start remote.status remote.stop"),
+            "RemoteControl.qml": ("taskbar.switchTo(task)", "remote.list remote.focus remote.launch remote.view "
+                                  "remote.pointer remote.type"),
             "AboutSettings.qml": ('"doctor"', "lifecycle.doctor"),
             "WallpaperSettings.qml": ("page.choose(", "wallpaper.list wallpaper.set wallpaper.next"),
             "AvatarPicker.qml": ("avatar-image", "avatar.list avatar.set avatar.import"),

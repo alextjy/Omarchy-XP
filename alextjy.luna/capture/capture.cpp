@@ -1,6 +1,7 @@
 // A private Wayland connection keeps the lifetime of capture requests separate
 // from the shell's surfaces, including when a client exits mid-frame.
 #include "scroll.hpp"
+#include "remote.hpp"
 #include <QPainter>
 #include <QPointer>
 #include <QQmlExtensionPlugin>
@@ -9,7 +10,9 @@
 #include <QTimer>
 
 #include <climits>
+#include <chrono>
 #include <cstring>
+#include <linux/input-event-codes.h>
 #include <memory>
 #include <sys/mman.h>
 #include <unistd.h>
@@ -17,6 +20,7 @@
 #include "ext-foreign-toplevel-list.h"
 #include "ext-image-capture-source.h"
 #include "ext-image-copy-capture.h"
+#include "wlr-virtual-pointer.h"
 
 using Toplevel = ext_foreign_toplevel_handle_v1;
 using Session = ext_image_copy_capture_session_v1;
@@ -31,12 +35,16 @@ public:
     ext_foreign_toplevel_list_v1 *list = nullptr;
     ext_foreign_toplevel_image_capture_source_manager_v1 *sources = nullptr;
     ext_image_copy_capture_manager_v1 *manager = nullptr;
+    ext_output_image_capture_source_manager_v1 *outputs = nullptr;
+    zwlr_virtual_pointer_manager_v1 *pointers = nullptr;
+    QHash<wl_output *, uint32_t> displays;
+    QString outputName;
     QHash<Toplevel *, QString> windows;
 
-    Connection() {
+    explicit Connection(const QString &output = {}) : outputName(output) {
         if (!display) return;
         static const wl_registry_listener listener = {
-            [](void *data, wl_registry *registry, uint32_t name, const char *interface, uint32_t) {
+            [](void *data, wl_registry *registry, uint32_t name, const char *interface, uint32_t version) {
                 auto *self = static_cast<Connection *>(data);
                 auto bind = [=]<typename T>(T *&object, const wl_interface &protocol) {
                     if (strcmp(interface, protocol.name) != 0) return;
@@ -44,13 +52,25 @@ public:
                 };
                 bind(self->shm, wl_shm_interface);
                 bind(self->manager, ext_image_copy_capture_manager_v1_interface);
+                if (!self->outputName.isEmpty()) {
+                    bind(self->outputs, ext_output_image_capture_source_manager_v1_interface);
+                    if (version >= 2 && !strcmp(interface, zwlr_virtual_pointer_manager_v1_interface.name))
+                        self->pointers = static_cast<zwlr_virtual_pointer_manager_v1 *>(
+                            wl_registry_bind(registry, name, &zwlr_virtual_pointer_manager_v1_interface, 2));
+                    if (version >= 4 && !strcmp(interface, wl_output_interface.name))
+                        self->watchOutput(name);
+                    return;
+                }
                 bind(self->sources, ext_foreign_toplevel_image_capture_source_manager_v1_interface);
                 if (!self->list) {
                     bind(self->list, ext_foreign_toplevel_list_v1_interface);
                     if (self->list) self->watchWindows();
                 }
             },
-            [](void *, wl_registry *, uint32_t) {}
+            [](void *data, wl_registry *, uint32_t name) {
+                auto *self = static_cast<Connection *>(data);
+                if (auto *output = self->displays.key(name)) emit self->removed(output);
+            }
         };
         registry = wl_display_get_registry(display);
         wl_registry_add_listener(registry, &listener, this);
@@ -63,6 +83,9 @@ public:
     }
 
     ~Connection() override {
+        for (auto *output : displays.keys()) wl_output_release(output);
+        if (pointers) zwlr_virtual_pointer_manager_v1_destroy(pointers);
+        if (outputs) ext_output_image_capture_source_manager_v1_destroy(outputs);
         for (auto *handle : windows.keys()) ext_foreign_toplevel_handle_v1_destroy(handle);
         if (list) ext_foreign_toplevel_list_v1_destroy(list);
         if (manager) ext_image_copy_capture_manager_v1_destroy(manager);
@@ -74,8 +97,27 @@ public:
 
 signals:
     void discovered(const QString &id, Toplevel *handle);
+    void found(wl_output *output);
+    void removed(wl_output *output);
 
 private:
+    void watchOutput(uint32_t name) {
+        static const wl_output_listener listener = {
+            [](void *, wl_output *, int, int, int, int, int, const char *, const char *, int) {},
+            [](void *, wl_output *, uint32_t, int, int, int) {},
+            [](void *, wl_output *) {},
+            [](void *, wl_output *, int) {},
+            [](void *data, wl_output *output, const char *name) {
+                auto *self = static_cast<Connection *>(data);
+                if (self->outputName == QString::fromUtf8(name)) emit self->found(output);
+            },
+            [](void *, wl_output *, const char *) {}
+        };
+        auto *output = static_cast<wl_output *>(wl_registry_bind(registry, name, &wl_output_interface, 4));
+        displays.insert(output, name);
+        wl_output_add_listener(output, &listener, this);
+    }
+
     void watchWindows() {
         static const ext_foreign_toplevel_handle_v1_listener windowListener = {
             [](void *data, Toplevel *handle) {
@@ -108,7 +150,7 @@ private:
 
 // A workspace miniature and its full-size card share one capture session.
 // The last visible consumer releases both the stream and its shared memory.
-class Stream : public QObject {
+class Stream : public QObject, public RemoteDisplay {
     Q_OBJECT
 public:
     QImage image;
@@ -131,8 +173,66 @@ public:
         if (auto *handle = server->windows.key(id)) start(handle);
     }
 
+    Stream(const QString &name, Receive receive)
+        : server(std::make_shared<Connection>(name)), receive(std::move(receive)) {
+        refresh.setSingleShot(true);
+        connect(&refresh, &QTimer::timeout, this, &Stream::request);
+        connect(server.get(), &Connection::found, this, [this](wl_output *target) {
+            if (!server->outputs || !server->shm || !server->manager || output) return;
+            output = target;
+            if (server->pointers)
+                pointer = zwlr_virtual_pointer_manager_v1_create_virtual_pointer_with_output(
+                    server->pointers, nullptr, output);
+            capture(ext_output_image_capture_source_manager_v1_create_source(server->outputs, output),
+                    EXT_IMAGE_COPY_CAPTURE_MANAGER_V1_OPTIONS_PAINT_CURSORS);
+        });
+        connect(server.get(), &Connection::removed, this, [this](wl_output *target) {
+            if (output == target) {
+                stop();
+                clearImage();
+            }
+        });
+    }
+
+    void next(int delay) override {
+        if (session && buffer && !frame && !refresh.isActive()) refresh.start(delay);
+    }
+
+    bool point(const QString &kind, int x, int y) override {
+        if (!pointer || !session || x < 0 || x > 10000 || y < 0 || y > 10000) return false;
+        const auto time = uint32_t(std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now().time_since_epoch()).count());
+        auto button = [&](uint32_t code, bool pressed) {
+            zwlr_virtual_pointer_v1_button(pointer, time, code, pressed);
+        };
+        zwlr_virtual_pointer_v1_motion_absolute(pointer, time, x, y, 10000, 10000);
+        if (kind == "tap" || kind == "right") {
+            auto code = kind == "tap" ? BTN_LEFT : BTN_RIGHT;
+            button(code, true);
+            button(code, false);
+        } else if (kind == "up" || kind == "down") {
+            int steps = kind == "down" ? 1 : -1;
+            zwlr_virtual_pointer_v1_axis_source(pointer, WL_POINTER_AXIS_SOURCE_WHEEL);
+            zwlr_virtual_pointer_v1_axis_discrete(pointer, time, WL_POINTER_AXIS_VERTICAL_SCROLL,
+                                                 wl_fixed_from_int(steps * 15), steps);
+        } else if (kind == "press" || kind == "release") {
+            held = kind == "press";
+            button(BTN_LEFT, held);
+        }
+        zwlr_virtual_pointer_v1_frame(pointer);
+        return wl_display_flush(server->display) >= 0 || errno == EAGAIN;
+    }
+
     ~Stream() override {
-        streams.remove(id);
+        if (pointer) {
+            if (held) {
+                zwlr_virtual_pointer_v1_button(pointer, 0, BTN_LEFT, WL_POINTER_BUTTON_STATE_RELEASED);
+                zwlr_virtual_pointer_v1_frame(pointer);
+            }
+            zwlr_virtual_pointer_v1_destroy(pointer);
+            wl_display_flush(server->display);
+        }
+        if (!id.isEmpty()) streams.remove(id);
         stop();
     }
 
@@ -143,6 +243,11 @@ private:
     inline static QHash<QString, std::weak_ptr<Stream>> streams;
     std::shared_ptr<Connection> server;
     QString id;
+    Receive receive;
+    wl_output *output = nullptr;
+    zwlr_virtual_pointer_v1 *pointer = nullptr;
+    bool held = false;
+    int transform = 0;
     QTimer refresh;
     Session *session = nullptr;
     Frame *frame = nullptr;
@@ -154,6 +259,10 @@ private:
 
     void start(Toplevel *handle) {
         if (!server->manager || !server->sources || !server->shm || session) return;
+        capture(ext_foreign_toplevel_image_capture_source_manager_v1_create_source(server->sources, handle), 0);
+    }
+
+    void capture(ext_image_capture_source_v1 *source, uint32_t options) {
         static const ext_image_copy_capture_session_v1_listener listener = {
             [](void *data, Session *, uint32_t width, uint32_t height) {
                 static_cast<Stream *>(data)->size = QSize(width, height);
@@ -182,8 +291,7 @@ private:
                 self->clearImage();
             }
         };
-        auto *source = ext_foreign_toplevel_image_capture_source_manager_v1_create_source(server->sources, handle);
-        session = ext_image_copy_capture_manager_v1_create_session(server->manager, source, 0);
+        session = ext_image_copy_capture_manager_v1_create_session(server->manager, source, options);
         ext_image_capture_source_v1_destroy(source);
         ext_image_copy_capture_session_v1_add_listener(session, &listener, this);
         wl_display_flush(server->display);
@@ -193,7 +301,6 @@ private:
         refresh.stop();
         if (frame) ext_image_copy_capture_frame_v1_destroy(frame);
         if (buffer) wl_buffer_destroy(buffer);
-        if (!pixels.isNull()) munmap(pixels.bits(), pixels.sizeInBytes());
         frame = nullptr;
         buffer = nullptr;
         pixels = {};
@@ -231,12 +338,20 @@ private:
             auto *pool = wl_shm_create_pool(server->shm, fd, bytes);
             buffer = wl_shm_pool_create_buffer(pool, 0, width, height, width * 4, shmFormat);
             wl_shm_pool_destroy(pool);
-            pixels = QImage(static_cast<uchar *>(map), width, height, format);
+            // The phone encoder can still be reading a retired buffer when
+            // a monitor resizes or the user closes the desktop tab.
+            struct Mapping { void *data; int bytes; };
+            pixels = QImage(static_cast<const uchar *>(map), width, height, format, [](void *info) {
+                auto *mapping = static_cast<Mapping *>(info);
+                munmap(mapping->data, mapping->bytes);
+                delete mapping;
+            }, new Mapping{map, bytes});
         }
         close(fd);
     }
 
     void clearImage() {
+        if (receive) receive({}, 0);
         if (image.isNull()) return;
         image = {};
         emit changed();
@@ -244,11 +359,16 @@ private:
 
     void request() {
         static const ext_image_copy_capture_frame_v1_listener listener = {
-            [](void *, Frame *, uint32_t) {},
+            [](void *data, Frame *, uint32_t transform) { static_cast<Stream *>(data)->transform = transform; },
             [](void *, Frame *, int32_t, int32_t, int32_t, int32_t) {},
             [](void *, Frame *, uint32_t, uint32_t, uint32_t) {},
             [](void *data, Frame *) {
                 auto *self = static_cast<Stream *>(data);
+                if (self->receive) {
+                    self->receive(self->pixels, self->transform);
+                    self->finishFrame(0);
+                    return;
+                }
                 // The compositor can reuse the buffer while Qt paints the previous frame.
                 self->image = self->pixels.copy();
                 self->finishFrame(66);
@@ -276,9 +396,13 @@ private:
     void finishFrame(int delay) {
         ext_image_copy_capture_frame_v1_destroy(frame);
         frame = nullptr;
-        refresh.start(delay);
+        if (delay) refresh.start(delay);
     }
 };
+
+std::unique_ptr<RemoteDisplay> RemoteDisplay::open(const QString &output, Receive receive) {
+    return std::make_unique<Stream>(output, std::move(receive));
+}
 
 class WindowCapture : public QQuickPaintedItem {
     Q_OBJECT
@@ -353,6 +477,7 @@ public:
         qmlRegisterType<WindowCapture>(uri, 1, 0, "WindowCapture");
         qmlRegisterType<TouchpadScroll>(uri, 1, 0, "TouchpadScroll");
         registerLogitechView(uri);
+        registerRemote(uri);
     }
 };
 

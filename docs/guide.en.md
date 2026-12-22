@@ -211,9 +211,33 @@ Under **Updates and cables**, select **Check now**. When a newer release appears
 
 Scheduled checks and automatic installation are off by default. Set the interval between 15 minutes and 7 days to check GitHub Releases while XP is active and unlocked. You can opt into automatic installation separately. If the update requires a password, start it manually. The software package check below has its own schedule.
 
+### Omarchy XP for Android
+
+Install one app on Android 12 or newer for Nearby lock, the shelf and Remote desktop. Use the same signing key to upgrade in place and keep your device key and shelf data. Only Nearby lock needs Bluetooth permission.
+
+Set `ANDROID_HOME` to an Android SDK with Platform 35 and Build Tools 35.0.0. With JDK 17 or later and `zip` installed, run `bash android/build.sh` from the repository root. Install `android/build/luna-nearby.apk` on the phone. Keep `android/build/debug.p12` on the build machine to sign future updates.
+
+### Android phone remote
+
+1. Connect both devices to Tailscale. Allow the phone to reach TCP port 47931 on the computer over Tailscale. The computer needs an unlocked XP desktop, the Tailscale CLI and an active `tailscale0` interface. Let Omarchy XP use the Tailscale VPN on Android.
+2. Choose **Theme settings → Android phone → Allow remote control**. On the phone, open **Omarchy XP → Remote desktop**. Enter the displayed Tailscale IPv4 address and eight-digit code within two minutes and tap **Connect**. Start again on the computer after five failures or a timeout.
+3. Tap a window in **Windows** to switch workspaces or restore a minimized window. The number on the right identifies its workspace. **Apps** lists application shortcuts on the XP desktop. Tap to launch one. Adding or removing a shortcut updates the drawer.
+4. **Desktop** starts sharing the focused monitor. Tap to click, hold to right-click, drag with one finger and scroll with two. Choose **Keyboard** to send text, Enter, Backspace, Tab or Esc. The computer needs Wayland screen capture and virtual pointer access, plus `wtype` for keyboard input.
+
+Moving the app to the background pauses the connection. Return to the same page within five minutes to resume or tap **Reconnect** after a network interruption. **Disconnect** on the phone, **End remote control** on the computer and locking the computer all revoke access. The phone remembers the last computer address and holds the session credential in memory. Enable clipboard sync separately in the shelf.
+
+Run `omarchy-xp remote list` in an unlocked XP session or call MCP `run_action` with `{"action":"remote.list","arguments":{}}`. Listing, focusing and launching require `desktop` and `files`. All other remote operations additionally require `devices`, `network`, `security` and `transfer`.
+
+| Operation | Arguments and result |
+| --- | --- |
+| `remote.list`, `remote.focus`, `remote.launch` | Read `windows` and `apps`. Pass the current window or application `id` to focus or launch. Refresh if the target closed or its shortcut was removed. |
+| `remote.start`, `remote.status`, `remote.stop` | With explicit consent, run `omarchy-xp remote start '{"confirm":true}'`. Pairing returns `address` and `code`. Read the connection state, peer and viewing status with `status`. Use `stop` to revoke access. |
+| `remote.view` | While the phone is connected, set `enabled` to start or stop sharing. Read the new `frame` identifier after a monitor change or a restart. |
+| `remote.pointer`, `remote.type` | Supply the current `frame` once the screen is ready. For pointer events use integer `x` and `y` from 0 to 10000 relative to the top left, and `kind` of `tap`, `right`, `press`, `move`, `release`, `up` or `down`. For keyboard input supply either `text` (up to 512 UTF-16 units) or `key` (`Return`, `BackSpace`, `Escape` or `Tab`). |
+
 ### Android shelf
 
-Install the phone app using step 1 under Android lock. Open **Luna Shelf** on the home screen. Pairing is optional. The app keeps its own private files, so export anything you want to keep before uninstalling.
+Open **Luna Shelf** on the home screen. Pairing is optional. The app keeps its own private files, so export anything you want to keep before uninstalling.
 
 - Choose **New** in Notes or Tasks, enter a title and content and tap **Save**. Add tasks individually, check them off or choose **Edit Markdown**. If another editor changed the entry, save a copy.
 - Share text or a single file from another app and choose a section. To keep a clip, choose **Clipboard → New** and paste. The list contains only entries you save. Use ⋮ for copying, favorites, sharing, export and deletion. Removing a favorite returns it to Clipboard.
@@ -242,11 +266,10 @@ Authorize the computer for `adb`, select the device with `ANDROID_SERIAL` if nee
 
 Use an Android 12 or newer phone and a computer with BlueZ and a Bluetooth adapter that supports BLE peripheral advertising. `./luna install` builds the desktop component with the welcome screen.
 
-1. Set `ANDROID_HOME` to an Android SDK with Platform 35 and Build Tools 35.0.0. With JDK 17 or later and `zip` installed, run `bash android/build.sh` from the repository root. Install `android/build/luna-nearby.apk` on the phone. Keep `android/build/debug.p12` on the build machine to sign future updates.
-2. Pair the computer and phone in system Bluetooth settings and check the pairing code. Open **Omarchy XP Theme Settings → Android lock → Pair phone**. Within two minutes, open **Luna Nearby** on the phone, allow nearby devices, select the computer and tap **Start connection**. Stop the foreground service from the notification or the app.
-3. Compare all four groups of the public key fingerprint. If they match, select **Fingerprints match** on the computer. New laptop pairings default to locking on lid close and unlocking on opening. Other computers default to **Off**. Change the mode here for existing pairings. If readings do not arrive, check Bluetooth, the selected computer and pairing prompts. The BLE connection needs authenticated encryption and an ATT MTU of at least 167 bytes.
-4. Sit at your desk with the phone in its usual place. Once the signal settles, choose **Use current seat**. Choose **−3 dB** to accept a weaker signal or **+3 dB** to require a stronger signal.
-5. In lid mode, closing the lid immediately requests a lock even when the phone is offline. Opening the lid, including waking from lid sleep, starts a 30-second check. Three new strong readings from your paired phone over at least three seconds unlock the desktop automatically. The phone screen can stay off and you can leave the mouse still. Use your password or fingerprint after a timeout, manual lock, unrelated sleep or any password entry. Boot login and disk encryption use the system prompts.
+1. Pair the computer and phone in system Bluetooth settings and check the pairing code. Open **Omarchy XP Theme Settings → Android phone → Pair phone**. Within two minutes, open **Omarchy XP → Nearby lock** on the phone, allow nearby devices, select the computer and tap **Start connection**. Stop the foreground service from the notification or the app.
+2. Compare all four groups of the public key fingerprint. If they match, select **Fingerprints match** on the computer. New laptop pairings default to locking on lid close and unlocking on opening. Other computers default to **Off**. Change the mode here for existing pairings. If readings do not arrive, check Bluetooth, the selected computer and pairing prompts. The BLE connection needs authenticated encryption and an ATT MTU of at least 167 bytes.
+3. Sit at your desk with the phone in its usual place. Once the signal settles, choose **Use current seat**. Choose **−3 dB** to accept a weaker signal or **+3 dB** to require a stronger signal.
+4. In lid mode, closing the lid immediately requests a lock even when the phone is offline. Opening the lid, including waking from lid sleep, starts a 30-second check. Three new strong readings from your paired phone over at least three seconds unlock the desktop automatically. The phone screen can stay off and you can leave the mouse still. Use your password or fingerprint after a timeout, manual lock, unrelated sleep or any password entry. Boot login and disk encryption use the system prompts.
 
 Run `omarchy-xp nearby` commands in an unlocked XP session. Start MCP with `omarchy-xp mcp --allow devices --allow security`. Call `run_action` with the same arguments, for example `{"action":"nearby.status","arguments":{}}`.
 

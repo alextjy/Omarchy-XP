@@ -526,7 +526,7 @@ omarchy-xp snapshot delete before-layout
 | 主题与系统 | `wallpaper.list`、`avatar.list`、`sounds.list`、`system.list`。用 `system.get` 查候选项，`system.set` 支持预览和条件更新。 |
 | 主题设置窗口 | 在已解锁的 XP 会话运行 `omarchy-xp desktop settings` 打开或激活窗口。MCP 以 `desktop` 权限调用 `run_action` 的 `desktop.settings`。可传 `{"page":"resourceTab"}` 跳页，省略时沿用当前页。用 `capabilities desktop.settings` 查看页面标识。 |
 | 桌面 | 从 `desktop.icons` 取 key 交给 `desktop.open`。用 `desktop.refresh` 刷新桌面，用 `desktop.action` 调节音量、亮度或控制媒体。用 `apps.list` 搜索应用，`shortcuts.edit` 按原 ids 增删快捷方式，`shortcuts.undo` 用最新 ids 和 removed 撤销移除。用 `tray.drawer` 展开托盘，`tray.set` 调整图标。 |
-| 窗口与工作区 | 从 `windows.list` 获取 id 和 pid，交给 `windows.action`。网格可选 `2x2`、`3x2`、`3x3`，中间格 `middle` 需要三列。用 `workspaces.action` 批量最小化、还原或切换工作区，用 `workspaces.reorder` 调整顺序。 |
+| 窗口与工作区 | 从 `windows.list` 获取 id 和 pid，交给 `windows.action`。用 `focus` 切换窗口，用 `maximize` 最大化目标并自动还原同工作区内先前最大化的窗口。列表中 `fullscreen` 为 1 表示最大化，2 表示全屏。网格可选 `2x2`、`3x2`、`3x3`，中间格 `middle` 需要三列。用 `workspaces.action` 批量最小化、还原或切换工作区，用 `workspaces.reorder` 调整顺序。 |
 | 通知与剪贴板 | `notifications.list` 读取当前通知，传 `{"history":true}` 读取历史。按当前 id、revision 关闭或确认激活。用 `clipboard.copyText` 复制文本，`clipboard.copyPaths` 复制路径。粘贴前读取 `clipboard.list`，将 items 和 mode 作为 expected 和 mode 提交。 |
 | 随手栏剪贴板来源 | 在已解锁的 XP 会话中启用随手栏的剪贴板和 Omarchy 历史。运行 `omarchy-xp clipboard sources` 或用 MCP 的 `run_action` 调用 `clipboard.sources`，需要 desktop 和 files。按 Omarchy 历史从新到旧返回 index（从 0 起）、type、source（inferred 或 unknown）、appId 和 app。结果只含来源信息和条目类型、顺序。 |
 | 开始菜单 | `menu.list` 列出当前可见项。用返回的 submenu 作为下一次的 parent。`menu.activate` 需要 parent、id、revision 和 `confirm: true`，执行前会重新检查菜单项。 |
@@ -717,7 +717,8 @@ Luna 列表和通知区会自动校正触控板双指纵向滚动。通过 XP �
 - Luna 读取 Wayland 的窗口装饰协商结果。协商为服务端装饰的平铺和浮动窗口使用 Luna 标题栏，浮动窗口使用完整的蓝色边框。平铺窗口保留 4 像素外间距、2 像素内间距和 3 像素渐变边框。全屏、画中画和客户端自行绘制的控件由各自程序控制。部分 Chromium 窗口会保留标签栏内的关闭按钮。
 - 单击当前窗口的任务按钮、标题栏最小化按钮或按 Super+M，渐变标题栏会移向当前显示器上对应的按钮。恢复时按窗口最终位置反向移动。最大化和还原也使用移动标题栏。关闭 Hyprland 动画后，窗口和菜单直接切换。
 - Luna 使用单击聚焦。前台窗口标题栏为蓝色，后台窗口为 XP 的蓝灰色。从任务栏激活普通窗口后，指针经过下方的最大化窗口时，普通窗口仍留在前台。
-- 新开或移入窗口时，原窗口保留最大化。移入的程序会浮在上方，单击原窗口或任务按钮可切换前后层次。两个最大化窗口合并到同一工作区时，移入的窗口使用还原尺寸。
+- 每个工作区最多有一个最大化窗口。最大化另一个窗口时，前一个窗口恢复原来的浮动位置和大小或回到平铺布局。切换工作区后，各工作区保留自己的最大化窗口。
+- 新开、移入或激活普通窗口时，原窗口保留最大化，普通窗口浮在上方。把最大化窗口移入已有最大化窗口的工作区时，移入的窗口使用还原尺寸。此时再选择「最大化」，原窗口就会还原。
 - 开始菜单和子菜单整体淡入。指针停留 400 毫秒展开子菜单，选中命令后该行单独淡出约 350 毫秒。控件提示延迟 500 毫秒显示。窗口标题栏移动和菜单淡入采用微软文档的常用值 200 毫秒。托盘展开、收起采用 100 毫秒。部分时长是依据录屏帧率和文档选取的近似值。
 - 工作区分组为 Omarchy 设计，编号采用 Luna 的 `TaskBand.GroupCount` 字体和高亮色。切换主题时，钩子会恢复原有任务栏、Dock、窗口间距和装饰，合并使用 XP 期间的插件设置变更。
 

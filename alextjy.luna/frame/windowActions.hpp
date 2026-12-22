@@ -263,12 +263,13 @@ struct Destination {
             const auto box = fitToWorkArea(outerBox(beforeDrag, decoration), output->logicalBoxMinusReserved(), false);
             g_layoutManager->setTargetGeom(clientBox(box, decoration), window->layoutTarget());
         }
-        if (action == Action::Fullscreen || action == Action::Maximize) {
-            const auto mode = action == Action::Maximize ? Fullscreen::FSMODE_MAXIMIZED : Fullscreen::FSMODE_FULLSCREEN;
-            if (action == Action::Fullscreen || !fullscreen->isFullscreen(window, mode))
-                (void)Config::Actions::fullscreenWindow(mode, false, window);
-            if (action == Action::Maximize)
-                afterSnap(frame);
+        if (action == Action::Maximize) {
+            setMaximized(frame, true);
+            afterSnap(frame);
+            return;
+        }
+        if (action == Action::Fullscreen) {
+            (void)Config::Actions::fullscreenWindow(Fullscreen::FSMODE_FULLSCREEN, false, window);
             return;
         }
         if (fullscreen->isFullscreen(window)) {

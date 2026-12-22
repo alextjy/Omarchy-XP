@@ -11,6 +11,9 @@
 #include <hyprland/src/desktop/view/window/WindowMetadata.hpp>
 #include <hyprland/src/desktop/view/window/WindowPresentation.hpp>
 #include <hyprland/src/layout/LayoutManager.hpp>
+#include <hyprland/src/layout/algorithm/Algorithm.hpp>
+#include <hyprland/src/layout/algorithm/tiled/scrolling/ScrollingAlgorithm.hpp>
+#include <hyprland/src/layout/space/Space.hpp>
 #include <hyprland/src/layout/target/WindowTarget.hpp>
 #include <hyprland/src/keybinds/Manager.hpp>
 #include <hyprland/src/desktop/view/window/WindowFullscreenPolicy.hpp>
@@ -25,6 +28,7 @@
 #include <hyprland/src/state/MonitorState.hpp>
 #include <lua.hpp>
 #include <format>
+#include <ranges>
 #include <set>
 #include <utility>
 #include "skin.hpp"
@@ -38,6 +42,7 @@ namespace Touch {
 static PHLLS focusedLayer();
 }
 static void minimize(PHLWINDOW window);
+static PHLWINDOW stackArrival(PHLWINDOW window, PHLWORKSPACE workspace, bool transfer = false);
 static CBox destinationCaption(PHLWINDOW window);
 } // namespace Luna
 
@@ -66,7 +71,8 @@ struct Frame : IHyprWindowDecoration {
     Texture icon;
     std::map<std::string, CBox> taskButtons;
     CHyprSignalListener stateRequest;
-    UP<SEventLoopDoLaterLock> pendingResize, pendingArrival;
+    UP<SEventLoopDoLaterLock> pendingModeChange, pendingArrival;
+    uint64_t maximizeRequest = 0;
     bool minimized = false;
     bool maximized = false;
     CBox lastCaption;
@@ -258,14 +264,39 @@ static void minimize(PHLWINDOW window) {
         (void)Config::Actions::tag("-" + tag, window);
 }
 
+// A move (including a restore from the taskbar) can still have a pending
+// collision with the destination's maximized window. An explicit choice wins
+// even when Hyprland already transferred the requested mode during that move.
+static void setMaximized(const SP<Frame>& frame, bool maximize) {
+    const auto window = frame->window();
+    const auto& controller = Fullscreen::controller();
+    if (!window->m_workspace || controller->isFullscreen(window, Fullscreen::FSMODE_FULLSCREEN))
+        return;
+    ++frame->maximizeRequest;
+    frame->pendingArrival.reset();
+    if (controller->isFullscreen(window, Fullscreen::FSMODE_MAXIMIZED) == maximize)
+        return;
+    if (!maximize) {
+        controller->setFullscreenMode(window, Fullscreen::FSMODE_NONE);
+        return;
+    }
+    // A covering window suspends the scrolling layout. Give its old
+    // maximized column a chance to recover its width before that happens.
+    const auto previous = controller->getFullscreenWindow(window->m_workspace, std::nullopt);
+    if (previous && controller->layoutManagedFS(previous) && controller->isFullscreen(previous, Fullscreen::FSMODE_MAXIMIZED) &&
+        !(window->m_state & Desktop::View::WINDOW_STATE_PINNED))
+        controller->setFullscreenMode(previous, Fullscreen::FSMODE_NONE);
+    (void)Config::Actions::fullscreenWindow(Fullscreen::FSMODE_MAXIMIZED, false, window);
+}
+
 static void activate(const SP<Frame>& frame, Part part) {
     if (!frame->enabled(part))
         return;
     const auto window = frame->window();
     switch (part) {
         case Part::Close: (void)Config::Actions::closeWindow(window); break;
-        case Part::Restore:
-        case Part::Maximize: (void)Config::Actions::fullscreenWindow(Fullscreen::FSMODE_MAXIMIZED, false, window); break;
+        case Part::Restore: setMaximized(frame, false); break;
+        case Part::Maximize: setMaximized(frame, !Fullscreen::controller()->isFullscreen(window, Fullscreen::FSMODE_MAXIMIZED)); break;
         case Part::Minimize: minimize(window); break;
         default: break;
     }
@@ -572,14 +603,56 @@ static int taskbar(lua_State* lua) {
     return 0;
 }
 
+// A scrolling column can stay maximized off screen, and a floating
+// maximized window can cover it. The workspace's top window misses both
+// cases. Only inspect peers on a maximize event or when attaching to an
+// existing desktop. Let each layout restore its own geometry.
+static void keepMaximized(PHLWINDOW selected) {
+    const auto& controller = Fullscreen::controller();
+    if (!validMapped(selected) || !selected->m_workspace || selected->m_workspace->addressableName() == "special:minimized" ||
+        !controller->isFullscreen(selected, Fullscreen::FSMODE_MAXIMIZED))
+        return;
+    const auto workspace = selected->m_workspace;
+    const auto space = workspace->space();
+    if (!space)
+        return;
+    std::vector<PHLWINDOW> conflicts;
+    for (const auto& target : space->targets()) {
+        const auto other = target ? target->window() : nullptr;
+        if (other != selected && validMapped(other) && other->m_workspace == workspace &&
+            controller->isFullscreen(other, Fullscreen::FSMODE_MAXIMIZED))
+            conflicts.push_back(other);
+    }
+    if (conflicts.empty())
+        return;
+    const bool refit = controller->isFullscreen(selected, Fullscreen::FSMODE_MAXIMIZED, true) || Desktop::focusState()->window() == selected;
+    for (const auto& other : conflicts) {
+        if (validMapped(other) && other->m_workspace == workspace && controller->isFullscreen(other, Fullscreen::FSMODE_MAXIMIZED))
+            controller->setFullscreenMode(other, Fullscreen::FSMODE_NONE);
+    }
+    // Restoring a column scrolls back to it. Refit the selected column
+    // without changing keyboard focus or moving the pointer.
+    if (!refit || !space->algorithm() || !controller->layoutManagedFS(selected))
+        return;
+    const auto scrolling = dynamic_cast<::Layout::Tiled::CScrollingAlgorithm*>(space->algorithm()->tiledAlgo().get());
+    const auto data = scrolling ? scrolling->dataFor(selected->layoutTarget(), true) : nullptr;
+    const auto column = data ? data->column.lock() : nullptr;
+    if (column && column->scrollingData) {
+        column->scrollingData->centerOrFitCol(column);
+        column->scrollingData->recalculate();
+    }
+}
+
 // Hyprland drops a workspace's maximized state when another *tiled*
 // window takes focus. Admit arriving windows to the floating stack before
 // the new space lays them out. Exclusive fullscreen keeps its own policy.
-static PHLWINDOW stackArrival(PHLWINDOW window, PHLWORKSPACE workspace) {
-    if (!workspace || !workspace->numberedID() || !window->layoutTarget() ||
+static PHLWINDOW stackArrival(PHLWINDOW window, PHLWORKSPACE workspace, bool transfer) {
+    if (!workspace || workspace->type() == Workspace::eWorkspaceType::SPECIAL || !window->layoutTarget() ||
         window->backend().traits().overrideRedirect || (window->m_state & Desktop::View::WINDOW_STATE_PINNED))
         return nullptr;
-    const auto covered = Fullscreen::controller()->getFullscreenWindow(workspace);
+    auto covered = Fullscreen::controller()->getFullscreenWindow(workspace);
+    if (!covered && transfer)
+        covered = Fullscreen::controller()->getFullscreenWindow(workspace, false);
     if (!covered || covered == window || !Fullscreen::controller()->isFullscreen(covered, Fullscreen::FSMODE_MAXIMIZED))
         return nullptr;
     if (!window->isFloating()) {
@@ -599,29 +672,60 @@ static void aboveMaximized(PHLWINDOW window, bool above) {
     g_pHyprRenderer->damageWindow(window);
 }
 
-// A move between two maximized windows restores the arriving window's
-// fullscreen mode *after* moveToWorkspace. Reconcile that transfer before
-// painting, while leaving an explicit later maximize action alone.
-static void finishArrival(PHLWINDOW incoming, PHLWINDOW original) {
-    if (!validMapped(incoming) || !validMapped(original) || !incoming->isFloating() ||
-        !incoming->m_workspace || incoming->m_workspace != original->m_workspace)
+enum class Arrival { Open, Move, Transfer };
+
+// A newly floated tile can inherit its old allocation plus the frame
+// extents. Fit it after Hyprland has finished placing it on the new output.
+static void fitIncoming(const SP<Frame>& frame) {
+    const auto window = frame->window();
+    const auto monitor = window->m_monitor.lock();
+    const auto target = window->layoutTarget();
+    if (!monitor || !target || !target->space())
+        return;
+    const auto margins = Snap::margins(frame);
+    const auto bounds = Snap::outerBox(target->position(), margins);
+    const auto fitted = Snap::fitToWorkArea(bounds, monitor->logicalBoxMinusReserved(), false);
+    if (fitted.empty() || fitted == bounds)
+        return;
+    const auto client = Snap::clientBox(fitted, margins);
+    const auto size = Snap::constrain(window, client.size());
+    g_layoutManager->setTargetGeom(CBox{client.pos(), size}, target);
+}
+
+// A move between two maximized windows can restore the arriving window's
+// mode after moveToWorkspace. Reconcile it before painting unless a later
+// explicit maximize action has superseded the transfer.
+static void finishArrival(PHLWINDOW incoming, PHLWINDOW original, Arrival arrival, uint64_t request) {
+    if (!validMapped(original) || !original->m_workspace)
+        return;
+    const bool present = validMapped(incoming) && incoming->m_workspace == original->m_workspace;
+    const auto frame = present ? frameOf(incoming) : nullptr;
+    if (frame && frame->maximizeRequest != request)
         return;
     const auto& controller = Fullscreen::controller();
+    const auto covering = controller->getFullscreenWindow(original->m_workspace);
+    // A transfer may pass through this workspace and move on or close
+    // before idle. Recover the resident only if the workspace is still free.
+    const bool displaced = arrival == Arrival::Transfer && present && covering == incoming &&
+        controller->isFullscreen(incoming, Fullscreen::FSMODE_MAXIMIZED);
+    if (displaced)
+        controller->setFullscreenMode(incoming, Fullscreen::FSMODE_NONE);
+    // Omarchy's floating mode also restores the resident on window.open.
+    if (displaced || (!covering && (arrival == Arrival::Open || (arrival == Arrival::Transfer && !present)))) {
+        if (!controller->hasFullscreen(original->m_workspace, std::nullopt))
+            controller->setFullscreenMode(original, Fullscreen::FSMODE_MAXIMIZED);
+        if (const auto resident = frameOf(original))
+            resident->pendingModeChange.reset();
+        if (frame)
+            frame->pendingModeChange.reset();
+    }
+    if (!present || !incoming->isFloating())
+        return;
+    if (frame && arrival != Arrival::Open && !controller->isFullscreen(incoming))
+        fitIncoming(frame);
     const auto focus = Desktop::focusState();
     const bool foreground = focus->window() == incoming ||
         (!focus->window() && !focus->surface() && incoming->m_workspace->visible() && incoming->m_monitor == focus->monitor());
-    const auto covering = controller->getFullscreenWindow(incoming->m_workspace);
-    // Omarchy floating workspaces also unmaximize the previous window
-    // on window.open, even when the new window has an explicit float rule.
-    if (!covering || (covering == incoming && controller->isFullscreen(incoming, Fullscreen::FSMODE_MAXIMIZED))) {
-        if (covering)
-            controller->setFullscreenMode(incoming, Fullscreen::FSMODE_NONE);
-        controller->setFullscreenMode(original, Fullscreen::FSMODE_MAXIMIZED);
-        if (const auto frame = frameOf(original))
-            frame->pendingResize.reset();
-        if (const auto frame = frameOf(incoming))
-            frame->pendingResize.reset();
-    }
     if (foreground && controller->isFullscreen(original, Fullscreen::FSMODE_MAXIMIZED) && !g_pSessionLockManager->isSessionLocked()) {
         Desktop::windowState()->raise(incoming);
         aboveMaximized(incoming, true);
@@ -630,19 +734,20 @@ static void finishArrival(PHLWINDOW incoming, PHLWINDOW original) {
     }
 }
 
-static void prepareArrival(PHLWINDOW window, PHLWORKSPACE workspace) {
-    const auto prior = stackArrival(window, workspace);
+static void prepareArrival(PHLWINDOW window, PHLWORKSPACE workspace, Arrival arrival) {
+    const auto prior = stackArrival(window, workspace, arrival == Arrival::Transfer);
     if (!prior)
         return;
-    // OpenEarly runs before the incoming window has a decoration. In that
-    // case the existing frame owns the cancellation token until unload.
-    auto owner = frameOf(window);
+    // The resident owns cancellation. Moving or closing it invalidates
+    // this workspace's decision even if the arriving window is still live.
+    const auto owner = frameOf(prior);
     if (!owner)
-        owner = frameOf(prior);
-    if (owner)
-        owner->pendingArrival = g_pEventLoopManager->doLaterLock([incoming = window->m_self, original = prior->m_self] {
-            finishArrival(incoming.lock(), original.lock());
-        });
+        return;
+    const auto frame = frameOf(window);
+    const auto request = frame ? frame->maximizeRequest : 0;
+    owner->pendingArrival = g_pEventLoopManager->doLaterLock([incoming = window->m_self, original = prior->m_self, arrival, request] {
+        finishArrival(incoming.lock(), original.lock(), arrival, request);
+    });
 }
 
 // Keep focus, input and visibility together when alternating between a
@@ -676,9 +781,12 @@ static void workspaceChanged(PHLWINDOW window, PHLWORKSPACE workspace) {
     const auto frame = frameOf(window);
     if (!frame || !workspace)
         return;
-    frame->pendingResize.reset();
+    // Hyprland temporarily clears the source's mode immediately before
+    // moving a maximized window, then reapplies it on the new workspace.
+    const auto arrival = frame->pendingModeChange ? Arrival::Transfer : Arrival::Move;
+    frame->pendingModeChange.reset();
     frame->pendingArrival.reset();
-    prepareArrival(window, workspace);
+    prepareArrival(window, workspace, arrival);
     const bool hidden = workspace->addressableName() == "special:minimized";
     if (std::exchange(frame->minimized, hidden) == hidden) {
         if (!hidden)
@@ -699,9 +807,12 @@ static void workspaceChanged(PHLWINDOW window, PHLWORKSPACE workspace) {
     }
 }
 
-static void animateResize(PHLWINDOW window) {
+static void finishModeChange(PHLWINDOW window) {
     const auto frame = frameOf(window);
-    if (!frame || frame->minimized || frame->lastCaption.empty() || frame->mode == Frame::Mode::Hidden)
+    if (!frame)
+        return;
+    frame->pendingModeChange.reset();
+    if (frame->minimized || frame->lastCaption.empty() || frame->mode == Frame::Mode::Hidden)
         return;
     const bool maximized = Fullscreen::controller()->isFullscreen(window, Fullscreen::FSMODE_MAXIMIZED);
     if (std::exchange(frame->maximized, maximized) == maximized ||
@@ -712,9 +823,10 @@ static void animateResize(PHLWINDOW window) {
 }
 
 static void maximizeChanged(PHLWINDOW window) {
+    keepMaximized(window);
     if (const auto frame = frameOf(window)) {
-        frame->pendingResize = g_pEventLoopManager->doLaterLock([weak = window->m_self] {
-            animateResize(weak.lock());
+        frame->pendingModeChange = g_pEventLoopManager->doLaterLock([weak = window->m_self] {
+            finishModeChange(weak.lock());
         });
     }
 }
@@ -751,19 +863,25 @@ static int applyFrameAction(const SP<Frame>& frame, std::string_view command, bo
         activate(frame, Part::Minimize);
     else if (command == "restore" || command == "maximize") {
         const bool hidden = frame->minimized;
+        const auto& fullscreen = Fullscreen::controller();
+        if (command == "maximize" && (!frame->enabled(Part::Maximize) || fullscreen->isFullscreen(window, Fullscreen::FSMODE_FULLSCREEN)))
+            return 0;
+        if (command == "restore" && !hidden && !fullscreen->isFullscreen(window) && !Snap::isSnapped(frame)) {
+            Snap::activateTask(window);
+            return 0;
+        }
         if (hidden)
             Snap::restoreTask(window, true);
         if (frame->minimized)
             return 0;
         Desktop::focusState()->fullWindowFocus(window, Desktop::FOCUS_REASON_CLICK);
         Desktop::windowState()->raise(window);
-        const auto& fullscreen = Fullscreen::controller();
         if (command == "restore" && !hidden && fullscreen->isFullscreen(window))
             fullscreen->setFullscreenMode(window, Fullscreen::FSMODE_NONE);
         else if (command == "restore" && !hidden && Snap::isSnapped(frame))
             Snap::Destination{Snap::Action::Restore, {}, window->m_monitor}.apply(frame);
-        if (command == "maximize" && !fullscreen->isFullscreen(window))
-            activate(frame, Part::Maximize);
+        if (command == "maximize")
+            setMaximized(frame, true);
     } else if (const auto found = std::ranges::find(Snap::actionNames, command);
                (found != Snap::actionNames.end() || (command == "middle" && grid.columns == 3)) &&
                (frame->minimized || Snap::eligible(window))) {
@@ -837,6 +955,10 @@ static int controlAction(lua_State* lua) {
             return 0;
         }
         if (const auto frame = frameOf(window)) {
+            if (command == "focus") {
+                Snap::activateTask(window);
+                return 0;
+            }
             const auto found = std::ranges::find(Snap::actionNames, command);
             if (found != Snap::actionNames.end()) {
                 const auto action = static_cast<Snap::Action>(found - Snap::actionNames.begin());
@@ -899,7 +1021,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE plugin) {
             }))
             previews(nullptr);
     });
-    opening = events.window.openEarly.listen([](PHLWINDOW window) { prepareArrival(window, window->m_workspace); });
+    opening = events.window.openEarly.listen([](PHLWINDOW window) { prepareArrival(window, window->m_workspace, Arrival::Open); });
     PHLWINDOWREF previous = Desktop::focusState()->window();
     focused = events.window.active.listen([previous](PHLWINDOW window, Desktop::eFocusReason reason) mutable {
         if (const auto old = frameOf(previous.lock()))
@@ -919,6 +1041,8 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE plugin) {
     moved = events.window.moveToWorkspace.listen(workspaceChanged);
     resized = events.window.fullscreen.listen(maximizeChanged);
     closed = events.window.close.listen([](PHLWINDOW window) {
+        if (const auto frame = frameOf(window))
+            frame->pendingArrival.reset();
         captions.cancel(window);
         pointer.grab.windowClosed(window);
         if (const auto frame = Snap::gesture.owner.lock(); frame && frame->window() == window)
@@ -981,8 +1105,18 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE plugin) {
         if (pointer.endContact(event.touchID, event.timeMs, info.cancelled))
             info.cancelled = true;
     });
-    for (const auto& window : Desktop::windowState()->windows())
+    const auto windows = Desktop::windowState()->windows();
+    for (const auto& window : windows)
         attach(window);
+    // Prefer the focused window, then a covering window on each workspace.
+    keepMaximized(Desktop::focusState()->window());
+    const auto& controller = Fullscreen::controller();
+    for (const auto& window : std::views::reverse(windows)) {
+        if (!validMapped(window) || !window->m_workspace || !controller->isFullscreen(window, Fullscreen::FSMODE_MAXIMIZED))
+            continue;
+        const auto covering = controller->getFullscreenWindow(window->m_workspace);
+        keepMaximized(controller->isFullscreen(covering, Fullscreen::FSMODE_MAXIMIZED) ? covering : window);
+    }
     return {"luna-frame", "Windows XP Luna window frames, gestures and snapping", "alextjy", "1.7"};
 }
 

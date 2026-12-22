@@ -98,10 +98,6 @@ SettingsSection {
             host: panel.host
             page: "settings"
             hint: host.strings.t(host.modified ? "omarchy.settingsDrafts" : "omarchy.settingsHint")
-            onCompleted: action => {
-                // Release the overlay's exclusive keyboard grab for the native menu.
-                if (action === "menu") panel.host.dismiss()
-            }
         }
         Options {
             heading: "windows"

@@ -40,6 +40,7 @@ BarWidget {
     readonly property var options: firstBar?.localOptions ?? preferences
     readonly property alias localOptions: preferences
     readonly property alias localWidgets: widgetService
+    readonly property alias localSettings: settingsWindow
     readonly property bool widgetMetrics: !!desktop.item?.widgetMetrics
     readonly property bool widgetGpu: !!desktop.item?.widgetGpu
     readonly property var widgetConsumers: primary ? bar.moduleWidgets(moduleName).filter(w => w.widgetMetrics) : []
@@ -135,6 +136,8 @@ BarWidget {
                     preferences.showResourceViewer()
                     return JSON.stringify({requested: "viewer"})
                 }
+                if (data.desktop === "settings")
+                    return JSON.stringify(desktop.item?.showSettings(data.page) ?? {error: "unavailable"})
                 if (data.desktop) {
                     const view = desktop.item
                     if (!view?.iconGrid.ready) return JSON.stringify({error: "unavailable"})
@@ -381,8 +384,14 @@ BarWidget {
             strings: translations
             appLibrary: root.appLibrary
             onDismiss: viewer.active = false
-            onSettings: desktop.item?.openPage("resourceSettings")
+            onSettings: desktop.item?.showSettings("resourceTab")
         }
+    }
+
+    SettingsWindow {
+        id: settingsWindow
+        primaryDesktop: root.primary ? desktop.item : null
+        tasks: tasks.item
     }
 
     Loader {
@@ -424,7 +433,7 @@ BarWidget {
         }
     }
     function openSelectionSettings() {
-        if (desktop.item) desktop.item.openPage("clipTab")
+        if (desktop.item) desktop.item.showSettings("clipTab")
     }
     readonly property string selectionConfig: [selection.active && preferences.selection.automatic,
         preferences.selection.hold && preferences.selection.items.includes("paste")].join(",")
@@ -854,7 +863,7 @@ BarWidget {
             clipboard: root.shellRoot?.panelLoaders?.["omarchy.clipboard"]?.item ?? null
             blocked: !root.options.ready || !!root.bar?.sessionLocked || !!root.firstBar?.overviewOpen || !!root.bar?.activePopout
                 || !!desktop.item?.mode || !!frameControls.item?.visible
-            onSettings: if (desktop.item) desktop.item.openPage("shelfTab")
+            onSettings: if (desktop.item) desktop.item.showSettings("shelfTab")
         }
     }
     Loader {
@@ -878,6 +887,7 @@ BarWidget {
         active: tasks.active
         sourceComponent: Desktop {
             widgets: root.firstBar?.localWidgets ?? widgetService
+            settingsWindow: root.firstBar?.localSettings ?? null
             appLibrary: root.appLibrary
             shelf: root.edgeShelf
             primary: root.primary
@@ -888,7 +898,7 @@ BarWidget {
             onOpenUpdates: root.openPanel("updates")
             screen: root.barWindow?.screen ?? null
             strings: translations
-            locked: root.bar?.sessionLocked ?? false
+            locked: root.bar?.sessionLocked !== false
         }
     }
 
@@ -990,7 +1000,9 @@ BarWidget {
                 }
                 onOpenSettings: {
                     root.close()
-                    desktop.item?.openPage("settings")
+                    // Return the menu's AT-SPI action and release the keyboard
+                    // before creating or focusing the top-level window.
+                    if (desktop.item) Qt.callLater(desktop.item.showSettings)
                 }
                 onLaunchApp: entry => {
                     root.close()

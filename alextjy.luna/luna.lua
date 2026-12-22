@@ -209,6 +209,7 @@ if _G.omarchy_default_bindings ~= false then
 end
 
 o.window({ class = "^org.quickshell$", title = "^(Resource Manager|资源管理器|資源管理員)$" }, { float = true })
+o.window({ class = "^org.quickshell$", title = "^(Omarchy XP .+|.+ Omarchy XP)$" }, { float = true })
 
 -- These application IDs belong only to the opt-in computer-use launchers.
 -- Put new tasks on their own workspace without taking the user's focus.

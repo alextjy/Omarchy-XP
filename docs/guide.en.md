@@ -118,6 +118,8 @@ Select an instance under **On the desktop** to inspect its sources and toggle lo
 
 Right-click the desktop and open **Omarchy XP Theme Settings**. Search with Ctrl+F, select a result with the arrow keys and press Enter. Ctrl+Tab and Ctrl+Shift+Tab move between pages. Most changes take effect immediately. A star marks an unsaved rule. Press Ctrl+S to save the current rule, or use Apply in Logitech quick settings.
 
+Switch windows or workspaces and use the taskbar or Start to return to the same page. The resource monitor, shelf, selection toolbar and widgets open their settings in that window. Click **Close**, use the title bar’s × button or press Alt+F4 to close it. Choose **Cancel** to keep editing unsaved drafts.
+
 - **Language**. Search for “language” and choose **Change language…** to change the entire Omarchy session. Luna supports English, Chinese (Simplified and Traditional), Hindi, Spanish, Arabic, French, Bengali, Portuguese, Indonesian and Urdu. Spanish locales share the Mexican Spanish translation. Brazilian Portuguese has a dedicated translation and other Portuguese locales use European Portuguese. Omarchy determines which regions appear in the picker. Missing strings fall back to English. Reopen My Computer and its tools to refresh translations. Folder names follow the filesystem.
 - **Wallpaper**. Select a thumbnail on the desktop page or press Super+Ctrl+W for Omarchy's picker. Toggle **Animate the wallpaper** to control motion. On battery, the default switches to a still image at 30% or below. Adjust the threshold or select a fixed battery mode. Locking the screen or covering the workspace with tiled, maximized or full-screen windows pauses rendering.
 - **Icons**. Set rows, columns, size and sort order. Grid snapping allows gaps. Auto-arrange fills them. Shift-click a range or Ctrl-click individual icons, then drag the group. Esc cancels the drag.
@@ -280,6 +282,7 @@ Use `run OPERATION 'JSON'` or `run OPERATION -` for input over stdin. MCP accept
 
 | Task | Entry points |
 | --- | --- |
+| Theme Settings window | Run `omarchy-xp desktop settings` in an unlocked XP session or call `desktop.settings` through MCP `run_action` with the `desktop` scope. Pass `{"page":"resourceTab"}` to open Resources or omit the page to return to the current one. See `capabilities desktop.settings` for page IDs. |
 | Desktop | `system.list`, `wallpaper.list`, `avatar.list`, `sounds.list`, `apps.list`, `tray.drawer`, `tray.set`. Pass a key from `desktop.icons` to `desktop.open`. Use `desktop.action` for volume, brightness and media controls. Pass the current ids as expected to `shortcuts.edit`. To undo a removal, supply the new ids as expected and the removed list to `shortcuts.undo`. |
 | Windows and workspaces | Use both id and pid from `windows.list` with `windows.action`. Grid choices include `2x2`, `3x2` and `3x3`. The middle cell requires three columns. Use `workspaces.action` to minimize or restore a group of windows and `workspaces.reorder` to change the workspace order. |
 | Notifications and clipboard | `notifications.list` returns live notifications. Add `{"history":true}` for history. Use the current id and revision to close or activate a notification. Copy text with `clipboard.copyText` and paths with `clipboard.copyPaths`. Before pasting, pass items and mode from `clipboard.list` as expected and mode. |

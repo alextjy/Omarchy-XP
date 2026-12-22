@@ -100,6 +100,20 @@ class ControlTests(unittest.TestCase):
             with self.subTest(operation=name):
                 self.assertEqual(result["error"]["code"], "invalid")
 
+    def test_settings_window_requires_desktop_access_and_a_live_session(self):
+        action = "desktop.settings"
+        spec = self.cli("capabilities", action)["operations"][action]
+        self.assertEqual(spec["scopes"], ["desktop"])
+        self.assertTrue(spec["session"] and spec["write"])
+        denied, = self.mcp(["theme"], [("run_action", {"action": action, "arguments": {}})])
+        self.assertEqual(denied["error"]["code"], -32602)
+        for args, error in (({}, "session"), ({"page": "widget.tab"}, "session"),
+                            ({"page": "unknown"}, "invalid"), ({"page": ""}, "invalid")):
+            result = self.cli("desktop", "settings", json.dumps(args), code=1)
+            peer, = self.mcp(["desktop"], [("run_action", {"action": action, "arguments": args})])
+            self.assertEqual(result["error"]["code"], error)
+            self.assertEqual(peer, result)
+
     def test_nearby_requires_unlocked_session_and_explicit_trust(self):
         trust = {"fingerprint": "ab" * 32, "confirm": True}
         self.assertEqual(self.cli("nearby", "status", code=1)["error"]["code"], "session")

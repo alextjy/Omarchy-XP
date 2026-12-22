@@ -135,6 +135,11 @@ add("menu.activate", "desktop menu", {"id": TEXT, "revision": TEXT, "confirm": B
     live=True, write=True)
 add("desktop.icons", "desktop files", live=True)
 add("desktop.open", "desktop files", {"key": TEXT}, live=True, write=True)
+add("desktop.settings", "desktop", optional={"page": choice(
+    "desktop", "widget.tab", "settingsStart", "resourceTab", "settingsSystem", "nearbyTab", "hotCorners",
+    "shelfTab", "clipTab", "calendarSettings", "omarchySettings", "omarchyPlugins", "logiTab", "settingsMcp",
+    "settingsAbout", "settingsSnap", "titleGestures", "settingsBar", "settingsLayout", "touchpadTab", "touchTab",
+    "sensitivity", "inputTab", "abcmTab", "inputRules", "settingsKeys")}, live=True, write=True)
 add("desktop.action", "desktop", {"action": choice("start", "volumeUp", "volumeDown", "muteSound",
     "brighter", "dimmer", "playPause", "trackPrev", "trackNext", "appMenu", "showClipboard", "captureMenu")},
     live=True, write=True)

@@ -7,8 +7,9 @@ import "WindowOptions.js" as WindowOptions
 import "TouchOptions.js" as Touch
 import "InputOptions.js" as Inputs
 
-LunaDialog {
+FocusScope {
     id: dialog
+    required property var strings
     required property var preferences
     required property var widgets
     required property string outputName
@@ -16,14 +17,14 @@ LunaDialog {
     readonly property int preferredWidth: Style.space(fullLogi ? 1532 : 804)
     readonly property int preferredHeight: Style.space(fullLogi ? 968 : 696)
     readonly property bool compact: width < Style.space(fullLogi ? 1330 : 708)
-    property string initialTab: "desktop"
-    property string page: initialTab === "general" ? "desktop" : initialTab
+    property string page: "desktop"
     readonly property bool logiTab: page === "logiTab"
     property bool quickLogi: false
     readonly property bool fullLogi: logiTab && !quickLogi && !logi.changed
     readonly property bool windowPage: navigation.current.section === "windowTab"
     readonly property bool inputGeneral: page === "inputTab"
     readonly property bool inputTab: inputGeneral || page === "inputRules" || page === "settingsKeys"
+    readonly property bool configuringInput: inputTab && visible && enabled && Window.active
     readonly property var inputOptions: preferences.inputOptions
     readonly property var windows: preferences.windows
     property bool browsing: false
@@ -33,12 +34,13 @@ LunaDialog {
     readonly property bool modified: modifiedTabs.length > 0
     readonly property bool savingDevice: (logi.busy && logi.changed) || !!abcm.item?.saving
     signal configure(string action)
+    signal dismiss()
     signal sortIcons(string key, bool descending)
     signal chooseWallpaper(string path)
-    text: strings.t("themeSettings")
+    focus: true
     onDismiss: prompt.request("close")
-    onInputTabChanged: {
-        if (inputTab) preferences.inputEditor = dialog
+    onConfiguringInputChanged: {
+        if (configuringInput) preferences.inputEditor = dialog
         else if (preferences.inputEditor === dialog) preferences.inputEditor = null
     }
     onCompactChanged: browsing = false
@@ -51,6 +53,13 @@ LunaDialog {
     function focusPage() {
         if (compact) menuButton.forceActiveFocus(Qt.TabFocusReason)
         else navigation.focusList()
+    }
+
+    function showPage(next) {
+        if (!navigation.pages.some(item => item.id === next)) return false
+        navigation.clearSearch()
+        navigation.picked(next, "")
+        return true
     }
 
     function openNavigation() {
@@ -70,6 +79,11 @@ LunaDialog {
 
     Keys.onEscapePressed: handleEscape()
     Keys.onPressed: event => {
+        if (event.key === Qt.Key_F4 && (event.modifiers & Qt.AltModifier)) {
+            dismiss()
+            event.accepted = true
+            return
+        }
         if (event.matches(StandardKey.Save) && !browsing && !prompt.action) {
             const editor = editors.find(loader => loader.visible)?.item
             if (editor && !event.isAutoRepeat) editor.save()
@@ -429,12 +443,10 @@ LunaDialog {
     Rectangle {
         id: pane
         anchors {
-            top: dialog.caption.bottom
+            top: parent.top
             left: parent.left
             right: parent.right
             bottom: closeButton.top
-            leftMargin: 4
-            rightMargin: 4
             bottomMargin: Style.space(10) + (prompt.visible ? Math.max(0, prompt.height - closeButton.height) : 0)
         }
         color: "#fbfbfa"
@@ -547,7 +559,7 @@ LunaDialog {
         active: dialog.fullLogi && !dialog.browsing && dialog.visible && dialog.Window.visibility !== Window.Hidden
         sourceComponent: OpenLogiDesktop {
             strings: dialog.strings
-            onOpenPackages: prompt.request("updates")
+            onOpenPackages: dialog.configure("updates")
         }
     }
 
@@ -604,7 +616,7 @@ LunaDialog {
                     sourceComponent: WallpaperSettings {
                         strings: dialog.strings
                         desktop: dialog.desktopGrid
-                        onBrowse: prompt.request("wallpaper")
+                        onBrowse: dialog.configure("wallpaper")
                         onChoose: path => dialog.chooseWallpaper(path)
                     }
                 }
@@ -682,7 +694,7 @@ LunaDialog {
                         text: dialog.strings.t("changeLanguage")
                         enabled: !dialog.savingDevice
                         Accessible.description: languageHint.text
-                        onClicked: prompt.request("language")
+                        onClicked: dialog.configure("language")
                     }
                     LabelText {
                         id: languageHint
@@ -842,7 +854,7 @@ LunaDialog {
                     Option { key: "autoUpdateAppImages"; enabled: dialog.preferences.updateInterval > 0 }
                     LunaButton {
                         text: dialog.strings.t("openUpdates")
-                        onClicked: prompt.request("updates")
+                        onClicked: dialog.configure("updates")
                     }
                 }
             }
@@ -858,7 +870,7 @@ LunaDialog {
                     LunaButton {
                         enabled: dialog.preferences.cablePeek
                         text: dialog.strings.t("cableShow")
-                        onClicked: prompt.request("cables")
+                        onClicked: dialog.configure("cables")
                     }
                 }
             }
@@ -1182,7 +1194,7 @@ LunaDialog {
                         if (active && !navigation.searching) Qt.callLater(scroll.revealMatch, pendingMatch)
                         pendingMatch = ""
                     }
-                    onOpenPackages: prompt.request("updates")
+                    onOpenPackages: dialog.configure("updates")
                 }
             }
             Section {
@@ -1346,7 +1358,6 @@ LunaDialog {
         onResetRequested: if (dialog.preferences.resetWindowOptions()) cancel()
         onUninstallRequested: {
             // The terminal wrapper evaluates this fixed command in its own shell.
-            // Release the settings overlay's keyboard grab for any password prompt.
             Util.execArgv(["omarchy-launch-floating-terminal-with-presentation",
                            '"$HOME/.config/omarchy/themes/omarchy-xp/luna" uninstall'])
             dialog.configure("close")

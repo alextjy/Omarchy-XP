@@ -116,7 +116,7 @@ bash install.sh --version 1.6.0-rc.2 --desktop-only
 - 底部任务栏高 36 像素。每组程序前有一个工作区编号按钮，当前工作区编号为金色。鼠标停在编号上可查看该工作区所有窗口的实时缩略图，包括已最小化的窗口。单击编号切换工作区。鼠标停在任务按钮上可实时预览对应窗口。单击后台窗口的任务按钮将它置于前台，单击当前窗口的按钮将它最小化，再次单击即可恢复。鼠标停在点击处。窗口较多时，使用上下箭头或滚轮翻页。
 - 指针移出窗口时，标题栏保持亮蓝色，键盘输入继续送到当前窗口。单击其他窗口可切换焦点。单击桌面或任务栏空白处，原窗口的标题栏和边框变为浅蓝色。开始菜单或右键菜单打开时，单击菜单外的窗口会收起菜单并激活该窗口，窗口中的按钮要再点一次才会执行。
 - 右键任务按钮或窗口标题栏可打开窗口菜单，选择「还原」「移动」「大小」「窗口分屏」「最小化」「最大化」或「关闭」。触屏上可以长按 Luna 标题栏，松手打开同一菜单。
-- 按 Alt+F4 关闭当前接收键盘输入的窗口。开始菜单或主题设置打开时，快捷键只作用于当前菜单或对话框。启用 Omarchy 默认键位时，Luna 会为尚未绑定的 Alt+F4 补上关闭窗口的操作。
+- 按 Alt+F4 关闭当前接收键盘输入的窗口。开始菜单打开时，快捷键只关闭菜单。启用 Omarchy 默认键位时，Luna 会为尚未绑定的 Alt+F4 补上关闭窗口的操作。
 - 进入 XP 主题时使用 Omarchy 的 Original 图标集，桌面、开始菜单和任务栏显示应用自带图标。离开主题时恢复原来的图标集。期间手动更换的图标集会保留。
 - 左右拖动任一任务按钮，整组窗口一起移动。把工作区 2 拖到 1 前面，两组交换实际编号。重排只使用途经的已占用编号，已最小化的窗口也会跟随更新恢复位置。
 - 单击时钟旁的圆形箭头展开或收起插件和系统托盘，右键可管理固定和隐藏的托盘图标。鼠标离开约一秒后自动收起，操作插件弹窗时保持展开。原 Pocket 分组里的插件也在这里。
@@ -137,6 +137,8 @@ bash install.sh --version 1.6.0-rc.2 --desktop-only
 ## 主题设置
 
 ![Luna 主题设置中的壁纸预览、桌面图标布局与分类导航](../settings.png)
+
+主题设置有独立的任务栏按钮。单击桌面、切换窗口或工作区后，点任务按钮或从开始菜单重新打开即可回到原页。资源监控、随手栏、划词工具栏和小组件的设置入口会在同一窗口中切页。点「关闭」、标题栏的 × 或按 Alt+F4 关闭窗口。
 
 「桌面和系统」管理壁纸、图标、头像、开始菜单、声音、通知区域、资源监控、更新和设备。「窗口管理」设置吸附、分屏、双指手势与快捷键。「触控和输入」管理自定义手势、鼠标、键盘规则和输入法。
 
@@ -471,6 +473,7 @@ omarchy-xp snapshot delete before-layout
 | 任务 | 入口与使用方式 |
 | --- | --- |
 | 主题与系统 | `wallpaper.list`、`avatar.list`、`sounds.list`、`system.list`。用 `system.get` 查候选项，`system.set` 支持预览和条件更新。 |
+| 主题设置窗口 | 在已解锁的 XP 会话运行 `omarchy-xp desktop settings` 打开或激活窗口。MCP 以 `desktop` 权限调用 `run_action` 的 `desktop.settings`。可传 `{"page":"resourceTab"}` 跳页，省略时沿用当前页。用 `capabilities desktop.settings` 查看页面标识。 |
 | 桌面 | 从 `desktop.icons` 取 key 交给 `desktop.open`。用 `desktop.action` 调节音量、亮度或控制媒体。用 `apps.list` 搜索应用，`shortcuts.edit` 按原 ids 增删快捷方式，`shortcuts.undo` 用最新 ids 和 removed 撤销移除。用 `tray.drawer` 展开托盘，`tray.set` 调整图标。 |
 | 窗口与工作区 | 从 `windows.list` 获取 id 和 pid，交给 `windows.action`。网格可选 `2x2`、`3x2`、`3x3`，中间格 `middle` 需要三列。用 `workspaces.action` 批量最小化、还原或切换工作区，用 `workspaces.reorder` 调整顺序。 |
 | 通知与剪贴板 | `notifications.list` 读取当前通知，传 `{"history":true}` 读取历史。按当前 id、revision 关闭或确认激活。用 `clipboard.copyText` 复制文本，`clipboard.copyPaths` 复制路径。粘贴前读取 `clipboard.list`，将 items 和 mode 作为 expected 和 mode 提交。 |

@@ -20,16 +20,17 @@ PanelWindow {
     property var shelf
     readonly property bool widgetMetrics: widgetBoard.metrics
     readonly property bool widgetGpu: widgetBoard.gpu
-    readonly property bool resourceSettingsVisible: settings.visible && settings.item?.page === "resourceTab"
+    required property var settingsWindow
+    readonly property bool resourceSettingsVisible: settingsWindow?.desktop === desktop && settingsWindow.showing
+        && settingsWindow.item.form.page === "resourceTab"
     required property bool primary
     required property var widgets
     property var route: null
     readonly property string mode: route?.mode ?? ""
     readonly property var target: route?.target ?? null
-    readonly property string settingsPicker: route?.picker ?? ""
+    readonly property bool settingsPicker: !!route?.fromSettings
     readonly property bool pickerBusy: !!shortcutsPicker.item?.modified || !!picturePicker.item?.modified
         || !!picturePicker.item?.saving
-    readonly property bool editing: pickerBusy || !!settings.item?.modified
     readonly property var shortcuts: [...new Set(file.values.filter(id => typeof id === "string" && id.length > 0))]
     readonly property alias iconGrid: grid
     readonly property string filePrefix: Shortcuts.filePrefix
@@ -51,9 +52,7 @@ PanelWindow {
     // Hyprland grants OnDemand to a layer on pointer entry, even with
     // click-to-focus. The Luna frame hands us the keyboard on a press.
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-    // Both surfaces are hidden while locked. Keep unfinished edits in
-    // their loaders so the user can resume them after unlocking.
-    onLockedChanged: if (locked && !editing) dismiss()
+    onLockedChanged: if (locked && !pickerBusy) dismiss()
 
     SettingsFile {
         id: file
@@ -210,13 +209,12 @@ PanelWindow {
         if (entry) launch(entry)
         else {
             Util.execArgv(["omarchy-notification-send", strings.t("resource.title"), strings.t("resource.missing")])
-            openPage("resourceSettings")
+            showSettings("resourceTab")
         }
     }
 
-    // A taskbar or start-menu request must not unload an unfinished editor.
     function openPage(name, point = null, entry = null) {
-        if (locked || editing) return false
+        if (locked || pickerBusy) return false
         context.trim(0)
         route = {mode: name, point, target: entry}
         return true
@@ -228,12 +226,24 @@ PanelWindow {
     }
 
     function closePicker() {
-        if (!settingsPicker) {
-            dismiss()
-            return
-        }
-        route = {mode}
-        settings.item?.focusPage()
+        const restore = settingsPicker
+        dismiss()
+        if (restore && settingsWindow?.active) settingsWindow.present(desktop)
+    }
+
+    function showSettings(page = "") {
+        return settingsWindow?.present(desktop, page) ?? {error: "unavailable"}
+    }
+
+    function configure(action) {
+        if (locked || pickerBusy) return
+        if (action === "add" || action === "avatar")
+            route = {mode: action === "add" ? "picker" : "avatar", fromSettings: true}
+        else invoke(action)
+    }
+
+    function chooseWallpaper(path) {
+        if (!locked) wallpaperChange.select(path)
     }
 
     function sortIcons(key, descending) {
@@ -420,7 +430,7 @@ PanelWindow {
 
     function configureWidget(key) {
         widgets.selected = key
-        openPage("widgetSettings")
+        showSettings("widget.tab")
     }
 
     function invoke(action) {
@@ -455,7 +465,7 @@ PanelWindow {
             dismiss()
             if (action === "resource.viewer") preferences.showResourceViewer()
             else if (action === "resource.open") launchResource()
-            else if (action === "resource.settings") openPage("resourceSettings")
+            else if (action === "resource.settings") showSettings("resourceTab")
             else if (action === "resource.hide") preferences.setResourceOptions({enabled: false})
             else preferences.toggleResource(action.slice("resource.".length))
             return
@@ -562,7 +572,7 @@ PanelWindow {
             sortIcons(action, action === preferences.sortMode && !preferences.descending)
             break
         case "refresh": refresh(); break
-        case "themeSettings": openPage("settings"); break
+        case "themeSettings": Qt.callLater(showSettings); break
         case "properties": Util.execArgv(["omarchy-launch-about"]); break
         }
     }
@@ -666,10 +676,6 @@ PanelWindow {
             panel: overlay
             onOutsidePress: {
                 if (desktop.pickerBusy) return
-                if (!desktop.settingsPicker && settings.item?.modified) {
-                    settings.item.dismiss()
-                    return
-                }
                 if (!desktop.settingsPicker) focusBehind()
                 desktop.closePicker()
             }
@@ -702,34 +708,8 @@ PanelWindow {
         }
 
         Loader {
-            id: settings
-            active: ["settings", "resourceSettings", "shelfTab", "widgetSettings", "clipTab"].includes(desktop.mode)
-            visible: !desktop.settingsPicker
-            anchors.centerIn: parent
-            sourceComponent: ThemeSettings {
-                initialTab: desktop.mode === "resourceSettings" ? "resourceTab"
-                    : desktop.mode === "widgetSettings" ? "widget.tab" : desktop.mode === "settings" ? "desktop" : desktop.mode
-                widgets: desktop.widgets
-                outputName: desktop.screen?.name ?? "primary"
-                workHeight: desktop.height
-                desktopGrid: grid
-                strings: desktop.strings
-                preferences: desktop.preferences
-                width: Math.min(overlay.width - 12, preferredWidth)
-                height: Math.min(desktop.height - 12, preferredHeight)
-                onSortIcons: (key, descending) => desktop.sortIcons(key, descending)
-                onChooseWallpaper: path => wallpaperChange.select(path)
-                onConfigure: action => {
-                    if (action === "add" || action === "avatar") desktop.route = {mode: desktop.mode, picker: action}
-                    else if (action === "close") desktop.dismiss()
-                    else desktop.invoke(action)
-                }
-            }
-        }
-
-        Loader {
             id: shortcutsPicker
-            active: desktop.mode === "picker" || desktop.settingsPicker === "add"
+            active: desktop.mode === "picker"
             anchors.centerIn: parent
             sourceComponent: ShortcutPicker {
                 workHeight: desktop.height
@@ -740,7 +720,7 @@ PanelWindow {
                 width: Math.min(overlay.width - 12, preferredWidth)
                 height: Math.min(desktop.height - 12, preferredHeight)
                 onChosen: (additions, removals) => {
-                    const point = desktop.mode === "picker" ? desktop.route.point : null
+                    const point = desktop.route?.point ?? null
                     if (desktop.editShortcuts(additions, removals, point)) desktop.closePicker()
                 }
                 onDismiss: desktop.closePicker()
@@ -749,7 +729,7 @@ PanelWindow {
 
         Loader {
             id: picturePicker
-            active: desktop.mode === "avatar" || desktop.settingsPicker === "avatar"
+            active: desktop.mode === "avatar"
             anchors.centerIn: parent
             sourceComponent: AvatarPicker {
                 workHeight: desktop.height

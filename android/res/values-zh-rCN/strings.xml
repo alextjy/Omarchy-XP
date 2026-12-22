@@ -22,4 +22,6 @@
     <string name="retry">正在重连…请检查蓝牙配对和电脑的随行锁设置。</string>
     <string name="key_error">无法使用设备密钥，请解锁手机后重试。</string>
     <string name="stopped">连接已停止</string>
+    <string name="authentication_required">蓝牙身份认证失败。请在系统设置中重新配对，核对两端的配对码。</string>
+    <string name="subscription_timeout">蓝牙通知订阅超时。请检查手机和电脑是否弹出配对提示。</string>
 </resources>

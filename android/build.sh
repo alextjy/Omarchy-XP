@@ -20,6 +20,11 @@ mkdir "$temp/classes" "$temp/dex"
 sources=src/io/github/alextjy/luna/nearby
 javac --release 17 -encoding UTF-8 -cp "$platform" -d "$temp/classes" \
   "$sources"/*.java "$temp/io/github/alextjy/luna/nearby/R.java"
+javac --release 17 -cp "$temp/classes:$platform" -d "$temp/tests" tests/*.java
+for test in tests/*Test.java; do
+  name=${test##*/}
+  java -cp "$temp/classes:$temp/tests:$platform" "io.github.alextjy.luna.nearby.${name%.java}"
+done
 jar --create --file "$temp/app.jar" -C "$temp/classes" .
 "$tools/d8" --release --min-api 31 --lib "$platform" --output "$temp/dex" "$temp/app.jar"
 zip -qj "$temp/unsigned.apk" "$temp/dex/classes.dex"

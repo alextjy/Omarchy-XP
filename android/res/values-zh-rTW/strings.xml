@@ -22,4 +22,6 @@
     <string name="retry">正在重新連線…請檢查藍牙配對和電腦的隨行鎖設定。</string>
     <string name="key_error">無法使用裝置金鑰，請將手機解鎖後重試。</string>
     <string name="stopped">連線已停止</string>
+    <string name="authentication_required">藍牙身分驗證失敗。請在系統設定中重新配對，核對兩端的配對碼。</string>
+    <string name="subscription_timeout">藍牙通知訂閱逾時。請檢查手機和電腦是否顯示配對提示。</string>
 </resources>

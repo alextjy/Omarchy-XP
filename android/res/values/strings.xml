@@ -22,4 +22,6 @@
     <string name="retry">Reconnecting… Check the pairing and Android lock settings on your computer.</string>
     <string name="key_error">Cannot use the device key. Unlock your phone and try again.</string>
     <string name="stopped">Connection stopped</string>
+    <string name="authentication_required">Bluetooth authentication failed. Pair again in system settings and compare the code on both devices.</string>
+    <string name="subscription_timeout">Subscription timed out. Check both devices for a Bluetooth pairing prompt.</string>
 </resources>

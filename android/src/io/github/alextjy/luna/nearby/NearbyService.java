@@ -52,7 +52,7 @@ public final class NearbyService extends Service {
     private final ExecutorService crypto = Executors.newSingleThreadExecutor();
     private final Runnable reconnect = this::connect;
     private final ConnectionAttempts attempts = new ConnectionAttempts();
-    private final Runnable timeout = () -> retry(R.string.retry);
+    private final Runnable timeout = () -> retry(GattFailure.timeout(status));
     private BluetoothGatt link;
     private BluetoothGattCharacteristic proof;
     private byte[] challenge;
@@ -281,7 +281,7 @@ public final class NearbyService extends Service {
             if (result == BluetoothGatt.GATT_SUCCESS) {
                 show(R.string.waiting_challenge);
                 expectReply();
-            } else retry(R.string.subscription_failed);
+            } else retry(GattFailure.write(result, R.string.subscription_failed));
         }
 
         @Override public void onServiceChanged(BluetoothGatt gatt) {
@@ -314,7 +314,7 @@ public final class NearbyService extends Service {
             if (result == BluetoothGatt.GATT_SUCCESS) {
                 expectReply();
                 show(R.string.connected);
-            } else retry(R.string.retry);
+            } else retry(GattFailure.write(result, R.string.retry));
         }
     };
 

@@ -1,4 +1,5 @@
 """Exercise the MCP entry point with disposable session and driver endpoints."""
+from contextlib import chdir
 import json
 import os
 from pathlib import Path
@@ -37,7 +38,8 @@ class CuaTests(unittest.TestCase):
         for name in ("wayland-1", "wayland-2", "bus"):
             endpoint = socket.socket(socket.AF_UNIX)
             self.addCleanup(endpoint.close)
-            endpoint.bind(str(self.home / name))
+            with chdir(self.home):  # Keep AF_UNIX names short in deep worktrees.
+                endpoint.bind(name)
         self.sessions = self.home / "instances"
         self.sessions.write_text('[{"instance":"one","wl_socket":"wayland-1"}]')
         self.lock = self.home / "locked"
@@ -161,7 +163,8 @@ echo '{json.dumps(report)}'""")
         refresh = ["--refresh-platform-policy", "--no-startup-window"]
         env = dict(self.env, XDG_CONFIG_HOME=str(self.home))
         with socket.socket(socket.AF_UNIX) as active, socket.socket(socket.AF_UNIX) as other:
-            active.bind(str(guest / "SingletonSocket"))
+            with chdir(guest):
+                active.bind("SingletonSocket")
             lock = guest / "SingletonLock"
             lock.symlink_to("invalid")
             with theme_environment(env) as options:
@@ -178,7 +181,8 @@ echo '{json.dumps(report)}'""")
 
                 self.assertIn("--user-data-dir=" + str(guest), launch(*refresh))
                 self.assertEqual(launch("about:blank"), "about:blank")
-                other.bind(str(regular / "SingletonSocket"))
+                with chdir(regular):
+                    other.bind("SingletonSocket")
                 both = launch(*refresh).splitlines()
                 self.assertIn("--user-data-dir=" + str(guest), both[0])
                 self.assertEqual(both[1], " ".join(refresh))

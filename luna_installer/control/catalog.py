@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from pathlib import Path
 import re
 
+from .. import tr
 from .common import require
 from .system import SYSTEM
 
@@ -17,7 +18,11 @@ class Operation:
     background: bool
 
     def schema(self):
-        return {"type": "object", "properties": self.required | self.optional,
+        properties = self.required | self.optional
+        for name, field in properties.items():
+            if "description" in field:
+                properties[name] = {**field, "description": tr(field["description"])}
+        return {"type": "object", "properties": properties,
                 "required": list(self.required), "additionalProperties": False}
 
     def check(self, args):
@@ -202,7 +207,9 @@ add("windows.action", "desktop", {**target, "action": choice(
     "focus", "restore", "minimize", "maximize", "close", "topLeft", "topHalf", "topRight", "leftHalf",
     "centerWindow", "rightHalf", "bottomLeft", "bottomHalf", "bottomRight", "fullscreen", "previousWorkspace",
     "nextWorkspace", "hideApp", "closeApp", "cycleBack", "cycleForward", "activateWindow", "newWindow", "expose",
-    "togglePin", "toggleFloat", "middle")}, {"grid": choice("2x2", "3x2", "3x3")}, live=True, write=True)
+    "togglePin", "toggleFloat", "middle") | {
+        "description": "Maximizing a window restores the previously maximized window on the same workspace."
+    }}, {"grid": choice("2x2", "3x2", "3x3")}, live=True, write=True)
 add("workspaces.list", "desktop", live=True)
 add("workspaces.action", "desktop", {"action": choice("cycleBack", "cycleForward", "centerWindow",
     "expose", "switchPrev", "switchNext", "minimize", "restore")}, live=True, write=True)

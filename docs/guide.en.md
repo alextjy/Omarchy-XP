@@ -234,6 +234,8 @@ Pass a `key` to read one setting, or omit it to get the catalog with current val
 
 ## Windows and gestures
 
+Each workspace can have one maximized window. Maximizing another window restores the previous window to its floating position and size or its place in the tiled layout. Opening or activating a regular window brings it above the maximized one. When you move a maximized window to a workspace that already has one, the incoming window returns to its restored size.
+
 Hover over the Luna maximize or restore button for half a second, right-click it or touch and hold to open the snap grid. Click a position or press a number on the keypad. Esc cancels. Under **Hot corners**, assign each corner an action such as opening Start, showing the desktop or switching workspaces. Set a dwell time between 150 and 1500 ms. All four actions start disabled.
 
 Use **Touchpad** to set tracking and scrolling speeds, natural scrolling, tap to click, two-finger right-click, disable while typing, tap dragging and drag lock. On supported hardware, select three- or four-finger dragging. Reset the page to restore the system settings.
@@ -281,7 +283,7 @@ Use `run OPERATION 'JSON'` or `run OPERATION -` for input over stdin. MCP accept
 | Task | Entry points |
 | --- | --- |
 | Desktop | `system.list`, `wallpaper.list`, `avatar.list`, `sounds.list`, `apps.list`, `tray.drawer`, `tray.set`. Pass a key from `desktop.icons` to `desktop.open`. Use `desktop.action` for volume, brightness and media controls. Pass the current ids as expected to `shortcuts.edit`. To undo a removal, supply the new ids as expected and the removed list to `shortcuts.undo`. |
-| Windows and workspaces | Use both id and pid from `windows.list` with `windows.action`. Grid choices include `2x2`, `3x2` and `3x3`. The middle cell requires three columns. Use `workspaces.action` to minimize or restore a group of windows and `workspaces.reorder` to change the workspace order. |
+| Windows and workspaces | Use both id and pid from `windows.list` with `windows.action`. Use `focus` to switch windows or `maximize` to maximize the target and restore the previously maximized window on that workspace. In the list, `fullscreen` is 1 for maximized and 2 for full screen. Grid choices include `2x2`, `3x2` and `3x3`. The middle cell requires three columns. Use `workspaces.action` to minimize or restore a group of windows and `workspaces.reorder` to change the workspace order. |
 | Notifications and clipboard | `notifications.list` returns live notifications. Add `{"history":true}` for history. Use the current id and revision to close or activate a notification. Copy text with `clipboard.copyText` and paths with `clipboard.copyPaths`. Before pasting, pass items and mode from `clipboard.list` as expected and mode. |
 | Start menu | `menu.list` returns visible entries. Use a returned submenu as the next parent. Pass parent, id, revision and `confirm: true` to `menu.activate`. XP refreshes the menu before activating a selection. |
 | Devices and resources | `system.about`, `input.list`, `devices.list`, `cables.list`. Read device settings before submitting before and draft. Use `resources.snapshot` with mode viewer for details and `resources.processes` to search, group and sort. Read available samples over 1, 5 or 15 minutes with `resources.history`. Freeze or resume the open viewer with `resources.pause`. |

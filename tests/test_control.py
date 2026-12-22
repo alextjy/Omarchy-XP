@@ -64,6 +64,7 @@ class ControlTests(unittest.TestCase):
             self.assertEqual(tools[name]["inputSchema"], tool["inputSchema"])
         return [rows[i].get("result", rows[i]).get("structuredContent", rows[i]) for i in range(2, len(rows))]
 
+    @patch("luna_i18n.messages", {})  # Match the isolated clients' default language.
     def test_discovery_and_protocol_share_every_registered_operation(self):
         self.assertFalse(self.cli("status")["live"])
         cli = self.cli("capabilities")["operations"]
@@ -327,6 +328,48 @@ class ControlTests(unittest.TestCase):
             self.assertFalse(shell.call_args.kwargs["refresh"])
             self.assertEqual(shell.call_args.kwargs["revision"], "first")
             self.assertIn("error", call(self.desktop, SCOPES, "menu.activate", {**args, "command": "test"}))
+
+    def test_window_action_description_follows_the_session_language(self):
+        language = self.settings.parent / "language"
+        language.parent.mkdir(parents=True)
+        for code, fragment in (("zh-CN", "同一工作区"), ("zh-TW", "同一工作區"), ("en", "same workspace")):
+            language.write_text(code)
+            cli = self.cli("capabilities", "windows.action")
+            mcp, = self.mcp(["desktop"], [("list_capabilities", {"name": "windows.action"})])
+            action = cli["operations"]["windows.action"]["inputSchema"]["properties"]["action"]
+            self.assertEqual(mcp["operations"]["windows.action"]["inputSchema"]["properties"]["action"], action)
+            self.assertIn(fragment, action["description"])
+            self.assertIn("maximize", action["enum"])
+
+    def test_maximize_verifies_the_target_and_only_its_workspace(self):
+        args = {"id": 123, "pid": 10, "action": "maximize"}
+        workspace = {"id": 1, "address": "1", "name": "1"}
+        window = {"mapped": True, "address": "0x7b", "pid": 10, "workspace": workspace, "fullscreen": 0}
+        maximized = dict(window, fullscreen=1)
+        old = dict(maximized, address="0x7c")
+        for after, error in [
+            ([maximized, dict(old, fullscreen=0)], None),
+            ([maximized, dict(old, workspace={"id": 2, "name": "2"}), dict(old, fullscreen=2)], None),
+            ([maximized, dict(old, workspace={"name": "special:minimized"})], None),
+            ([maximized, dict(old, workspace={"name": "1", "address": "name:1"})], None),
+            ([maximized, dict(old, mapped=False)], None),
+            ([maximized, old], "failed"),
+            ([window], "failed"),
+            ([dict(window, fullscreen=2)], "failed"),
+            ([dict(maximized, workspace={"id": -99, "name": "special:minimized"})], "failed"),
+            ([dict(maximized, pid=11)], "conflict"),
+            ([], "conflict"),
+        ]:
+            with self.subTest(after=after), patch("luna_installer.control.common.Context.session"), \
+                    patch("luna_installer.control.actions.read_hyprland", side_effect=[[window, old], after]), \
+                    patch("luna_installer.control.actions.dispatch_frame") as dispatch:
+                result = call(self.desktop, ["desktop"], "windows.action", args)
+                dispatch.assert_called_once()
+                self.assertIn('hl.plugin.luna.control("7b", "maximize"', dispatch.call_args.args[1])
+                if error:
+                    self.assertEqual(result["error"]["code"], error)
+                else:
+                    self.assertEqual(result, {"requested": "maximize", "id": 123})
 
     def test_locked_ambiguous_and_stale_sessions_do_not_fall_back_to_disk(self):
         self.assertEqual(self.cli("windows", "list", code=1)["error"]["code"], "session")

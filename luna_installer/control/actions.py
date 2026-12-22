@@ -10,7 +10,7 @@ import time
 from types import SimpleNamespace
 
 from .. import copy_file, write_json
-from ..computer_windows import snapshot, window_command
+from ..computer_windows import read as read_hyprland, snapshot, window_command
 from ..cua import query
 from .common import ControlError, decode, native_call, require, run
 from .preferences import qt_core, read_file
@@ -223,21 +223,37 @@ def windows(context, action, args):
         fields = {"move": ("x", "y"), "resize": ("width", "height"), "workspace": ("workspace",)}
         setattr(placement, action, [window, pid, *(args[key] for key in fields[action])])
         return window_command(placement, env)
-    before = snapshot(env)
-    require(any(row["id"] == window and row["pid"] == pid for row in before["windows"]), "conflict")
+
+    def target(clients):
+        current = next((row for row in clients if row.get("mapped") and row["address"] == f"0x{window:x}"
+                        and row["pid"] == pid), None)
+        require(current, "conflict")
+        return current
+
+    def workspace(row):
+        # Named and special workspaces have no numeric ID in Hyprland 0.57.
+        return row["workspace"].get("address") or row["workspace"]["name"]
+
+    target(read_hyprland(env, "clients"))
     name = args["action"]  # enum validated by the shared catalog
     grid = args.get("grid", "2x2")
     if "grid" in args:
         require(name in ("leftHalf", "rightHalf", "topHalf", "bottomHalf", "topLeft", "topRight",
                          "bottomLeft", "bottomRight", "middle"))
     require(name != "middle" or grid != "2x2")
-    if name == "focus":
-        dispatch = "hl.dispatch(hl.dsp.focus({window=w}))"
-    else:
-        dispatch = f'hl.plugin.luna.control("{window:x}", "{name}", "{grid}")'
+    dispatch = f'hl.plugin.luna.control("{window:x}", "{name}", "{grid}")'
     command = (f'function() local w=hl.get_window("address:0x{window:x}") '
                f'if w and w.pid=={pid} then {dispatch} end end')
     dispatch_frame(context, command)
+    if name == "maximize":
+        # A successful dispatch only acknowledges delivery. A closed, fixed
+        # size or exclusively fullscreen window may have declined the action.
+        clients = read_hyprland(env, "clients")
+        current = target(clients)
+        destination = workspace(current)
+        require(destination != "special:minimized" and current["fullscreen"] == 1, "failed")
+        require(not any(row is not current and row.get("mapped") and row["fullscreen"] == 1
+                        and workspace(row) == destination for row in clients), "failed")
     return {"requested": name, "id": window}
 
 

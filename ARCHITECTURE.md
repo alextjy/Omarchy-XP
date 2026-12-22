@@ -138,6 +138,7 @@ XP 的每个内置功能和设置都需要对应的 CLI 与 MCP 调用。新增�
 | `luna.lua`、`Desktop.qml`、`capture/scroll.cpp`、`capture/scroll.hpp` | Hyprland 与桌面启动入口追加 Qt 插件路径和通用插件名。Qt 6 Wayland 插件在手势开始时检查主题开关，仅为标准 Qt Quick 视图换算符合原始轴比例的纵向更新。已挂载本地过滤器的视图跳过通用过滤器。配置卸载时恢复仍由主题管理的环境值。 |
 | `luna.lua`、`workspaces.lua` | 配置载入按版本选择原生装饰或 Hyprbars，卸载恢复环境并取消总览。工作区重排先验证槽位、借用空编号、轮转，再重标最小化窗口。编号失败逆序恢复。 |
 | `frame/frame.cpp`、`frame/decoration.hpp`、`frame/animation.hpp` | `DecorationMode` 记录装饰协商。映射、浮动及全屏决定 Hidden、Normal 或 Maximized。Minimize、Restore、Resize 动画在抵达、取消或销毁时清理遮罩。菜单关闭等 Shell 和图层确认再恢复焦点。 |
+| `frame/frame.cpp`、`frame/windowActions.hpp`、`frame/gestures.hpp` | 载入窗框或窗口进入最大化时，按工作区检查 Hyprland 的内部最大化状态，包括滚动布局中移出视野的列。布局负责还原旧窗口。独占全屏和暂存最小化窗口的工作区由 Hyprland 管理。移入时优先保留目标工作区的最大化窗口，显式最大化会取消待处理的移入回调。CLI 和 MCP 通过 `windows.action` 复用原生操作，最大化后复核地址、PID 和同工作区的窗口状态。 |
 | `frame/pointer.hpp` | `FrameGrab::Phase` 从 Idle 到 Pressed、Dragging 或 MenuDrag，按 Commit 或 Cancel 结束。菜单移动或缩放可撤销并恢复相邻分隔线。首指确定接收方，多指取消按钮，长按打开菜单，设备移除清空接触序列。 |
 | `FrameControls.qml`、`MenuBackdrop.qml` | 接收窗口或任务按钮事件后，按输出、窗口地址和操作能力生成菜单。标题图标首击显示菜单，双击关闭窗口。键盘触发移动和缩放等待松键，目标销毁或锁屏清空待执行操作。 |
 | `HotCornerSettings.qml`、`TouchpadSettings.qml`、`luna.lua`、`frame/pointer.hpp` | 角落命中计时，移出取消，触发后等待移出。触摸板只下发显式覆盖值，按设备能力校验，设备热插拔和设置重置后重新应用。 |
@@ -189,6 +190,7 @@ XP 的每个内置功能和设置都需要对应的 CLI 与 MCP 调用。新增�
 | 主题集成 | 切出重入、恢复期间用户改选、旧进程迟到 | [桌面](alextjy.luna/tests/desktop_integration_tests.py) · [文件关联](alextjy.luna/files/tests/integration_tests.py) |
 | 设置和设备 | 配置换路径、写入失败、服务重启、旧报告、录键失焦 | [设置进程](alextjy.luna/tests/settings_process_tests.py) · [输入界面](alextjy.luna/tests/input_ui_tests.py) · [输入策略](alextjy.luna/tests/input_tests.py) |
 | 手势和总览 | 草稿冲突、抬指、取消、映射交接 | [编辑器](alextjy.luna/tests/tst_rule_editor.qml) · [窗口手势](alextjy.luna/tests/tst_window_touch.qml) · [识别](alextjy.luna/frame/tests/snap.cpp) · [总览](alextjy.luna/tests/tst_task_model.qml) |
+| 工作区最大化 | 用 PySide6 在已加载窗框、单输出且无窗口的隔离嵌套 Hyprland 中验证滚动列、浮动几何、跨区移入、最小化、全屏和关闭 | [原生窗口](alextjy.luna/frame/tests/maximize.py) · [操作结果校验](tests/test_control.py) |
 | 桌面与壁纸 | 框选、目标消失、剪贴板变化、缩略图失效、监视交接 | [真实进程](alextjy.luna/tests/desktop_process_tests.py) · [拖放](alextjy.luna/tests/tst_desktop_actions.qml) |
 | 日历与资源 | 订阅替换、缓存过期、暂停恢复、PID 复用 | [订阅](alextjy.luna/tests/calendar_process_tests.py) · [缓存](alextjy.luna/tests/calendar_tests.py) · [快照](alextjy.luna/tests/tst_resources.qml) · [进程身份](alextjy.luna/tests/resource_tests.py) |
 | 文件与工具 | 搜索替换、确认失效、暂停后取消、传输重试、服务超时 | [文件管理器](alextjy.luna/files/tests/explorer_tests.cpp) · [文件选择器](alextjy.luna/files/tests/filechooser_tests.cpp) · [工具](alextjy.luna/files/tests/tools_tests.cpp) |

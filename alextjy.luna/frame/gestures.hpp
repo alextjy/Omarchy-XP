@@ -149,6 +149,16 @@ static void restoreTask(PHLWINDOW window, bool silent = false) {
     }
 }
 
+static void activateTask(PHLWINDOW window) {
+    restoreTask(window, true);
+    if (!validMapped(window) || !window->m_workspace || window->m_workspace->addressableName() == "special:minimized")
+        return;
+    if (!window->isFloating())
+        stackArrival(window, window->m_workspace);
+    Desktop::focusState()->fullWindowFocus(window, Desktop::FOCUS_REASON_DISPATCH_FOCUSWINDOW);
+    Desktop::windowState()->raise(window);
+}
+
 static void taskGesture(const SP<Frame>& frame, PHLMONITOR monitor, Action action) {
     const auto workspace = monitor->m_activeWorkspace;
     if (!workspace || action == Action::None)
@@ -184,19 +194,12 @@ static void taskGesture(const SP<Frame>& frame, PHLMONITOR monitor, Action actio
         const auto offset = action == Action::CycleForward ? 1 : size - 1;
         const auto first = action == Action::CycleForward ? 0 : size - 1;
         const auto index = current == candidates.end() ? first : (current - candidates.begin() + offset) % size;
-        restoreTask(candidates[index]);
-        if (!eligible(candidates[index]))
-            return;
-        (void)Config::Actions::focus(candidates[index]);
-        Desktop::windowState()->raise(candidates[index]);
+        activateTask(candidates[index]);
     } else if (target) {
         if (action == Action::Launch) {
             (void)Config::Actions::event(std::format("luna-launch,{},{:x}", monitor->m_name, target));
         } else if (action == Action::Activate || (action == Action::Restore && frame->minimized)) {
-            if (frame->minimized)
-                restoreTask(target);
-            else
-                (void)Config::Actions::focus(target);
+            activateTask(target);
         } else {
             if (frame->minimized && (isCell(action) || action == Action::Maximize || action == Action::Fullscreen || action == Action::Center))
                 restoreTask(target);

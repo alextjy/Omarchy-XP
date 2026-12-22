@@ -8,6 +8,7 @@ import subprocess
 import tempfile
 import time
 
+from .catalog import ANDROID_PACKAGE
 from .common import MESSAGES, ControlError, decode, require, run
 
 
@@ -49,7 +50,7 @@ def execute(context, action, args):
     serial = run(["adb", "get-serialno"], env=context.env)
     require(serial and serial != "unknown", "unavailable")
     command = ["adb", "-s", serial]
-    uri = "content://io.github.alextjy.luna.nearby.shelf/control/" + secrets.token_hex(16)
+    uri = f"content://{ANDROID_PACKAGE}.shelf/control/{secrets.token_hex(16)}"
     header = json.dumps({"action": action, "arguments": args, "size": size}, ensure_ascii=False).encode()
     require(len(header) <= 4 * 1024 * 1024)
     with tempfile.TemporaryFile() as packet:

@@ -1,4 +1,4 @@
-package io.github.alextjy.luna.nearby;
+package io.github.alextjy.omarchyxp;
 
 public final class GattFailureTest {
     public static void main(String[] args) {

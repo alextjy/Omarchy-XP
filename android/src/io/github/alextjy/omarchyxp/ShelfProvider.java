@@ -1,4 +1,4 @@
-package io.github.alextjy.luna.nearby;
+package io.github.alextjy.omarchyxp;
 
 import android.content.ContentProvider;
 import android.content.ContentValues;
@@ -23,14 +23,14 @@ import java.io.OutputStream;
 import java.util.List;
 import java.util.Locale;
 
-import io.github.alextjy.luna.nearby.ShelfStore.Item;
-import io.github.alextjy.luna.nearby.ShelfStore.Kind;
+import io.github.alextjy.omarchyxp.ShelfStore.Item;
+import io.github.alextjy.omarchyxp.ShelfStore.Kind;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 
 /** Read-only Android shares and one-shot requests from an authorized adb shell. */
 public final class ShelfProvider extends ContentProvider {
-    static final String AUTHORITY = "io.github.alextjy.luna.nearby.shelf";
+    static final String AUTHORITY = "io.github.alextjy.omarchyxp.shelf";
     private static final int SHELL_UID = 2000;
     private static ShelfStore store;
 

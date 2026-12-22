@@ -1,4 +1,4 @@
-package io.github.alextjy.luna.nearby;
+package io.github.alextjy.omarchyxp;
 
 import java.io.ByteArrayInputStream;
 import java.io.File;
@@ -9,8 +9,8 @@ import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.List;
 
-import io.github.alextjy.luna.nearby.ShelfStore.Item;
-import io.github.alextjy.luna.nearby.ShelfStore.Kind;
+import io.github.alextjy.omarchyxp.ShelfStore.Item;
+import io.github.alextjy.omarchyxp.ShelfStore.Kind;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 

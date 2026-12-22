@@ -161,7 +161,7 @@ curl -fsSL https://raw.githubusercontent.com/alextjy/Omarchy-XP/main/install.sh 
 
 ![藍色歡迎螢幕上的時間、使用者頭像和密碼框](alextjy.luna/lock/preview.png)
 
-Android 版 Omarchy XP 將隨行鎖、隨手欄與遠端桌面放在同一個首頁。在「佈景主題設定 → Android 手機」綁定 Android 12 以上的手機。筆電預設闔蓋鎖定，開蓋時偵測到已綁定的手機在附近就自動解鎖，無需移動滑鼠。也可選擇帶手機離開時鎖定。手動鎖定仍需密碼或指紋。[安裝手機端與校準訊號](docs/guide.md#android-随行锁)
+Android 版 Omarchy XP 將隨行鎖、隨手欄與遠端桌面放在同一個首頁。在「佈景主題設定 → Android 手機」綁定 Android 12 以上的手機。筆電預設闔蓋鎖定，開蓋時偵測到已綁定的手機在附近就自動解鎖，無需移動滑鼠。也可選擇帶手機離開時鎖定。手動鎖定仍需密碼或指紋。[安裝 omarchyxp.apk 與移轉舊版資料](docs/guide.md#android-手机应用) · [校準訊號](docs/guide.md#android-随行锁)
 
 手機首頁的「隨手欄」可以獨立使用。寫筆記、勾選待辦、儲存檔案副本，或將主動貼上與分享的文字加入收藏。透過系統檔案選擇器與桌面交換 Markdown 和檔案。兩端連上 Tailscale 後，在電腦隨手欄的「剪貼簿」點 ⇄，在手機隨手欄輸入位址和一次性配對碼，即可雙向同步新複製的純文字。[手機隨手欄與無介面操作](docs/guide.md#android-随手栏)
 

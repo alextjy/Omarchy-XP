@@ -248,6 +248,7 @@ for verb, arguments in {
 }.items():
     add("nearby." + verb, "devices security", arguments, live=True, write=True)
 
+ANDROID_PACKAGE = "io.github.alextjy.omarchyxp"
 phone_kind = choice("notes", "tasks", "files", "clipboard", "favorites")
 phone_text = choice("notes", "tasks", "clipboard", "favorites")
 phone_revision = {"name": TEXT, "version": TEXT}

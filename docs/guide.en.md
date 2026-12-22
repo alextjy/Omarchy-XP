@@ -213,9 +213,13 @@ Scheduled checks and automatic installation are off by default. Set the interval
 
 ### Omarchy XP for Android
 
-Install one app on Android 12 or newer for Nearby lock, the shelf and Remote desktop. Use the same signing key to upgrade in place and keep your device key and shelf data. Only Nearby lock needs Bluetooth permission.
+Install Omarchy XP (`io.github.alextjy.omarchyxp`) on Android 12 or newer for Nearby lock, the shelf and Remote desktop. Only Nearby lock needs Bluetooth permission.
 
-Set `ANDROID_HOME` to an Android SDK with Platform 35 and Build Tools 35.0.0. With JDK 17 or later and `zip` installed, run `bash android/build.sh` from the repository root. Install `android/build/luna-nearby.apk` on the phone. Keep `android/build/debug.p12` on the build machine to sign future updates.
+**Moving from 1.7 or earlier**
+
+Android installs 1.8 alongside the previous app because the package name changed. In the old shelf, tap ⋮ beside each item and choose **Export**. Open the matching section in the new shelf and tap **Import**. If you use Nearby lock, stop the old connection, remove the old binding on the computer and pair again with the new app. Compare the fingerprints. Check your data and pairing before removing the old app. Updated desktop ADB commands connect to the new shelf.
+
+Set `ANDROID_HOME` to an Android SDK with Platform 35 and Build Tools 35.0.0. With JDK 17 or later and `zip` installed, run `bash android/build.sh` from the repository root. Install `android/build/omarchyxp.apk` on the phone. Keep `android/build/debug.p12` on the build machine to sign future updates.
 
 ### Android phone remote
 
@@ -282,7 +286,7 @@ The phone connects directly at startup. After a 12-second timeout it retries, al
 
 If subscription stalls, check both devices for pairing prompts. Pairing saves the phone fingerprint. Live readings indicate an active connection. If Bluetooth authentication fails (ATT 0x05), keep Bluetooth and the phone service running for automatic retries. If repeated attempts never produce readings, stop the connection, forget the previous Bluetooth pairing on both devices, then pair again and compare the numbers. Reopen the pairing window on the computer and start the phone connection.
 
-To test, choose **Lock only** and wait for departure detection to arm. Turn off Bluetooth on the phone and leave the computer idle until it locks. Turn Bluetooth back on to let the running service reconnect. Unlock with your password or fingerprint, check that readings resume and then test input and automatic return separately. Each new subscription needs fresh readings. A manual lock still requires normal authentication. If an APK has a different signing certificate, uninstall the previous app first. This removes the phone key, so compare fingerprints and bind again.
+To test, choose **Lock only** and wait for departure detection to arm. Turn off Bluetooth on the phone and leave the computer idle until it locks. Turn Bluetooth back on to let the running service reconnect. Unlock with your password or fingerprint, check that readings resume and then test input and automatic return separately. Each new subscription needs fresh readings. A manual lock still requires normal authentication. Uninstalling removes the phone key and local shelf data. After reinstalling, compare fingerprints and bind again.
 
 The phone samples roughly every two seconds. In walk-away modes, three consecutive strong readings over at least three seconds enable departure detection. A weak median signal for eight seconds or twenty seconds without a valid reading triggers a lock once the desktop has been idle for five seconds. Stopping the phone service counts as signal loss. Returning requires three strong readings again. In input mode a new signed reading must arrive within five seconds of your gesture.
 

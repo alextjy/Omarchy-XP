@@ -43,7 +43,7 @@
             android:padding="10dp" android:clipToPadding="false" android:visibility="gone" />
         <TextView android:id="@+id/remote_empty" style="@style/Body" android:layout_gravity="center"
             android:padding="28dp" android:gravity="center" android:accessibilityLiveRegion="polite" />
-        <io.github.alextjy.luna.nearby.RemoteScreen android:id="@+id/remote_display" android:layout_width="match_parent"
+        <io.github.alextjy.omarchyxp.RemoteScreen android:id="@+id/remote_display" android:layout_width="match_parent"
             android:layout_height="match_parent" android:background="#101625" android:visibility="gone"
             android:contentDescription="@string/remote_gestures" />
     </FrameLayout>

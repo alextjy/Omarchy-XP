@@ -30,7 +30,7 @@ class Phone:
         self.java = None
         if os.environ.get("JAVA_HOME"):
             tools = Path(os.environ["JAVA_HOME"]) / "bin"
-            package = "io.github.alextjy.luna.nearby"
+            package = "io.github.alextjy.omarchyxp"
             subprocess.run([tools / "javac", "-d", temp,
                             ROOT / "android/src" / package.replace(".", "/") / "Proof.java",
                             ROOT / "android/tests/Phone.java"], check=True)

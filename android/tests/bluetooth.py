@@ -6,8 +6,8 @@ import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-PACKAGE = "io.github.alextjy.luna.nearby"
-APK = Path(__file__).resolve().parents[1] / "build/luna-nearby.apk"
+PACKAGE = "io.github.alextjy.omarchyxp"
+APK = Path(__file__).resolve().parents[1] / "build/omarchyxp.apk"
 
 
 def adb(*args):

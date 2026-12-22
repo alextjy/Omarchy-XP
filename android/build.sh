@@ -20,13 +20,14 @@ cp ../alextjy.luna/art/omarchy.png "$temp/res/drawable-xxxhdpi/"
 "$tools/aapt2" compile --dir "$temp/res" -o "$temp/res.zip"
 "$tools/aapt2" link -I "$platform" --manifest AndroidManifest.xml --java "$temp" \
   -o "$temp/unsigned.apk" "$temp/res.zip"
-sources=src/io/github/alextjy/luna/nearby
+package=io.github.alextjy.omarchyxp
+package_dir=${package//.//}
 javac --release 17 -encoding UTF-8 -cp "$platform" -d "$temp/classes" \
-  "$sources"/*.java "$temp/io/github/alextjy/luna/nearby/R.java"
+  "src/$package_dir"/*.java "$temp/$package_dir/R.java"
 javac --release 17 -cp "$temp/classes:$platform" -d "$temp/tests" tests/*.java
 for test in tests/*Test.java; do
   name=${test##*/}
-  java -cp "$temp/classes:$temp/tests:$platform" "io.github.alextjy.luna.nearby.${name%.java}"
+  java -cp "$temp/classes:$temp/tests:$platform" "$package.${name%.java}"
 done
 jar --create --file "$temp/app.jar" -C "$temp/classes" .
 "$tools/d8" --release --min-api 31 --lib "$platform" --output "$temp/dex" "$temp/app.jar"
@@ -38,7 +39,8 @@ if [[ ! -f $key ]]; then
     -validity 3650 -storepass android -dname "CN=Luna Nearby local build"
   mv -n "$temp/debug.p12" "$key"
 fi
-"$tools/apksigner" sign --ks "$key" --ks-pass pass:android --out "$temp/nearby.apk" "$temp/aligned.apk"
-"$tools/apksigner" verify "$temp/nearby.apk"
-mv -fT "$temp/nearby.apk" build/luna-nearby.apk
-echo "$PWD/build/luna-nearby.apk"
+apk=omarchyxp.apk
+"$tools/apksigner" sign --ks "$key" --ks-pass pass:android --out "$temp/$apk" "$temp/aligned.apk"
+"$tools/apksigner" verify "$temp/$apk"
+mv -fT "$temp/$apk" "build/$apk"
+echo "$PWD/build/$apk"

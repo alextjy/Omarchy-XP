@@ -1,4 +1,4 @@
-package io.github.alextjy.luna.nearby;
+package io.github.alextjy.omarchyxp;
 
 import android.app.AlertDialog;
 import android.view.View;
@@ -12,9 +12,9 @@ import android.widget.TextView;
 
 import java.util.List;
 
-import io.github.alextjy.luna.nearby.ShelfStore.Item;
-import io.github.alextjy.luna.nearby.ShelfStore.Kind;
-import io.github.alextjy.luna.nearby.ShelfStore.Task;
+import io.github.alextjy.omarchyxp.ShelfStore.Item;
+import io.github.alextjy.omarchyxp.ShelfStore.Kind;
+import io.github.alextjy.omarchyxp.ShelfStore.Task;
 
 final class ShelfEditor {
     static final class Draft {

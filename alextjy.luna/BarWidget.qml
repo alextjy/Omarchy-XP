@@ -87,6 +87,8 @@ BarWidget {
                     return JSON.stringify(phoneControl.run(data.nearby, data.arguments))
                 if (data.menu)
                     return JSON.stringify(startPopup.item?.menuModel.control(data) ?? {error: "unavailable"})
+                if (data.selection)
+                    return JSON.stringify(selection.item?.control(data) ?? {error: "unavailable"})
                 if (data.notifications)
                     return JSON.stringify(root.controlNotifications(data))
                 if (typeof data.pauseViewer === "boolean") {
@@ -206,7 +208,7 @@ BarWidget {
             root.toggleStart(Hyprland.focusedMonitor?.name)
         }
         function popclip(): void {
-            selection.item?.dispatch("show", 0)
+            selection.item?.control({selection: "show"})
         }
         function shelf(): void {
             const widgets = root.bar.moduleWidgets(root.moduleName)

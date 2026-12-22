@@ -1315,6 +1315,12 @@
   "clip.join": "Salin sebagai satu baris",
   "clip.custom": "Tindakan web khusus",
   "clip.template": "Masukkan alamat HTTPS dengan {text} sebagai pengganti teks pilihan. Kosongkan alamat untuk menghapus tindakan.",
+  "clip.local": "Tindakan lokal",
+  "clip.localHint": "Letakkan berkas eksekusi tepercaya di %1. Pisahkan nama berkas dengan koma, klik Terapkan, lalu centang tindakan di atas. Saat dijalankan, program membaca teks yang dipilih dari masukan standar. Keluarannya disalin ke papan klip.",
+  "clip.localInvalid": "Gunakan hingga %1 nama unik sepanjang 1–32 karakter. Gunakan huruf ASCII dan angka. Tanda hubung dan garis bawah boleh digunakan setelah karakter pertama.",
+  "clip.localUnavailable": "Tindakan lokal gagal dimulai. Periksa nama berkas, pemilik, dan izin eksekusi.",
+  "clip.localFailed": "Tindakan lokal gagal. Periksa kode keluar dan keluaran UTF-8 (1 byte hingga 64 KiB).",
+  "clip.localTimeout": "Tindakan lokal dihentikan setelah 3 detik.",
   "clip.unavailable": "Pilih teks atau klik kolom teks untuk menempel.",
   "clip.failed": "Tautan gagal dibuka."
 }

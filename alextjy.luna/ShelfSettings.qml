@@ -60,7 +60,7 @@ Column {
             strings: panel.strings
             kinds: Shelf.kinds
             items: panel.options.items
-            label: key => "shelf." + key
+            label: key => panel.strings.t("shelf." + key)
             save: items => panel.host.setShelf({items})
         }
     }

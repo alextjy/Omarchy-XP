@@ -67,7 +67,7 @@ Rest the pointer at the top of a screen for 350 ms, or drag files or text to the
 
 ### Selection toolbar
 
-Drag over text or double-click a word to copy, search or translate it. Select a URL, email address or path for more actions. Press **Super+Alt+V** to open the toolbar with the keyboard. Reorder buttons, exclude apps or add a web action in **Theme Settings → Selection toolbar**. [Selection toolbar guide](docs/guide.en.md#selection-toolbar)
+Drag over text or double-click a word to copy, search or translate it. Select a URL, email address or path for more actions. Press **Super+Alt+V** to open the toolbar with the keyboard. Reorder buttons, exclude apps or add web and local actions in **Theme Settings → Selection toolbar**. Click a local action to process the selection with your own program and copy the result. [Selection toolbar guide](docs/guide.en.md#selection-toolbar) · [Local action examples](docs/guide.en.md#develop-a-local-selection-action)
 
 ### Keyboard, mouse and touchpad
 

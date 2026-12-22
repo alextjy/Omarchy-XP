@@ -1297,6 +1297,12 @@
   "clip.join": "合併為一行並複製",
   "clip.custom": "自訂網頁操作",
   "clip.template": "輸入 HTTPS 網址，以 {text} 表示選取的文字。清空網址可移除此操作。",
+  "clip.local": "本機操作",
+  "clip.localHint": "將信任的執行檔放入 %1。用逗號分隔檔名，按「套用」後在上方勾選。執行時，程式從標準輸入讀取選取的文字，輸出會複製到剪貼簿。",
+  "clip.localInvalid": "最多 %1 個不同的檔名，每個 1–32 個字元。可用英文字母、數字、連字號和底線，首字元須為字母或數字。",
+  "clip.localUnavailable": "無法啟動本機操作。請檢查檔名、擁有者和執行權限。",
+  "clip.localFailed": "本機操作失敗。請檢查結束代碼和輸出的 UTF-8 文字（1 位元組到 64 KiB）。",
+  "clip.localTimeout": "本機操作超過 3 秒，已停止。",
   "clip.unavailable": "請選取文字，或在輸入框中使用貼上。",
   "clip.failed": "無法開啟連結。"
 }

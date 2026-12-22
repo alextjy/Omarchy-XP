@@ -2,6 +2,9 @@
 
 var defaults = ["copy", "cut", "paste", "link", "mail", "folder", "search", "translate"]
 var actions = defaults.concat(["upper", "lower", "join", "custom"])
+var maxLocal = 8
+var localPrefix = "local:"
+var localName = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,31}$/
 var engines = {
     Google: "https://www.google.com/search?q=",
     Bing: "https://www.bing.com/search?q=",
@@ -19,6 +22,32 @@ function label(id) {
     return id === "settings" ? "themeSettings" : "clip." + id
 }
 
+function program(id) {
+    return id.startsWith(localPrefix) ? id.slice(localPrefix.length) : ""
+}
+
+function glyph(id, options) {
+    const name = program(id)
+    if (name) return "L" + (options.local.indexOf(name) + 1)
+    return glyphs[id] ?? ""
+}
+
+function title(id, options, strings) {
+    const name = program(id)
+    if (name) return glyph(id, options) + " · " + name
+    return strings.t(label(id))
+}
+
+function kinds(options) {
+    const builtin = options.template ? actions : actions.filter(id => id !== "custom")
+    return builtin.concat(options.local.map(name => localPrefix + name))
+}
+
+function localNames(names) {
+    if (!Array.isArray(names)) return []
+    return [...new Set(names.filter(name => typeof name === "string" && localName.test(name)))].slice(0, maxLocal)
+}
+
 function validTemplate(url) {
     if (typeof url !== "string" || url.length > 2048 || !url.includes("{text}")) return false
     const match = /^https:\/\/([\w.-]+)(?::(\d{1,5}))?\/[^\s\\]*$/i.exec(url)
@@ -29,8 +58,9 @@ function validTemplate(url) {
 function normalize(saved) {
     const chosen = Array.isArray(saved?.items) ? saved.items : []
     const template = validTemplate(saved?.template) ? saved.template : ""
-    const items = chosen.filter((id, index) => actions.includes(id) && chosen.indexOf(id) === index
-        && (id !== "custom" || template))
+    const local = localNames(saved?.local)
+    const known = kinds({template, local})
+    const items = chosen.filter((id, index) => known.includes(id) && chosen.indexOf(id) === index)
     const excluded = Array.isArray(saved?.excluded) ? saved.excluded : []
     return {
         automatic: saved?.automatic !== false,
@@ -38,8 +68,21 @@ function normalize(saved) {
         items: items.length ? items : defaults.slice(),
         engine: Object.keys(engines).includes(saved?.engine) ? saved.engine : "Google",
         excluded: excluded.filter(id => typeof id === "string" && id.trim()).map(id => id.trim()),
-        template
+        template, local
     }
+}
+
+// Forget removed buttons on disk too. Registering a name again must require
+// another explicit check, even when the saved order contained stale IDs.
+function patch(saved, changes) {
+    const next = Object.assign({}, saved, changes)
+    if (!("items" in changes) && ("local" in changes || "template" in changes)) {
+        const before = normalize(saved)
+        next.items = before.items.slice()
+        if (changes.template && !before.template) next.items.push("custom")
+        next.items = normalize(next).items
+    }
+    return next
 }
 
 function blocked(options, app) {
@@ -61,7 +104,7 @@ function available(options, result, clipboard) {
         case "join": return /[\n\r]/.test(text.trim())
         case "search": case "translate": return web
         case "custom": return web && !!options.template
-        default: return id === "copy"
+        default: return id === "copy" || options.local.includes(program(id))
         }
     })
 }

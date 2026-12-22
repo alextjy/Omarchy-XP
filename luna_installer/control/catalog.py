@@ -85,6 +85,7 @@ SCOPES = ("theme", "rules", "desktop", "menu", "system", "devices", "files", "ne
 OPERATIONS = {}
 CONDITIONAL_SCOPES = {
     "mole.run": {"command": {"uninstall": ["packages"]}},
+    "selection.invoke": {"id": {key: ["transfer"] for key in ("link", "mail", "search", "translate", "custom")}},
 }
 
 
@@ -159,6 +160,11 @@ add("notifications.activate", "desktop notifications menu", {"id": TEXT, "revisi
 add("notifications.history", "desktop notifications", live=True, write=True)
 add("notifications.dismiss", "desktop", optional={"summary": TEXT}, live=True, write=True)
 add("notifications.clear", "desktop", {"confirm": BOOL}, live=True, write=True)
+add("selection.show", "desktop rules", live=True, write=True)
+add("selection.list", "desktop rules", live=True)
+add("selection.dismiss", "desktop rules", {"revision": TEXT}, live=True, write=True)
+add("selection.invoke", "desktop rules files", {"id": TEXT, "revision": TEXT, "confirm": BOOL},
+    live=True, write=True)
 add("clipboard.list", "desktop files", live=True)
 add("clipboard.copyText", "desktop files", {"text": TEXT}, live=True, write=True)
 for verb in ("copy", "cut", "copyShortcuts", "copyPaths"):

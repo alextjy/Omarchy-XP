@@ -52,7 +52,7 @@ Rectangle {
             keys: ["shelf.enabled", "shelf.edge", "hotCornerDelay", "shelf.notes", "shelf.tasks",
                 "shelf.clipboard", "shelf.files", "shelf.storage", "Markdown", "Unclutter"]},
         {section: "settingsDesktop", id: "clipTab", icon: "editor",
-            keys: ["PopClip", "clip.auto", "clip.hold", "clip.engine", "clip.exclude", "clip.template",
+            keys: ["PopClip", "clip.auto", "clip.hold", "clip.engine", "clip.exclude", "clip.template", "clip.local",
                 ...Clip.actions.map(Clip.label)]},
         {section: "settingsDesktop", id: "calendarSettings", icon: "settings",
             keys: ["calendar.lunar", "calendar.holidays", "calendar.subscribe", "calendar.country",

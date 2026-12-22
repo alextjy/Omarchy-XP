@@ -189,6 +189,31 @@ bash install.sh --version 1.6.0-rc.2 --desktop-only
 
 点工具栏末尾的设置图标，或在主题设置中搜索 `PopClip`。可以调整按钮顺序、只保留手动唤出，或在排除列表填入应用 ID（可用 `hyprctl -j activewindow` 的 `class` 字段）。识别到密码框、敏感选区或非文本内容时会跳过。文本上限为 64 KiB，网页操作最多处理 2048 个 UTF-16 代码单元。应用能否提供选区和编辑状态取决于它的 Wayland 和辅助功能支持。
 
+#### 开发本地划词操作
+
+以 [unique-lines](../alextjy.luna/examples/selection/unique-lines) 为例，选中三行 `A`、`B`、`A`，点击按钮后剪贴板里会得到两行 `A`、`B`。[word-count](../alextjy.luna/examples/selection/word-count) 则返回按空白分隔的词数。先检查脚本内容，程序会以你的账户权限运行。以下命令从源码根目录复制示例。已安装时也可从 `~/.config/omarchy/themes/omarchy-xp` 执行。
+
+```sh
+actions="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/luna-actions"
+mkdir -p -m 700 "$actions"
+install -m 700 alextjy.luna/examples/selection/unique-lines "$actions/unique-lines"
+```
+
+1. 打开「主题设置 → 划词工具栏 → 本地操作」，输入 `unique-lines` 并点「应用」。最多登记 8 个文件名，用逗号分隔。文件名长 1–32 个字符，以英文字母或数字开头，后续还可用 `-` 和 `_`。目录和文件都须归当前用户所有，禁止组和其他用户写入，且须为真实目录和普通可执行文件。
+2. 在「工具栏操作」勾选 `L1 · unique-lines`，可上下移动。`L1` 到 `L8` 对应登记顺序。每次点击或用键盘确认时才启动程序。取消勾选即可停用，删除登记并应用会移除按钮，脚本由你管理。
+3. 编写自己的程序时，从标准输入读到 EOF。选文按 UTF-8 原样传入，保留空白及换行。程序须在 3 秒内以状态码 0 退出，将结果写到标准输出。输入和输出各限 64 KiB，须为非空 UTF-8 文本且不含 NUL。超时、错误或结果过期时保留原剪贴板。脚本应把选文当作数据处理。
+
+CLI 用 `./luna config get selection` 查看当前值。`selection.local` 登记文件名，`selection.items` 启用按钮并决定顺序。两个数组均为整组替换，下面的最小示例只保留复制和去重。MCP 的 `apply_config` 接收相同的 `changes`，配置需要 `rules` 权限。
+
+```sh
+./luna config apply '{"selection":{"local":["unique-lines"],"items":["copy","local:unique-lines"]}}'
+./luna selection show
+./luna selection list
+./luna selection invoke '{"id":"local:unique-lines","revision":"REPLACE_WITH_LIST_REVISION","confirm":true}'
+```
+
+在已解锁的 XP 会话中操作当前选区。可从另一个终端连接调用，保持原窗口焦点。工具栏已显示时可直接列出操作。把示例里的版本值换成 `list` 刚返回的 `revision`。`selection.dismiss` 也用该值收起工具栏。MCP 用 `run_action` 调用对应操作，如 `{"action":"selection.invoke","arguments":{"id":"local:unique-lines","revision":"REPLACE_WITH_LIST_REVISION","confirm":true}}`。显示、列出和收起需要 `desktop`、`rules`，执行另需 `files`，链接、邮件和网页操作还需 `transfer`。本地动作成功返回 `{"copied":true}`。选区已变化时重新列出，超时后先核对剪贴板。
+
 ### 显示语言
 
 在「开始 → Omarchy XP 主题设置 → 桌面 → 显示语言」点「更改语言…」，打开 Omarchy 的语言选择器。也可以按 Ctrl+F 搜索「语言」或 `language`。此处更改整个 Omarchy 会话的显示语言。Luna 支持中文（简体、繁体）、英语、印地语、西班牙语、阿拉伯语、法语、孟加拉语、葡萄牙语、印度尼西亚语和乌尔都语。西语地区共用墨西哥译文，葡语按巴西和其他地区分别匹配。可选地区取决于 Omarchy 版本，缺少译文时显示英文。

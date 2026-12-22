@@ -68,9 +68,9 @@ Column {
         art: "clipboard"
         contentItem: OrderedChecks {
             strings: panel.strings
-            kinds: panel.options.template ? Clip.actions : Clip.actions.filter(id => id !== "custom")
+            kinds: Clip.kinds(panel.options)
             items: panel.options.items
-            label: Clip.label
+            label: key => Clip.title(key, panel.options, panel.strings)
             save: items => panel.host.setSelection({items})
         }
     }
@@ -96,14 +96,41 @@ Column {
                 id: apply
                 text: panel.strings.t("omarchy.apply")
                 enabled: site.text.trim() !== panel.options.template && (!site.text.trim() || Clip.validTemplate(site.text.trim()))
-                onClicked: {
-                    const url = site.text.trim()
-                    const items = panel.options.items
-                    const changes = {template: url}
-                    if (!url) changes.items = items.filter(id => id !== "custom")
-                    else if (!panel.options.template) changes.items = items.concat("custom")
-                    panel.host.setSelection(changes)
+                onClicked: panel.host.setSelection({template: site.text.trim()})
+            }
+        }
+    }
+    SettingsSection {
+        title: panel.strings.t("clip.local")
+        art: "editor"
+        contentItem: Column {
+            spacing: Style.space(6)
+            Note { text: panel.strings.t("clip.localHint").arg(I18n.configHome + "/omarchy/luna-actions") }
+            ShelfField {
+                id: names
+                readonly property string saved: panel.options.local.join(", ")
+                readonly property var entries: text.split(/[,，،]/).map(name => name.trim()).filter(Boolean)
+                readonly property bool valid: Clip.localNames(entries).length === entries.length
+                width: parent.width
+                text: saved
+                placeholderText: "unique-lines, word-count"
+                Accessible.name: panel.strings.t("clip.local")
+                onAccepted: if (saveNames.enabled) saveNames.click()
+                Keys.onEscapePressed: event => {
+                    event.accepted = text !== saved
+                    if (event.accepted) text = Qt.binding(() => names.saved)
                 }
+            }
+            Note {
+                visible: !names.valid
+                color: "#a70000"
+                text: panel.strings.t("clip.localInvalid").arg(Clip.maxLocal)
+            }
+            LunaButton {
+                id: saveNames
+                text: panel.strings.t("omarchy.apply")
+                enabled: names.valid && names.entries.join(", ") !== names.saved
+                onClicked: panel.host.setSelection({local: names.entries})
             }
         }
     }

@@ -152,6 +152,31 @@ Drag over text or double-click a word in an app that publishes the Wayland prima
 
 Choose the settings icon at the end of the toolbar or search for `PopClip` in Theme Settings. Reorder actions, switch to manual activation or exclude apps by ID (the `class` field in `hyprctl -j activewindow`). Luna skips known password fields, sensitive selections and non-text data. Text is limited to 64 KiB and web queries to 2048 UTF-16 code units. Selection and edit detection depend on the app's Wayland and accessibility support.
 
+#### Develop a local selection action
+
+Select three lines containing `A`, `B` and `A`, then run [unique-lines](../alextjy.luna/examples/selection/unique-lines) to copy the first two lines. [word-count](../alextjy.luna/examples/selection/word-count) counts whitespace-separated words. Review the script first. It runs with your account's permissions. From the repository root or an installed copy at `~/.config/omarchy/themes/omarchy-xp`, copy the example into your actions directory.
+
+```sh
+actions="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/luna-actions"
+mkdir -p -m 700 "$actions"
+install -m 700 alextjy.luna/examples/selection/unique-lines "$actions/unique-lines"
+```
+
+1. Open **Theme Settings → Selection toolbar → Local actions**. Enter `unique-lines` and click **Apply**. Register up to eight filenames, separated by commas. Use 1–32 ASCII letters or digits, with hyphens and underscores allowed after the first character. Use a real directory and regular executable files owned by your account. Group and other users must have write access disabled.
+2. Check **L1 · unique-lines** under **Toolbar actions** and move it into place. Labels `L1` through `L8` follow registration order. Each click or keyboard confirmation runs the program once. Uncheck it to disable it. Removing its name and applying the change removes the button. You manage the script file yourself.
+3. In your own program, read standard input until EOF. The selection arrives as UTF-8 with the original whitespace and line breaks. Write the result to standard output and exit with status 0 within three seconds. Input and output must each contain 1 byte to 64 KiB of UTF-8 text free of NUL characters. Luna preserves the clipboard on timeout, error or stale results. Treat the selection as data in your script.
+
+Inspect `./luna config get selection` first. Register filenames in `selection.local` and set the enabled buttons in order in `selection.items`. Each array replaces its previous contents. This minimal example keeps Copy and the local filter. For MCP, pass the same changes to `apply_config`. Configuration requires the `rules` scope.
+
+```sh
+./luna config apply '{"selection":{"local":["unique-lines"],"items":["copy","local:unique-lines"]}}'
+./luna selection show
+./luna selection list
+./luna selection invoke '{"id":"local:unique-lines","revision":"REPLACE_WITH_LIST_REVISION","confirm":true}'
+```
+
+Keep the source window focused in an unlocked XP session, for example by calling from a remote terminal. If the toolbar is already visible, start with `list`. Substitute the returned `revision` in the invocation or pass it to `selection.dismiss` to close the toolbar. MCP uses `run_action` with arguments such as `{"action":"selection.invoke","arguments":{"id":"local:unique-lines","revision":"REPLACE_WITH_LIST_REVISION","confirm":true}}`. Show, list and dismiss require `desktop` and `rules`. Invocation also requires `files`, plus `transfer` for links, email and web actions. A successful local action returns `{"copied":true}`. List again if the selection changed. Check the clipboard after a timeout before retrying.
+
 ### Theme releases
 
 Under **Updates and cables**, select **Check now**. When a newer release appears, choose **Install update**. The installer checks that the offer is still current. Updates restart Omarchy Shell and preserve the installed desktop or full scope. Stable installations stay on the stable channel.

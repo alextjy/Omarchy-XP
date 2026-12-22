@@ -8,6 +8,7 @@ from .common import Context, ControlError, require, same_json
 
 
 HANDLERS = {
+    "selection": actions.selection,
     "clipboard": actions.clipboard, "tray": actions.tray, "notifications": actions.notifications,
     "desktop": actions.desktop, "menu": actions.menu, "config": preferences.config, "snapshot": preferences.snapshot,
     "system": system.system, "wallpaper": system.wallpaper, "avatar": actions.avatar,

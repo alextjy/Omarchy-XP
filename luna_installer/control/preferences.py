@@ -64,7 +64,7 @@ def offline(context, request):
 def flatten(changes):
     result = {}
     for key, value in changes.items():
-        if key in ("resources", "inputSources", "windows"):
+        if key in ("resources", "inputSources", "windows", "selection"):
             require(isinstance(value, dict) and value)
             for field, item in value.items():
                 name = f"{key}.{field}"

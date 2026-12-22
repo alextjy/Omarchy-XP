@@ -33,6 +33,30 @@ TestCase {
         compare(Clip.available(options, {text: "a".repeat(2049)}, true), ["copy"])
     }
 
+    function test_localActionsRequireRegistrationAndExplicitEnablement() {
+        const id = "local:unique-lines"
+        const registered = Clip.patch({items: ["copy", id], future: 1}, {local: ["unique-lines", "sample"]})
+        compare(registered.future, 1)
+        compare(registered.items, ["copy"])
+        compare(Clip.available(Clip.normalize(registered), {text: "abc"}, false), ["copy"])
+        const enabled = Clip.normalize(Clip.patch(registered, {items: [id, "copy", id, "local:missing"]}))
+        compare(Clip.available(enabled, {text: "x".repeat(3000)}, false), [id, "copy"])
+        compare(Clip.available(enabled, {text: ""}, true), [])
+        compare(Clip.title(id, enabled, null), "L1 · unique-lines")
+        compare(Clip.glyph("local:sample", enabled), "L2")
+        const removed = Clip.patch(enabled, {local: []})
+        compare(Clip.patch(removed, {local: enabled.local}).items, ["copy"])
+        compare(Clip.patch(enabled, {template: "https://example.org/?q={text}"}).items, [id, "copy", "custom"])
+    }
+
+    function test_localNamesAreBoundedAndNeverPaths() {
+        const names = ["one", "../two", "/tmp/path", "sh -c", "two.sh", "a\n", "", "a".repeat(33), "one",
+                       "-flag", 42, null, "2_ok-3"]
+        compare(Clip.normalize({local: names}).local, ["one", "2_ok-3"])
+        compare(Clip.localNames(Array.from({length: 10}, (_, i) => "id" + i)).length, Clip.maxLocal)
+        compare(Clip.normalize({items: ["local:one"]}).items, Clip.defaults)
+    }
+
     function test_explicitDestinations() {
         const options = Clip.normalize({engine: "DuckDuckGo", template: "https://example.org/?query={text}"})
         const value = {text: "<img src='x'>\n 中文 & #x"}

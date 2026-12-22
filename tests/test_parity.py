@@ -51,7 +51,7 @@ class GuiParityTests(unittest.TestCase):
         self.assertEqual(roots, {key.split(".")[0] for key in settings})
         theme = source("ThemeSettings.qml")
         controls = set(re.findall(r'\bkey:\s*"(\w+)"', theme))
-        direct = roots - {"inputSources", "resources", "windows"}
+        direct = roots - {"inputSources", "resources", "windows", "selection"}
         # Sort direction and icon placement are written as a group by Desktop.
         writes = {"descending", "sortMode", "order", "positions"}
         for path in PLUGIN.glob("*.qml"):
@@ -72,7 +72,9 @@ class GuiParityTests(unittest.TestCase):
         inputs = set(re.findall(r'option:\s*"(\w+)"', theme))
         inputs.update(quoted(between(source("InputRules.qml"), "section: shortcut ?", "\n")))
         expected = direct.copy()
-        for group, keys in [("windows", windows), ("resources", resources), ("inputSources", inputs)]:
+        selection = set(re.findall(r'setSelection\(\{(\w+)', source("SelectionSettings.qml")))
+        for group, keys in [("windows", windows), ("resources", resources), ("inputSources", inputs),
+                            ("selection", selection)]:
             expected.update(group + "." + key for key in keys)
         self.assertEqual(set(settings), expected)
         devices = set(re.findall(r'logi\.edit\("([^"]+)"', theme))
@@ -456,6 +458,7 @@ class GuiParityTests(unittest.TestCase):
             "OpenLogi.qml": ("function apply(", "devices.list devices.start devices.configure"),
             "CablePeek.qml": ("--eject", "cables.list cables.eject"),
             "InputSources.qml": ("onInputCommand", "input.list input.switch"),
+            "SelectionBar.qml": ("bar.invoke(", "selection.list selection.show selection.invoke selection.dismiss"),
             "StartMenu.qml": ("launch(row.action)", "menu.list menu.activate apps.list apps.launch system.list system.get system.set"),
             "DesktopIcons.qml": ("signal activate", "desktop.icons desktop.open desktop.refresh"),
             "TouchOptions.js": ("systemActions", "desktop.action windows.action workspaces.action"),

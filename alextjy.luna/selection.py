@@ -18,26 +18,32 @@ DOMAIN = rf"(?:{LABEL}\.)+[a-zA-Z]{{2,63}}"
 EMAIL = re.compile(r"[a-zA-Z0-9.!#$%&'*+/=?^_{|}~-]{1,64}@" + DOMAIN)
 
 
-def read_primary():
-    # Keep the producer bounded even if an application stalls mid-transfer.
-    deadline = time.monotonic() + 1
+def read_text(process, timeout):
+    """Bound both the producer's runtime and its UTF-8 output, including a stalled stream."""
+    deadline = time.monotonic() + timeout
     data = bytearray()
+    while len(data) <= MAX_BYTES:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0 or not select.select([process.stdout], [], [], remaining)[0]:
+            raise subprocess.TimeoutExpired(process.args, timeout)
+        chunk = os.read(process.stdout.fileno(), MAX_BYTES + 1 - len(data))
+        if not chunk:
+            if process.wait(timeout=deadline - time.monotonic()) or b"\0" in data:
+                return ""
+            try:
+                return data.decode("utf-8")
+            except UnicodeDecodeError:
+                return ""
+        data.extend(chunk)
+    return ""
+
+
+def read_primary():
     with subprocess.Popen(["wl-paste", "--primary", "--no-newline", "--type", "text"],
                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as process:
         try:
-            while len(data) <= MAX_BYTES:
-                remaining = deadline - time.monotonic()
-                if remaining <= 0 or not select.select([process.stdout], [], [], remaining)[0]:
-                    return ""
-                chunk = os.read(process.stdout.fileno(), MAX_BYTES + 1 - len(data))
-                if not chunk:
-                    if process.wait(timeout=remaining) or b"\0" in data:
-                        return ""
-                    try:
-                        return data.decode("utf-8")
-                    except UnicodeDecodeError:
-                        return ""
-                data.extend(chunk)
+            return read_text(process, 1)
+        except subprocess.TimeoutExpired:
             return ""
         finally:
             if process.poll() is None:

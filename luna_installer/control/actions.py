@@ -164,6 +164,18 @@ def notifications(context, action, args):
     return {"result": value}
 
 
+def selection(context, action, args):
+    result = context.shell(selection=action, **args)
+    # A poll must never replay an invocation, even after an IPC timeout.
+    if action == "invoke":
+        deadline = time.monotonic() + 6
+        while result.get("pending"):
+            require(time.monotonic() < deadline, "timeout")
+            time.sleep(0.15)
+            result = context.shell(selection="result", revision=args["revision"])
+    return result
+
+
 def clipboard(context, action, args):
     program = [sys.executable, "-B", context.plugin / "desktop-files"]
 

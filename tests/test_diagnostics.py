@@ -93,6 +93,7 @@ class DiagnosticsTests(unittest.TestCase):
         self.assertIn("1.7.0-rc.1", text)
         self.assertIn("Offline", text)
         self.assertIn("No managed Luna installation.", text)
+        self.assertNotIn("Boot image", text)
         output = io.StringIO()
         with redirect_stdout(output):
             self.assertEqual(diagnostics.doctor(self.desktop), 0)
@@ -206,7 +207,7 @@ class DiagnosticsTests(unittest.TestCase):
         info.pop("phase")
         info["boot"] = {path.name: digest(path)}
         self.write(self.journal.manifest, json.dumps(info))
-        self.assertIn("[OK] Boot image", self.report())
+        self.assertIn("[Warning] Boot image — Run ./luna install to remove the old XP boot screen.", self.report())
         path.unlink()
         self.assertIn("[Error] Boot image", self.report(1))
 

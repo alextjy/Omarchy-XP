@@ -4,7 +4,7 @@ import subprocess
 import sys
 
 from . import run, tr
-from .boot import install_boot, plan_boot, uninstall_boot
+from .boot import boot_changes, check_cleanup, retire_boot, uninstall_boot
 from .components import Components
 from .diagnostics import preflight
 from .cua_apps import AppList
@@ -56,7 +56,7 @@ def revert(desktop, journal, info, previous=None):
 def recover(desktop, installed, upgrade, *, desktop_only=False, rollback_requested=False):
     info = installed.load()
     if info.get("phase") == Phase.ROLLING_BACK:
-        if desktop_only and (info.get("boot") or info.get("boot_pending")):
+        if desktop_only and (boot_changes(info) or boot_changes(installed.load_rollback(info)[1])):
             raise RuntimeError(tr("Run ./luna install to recover interrupted boot changes."))
         return rollback(desktop, installed, info)
     pending = upgrade.load()
@@ -74,7 +74,7 @@ def recover(desktop, installed, upgrade, *, desktop_only=False, rollback_request
     for journal, attempt in ((upgrade, pending), (installed, info)):
         if not attempt or attempt["phase"] == Phase.INSTALLED:
             continue
-        if desktop_only and (attempt.get("boot") or attempt.get("boot_pending")):
+        if desktop_only and boot_changes(attempt):
             raise RuntimeError(tr("Run ./luna install to recover interrupted boot changes."))
         revert(desktop, journal, attempt, info if journal is upgrade else None)
         if journal is upgrade and info.get("phase") == Phase.INSTALLED:
@@ -100,7 +100,8 @@ def install(desktop, installed, upgrade, info, args):
         adopt(installed, info, args.adopt_legacy, desktop)
     if info:
         installed.verify_backups(info)
-    changes = None if args.desktop_only else plan_boot(info, desktop.source)
+    if not args.desktop_only:
+        check_cleanup(info)
     journal = upgrade if info else installed
     try:
         journal.prepare()
@@ -117,7 +118,8 @@ def install(desktop, installed, upgrade, info, args):
             AppList(installed).suspend()
         desktop.activate(journal, attempt)
         journal.verify(attempt)
-        install_boot(journal, attempt, changes, desktop.theme, info)
+        if not args.desktop_only:
+            retire_boot(journal, attempt, info)
         if info:
             installed.commit_upgrade(info, upgrade, attempt)
         else:

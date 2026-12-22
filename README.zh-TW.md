@@ -24,7 +24,7 @@ cd Omarchy-XP
 ./luna install
 ```
 
-已有原始碼時，在專案目錄執行 `git pull --ff-only` 和 `./luna install` 即可更新。完整安裝會在支援的系統上透過 sudo 重建開機映像。只安裝或更新桌面可用 `./luna install --desktop-only`。
+已有原始碼時，在專案目錄執行 `git pull --ff-only` 和 `./luna install` 即可更新。若舊版安裝過 XP 開機畫面，升級時會透過 sudo 移除受管檔案並重建開機映像。可用 `--desktop-only` 暫緩這一步。
 
 <details>
 <summary>從 GitHub Releases 安裝已釋出的版本</summary>
@@ -145,11 +145,11 @@ curl -fsSL https://raw.githubusercontent.com/alextjy/Omarchy-XP/main/install.sh 
 | ![範例滑鼠的電量、指標速度與滾輪設定](alextjy.luna/openlogi.png) | ![在「我的電腦」中輸入 jing 時的候選字視窗](alextjy.luna/fcitx5/preview.png) |
 | 查看電量與連線狀態，在支援的裝置上調整指標速度、滾輪和按鍵。 | 切換到 XP 時，Fcitx5 ClassicUI 自動套用智能 ABC 配色。切換主題後還原先前的外觀。 |
 
-### 從開機到桌面
+### [歡迎螢幕](docs/guide.md#xp-欢迎屏幕)
 
-| [可選開機畫面](docs/guide.md#xp-开机画面) | [歡迎螢幕](docs/guide.md#xp-欢迎屏幕) |
-| --- | --- |
-| ![黑底 Omarchy 標誌和藍色捲動進度條](alextjy.luna/boot/preview.gif) | ![藍色歡迎螢幕上的時間、使用者頭像和密碼框](alextjy.luna/lock/preview.png) |
+完成系統登入後直接進入 XP 桌面。磁碟解鎖、登入驗證和鎖定畫面由 Omarchy 處理。
+
+![藍色歡迎螢幕上的時間、使用者頭像和密碼框](alextjy.luna/lock/preview.png)
 
 在「佈景主題設定 → Android 隨行鎖」綁定 Android 12 以上的手機。筆電預設闔蓋鎖定，開蓋時偵測到已綁定的手機在附近就自動解鎖，無需移動滑鼠。也可選擇帶手機離開時鎖定。手動鎖定仍需密碼或指紋。[安裝手機端與校準訊號](docs/guide.md#android-随行锁)
 

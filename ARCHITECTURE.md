@@ -27,7 +27,8 @@
 | `abcm.py`、`abcm_group.py`、`abcm/` | 安装器记录新增的 Rime 和 PyYAML 软件包。主题钩子与设置页共用文件锁和 `luna-abcm.json` 激活记录。首次保存原状 → 临时目录编译 → 发布独立的方案、索引和脚本 → 通过 Fcitx5 D-Bus 更新当前分组，离线时编辑 profile。停用时按记录撤销仍属 Luna 的设置，保留学习数据。回滚和卸载先恢复输入法再撤销新增的软件包。 |
 | `AbcmSettings.qml`、`abcm.py` | 首次访问读取默认方案和用户偏好 → 常用控件与各分区 JSON 共用草稿 → 应用时核对版本摘要并验证方案 → 编译、重载并保存差异。失败时保留草稿并恢复上次配置。输入法测试见 `tests/abcm_tests.py`，包所有权与回滚见仓库根目录的 `tests/test_installation.py`。 |
 | `luna-lock`、`lock/Luna*.qml` | 原生锁屏 → 校验并准备本机版本的克隆 → 等待服务可用。热升级重启失败回换前一个目录。输入、验证、指纹、失败和唤醒由原生服务推进，视图同步提示与焦点。 |
-| `luna_installer/boot.py`、`boot/` | 检查支持和冲突 → 桌面构建完成后复核路径和文件归属 → 记录待写文件 → 逐项核对目标摘要，最后启用启动钩子 → 重建镜像。升级为每项记录原件摘要或缺失状态。中断恢复和回滚先检查备份，再逆序撤销。旧版文件名列表按上一版清单核验。配色匹配且处于启动或进度阶段才显示 Luna，解锁和错误信息交给原生界面。桌面启动遮罩等待 Shell 揭幕或超时。 |
+| `luna.lua`、`session/omarchy-launch-shell` | XP 取消 Hyprland 对默认启动遮罩的等待。登录时按 Omarchy 的会话 ID 原子更新本次壁纸开场标记，原生启动器直接启动 Shell。首次设置交给 Omarchy。退出主题时恢复搜索路径。`colors.toml` 的提示强调色沿用选区蓝，让仍按四项配色判断的旧镜像显示原生界面。 |
+| `luna_installer/boot.py`、`Desktop.retire_cover` | 升级按摘要清理旧主题和插件中的遮罩，清单用空值记录删除。仅有旧版 boot 记录时才备份并按配置、钩子、资源的顺序移除受管启动文件，重建镜像后清除主记录。回滚清单的空 boot 与 boot_upgrade 标明删除前的摘要或缺失状态，恢复时核验备份，先恢复资源再启用钩子。保留用户改动，兼容旧版文件名列表。CLI 的 `--desktop-only` 和 MCP 的 `desktopOnly` 可暂缓镜像清理。 |
 | `luna_installer/components.py`、`files/src/components.cpp` | 可用或缺失 → 确认 → 安装 → 验证。Mole 校验后发布到专用目录。age 与 VeraCrypt 等系统包记录新增项与安装标记，卸载时逐层检查依赖、重装和配置变化。 |
 | `luna_installer/cryptomator.py` | 独立探测 CLI 与桌面程序。按架构下载 → 核对 SHA-256、运行时和版本 → 记录文件身份、权限和摘要 → 同文件系统独占发布。卸载时保留已有程序与用户改动。 |
 

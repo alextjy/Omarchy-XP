@@ -5,11 +5,12 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import tomllib
 import unittest
 from unittest.mock import patch
 
 from luna_installer import copy_file, digest
-from luna_installer.boot import install_boot
+from luna_installer import boot
 from luna_installer.components import Components
 from luna_installer.desktop import Desktop, verify_taskbar
 from luna_installer.journal import Journal
@@ -409,6 +410,8 @@ class InstallationTests(unittest.TestCase):
         self.assertFalse(self.desktop.taskbar_updated(info))
         info["changes"] = {self.installed.relative(self.plugin / "tests/tst_input.qml"): "test"}
         self.assertFalse(self.desktop.taskbar_updated(info))
+        info["changes"][self.installed.relative(self.plugin / "boot/startup.qml")] = None
+        self.assertFalse(self.desktop.taskbar_updated(info))
         info["changes"][self.installed.relative(self.plugin / "capture/liblunacapture.so")] = "library"
         self.assertTrue(self.desktop.taskbar_updated(info))
 
@@ -592,71 +595,215 @@ class InstallationTests(unittest.TestCase):
             rollback(self.desktop, self.installed, info)
         self.assertEqual([path.read_text() for path in images], ["v1", "v1"])
 
-    def boot_palette(self):
-        palette = self.home / "colors"
-        keys = ("background", "foreground", "accent", "error")
-        (self.home / "colors.toml").write_text("".join(f'splash_{key} = "#ABCDEF"\n' for key in keys))
-        palette.write_text("".join(f"{key}=#abcdef\n" for key in keys))
-        return palette
+    def test_login_skips_cover_only_for_xp_and_delegates_to_omarchy(self):
+        launcher = self.plugin / "session/omarchy-launch-shell"
+        copy_file(ROOT / "alextjy.luna/session/omarchy-launch-shell", launcher)
+        stock = self.home / "omarchy/bin/omarchy-launch-shell"
+        stock.parent.mkdir(parents=True)
+        stock.write_text('#!/bin/bash\necho "$PATH"\nexit 17\n')
+        stock.chmod(0o755)
+        theme = self.desktop.state / "current/theme.name"
+        theme.parent.mkdir()
+        marker = self.desktop.state / "background-intro.session-id"
+        env = {"HOME": str(self.home), "PATH": f"{launcher.parent}:/usr/bin",
+               "OMARCHY_PATH": str(stock.parent.parent), "HYPRLAND_INSTANCE_SIGNATURE": "first"}
 
-    def test_boot_rechecks_conflicts_after_desktop_build(self):
-        palette = self.boot_palette()
-        self.installed.prepare()
-        for case in ("created", "edited", "redirected"):
-            with self.subTest(case=case):
-                target = self.home / case / "boot.png"
-                target.parent.mkdir()
-                changes = {target: ROOT / "alextjy.luna/boot/boot.png"}
-                previous = {}
-                if case == "edited":
-                    target.write_text("installed")
-                    previous = {"boot": {target.name: digest(target)}}
-                if case == "redirected":
-                    target.symlink_to(palette)
-                else:
-                    target.write_text("local edit")
-                before = digest(target)
-                attempt = {}
-                with (patch("luna_installer.boot.Path", return_value=palette),
-                      patch("luna_installer.boot.run") as command,
-                      patch.object(self.installed, "save") as save):
-                    with self.assertRaises(RuntimeError):
-                        install_boot(self.installed, attempt, changes, self.home, previous)
-                    command.assert_not_called()
-                    save.assert_not_called()
-                self.assertEqual(digest(target), before)
-                self.assertNotIn("boot_pending", attempt)
-                target.unlink()
+        def launch():
+            result = subprocess.run(["omarchy-launch-shell"], env=env, text=True,
+                                    capture_output=True, timeout=5)
+            self.assertEqual(result.returncode, 17, result.stderr)
+            self.assertEqual(result.stdout.strip(), "/usr/bin")
 
-    def test_boot_repair_restores_preexisting_absence_on_rollback(self):
-        info = self.install()
-        existing, missing = self.home / "boot.png", self.home / "blocks.png"
-        existing.write_text("old")
-        info.update(version="1.5.0", boot={path.name: digest(existing) for path in (existing, missing)})
-        plan = self.build(self.upgrade, "v2", info)
-        plan.update(version="1.6.0", theme="old", background="", lock=False, desktop=True)
-        changes = {path: ROOT / "alextjy.luna/boot" / path.name for path in (existing, missing)}
-        palette = self.boot_palette()
+        theme.write_text("other")
+        launch()
+        self.assertFalse(marker.exists())
+        theme.write_text("omarchy-xp\n")
+        launch()
+        self.assertEqual(marker.read_text(), "first\n")
+        inode = marker.stat().st_ino
+        launch()
+        self.assertEqual(marker.stat().st_ino, inode)
+        env["OMARCHY_SESSION_ID"] = "second"
+        launch()
+        self.assertEqual(marker.read_text(), "second\n")
+        theme.write_text("other")
+        env["OMARCHY_SESSION_ID"] = "third"
+        launch()
+        self.assertEqual(marker.read_text(), "second\n")
 
-        def apply(*args):
-            if args[1] == "/usr/bin/install":
-                self.assertIn(args[-1], changes)
+    def legacy_boot(self):
+        files = [self.home / "assets/boot.png", self.home / "hook", self.home / "drop-in"]
+        files[0].parent.mkdir()
+        rebuild = self.home / "rebuild"
+        rebuild.touch()
+        self.enterContext(patch.object(boot, "boot_files", files))
+        self.enterContext(patch.object(boot, "boot_assets", files[0].parent))
+        self.enterContext(patch.object(boot, "boot_rebuild", rebuild))
+
+        def apply(sudo, command, *args):
+            self.assertEqual(sudo, "sudo")
+            if command == "/usr/bin/rm":
+                self.assertIn(args[-1], files)
+                args[-1].unlink()
+            elif command == "/usr/bin/rmdir":
+                self.assertEqual(args[-1], files[0].parent)
+                subprocess.run([command, *args], check=True)
+            elif command == "/usr/bin/install":
+                self.assertIn(args[-1], files)
                 copy_file(args[-2], args[-1])
-            elif args[1] == "/usr/bin/rm":
-                self.assertEqual(args[4:], (missing,))
-                missing.unlink()
+            else:
+                self.assertIn(command, ("-v", rebuild))
 
-        with (patch("luna_installer.boot.boot_files", list(changes)),
-              patch("luna_installer.boot.Path", return_value=palette),
-              patch("luna_installer.boot.boot_assets", self.home),
-              patch("luna_installer.boot.run", side_effect=apply),
-              patch.object(self.desktop, "deactivate")):
-            install_boot(self.upgrade, plan, changes, self.home, info)
-            self.assertEqual(digest(missing), digest(changes[missing]))
-            self.installed.commit_upgrade(info, self.upgrade, plan)
-            rollback(self.desktop, self.installed, self.installed.load())
-        self.assertEqual(existing.read_text(), "old")
-        self.assertFalse(missing.exists())
+        calls = self.enterContext(patch.object(boot, "run", side_effect=apply))
+        for path in files:
+            path.write_text(path.name)
+        info = self.install()
+        info.update(version="1.5.0", boot={p.name: digest(p) for p in files}, boot_dir_created=True)
+        self.installed.save(info)
+        attempt = self.build(self.upgrade, "v2", info)
+        attempt.update(version="1.6.0", theme="old", background="", lock=False, desktop=True)
+        self.enterContext(patch.object(self.desktop, "current_theme", return_value="old"))
+        self.enterContext(patch.object(self.desktop, "lock_enabled", return_value=False))
+        self.enterContext(patch("luna_installer.desktop.run"))
+        return files, info, attempt, calls
+
+    def test_no_boot_work_for_clean_and_desktop_only_installations(self):
+        # A deferred cleanup can leave the old initramfs in use. Its XP
+        # overlay activates only on an exact match of these four colors.
+        colors = tomllib.loads((ROOT / "colors.toml").read_text())
+        palette = tuple(colors["splash_" + key].lower() for key in ("background", "foreground", "accent", "error"))
+        self.assertNotEqual(palette, ("#003399", "#ffffff", "#a9d2ff", "#ffbc98"))
+        with patch.object(boot, "run") as command:
+            for info in ({}, self.install()):
+                boot.check_cleanup(info)
+                boot.retire_boot(self.upgrade, {}, info)
+                boot.uninstall_boot(self.installed, info)
+            command.assert_not_called()
+
+    def test_retire_boot_then_reinstall_and_rollback(self):
+        files, info, attempt, calls = self.legacy_boot()
+        original = dict(info["boot"])
+        boot.check_cleanup(info)
+        boot.retire_boot(self.upgrade, attempt, info)
+        self.assertFalse(any(path.exists() for path in files))
+        self.assertFalse(files[0].parent.exists())
+        self.assertEqual([call.args[-1] for call in calls.call_args_list],
+                         ["-v", *reversed(files), files[0].parent, boot.boot_rebuild])
+        self.installed.commit_upgrade(info, self.upgrade, attempt)
+        info = self.installed.load()
+        self.assertNotIn("boot", info)
+        self.assertNotIn("boot_dir_created", info)
+        rebuilt = self.build(self.upgrade, "v2.1", info)
+        rebuilt["version"] = info["version"]
+        self.installed.commit_upgrade(info, self.upgrade, rebuilt)
+        calls.reset_mock()
+        previous = rollback(self.desktop, self.installed, self.installed.load())
+        self.assertEqual(previous["boot"], original)
+        self.assertEqual({path.name: digest(path) for path in files}, original)
+        self.assertEqual([call.args[-1] for call in calls.call_args_list], [*files, boot.boot_rebuild])
+
+    def test_retirement_preserves_user_edits_links_and_missing_files(self):
+        (asset, hook, drop_in), info, attempt, calls = self.legacy_boot()
+        asset.write_text("mine")
+        hook.unlink()
+        hook.symlink_to(asset)
+        drop_in.unlink()
+        boot.retire_boot(self.upgrade, attempt, info)
+        self.installed.commit_upgrade(info, self.upgrade, attempt)
+        rollback(self.desktop, self.installed, self.installed.load())
+        self.assertTrue(hook.is_symlink())
+        self.assertEqual(asset.read_text(), "mine")
+        self.assertFalse(drop_in.exists())
+        self.assertNotIn("/usr/bin/install", [c.args[1] for c in calls.call_args_list])
+
+    def test_interruption_after_disabling_hook_restores_only_removed_files(self):
+        files, info, attempt, calls = self.legacy_boot()
+        apply = calls.side_effect
+
+        def interrupt(sudo, command, *args):
+            apply(sudo, command, *args)
+            raise KeyboardInterrupt
+
+        calls.side_effect = interrupt
+        with self.assertRaises(KeyboardInterrupt):
+            boot.retire_boot(self.upgrade, attempt, info)
+        self.assertFalse(files[-1].exists())
+        calls.reset_mock()
+        calls.side_effect = apply
+        recover(self.desktop, self.installed, self.upgrade)
+        self.assertEqual([c.args[-1] for c in calls.call_args_list], [files[-1], boot.boot_rebuild])
+        self.assertEqual({p.name: digest(p) for p in files}, info["boot"])
+
+    def test_desktop_only_upgrade_keeps_legacy_ownership_until_uninstall(self):
+        (asset, hook, drop_in), info, attempt, calls = self.legacy_boot()
+        info.update(theme="old", background="", lock=False, desktop=True)
+        self.installed.commit_upgrade(info, self.upgrade, attempt)
+        current = self.installed.load()
+        self.assertEqual(current["boot"], {p.name: digest(p) for p in (asset, hook, drop_in)})
+        calls.assert_not_called()
+        asset.write_text("mine")
+        revert(self.desktop, self.installed, current)
+        self.assertEqual(asset.read_text(), "mine")
+        self.assertFalse(hook.exists())
+        self.assertFalse(drop_in.exists())
+        calls.assert_called_with("sudo", boot.boot_rebuild)
+        self.assertFalse(self.installed.directory.exists())
+
+    def test_failed_rebuild_restores_boot_and_desktop_and_checks_backups(self):
+        files, info, attempt, calls = self.legacy_boot()
+        apply = calls.side_effect
+
+        def fail_rebuild(sudo, command, *args):
+            if command == boot.boot_rebuild:
+                raise RuntimeError("rebuild")
+            apply(sudo, command, *args)
+
+        calls.side_effect = fail_rebuild
+        with self.assertRaisesRegex(RuntimeError, "rebuild"):
+            boot.retire_boot(self.upgrade, attempt, info)
+        calls.side_effect = apply
+        with self.assertRaisesRegex(RuntimeError, "boot"):
+            recover(self.desktop, self.installed, self.upgrade, desktop_only=True)
+        saved = self.upgrade.directory / "boot/hook"
+        saved.write_text("damaged")
+        with self.assertRaisesRegex(RuntimeError, "Damaged backup"):
+            recover(self.desktop, self.installed, self.upgrade)
+        self.assertFalse(any(path.exists() for path in files))
+        saved.write_text("hook")
+        files[-1].write_text("mine")
+        self.assertEqual(recover(self.desktop, self.installed, self.upgrade), info)
+        self.assertEqual(self.file.read_text(), "v1")
+        self.assertEqual([p.read_text() for p in files], ["boot.png", "hook", "mine"])
+
+    def test_retire_old_cover_from_plugin_and_theme_and_restore_on_rollback(self):
+        info = self.install()
+        roots = [self.plugin / "boot", self.desktop.theme / "alextjy.luna/boot"]
+        for root in roots:
+            (root / "bin").mkdir(parents=True)
+            (root / "bin/omarchy-launch-shell").write_text("wrapper")
+            (root / "startup.qml").write_text("cover")
+            info["changes"].update(self.installed.snapshot([root]))
+        (roots[1] / "startup.qml").write_text("mine")
+        (roots[1] / "custom").touch()
+        info["version"] = "1.5.0"
+        self.installed.save(info)
+        self.upgrade.prepare()
+        with (patch.object(self.desktop, "current_theme", return_value="old"),
+              patch.object(self.desktop, "lock_enabled", return_value=False),
+              patch("luna_installer.desktop.run", side_effect=RuntimeError("activation failed"))):
+            attempt = self.desktop.remember_desktop(self.upgrade, [self.plugin, self.desktop.theme], info)
+            with self.assertRaisesRegex(RuntimeError, "activation failed"):
+                self.desktop.activate(self.upgrade, attempt)
+            self.assertFalse(roots[0].exists())
+            self.assertFalse((roots[1] / "bin").exists())
+            self.assertEqual((roots[1] / "startup.qml").read_text(), "mine")
+            with patch("luna_installer.desktop.run"):
+                recover(self.desktop, self.installed, self.upgrade)
+        self.assertEqual((roots[0] / "startup.qml").read_text(), "cover")
+        for root in roots:
+            self.assertEqual((root / "bin/omarchy-launch-shell").read_text(), "wrapper")
+        self.assertTrue((roots[1] / "custom").exists())
+        self.assertEqual((roots[1] / "startup.qml").read_text(), "mine")
 
     def test_unrelated_launcher_is_never_overwritten(self):
         self.desktop.launcher.parent.mkdir(parents=True)

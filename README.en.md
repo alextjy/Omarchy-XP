@@ -24,7 +24,7 @@ cd Omarchy-XP
 ./luna install
 ```
 
-To update an existing checkout, run `git pull --ff-only` followed by `./luna install`. A full installation uses sudo to rebuild the boot image on supported systems. For a desktop-only install or upgrade, run `./luna install --desktop-only`.
+To update an existing checkout, run `git pull --ff-only` followed by `./luna install`. If a previous version installed the XP boot screen, the upgrade uses sudo to remove its managed files and rebuild the boot image. Use `--desktop-only` to defer this cleanup.
 
 <details>
 <summary>Install a published build from GitHub Releases</summary>
@@ -36,7 +36,7 @@ curl -fsSL https://raw.githubusercontent.com/alextjy/Omarchy-XP/main/install.sh 
 ```
 
 </details>
-The source build uses [Smart ABC · Mod](docs/guide.en.md#smart-abc) by default for Chinese. The installer uses sudo to add missing input method packages. A full install also rebuilds the boot image on supported systems. To skip that step, follow the [desktop-only instructions](docs/guide.en.md#install-options). With the source and [dependencies](docs/guide.en.md#requirements) on hand, run `./luna install` or `./luna install --desktop-only` offline from the source directory.
+The source build uses [Smart ABC · Mod](docs/guide.en.md#smart-abc) by default for Chinese. The installer uses sudo to add missing input method packages. With the source and [dependencies](docs/guide.en.md#requirements) on hand, run `./luna install` offline from the source directory.
 
 | After installation | Command |
 | --- | --- |
@@ -151,11 +151,11 @@ Hover over the taskbar readings to see CPU, memory, network and disk activity. *
 | ![Battery level, pointer speed and scrolling for a sample mouse](docs/media/openlogi-en.png) | ![Chinese candidates for jing in My Computer](alextjy.luna/fcitx5/preview.png) |
 | Check battery levels and connections. Adjust pointer speed, scrolling and buttons on supported devices. | Fcitx5 ClassicUI uses Smart ABC colors while XP is active. Switching themes restores the previous appearance. |
 
-### From boot to desktop
+### Welcome screen
 
-| Optional boot screen | Welcome screen |
-| --- | --- |
-| ![Omarchy mark and blue progress blocks on black](alextjy.luna/boot/preview.gif) | ![Blue lock screen with clock, portrait and password field](alextjy.luna/lock/preview.png) |
+After sign-in, XP opens directly to the desktop. Omarchy handles disk unlock, login authentication and screen locking.
+
+![Blue lock screen with clock, portrait and password field](alextjy.luna/lock/preview.png)
 
 Pair an Android 12 or newer phone under **Theme settings → Android lock**. Laptops default to locking when you close the lid and unlocking automatically when you open it with the paired phone nearby. You can also choose to lock when you walk away with your phone. Manual locks still require a password or fingerprint. [Install the phone app and calibrate the signal](docs/guide.en.md#android-lock)
 

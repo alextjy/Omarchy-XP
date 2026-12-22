@@ -1,0 +1,22 @@
+#!/bin/bash
+# Consume Omarchy's per-login background intro before its launcher and shell
+# read the marker. Both then take the normal same-session startup path.
+state="$HOME/.local/state/omarchy"
+session_id=${OMARCHY_SESSION_ID:-${HYPRLAND_INSTANCE_SIGNATURE:-}}
+marker="$state/background-intro.session-id"
+export PATH="${PATH#"$HOME/.config/omarchy/plugins/alextjy.luna/session:"}"
+
+if [[ -n $session_id && -f $state/current/theme.name &&
+      $(<"$state/current/theme.name") == omarchy-xp &&
+      ! ( -f $state/setup-cover.png && -d /run/omarchy-provision-owner ) &&
+      ! -L $state/background-intro.lock && ! -L $marker &&
+      ( ! -e $marker || ( -f $marker && $(<"$marker") != "$session_id" ) ) ]]; then
+  (
+    flock -n 9 || exit
+    staged=$(mktemp "$state/.background-intro.session-id.XXXXXXXX") || exit
+    trap 'rm -f -- "$staged"' EXIT
+    printf '%s\n' "$session_id" >"$staged" && mv -fT -- "$staged" "$marker" && trap - EXIT
+  ) 9>>"$state/background-intro.lock"
+fi
+
+exec "${OMARCHY_PATH:?}/bin/omarchy-launch-shell" "$@"

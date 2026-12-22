@@ -17,7 +17,7 @@ body:
     id: environment
     attributes:
       label: 环境和安装方式 / Environment and installation method
-      description: Omarchy、Hyprland 版本，在线或源码、完整或仅桌面安装 / Omarchy and Hyprland versions, online or source, full or desktop-only
+      description: Omarchy、Hyprland 版本，在线或源码 / Omarchy and Hyprland versions, online or source
     validations:
       required: true
   - type: textarea

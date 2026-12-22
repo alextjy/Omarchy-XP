@@ -24,7 +24,7 @@ cd Omarchy-XP
 ./luna install
 ```
 
-已有源码时，在仓库目录运行 `git pull --ff-only` 和 `./luna install` 即可更新。完整安装会在支持的系统上通过 sudo 重建启动镜像。只安装或更新桌面可用 `./luna install --desktop-only`。
+已有源码时，在仓库目录运行 `git pull --ff-only` 和 `./luna install` 即可更新。若旧版安装过 XP 开机画面，升级时会通过 sudo 移除受管文件并重建启动镜像。可用 `--desktop-only` 暂缓这一步。
 
 <details>
 <summary>从 GitHub Releases 安装已发布的版本</summary>
@@ -36,7 +36,7 @@ curl -fsSL https://raw.githubusercontent.com/alextjy/Omarchy-XP/main/install.sh 
 ```
 
 </details>
-源码版默认使用[智能 ABC·改](docs/guide.md#智能-abc改)输入中文。安装器按需通过 sudo 补齐输入法依赖，完整安装还会在支持的系统上重建启动镜像。只想体验桌面，可按[在线安装说明](docs/guide.md#在线安装)使用 `--desktop-only`。已备好[依赖](docs/guide.md#系统与依赖)和源码时，在源码根目录运行 `./luna install` 或 `./luna install --desktop-only` 即可离线安装。
+源码版默认使用[智能 ABC·改](docs/guide.md#智能-abc改)输入中文。安装器按需通过 sudo 补齐输入法依赖。已备好[依赖](docs/guide.md#系统与依赖)和源码时，在源码根目录运行 `./luna install` 即可离线安装。
 
 | 安装后 | 命令 |
 | --- | --- |
@@ -153,11 +153,11 @@ curl -fsSL https://raw.githubusercontent.com/alextjy/Omarchy-XP/main/install.sh 
 | ![示例鼠标的电量、指针速度和滚轮设置](alextjy.luna/openlogi.png) | ![在「我的电脑」中输入 jing 时的候选框](alextjy.luna/fcitx5/preview.png) |
 | 查看电量和连接状态，在支持的设备上调整指针速度、滚轮和按键。 | 切到 XP 时，Fcitx5 ClassicUI 自动套用智能 ABC 配色。切换主题后恢复先前的外观。 |
 
-### 从开机到桌面
+### [欢迎屏幕](docs/guide.md#xp-欢迎屏幕)
 
-| [可选开机画面](docs/guide.md#xp-开机画面) | [欢迎屏幕](docs/guide.md#xp-欢迎屏幕) |
-| --- | --- |
-| ![黑底 Omarchy 标志和蓝色滚动进度条](alextjy.luna/boot/preview.gif) | ![蓝色欢迎屏幕上的时间、用户头像和密码框](alextjy.luna/lock/preview.png) |
+完成系统登录后直接进入 XP 桌面。磁盘解锁、登录验证和锁屏由 Omarchy 处理。
+
+![蓝色欢迎屏幕上的时间、用户头像和密码框](alextjy.luna/lock/preview.png)
 
 在「主题设置 → Android 随行锁」绑定 Android 12 及以上的手机。笔记本默认合盖锁屏，开盖时检测到绑定手机在附近就自动解锁，无需移动鼠标。也可选择带手机离开时锁屏。手动锁屏仍需密码或指纹。[安装手机端与校准信号](docs/guide.md#android-随行锁)
 

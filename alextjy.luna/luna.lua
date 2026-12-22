@@ -159,10 +159,14 @@ if fonts == default_fonts then
   hl.on("config.unload", function() hl.env("FONTCONFIG_FILE", fonts) end)
 end
 
--- Omarchy starts a second copy of the splash as Hyprland takes over.
+-- Release the previous framebuffer immediately instead of holding it for
+-- the startup cover. Respect a custom hold layer and older compositors.
+if hl.get_config("misc.startup_hold_layer") == "overlay:omarchy-background" then
+  hl.config({ misc = { startup_hold_layer = "" } })
+end
 local path = os.getenv("PATH")
 if path then
-  hl.env("PATH", plugin .. "/boot/bin:" .. path)
+  hl.env("PATH", plugin .. "/session:" .. path)
   hl.on("config.unload", function() hl.env("PATH", path) end)
 end
 

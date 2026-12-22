@@ -72,8 +72,9 @@ def argument_parser(requested=None):
     mode.add_argument("--scheduled", action="store_true", help=argparse.SUPPRESS)
     mode.add_argument("--apply", action="store_true", help=argparse.SUPPRESS)
     commands.add_parser("rollback", help=tr("Restore the previous version"))
+    from luna_installer.boot import desktop_only_help
     for command in (setup, update):
-        command.add_argument("--desktop-only", action="store_true", help=tr("Skip early boot files"))
+        command.add_argument("--desktop-only", action="store_true", help=desktop_only_help())
         command.add_argument("--non-interactive", action="store_true", help=tr("Disable password prompts"))
     from luna_installer.components import component_names
     component = commands.add_parser("component", help=tr("Install an optional file manager component"))

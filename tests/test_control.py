@@ -82,6 +82,21 @@ class ControlTests(unittest.TestCase):
         config = self.cli("mcp", "--print-config", "--allow", "theme")["mcpServers"]["omarchy-xp"]
         self.assertEqual(config, {"command": str(ROOT / "luna"), "args": ["mcp", "--allow", "theme"]})
 
+    def test_boot_cleanup_options_and_rejected_animation_requests(self):
+        for verb in ("install", "update"):
+            name = "lifecycle." + verb
+            args = {"confirm": True, "boot": True}
+            spec = self.cli("capabilities", name)["operations"][name]
+            option = spec["inputSchema"]["properties"]["desktopOnly"]
+            self.assertEqual(option, {"type": "boolean", "default": False,
+                                      "description": "Skip cleanup of the old XP boot screen"})
+            self.assertEqual(self.cli("run", name, json.dumps(args), code=1)["error"]["code"], "invalid")
+            listing, rejected = self.mcp(["lifecycle"], [
+                ("list_capabilities", {"name": name}),
+                ("run_action", {"action": name, "arguments": args})])
+            self.assertEqual(listing["operations"][name]["inputSchema"], spec["inputSchema"])
+            self.assertEqual(rejected["error"]["code"], "invalid")
+
     def test_all_cli_verbs_and_mcp_actions_reach_shared_validation(self):
         parser = argparse.ArgumentParser()
         register(parser.add_subparsers(dest="command", required=True))

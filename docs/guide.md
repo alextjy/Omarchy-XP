@@ -9,7 +9,7 @@
 | 窗口与输入 | [窗口管理](#窗口管理) · [触控操作](#触控操作) · [装饰与动画](#窗口装饰与动画) · [输入法](#输入法自动切换) · [智能 ABC](#fcitx5-智能-abc-皮肤) |
 | 文件与应用 | [文件管理器](#xp-文件管理器) · [加密与隐私](#加密与隐私) · [压缩包](#压缩包管理器) · [软件包管理器](#软件包管理器) · [ClamAV](#clamav-控制面板) |
 | 监控与连接 | [任务栏读数](#任务栏资源监控) · [资源管理器](#资源管理器) · [网上邻居](#网上邻居) · [宽带连接](#宽带连接) · [罗技设备](#罗技设备) · [线材查看](#线材查看) |
-| 外观与声音 | [开机画面](#xp-开机画面) · [欢迎屏幕](#xp-欢迎屏幕) · [系统音效](#xp-系统音效) · [鼠标指针](#鼠标指针) · [终端配色](#终端配色) · [颜色和字体](#颜色和字体) |
+| 外观与声音 | [欢迎屏幕](#xp-欢迎屏幕) · [系统音效](#xp-系统音效) · [鼠标指针](#鼠标指针) · [终端配色](#终端配色) · [颜色和字体](#颜色和字体) |
 | 项目资料 | [开发与验证](#开发与验证) · [许可与再分发](#许可与再分发) · [来源](#来源) |
 
 ## 安装与卸载
@@ -22,7 +22,7 @@
 curl -fsSL https://raw.githubusercontent.com/alextjy/Omarchy-XP/main/install.sh | bash
 ```
 
-如需先阅读脚本或指定版本，下载后先查看 `install.sh`，再在同一目录执行。以下示例只安装桌面，跳过启动镜像更新。
+如需先阅读脚本或指定版本，下载后先查看 `install.sh`，再在同一目录执行。以下示例指定旧版并跳过启动镜像更新。
 
 ```bash
 curl -fsSLo install.sh https://raw.githubusercontent.com/alextjy/Omarchy-XP/main/install.sh
@@ -32,7 +32,7 @@ curl -fsSLo install.sh https://raw.githubusercontent.com/alextjy/Omarchy-XP/main
 bash install.sh --version 1.6.0-rc.2 --desktop-only
 ```
 
-`bash install.sh` 的三个安装选项可分别使用，也可组合。`--version` 接受去掉前缀 v 的版本号，`--desktop-only` 跳过启动镜像更新，`--non-interactive` 让启动组件的 sudo 预检跳过密码提示。若需要授权但当前没有有效凭据，预检会失败。缺少依赖时，核对安装器列出的 pacman 命令，补齐后重试。
+`bash install.sh` 的三个安装选项可分别使用，也可组合。`--version` 接受去掉前缀 v 的版本号，`--desktop-only` 暂缓清理旧版 XP 开机画面，`--non-interactive` 让 sudo 跳过密码提示。若需要授权但当前没有有效凭据，命令会失败。缺少依赖时，核对安装器列出的 pacman 命令，补齐后重试。
 
 也可从 [GitHub Releases](https://github.com/alextjy/Omarchy-XP/releases) 下载同一版本的 `omarchy-xp-1.6.0-rc.2.tar.gz` 和 `SHA256SUMS`。把两者放在同一目录，运行 `sha256sum -c SHA256SUMS --ignore-missing`，确认该包校验成功后再解压。校验失败时重新下载这两个文件。离线机器需提前备齐依赖。
 
@@ -47,7 +47,9 @@ bash install.sh --version 1.6.0-rc.2 --desktop-only
 脚本先编译文件管理器、窗口装饰和实时预览组件，再切换到 omarchy-xp，启用任务栏、桌面、锁屏及主题切换钩子。首次安装的备份和变更记录保存在 `~/.local/state/omarchy/luna-install/`。更新沿用首次备份，应用失败时退回本次更新前的版本。若操作中断，重新运行命令会先恢复未完成的操作。Hyprland 升级后，重新运行安装命令以匹配本机版本。
 脚本先编译资源管理器、窗口装饰和实时预览组件，再切换到 omarchy-xp，启用任务栏、桌面、锁屏及主题切换钩子。首次安装的备份和变更记录保存在 `~/.local/state/omarchy/luna-install/`。更新沿用首次备份，应用失败时退回本次更新前的版本。若操作中断，重新运行命令会先恢复未完成的操作。Omarchy 更新、登录或切回 XP 时，钩子会检查窗口插件并按需重建。若升级替换了正在运行的 Hyprland 或依赖库，请重新登录，再用 `omarchy-xp doctor` 检查。
 
-运行 `./luna install --desktop-only` 可跳过启动镜像更新，安装或升级全部桌面组件。重启并登录后，Omarchy 会自动加载主题、动态壁纸和已保存的电量设置。
+完成系统登录后直接进入 XP 桌面，Omarchy 自动加载主题、动态壁纸和已保存的电量设置。磁盘解锁、登录验证、系统消息和锁屏沿用 Omarchy 流程。
+
+新安装只部署桌面组件。若安装记录包含旧版 XP 开机画面，升级时会备份并移除仍属 XP 的启动钩子和资源，保留本地修改，再通过 sudo 调用 `omarchy-update-boot-splash` 重建启动镜像。使用 `./luna install --desktop-only` 可暂缓清理。Omarchy 更新启动配色后，旧镜像也会使用原生界面。
 
 ### 系统与依赖
 
@@ -56,7 +58,6 @@ bash install.sh --version 1.6.0-rc.2 --desktop-only
 - 硬盘列表使用 util-linux 的 `lsblk`。图片格式由 Qt 图像插件提供，WebP 需要 qt6-imageformats。桌面视频缩略图使用 `ffmpegthumbnailer`，缺少该工具时显示视频文件图标。音视频播放需要 Qt Multimedia 后端。同步管理器复用本机 Syncthing，局域网收发由资源管理器内置的 LocalSend 实现。
 - 运行需要 Omarchy Shell、Python 3.11 以上和 GNU coreutils。剪贴板使用 wl-clipboard，自定义头像使用 Pillow。压缩包引擎和编解码器随资源管理器离线编译，直接在 `luna-files` 进程内运行。
 - 智能 ABC·改随主题提供，使用 Omarchy 的 Fcitx5、Python GObject 绑定和 Arch 的 Rime 引擎。安装器通过 sudo 和 Pacman 补齐缺少的 `fcitx5-rime`、`rime-luna-pinyin` 和 `python-yaml`，桌面安装也包括这些依赖。离线安装前请先备齐。卸载时按[组件恢复规则](#卸载与恢复)处理。
-- 开机画面适用于使用 Quickshell 版 `omarchy-splash` 的系统。安装、更新或移除开机组件时，脚本通过 `sudo` 调用 `omarchy-update-boot-splash` 重建启动镜像。日常切换主题直接使用 Omarchy 写入的启动配色。
 
 ### 诊断与回滚
 
@@ -71,7 +72,7 @@ bash install.sh --version 1.6.0-rc.2 --desktop-only
 | `omarchy-xp update --version 1.6.0-rc.2` | 指定发行版本，可用于重装同版或降级 |
 | `omarchy-xp rollback` | 有可用的上次版本时，撤回最近一次更新 |
 
-只更新桌面时使用 `omarchy-xp update --desktop-only`。若安装器提示上次启动镜像操作中断，请从源码目录运行完整的 `./luna install` 恢复。
+诊断若提示仍有旧版 XP 开机画面，可从源码目录运行 `./luna install` 清理。上次启动镜像操作中断时，同一命令会先恢复现场。回滚到带开机画面的旧版时会按备份还原并重建镜像。
 
 回滚前会核对上一版的文件清单和备份。若旧版重装记录缺失，或备份已损坏，先运行 `omarchy-xp doctor` 查看安装记录和首次备份的状态。请保留 `~/.local/state/omarchy/luna-install/`，从可信备份恢复缺失的原件后重试。
 
@@ -481,7 +482,7 @@ omarchy-xp snapshot delete before-layout
 | 回收与撤销 | `trash.properties` 按文件系统显示数量和剩余空间。清空前调用无筛选的 `trash.list`，核对 items，将返回的 expected 原样连同 `confirm: true` 交给 `trash.empty`。只清理清单中身份相符的项目。把可逆操作返回的 undo 数组作为 `files.undo` 的 steps。永久删除和替换文件前用 `files.properties` 核对 identity。 |
 | 服务 | `tailscale.status` 可传 filter 搜索设备或用户，state 可选 all、online、offline、exit。用 `tailscale.settings` 查设置。`mihomo.groups`、`mihomo.connections`、`mihomo.rules` 和 `mihomo.providers` 支持 filter。修改规则使用返回的原始 index。Mihomo 从进程环境读取 MIHOMO_HOST、MIHOMO_PORT、MIHOMO_SECRET。用 `syncthing.folders` 读取本机同步目录，`localsend.discover` 发现接收设备。 |
 | 软件包终端 | XP 会话解锁且软件包命令运行时，使用 `packages` 权限调用 `packages.terminal` 读取最近输出和 `revision`。调用 `packages.input` 时带上该版本、`confirm: true` 和 `text`（最多 4096 个 UTF-8 字节）。例如 JSON 字符串 `"y\r"` 表示输入 y 并回车。提示变化或有人输入后需重新读取。密码请在图形终端输入。 |
-| 维护 | `packages.list` 支持按来源、安装类型和关键词筛选。用 `packages.updates` 查更新。`packages.change`、`packages.batch` 和 `packages.upgrade` 需要 `confirm: true`。批量提交 targets 中每项的 source、name 和可选 version。另有 `mole.settings`、`clamav.settings`、`clamd.settings`、`freshclam.settings`、`lifecycle.doctor`。修改服务配置先取 revision 作为 expected。系统命令沿用本机账户的授权。 |
+| 维护 | `packages.list` 支持按来源、安装类型和关键词筛选。用 `packages.updates` 查更新。`packages.change`、`packages.batch` 和 `packages.upgrade` 需要 `confirm: true`。批量提交 targets 中每项的 source、name 和可选 version。另有 `mole.settings`、`clamav.settings`、`clamd.settings`、`freshclam.settings`、`lifecycle.doctor`。`lifecycle.install` 和 `lifecycle.update` 需要 lifecycle 权限、已解锁的会话和 `confirm: true`，可传 `desktopOnly: true` 暂缓清理旧版开机画面。修改服务配置先取 revision 作为 expected。系统命令沿用本机账户的授权。 |
 | 样本检测 | `clamav.reset` 恢复扫描选项默认值。`clamav.history` 的 view 可选 pending、quarantine、handled，省略时列出全部记录。`virustotal.hash` 只在本机计算 SHA-256。查询散列和上传完整样本分别授权，上传时再次核对摘要。服务密钥从进程环境 VT_API_KEY 读取。报告用 `virustotal.report` 按 id 查询。 |
 
 操作目录中的 `session` 表示需要已解锁的桌面。离线时 `system.list` 和 `system.get` 仍可查询本机可读的 Omarchy 设置。依赖桌面服务的条目会标注不可用，`system.set` 需要解锁的 Omarchy 会话。没有显示服务器时，主题偏好通过 Qt Core 校验和保存，返回 `pending_session`，XP 下次加载时生效。已连接 XP 时由主任务栏应用设置，返回 `live`。遇到锁屏、多个候选会话或版本失配时停止，分别检查会话、`status` 与 `doctor --json`。
@@ -836,14 +837,6 @@ XP 启用时，「我的电脑」会注册 Cryptomator 保险库、VeraCrypt、T
 
 设备身份、偏好、收藏和最近 500 条接收记录保存在 `$XDG_CONFIG_HOME/alextjy.luna/localsend/`（默认 `~/.config/alextjy.luna/localsend/`）。`identity.pem` 含本机私钥。使用「恢复默认设置」后点「应用」可重置收发偏好。若需要彻底重置本机身份，先切离 XP，再移走该目录，切回后重新收藏设备。
 
-## XP 开机画面
-
-![黑底、四色 Omarchy 图标和白色名称，下方三块蓝色滑块从左向右循环](../alextjy.luna/boot/preview.gif)
-
-安装后，切到 `omarchy-xp` 即可在下次开机时看到这段动画。切换到其他主题后，下一次开机使用该主题的默认画面。画面按 640 × 480 等比缩放，三块蓝色滑块每 80 毫秒前进一格，18 帧循环一次。磁盘解锁或显示系统消息时，Omarchy 显示原生提示。
-
-启动镜像通过 `colors.toml` 的四项 `splash_*` 配色识别 XP，启动分区的配色由 `wheel` 组用户切换主题时更新。使用其他启动组件或普通非管理员账户时，Luna 仅在 Hyprland 启动时显示动画，桌面就绪后退出。
-
 ## XP 欢迎屏幕
 
 ![XP 蓝色欢迎屏幕，顶部显示时间和日期，左侧为 Omarchy 标志，右侧为飞机头像和密码框](../alextjy.luna/lock/preview.png)
@@ -964,7 +957,6 @@ MITNC 排除 Anthropic 及第 2 条定义的相关方，因此属于源码可用
 - [24 张 Windows XP 原始账户图片](https://archive.org/details/WindowsXPUserAccountPictures) 从 48 × 48 BMP 无损转换为 PNG。
 - 记事本图标来自 [winXP](https://github.com/ShizukuIchi/winXP/tree/856bb554b3667f62078010b4cee10cc2645761e1/src/assets/windowsIcons)。
 - 开始按钮和锁屏共用以 Omarchy 自带的 `icon.png` 为轮廓的四色图标，渐变和立体光影参考 [Windows XP Logo](https://commons.wikimedia.org/wiki/File:Windows_XP_Logo.svg)。
-- 开机画面参考 [XP Professional 开机截图](https://commons.wikimedia.org/wiki/File:Windows_XP_Professional_boot.png)、[18 帧动画](https://www.betaarchive.com/wiki/index.php?title=File:Windows_XP_Professional_bootscreen.gif) 和 [ReactOS 的滑块与淡入时序](https://github.com/reactos/reactos/blob/master/ntoskrnl/inbv/bootanim.c)。Omarchy 字样使用 [Libre Franklin](https://github.com/googlefonts/Libre-Franklin) 绘制。
 - 锁屏布局和配色参考 [Windows XP 欢迎屏幕截图（第 3 页）](https://people.stfx.ca/igondra/csci235/lectures/WinXP_new.pdf#page=3) 和 [ReactOS 的 NT5 登录界面](https://github.com/reactos/reactos/tree/master/base/system/logonui)。
 - 开始菜单打开、命令选中后淡出和托盘展开收起的参考片段来自 [XP 桌面录屏 1:57](https://www.youtube.com/watch?v=BildRNS7M84&t=117s)、[菜单操作 18:11](https://www.youtube.com/watch?v=BildRNS7M84&t=1091s) 和 [通知区演示 1:22](https://www.youtube.com/watch?v=c8cXYXOeW-0&t=82s)。
 - 标题栏移动和菜单效果参考微软的 [DrawAnimatedRects](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-drawanimatedrects)、[AnimateWindow](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-animatewindow) 和 [SystemParametersInfoW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-systemparametersinfow)。

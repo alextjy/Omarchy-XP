@@ -45,6 +45,7 @@ MCP 可用 `set_theme_setting({"key":"windows.gap","value":8,"expected":0,"previ
 
 ## 状态和权限
 
+- XP 登录后直接进入桌面。用 `lifecycle.doctor` 检查旧版开机画面记录。已解锁的会话中，`lifecycle.install` 和 `lifecycle.update` 需要 lifecycle 权限与 `confirm: true`，默认清理旧版受管开机文件并通过 sudo 重建镜像。需要暂缓清理时传 `desktopOnly: true`，对应 `--desktop-only`。若启动镜像操作中断，从源码目录运行 `./luna install` 恢复。
 - `pending_session` 表示已保存，待 XP 会话加载。需要活动桌面的操作等待目标会话解锁。遇到 `locked`、`session`、`permission` 时说明缺少的会话或授权，尊重当前客户端范围。
 - `conflict` 时重读并合并用户的新值。`timeout`、`save` 或操作中断后先核对实际状态。`version` 时重新查询能力，运行 `omarchy-xp doctor --json` 并报告失配接口。更新后重新连接 MCP。
 - 开始菜单用 `menu.list` 查看可见项，沿 submenu 逐层传 parent。优先使用专用无头操作。需要运行用户指定的现有菜单命令时，核对 label、id、revision 与实际用途，向 `menu.activate` 传同一 parent、id、revision、`confirm: true`。激活需要 `desktop` 和 `menu` 两项权限，可以启动外部程序或执行电源操作。

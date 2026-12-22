@@ -264,21 +264,16 @@ def _records(report, desktop):
 
 
 def _boot(report, info):
-    label = tr("Boot image")
     saved = info.get("boot", {})
     if not saved:
-        if any(path.exists() or path.is_symlink() for path in boot.boot_files):
-            report.add(label, tr("Check unmanaged boot files before installing."), "warn")
-        elif not (boot.boot_rebuild.is_file() and shutil.which("sway") and shutil.which("seatd-launch")
-                  and "/usr/lib/omarchy-splash/ui/" in _read(Path("/etc/initcpio/install/omarchy-splash"))):
-            report.add(label, tr("Boot splash unavailable. Use ./luna install --desktop-only."), "info")
-        else:
-            report.add(label, tr("Optional boot splash is not installed."), "info")
         return
-    intact = all(path.parent.resolve() == path.parent and path.is_file() and not path.is_symlink()
-                 and digest(path) == saved.get(path.name) for path in boot.boot_files)
-    report.check(label, intact and boot.boot_rebuild.is_file(),
-                 tr("Check boot splash files and omarchy-update-boot-splash before rebuilding."))
+    label = tr("Boot image")
+    intact = all(path.resolve() == path and path.is_file() and digest(path) == saved[path.name]
+                 for path in boot.boot_files if path.name in saved)
+    if intact and boot.boot_rebuild.is_file():
+        report.add(label, tr("Run ./luna install to remove the old XP boot screen."), "warn")
+    else:
+        report.add(label, tr("Check boot splash files and omarchy-update-boot-splash before rebuilding."), "error")
 
 
 def _configuration(report, desktop):

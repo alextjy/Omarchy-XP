@@ -20,9 +20,9 @@ Buka kunci sesi Omarchy, lalu jalankan perintah ini di terminal sebagai pengguna
 curl -fsSL https://raw.githubusercontent.com/alextjy/Omarchy-XP/main/install.sh | bash
 ```
 
-Pemasang memeriksa checksum SHA-256 arsip yang diunduh, lalu mengompilasi komponen di komputer Anda. Jika ada dependensi yang kurang, periksa dan jalankan perintah `pacman` yang disarankan, lalu ulangi pemasangan. Pada sistem yang mendukungnya, pemasangan lengkap menggunakan `sudo` untuk membuat ulang citra boot. [Persyaratan](docs/guide.en.md#requirements) · [Opsi pemasangan](docs/guide.en.md#install-options)
+Pemasang memeriksa checksum SHA-256 arsip yang diunduh, lalu mengompilasi komponen di komputer Anda. Jika ada dependensi yang kurang, periksa dan jalankan perintah `pacman` yang disarankan, lalu ulangi pemasangan. [Persyaratan](docs/guide.en.md#requirements) · [Opsi pemasangan](docs/guide.en.md#install-options)
 
-Jika kode sumber dan dependensi sudah tersedia, jalankan `./luna install` dari direktori utama proyek. Untuk memasang desktop saja, gunakan `./luna install --desktop-only`.
+Jika kode sumber dan dependensi sudah tersedia, jalankan `./luna install` dari direktori utama proyek.
 
 Setelah pemasangan, tekan **Super** untuk membuka menu **Mulai**. Periksa komponen yang terpasang dan sesi yang aktif dengan perintah berikut.
 

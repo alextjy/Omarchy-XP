@@ -7,6 +7,7 @@ import tempfile
 from uuid import uuid4
 
 from . import copy_file, digest, read_json, write_json, tr
+from .boot import boot_changes
 
 
 class Phase(StrEnum):
@@ -213,7 +214,11 @@ class Journal:
             before = info["original"][name]
             if before != "dir":
                 self._checked_backup(name, before)
-        if previous is None or not (info.get("boot") or info.get("boot_pending")):
+        if previous is not None:
+            self.verify_boot_backups(info, previous)
+
+    def verify_boot_backups(self, info, previous):
+        if not boot_changes(info) and not (info.get("boot") == {} and previous.get("boot")):
             return
         # Older upgrade records only listed names. Recover their original
         # digests from the previous installation, before any privileged write.
@@ -222,8 +227,15 @@ class Journal:
         if isinstance(touched, list):
             touched = info["boot_upgrade"] = {name: original.get(name) for name in touched}
         planned = info.get("boot", {}) | info.get("boot_pending", {})
-        if not touched or planned.keys() != original.keys() | touched.keys() or any(
-                planned[name] != original[name] for name in original.keys() - touched.keys()):
+        if not touched:
+            raise RuntimeError(tr("Invalid changes.json. Restore the installation journal from a trusted backup."))
+        if not planned and info.get("boot") == {}:
+            # Every old target needs an inverse entry when retiring the hook.
+            valid = original.keys() <= touched.keys()
+        else:
+            valid = planned.keys() == original.keys() | touched.keys() and all(
+                planned[name] == original[name] for name in original.keys() - touched.keys())
+        if not valid:
             raise RuntimeError(tr("Invalid changes.json. Restore the installation journal from a trusted backup."))
         for name, before in touched.items():
             saved = self.directory / "boot" / name
@@ -300,6 +312,9 @@ class Journal:
         old_record = info.get("rollback")
         self._save_rollback(info, upgrade, applied)
         self._merge_changes(info, upgrade, applied)
+        if applied.get("boot") == {} and applied.get("boot_upgrade"):
+            info.pop("boot", None)
+            info.pop("boot_dir_created", None)
         info["version"] = applied.get("version")
         self.save(info)
         # If interrupted here, the transaction id identifies a committed update.

@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from pathlib import Path
 import re
 
+from ..boot import desktop_only_help
 from .common import require
 from .system import SYSTEM
 
@@ -17,7 +18,10 @@ class Operation:
     background: bool
 
     def schema(self):
-        return {"type": "object", "properties": self.required | self.optional,
+        properties = self.required | self.optional
+        if "desktopOnly" in properties:
+            properties["desktopOnly"] = BOOL | {"default": False, "description": desktop_only_help()}
+        return {"type": "object", "properties": properties,
                 "required": list(self.required), "additionalProperties": False}
 
     def check(self, args):

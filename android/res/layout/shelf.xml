@@ -17,6 +17,12 @@
             <LinearLayout android:id="@+id/tabs" android:layout_width="wrap_content"
                 android:layout_height="wrap_content" android:paddingHorizontal="8dp" />
         </HorizontalScrollView>
+        <Switch android:id="@+id/sync_clipboard" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:minHeight="48dp" android:paddingHorizontal="16dp"
+            android:paddingTop="8dp" android:switchPadding="12dp" android:text="@string/sync_clipboard"
+            android:textSize="16sp" android:textColor="#164a9b" android:singleLine="false"
+            android:filterTouchesWhenObscured="true" android:importantForAutofill="no"
+            android:saveEnabled="false" android:visibility="gone" />
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:padding="12dp" android:gravity="center_vertical">
             <EditText android:id="@+id/search" android:layout_width="0dp" android:layout_weight="1"

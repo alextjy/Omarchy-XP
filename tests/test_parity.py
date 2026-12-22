@@ -427,6 +427,18 @@ class GuiParityTests(unittest.TestCase):
                                   if group == "limits" else {"type": "boolean"})
         self.assertEqual(fields, expected)
 
+    def test_nearby_controls_share_modes_limits_and_session(self):
+        logic = source("lock/Nearby.js")
+        self.assertEqual(enum("nearby.mode", "mode"), quoted(between(logic, "var modes = [", "]")))
+        limits = properties("nearby.threshold")["near"]
+        self.assertIn(f"value.near >= {limits['minimum']} && value.near <= {limits['maximum']}", logic)
+        buttons = set(map(int, re.findall(r"delta: (-?\d+)", source("NearbySettings.qml"))))
+        self.assertEqual(enum("nearby.adjust", "delta"), buttons)
+        for name, spec in OPERATIONS.items():
+            if name.startswith("nearby."):
+                self.assertTrue(spec.live)
+                self.assertEqual(set(spec.scopes), {"security", "devices"})
+
     def test_gui_bindings_and_control_catalog_match_both_ways(self):
         mapped = self.desktop_bindings() | self.native_bindings()
         commands = set(re.findall(r'add\(tr\("[^"]*"\), \{"([^"]+)"', native("mole.cpp")))
@@ -434,6 +446,8 @@ class GuiParityTests(unittest.TestCase):
         # Actions outside literal menus, including dynamic lists and system-backed panels.
         sources = {
             "ThemeSettings.qml": ("resetWindowOptions", "config.list config.get config.set config.apply config.reset lifecycle.uninstall"),
+            "NearbySettings.qml": ("control.run(", "nearby.status nearby.pair nearby.cancel nearby.trust nearby.forget "
+                                   "nearby.preview nearby.mode nearby.threshold nearby.adjust nearby.calibrate"),
             "AboutSettings.qml": ('"doctor"', "lifecycle.doctor"),
             "WallpaperSettings.qml": ("page.choose(", "wallpaper.list wallpaper.set wallpaper.next"),
             "AvatarPicker.qml": ("avatar-image", "avatar.list avatar.set avatar.import"),

@@ -24,10 +24,18 @@ cat > /tmp/shell/shell.qml <<'QML'
 import Quickshell
 import QtQuick
 import "Luna" as Luna
+import qs.Commons as Commons
 
 PanelWindow {
     anchors { left: true; bottom: true; right: true }
     implicitHeight: 32
+    Commons.ShellIpc {
+        target: "lock"
+        function isLocked(): bool { return false }
+        function nearbyStatus(): string {
+            return JSON.stringify({rssi: -60, armed: true, failed: false, lidFailed: false})
+        }
+    }
     Luna.BarWidget {
         id: widget
         height: 32
@@ -50,6 +58,32 @@ timeout 5 bash -c 'until [[ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]]; do sleep 
     exit 1
 }
 busctl --user set-property org.a11y.Bus /org/a11y/bus org.a11y.Status IsEnabled b true
+# Exercise the real shell IPC and preferences with a disposable compositor
+# identity and a simulated stream of verified phone readings.
+mkdir -p /tmp/bin /tmp/shell/alextjy.luna-lock "$HOME/.local/state/omarchy/current"
+echo omarchy-xp > "$HOME/.local/state/omarchy/current/theme.name"
+export HYPRLAND_INSTANCE_SIGNATURE=test
+cat > /tmp/bin/hyprctl <<'SCRIPT'
+#!/bin/bash
+case "$2" in
+  instances) echo '[{"instance":"test","wl_socket":"wayland-1"}]' ;;
+  locked) echo '{"locked":false}' ;;
+  *) exit 1 ;;
+esac
+SCRIPT
+cat > /tmp/bin/omarchy-shell <<'SCRIPT'
+#!/bin/bash
+exec qs -p /tmp/shell ipc call "$@"
+SCRIPT
+cat > /tmp/shell/alextjy.luna-lock/luna-nearby <<'SCRIPT'
+#!/usr/bin/python3
+import json, time
+while True:
+    print(json.dumps(dict(event="reading", fingerprint="ab"*32, rssi=-52, at=time.time_ns()//1000000)), flush=True)
+    time.sleep(.15)
+SCRIPT
+chmod +x /tmp/bin/{hyprctl,omarchy-shell} /tmp/shell/alextjy.luna-lock/luna-nearby
+export PATH="/tmp/bin:$PATH"
 qs -p /tmp/shell >/tmp/bar.log 2>&1 &
 python3 tests/atspi.py || {
     tail -30 /tmp/bar.log >&2

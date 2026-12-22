@@ -78,6 +78,8 @@ BarWidget {
                     return JSON.stringify({error: "session"})
                 if (data.status) return JSON.stringify({version: 1, ready: preferences.ready,
                     display: Quickshell.env("WAYLAND_DISPLAY"), instance: Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE")})
+                if (data.nearby)
+                    return JSON.stringify(phoneControl.run(data.nearby, data.arguments))
                 if (data.menu)
                     return JSON.stringify(startPopup.item?.menuModel.control(data) ?? {error: "unavailable"})
                 if (data.notifications)
@@ -313,8 +315,16 @@ BarWidget {
         updateStatus: root.localUpdates
     }
 
+    NearbyControl {
+        id: phoneControl
+        host: preferences
+        locked: !root.primary || root.bar?.sessionLocked !== false
+    }
+
     LunaPreferences {
         id: preferences
+        nearbyControl: phoneControl
+        iconGrid: desktop.item?.iconGrid ?? null
         themeUpdater: releases
         path: root.primary ? I18n.configHome + "/omarchy/luna-settings.json" : ""
         strings: translations

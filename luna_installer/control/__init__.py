@@ -12,7 +12,7 @@ HANDLERS = {
     "desktop": actions.desktop, "menu": actions.menu, "config": preferences.config, "snapshot": preferences.snapshot,
     "system": system.system, "wallpaper": system.wallpaper, "avatar": actions.avatar,
     "shortcuts": actions.shortcuts, "sounds": actions.sounds, "input": actions.input_source,
-    "devices": actions.devices, "cables": actions.cables, "resources": actions.resources,
+    "nearby": actions.nearby, "devices": actions.devices, "cables": actions.cables, "resources": actions.resources,
     "windows": actions.windows, "workspaces": actions.workspaces, "mole": actions.mole,
     "packages": actions.packages, "lifecycle": actions.lifecycle,
     "mihomo": network.mihomo, "tailscale": network.tailscale, "syncthing": network.syncthing,

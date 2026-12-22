@@ -464,6 +464,9 @@ class Sampler:
         # Some discrete GPUs wake on a sensor read. Only query them on request.
         if detailed or gpu:
             cards = list(graphics(self.intel, now))
+            if self.intel.refresh and not any(card["driver"] in ("i915", "xe") for card in cards):
+                # A reattached device may reuse both PCI address and client ID.
+                self.intel = IntelActivity()
             for key in ("gpu", "gpuTemperature", "frequency"):
                 result[key] = max((card[key] for card in cards if card[key] is not None), default=None)
         elif self.intel.refresh:

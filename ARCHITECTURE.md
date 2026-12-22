@@ -20,7 +20,7 @@
 | `icons.py`、`sound.py`、`abc.py` | `selection_action` 根据内容、时间和渲染进度选取 keep、select、render、restore 或 release。渲染释放锁后通过 `luna_state.record_is_current` 核对原记录。音效 `preference_phase` 分 unmanaged、applying、active，链接另记归属。ClassicUI 的 `config_phase` 区分首次写入、字体更新、已启用及路径重定向，恢复时只处理原目标。 |
 | `files/integration.py` | `chooser_phase` 从 registering 到 reloading、active 或 restoring，重载返回后复核记录身份。`launcher_state` 判定启动器归属。`association_phase` 从 inactive 到 activating、active 或 upgrading，新增类型先记原默认项，恢复时跳过用户的改选。配置和记录通过 `luna_state.py` 原子替换。 |
 | `icons.py`、`sound.py`、`abc.py`、`files/integration.py` | 各自维护激活记录。图标核对选择时间和渲染完成状态，音效核对 GSettings 和链接，输入法按键恢复 ClassicUI。文件关联选择通用或 Hyprland 专属清单，升级只补新类型，退出时去除受管关联。 |
-| `NearbySettings.qml`、`LunaPreferences.qml` | 系统配对 → 两分钟内接收候选手机的有效签名 → 用户核对指纹前 16 位十六进制 → 保存完整 SHA-256 指纹、`near` 和 `mode` 到 `nearby`。首次绑定时 `omarchy-hw-laptop` 识别的笔记本默认 `lid`，其他设备默认 `off`。保留原有模式。关闭时仅在此页预览信号。取消或离开结束配对，解绑删除该项。启用后读取锁屏服务的只读 `nearbyStatus`。 |
+| `NearbySettings.qml`、`NearbyControl.qml`、`LunaPreferences.qml` | 系统配对 → 两分钟内接收候选手机的有效签名 → 用户核对指纹前 16 位十六进制 → 保存完整 SHA-256 指纹、`near` 和 `mode` 到 `nearby`。首次绑定时 `omarchy-hw-laptop` 识别的笔记本默认 `lid`，其他设备默认 `off`。保留原有模式。关闭时在设置页或两分钟的显式预览窗口内接收信号。取消、锁屏、超时或关闭发起配对的页面会清空候选，解绑删除该项。启用后读取锁屏服务的只读 `nearbyStatus`。 |
 | `lock/NearbyRadio.qml`、`lock/proximity/`、`android/` | 电脑通过 Qt D-Bus 注册 BlueZ 外设，Android 前台服务连接已配对的电脑，订阅加密通知。每两秒产生一个 16 字节挑战，手机读取 RSSI，用 Keystore 的 P-256 私钥签署协议标识、挑战和读数。OpenSSL 在 1.8 秒内验签，核对公钥指纹和 logind 本地活动 Wayland 会话后，由子进程管道送出一次读数。休眠时废弃挑战，进程退出后七秒重试。 |
 | `lock/Nearby.js`、`lock/NearbyLock.qml` 合盖模式 | 独立的 `luna-nearby --lid` 进程监听 logind 的 `LidClosed` 和 `PrepareForSleep`，初始状态仅作基准。合盖立即请求锁屏，保留这次锁跨合盖休眠的资格。开盖或开盖恢复时清除旧样本，30 秒内收到连续三次达标、跨度至少三秒的签名读数才自动解锁。持续合盖、普通唤醒和指针输入均不能触发解锁。 |
 | `lock/Nearby.js`、`lock/NearbyLock.qml` 离开模式 | 三次强信号持续至少三秒 → 检测离开 → 三点中位数低于返回阈值 12 dB 达八秒或失联二十秒，且空闲五秒 → `beginLock()`。`touch`、`auto` 模式可解锁这一次锁，睡眠重置资格。`touch` 还要求最近五秒有输入且其后收到新读数。所有模式均在锁面安全就绪后验证靠近，复查偏好后调用 `finishUnlock()`。手动锁屏、开始输入密码、偏好或主题切换清除资格。 |
@@ -40,7 +40,8 @@ XP 的每个内置功能和设置都需要对应的 CLI 与 MCP 调用。新增�
 | 入口与状态持有者 | 事件和恢复条件 |
 | --- | --- |
 | `common.py`、`cua.session_environment` | 识别会话 → 校验 Hyprland 与 Shell 锁状态 → 复核主题和实例。会话不明确、锁状态未知或协议失配时返回错误。仅在缺少桌面会话或 XP 未激活时允许离线偏好读写。 |
-| `Settings.js`、`LunaPreferences.qml`、`Headless.qml` | 统一默认值、规则、修饰键互换、排序和布局。窗口页重置保留触控页的 holdTime、turnAngle，完整重置恢复所有已知项。在线经主任务栏的 `ShellIpc.control` 读取本次私有请求，串行调用 FileView 保存。离线用匿名内存文件作为 Qt Core 的标准输入，确保大布局和进程列表能完整读取。保存时持锁复核源文件，原子替换并读回。保留未知配置，损坏时停止写入。 |
+| `Settings.js`、`LunaPreferences.qml`、`Headless.qml` | 统一默认值、规则、修饰键互换、排序和布局。开启自动排列按当前桌面坐标排序。离线时按已设行数换算旧索引，缺少几何信息时在各坐标类型原有的槽位内排序。窗口页重置保留触控页的 holdTime、turnAngle，完整重置恢复所有已知项。在线经主任务栏的 `ShellIpc.control` 读取本次私有请求，串行调用 FileView 保存。离线用匿名内存文件作为 Qt Core 的标准输入，确保大布局和进程列表能完整读取。保存时持锁复核源文件，原子替换并读回。保留未知配置，损坏时停止写入。 |
+| `NearbyControl.qml`、`control/actions.py` | 主任务栏持有唯一配对窗口，页面和 `nearby.*` 共用读数及写入入口。CLI/MCP 要求已解锁的 XP 会话和 devices、security。trust 复核完整候选指纹、三次读数和最近五秒内的有效信号。绑定、模式切换、解绑要求确认。主题导出和快照排除手机授权。 |
 | `StartMenu.qml`、`BarWidget.qml`、`Desktop.qml` | 从同一菜单模型刷新可见条件和动态内容 → 按父菜单、条目标识和版本核对 → 仅在启用且已确认时激活。实际命令来自现有菜单。快捷方式增删核对列表，撤销核对移除记录并恢复原位置。通知正文和历史需 notifications 授权，激活通知或菜单另需 menu 授权，版本变化后重新读取。 |
 | `ResourceStats.js`、`ResourceSampler.qml`、`ResourceViewer.qml` | 进程筛选、分组和排序复用 processRows。独立采样用 `resources.snapshot` 或 `resources.processes`。查看器暂停时冻结读数和时间线，恢复后读取当前采样，历史按可用时段截取。 |
 | `frame/frame.cpp`、`workspaces.lua`、`TouchOptions.js` | 窗口操作复核地址和 PID 后交给 Luna 窗口插件。网格由目标动作和行列数决定。工作区动作作用于当前显示器，重排复用任务栏拖放逻辑。触控规则中音量、亮度和媒体等系统动作通过 Omarchy 已注册的全局绑定执行。 |
@@ -107,11 +108,11 @@ XP 的每个内置功能和设置都需要对应的 CLI 与 MCP 调用。新增�
 | `OpenLogi.qml`、`openlogi.py` | `worker.request` 在启动前占用操作，携带草稿即写入。读取 → 可用、扫描或离线 → 编辑 → 身份和原值校验 → 写入 → 回读。编辑期间暂停刷新。扫描中断保存后只重读同一设备，启动失败释放请求。 |
 | `OpenLogiDesktop.qml`、`capture/Logitech.qml`、`capture/logitech.cpp` | 进入罗技设备页 → `openlogi.py` 检查宿主服务和依赖 → 私有 Xvfb → 内嵌 `openlogi-desktop`。客户端管理设备、外观资源、子窗口和保存，原服务负责硬件。按 XDamage 更新画面，焦点内转发输入。切页、锁屏或重载时关闭客户端和显示，等旧进程退出后再启动。启动超时、单实例冲突或缺少依赖时可重试或切到快捷设置。 |
 | `CablePeek.qml`、`CableInfo.js`、`cablepeek.py` | `popup` 同时持有模式 empty、devices 或 edge 及端口标识。热插拔、充电协商、悬停和常驻偏好决定显隐。`eject.mount` 防止重复弹出，执行前复核挂载，关闭后丢弃迟到提示。 |
-| `ResourceSampler.qml`、`resource_monitor.py`、`ResourceStats.js` | 按需启动 → 基础、GPU 或详细采样 → 发布。一次只等待一个响应。计数器回绕或设备更换重建基线，采样间隔改变清空历史。Intel 引擎按设备和 DRM 客户端去重，主描述符关闭后使用同客户端的备用描述符，退出详细或 GPU 模式后释放采样状态。 |
+| `ResourceSampler.qml`、`resource_monitor.py`、`ResourceStats.js` | 按需启动 → 基础、GPU 或详细采样 → 发布。一次只等待一个响应。计数器回绕或设备更换重建基线，采样间隔改变清空历史。Intel 引擎按设备和 DRM 客户端去重，主描述符关闭后使用同客户端的备用描述符，所有 Intel 设备移除或停止 GPU 采样后释放计数器基线。 |
 | `ResourceMonitor.qml`、`ResourcePreview.qml` | 悬停半秒显示只读分区预览。任一屏幕显示预览时向主任务栏请求 GPU 读数，移出、按下或锁屏时关闭。单击执行已保存的应用动作，连续双击只执行一次。 |
 | `ResourceViewer.qml`、`ResourceSnapshot.qml`、`ResourceProcesses.qml`、`ResourceInspector.qml` | live → paused → resuming，等下一份详情或采样中断再解除冻结。暂停期间任务栏保持基础采样。排序后按进程身份匹配行和详情，失效目标解除选择。 |
 | `ResourceProcessActions.qml`、`resource_monitor.py` | 选中后延迟读取命令行。提示框和请求携带 PID 与启动时刻，切换目标或冻结使旧确认失效。3.5 秒超时后等进程退出再释放请求。采样脚本通过固定进程句柄核对身份和权限。 |
-| `updates.cpp`、`terminal.cpp`、`control/actions.py` | 软件包命令独占 PTY。方向键和 Home、End 跟随终端光标模式，CAN 或 SUB 取消未完成的历史输出转义序列。键盘、输入法、粘贴与已确认的 `packages.input` 共用写入队列，可写时续写。仅子进程输出进入历史。`packages.terminal` 经会话总线读取末尾 8192 个 UTF-16 单元及版本。命令更换、输入或输出使旧版本失效，进程结束后关闭输入并丢弃待写数据。 |
+| `updates.cpp`、`terminal.cpp`、`control/actions.py` | 软件包命令独占 PTY。方向键和 Home、End 跟随终端光标模式，CAN 或 SUB 取消未完成的历史输出转义序列。键盘、输入法、粘贴与已确认的 `packages.input` 共用写入队列，可写时续写。仅子进程输出进入历史。`packages.terminal` 经会话总线读取末尾 8192 个 UTF-16 单元及版本。命令更换、已接受的输入或输出使旧版本失效，同步写入失败保留原版本，进程结束后关闭输入并丢弃待写数据。 |
 | `UpdateStatus.qml`、`updates.py`、`packages.py` | 读取本次会话的报告 → 校验来源和版本行 → 计算下轮时间。间隔为零停用定时检查，损坏报告清空计数。各渠道和 Flatpak 各安装范围独立报告错误，保留成功结果。 |
 | `Desktop.qml`、`Wallpaper.qml`、`wallpaper/identify`、`wallpaper/Scene.qml` | 切换进行中只排队最新选择。`probe.phase` 从 idle 经 queued、identifying 到 settling。同路径换图也让旧结果失效。恢复可见后再显示匹配的场景。电源、图形能力、减少动画、遮挡、全屏及输出休眠控制时钟。离线生成见 `tools/wallpaper/`。 |
 | `luna cua --print-config`、`luna_installer/cua.py` | 匹配唯一 Hyprland 会话并核对主题、锁屏、驱动清单 → 输出官方程序路径、`mcp --direct` 参数与进程级 Wayland 开关后退出。保留 mise 的 `latest/bin` 或 `global/bin` 入口。默认在支持时附加 `--legacy-mcp` 以列出独立工具。清单同时声明 `--legacy-mcp` 和 `--pid` 时，XP 的 `--live` 选项使用原生分组工具。客户端继承登录环境并直接持有 MCP 连接。 |
@@ -197,7 +198,7 @@ XP 的每个内置功能和设置都需要对应的 CLI 与 MCP 调用。新增�
 
 桌面和锁屏分别使用 `alextjy.luna/i18n/` 和 `alextjy.luna/lock/i18n/`，按稳定键维护全部语言词典。原生工具和脚本在 `alextjy.luna/files/i18n/` 和 `alextjy.luna/i18n/cli/` 按英文原文查找各语言译文。面向用户的标签在显示时翻译，保存和传输使用原有标识。新增动态键时补充 `tests/test_i18n.py` 的覆盖范围。
 
-运行 `./tools/check-atspi`，用仓库内隔离的 Sway、Quickshell 和 AT-SPI 总线检查边缘面板、开始菜单、三语设置页、下拉框及滑块动作和数值绑定。需要 Sway、PyGObject 和 Atspi 2.0。改动双 MCP 适配时，另在隔离的 Hyprland 桌面用最新官方发行版核验真实输入、读回、跨工作区焦点、主题切换与卸载，版本选择见 [开发约定](AGENTS.md)。
+运行 `./tools/check-atspi`，用仓库内隔离的 Sway、Quickshell 和 AT-SPI 总线检查边缘面板、开始菜单、三语设置页、下拉框及滑块动作和数值绑定。模拟手机读数，交叉验证图形界面、CLI 和 MCP 的配对、取消、核对指纹、切换模式、校准和解绑。需要 Sway、PyGObject 和 Atspi 2.0。改动双 MCP 适配时，另在隔离的 Hyprland 桌面用最新官方发行版核验真实输入、读回、跨工作区焦点、主题切换与卸载，版本选择见 [开发约定](AGENTS.md)。
 
 运行 `./tools/check`。需要本机的 Omarchy、Bubblewrap、Qt 6 测试工具和 README 所列编译依赖。每次运行独占仓库内的临时目录，外部文件系统只读，隔离网络和会话。覆盖安装记录、组件、输入设备、QML、吸附、原生构建和资源管理器 CTest。安装 Xvfb 和 Qt 6 的 `qml` 工具后，另用 `tests/logitech/` 的单实例测试客户端验证内嵌视图的点击、剪贴板、子窗口和重载。
 

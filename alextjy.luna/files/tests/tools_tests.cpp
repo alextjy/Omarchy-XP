@@ -16,6 +16,7 @@
 #include "treemap.h"
 #include "virustotal.h"
 
+#include <unistd.h>
 #include <QCheckBox>
 #include <QClipboard>
 #include <QComboBox>
@@ -1510,6 +1511,20 @@ exit 2
         QTRY_COMPARE(done.count(), 1);
         QCOMPARE(done.first().first().toInt(), 0);
         QVERIFY(!terminal.writeInput("late"));
+    }
+
+    void terminalRejectedInput() {
+        UpdateTerminal terminal;
+        QSignalSpy sent(&terminal, &UpdateTerminal::inputSent);
+        terminal.run("/bin/cat", {});
+        // Force a synchronous write failure while the child is still running.
+        auto *notifier = terminal.findChild<QSocketNotifier *>();
+        QVERIFY(notifier && notifier->socket() >= 0);
+        QFile readOnly("/dev/null");
+        QVERIFY(readOnly.open(QIODevice::ReadOnly));
+        QVERIFY(dup2(readOnly.handle(), notifier->socket()) >= 0);
+        QVERIFY(!terminal.writeInput("rejected"));
+        QCOMPARE(sent.count(), 0);
     }
 
     void terminalCursorKeys() {

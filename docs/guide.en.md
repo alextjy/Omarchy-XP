@@ -168,6 +168,13 @@ Use an Android 12 or newer phone and a computer with BlueZ and a Bluetooth adapt
 4. Sit at your desk with the phone in its usual place. Once the signal settles, choose **Use current seat**. Choose **−3 dB** to accept a weaker signal or **+3 dB** to require a stronger signal.
 5. In lid mode, closing the lid immediately requests a lock even when the phone is offline. Opening the lid, including waking from lid sleep, starts a 30-second check. Three new strong readings from your paired phone over at least three seconds unlock the desktop automatically. The phone screen can stay off and you can leave the mouse still. Use your password or fingerprint after a timeout, manual lock, unrelated sleep or any password entry. Boot login and disk encryption use the system prompts.
 
+Run `omarchy-xp nearby` commands in an unlocked XP session. Start MCP with `omarchy-xp mcp --allow devices --allow security`. Call `run_action` with the same arguments, for example `{"action":"nearby.status","arguments":{}}`.
+
+- After Bluetooth pairing, run `omarchy-xp nearby pair` and check `omarchy-xp nearby status` within two minutes. Compare all four groups in `display` with the phone. Once they match, substitute the full `candidate` in `omarchy-xp nearby trust '{"fingerprint":"FULL_CANDIDATE","confirm":true}'`. Recheck if the candidate changes or the reading expires.
+- `omarchy-xp nearby mode '{"mode":"lock","confirm":true}'` selects lock only. Choose `off` to disable, `lid` for lid events, `touch` to require input on return or `auto` for automatic return.
+- In off mode, use `preview` for two minutes of readings. Run `calibrate` with a stable signal, `adjust '{"delta":3}'` for a ±3 dB step or `threshold '{"near":-61}'` for an integer from −85 to −35 dBm. Read both `near` and `far` in `status`.
+- Use `cancel` to end pairing or timed preview and `forget '{"confirm":true}'` to revoke trust. Theme snapshots exclude phone authorization.
+
 The phone samples roughly every two seconds. In walk-away modes, three consecutive strong readings over at least three seconds enable departure detection. A weak median signal for eight seconds or twenty seconds without a valid reading triggers a lock once the desktop has been idle for five seconds. Stopping the phone service counts as signal loss. Returning requires three strong readings again. In input mode a new signed reading must arrive within five seconds of your gesture.
 
 Android Keystore holds the private key. The desktop saves the SHA-256 public key fingerprint, mode and threshold. Your body, furniture and antenna position affect the signal. Leaving your phone nearby or a Bluetooth relay could let someone else open the session. **Lock only** keeps password or fingerprint authentication for every unlock.

@@ -138,9 +138,34 @@ class ResourceTests(unittest.TestCase):
             query.side_effect = monitor.subprocess.TimeoutExpired("nvidia-smi", 0.8)
             self.assertEqual(monitor.nvidia_readings("gpu0"), {})
 
+    def test_gpu_hotplug_discards_removed_client_counters(self):
+        present = True
+
+        def graphics(intel, now):
+            if not present:
+                return []
+            return [{"driver": "i915", "gpu": intel.sample(now).get("gpu0"), "gpuTemperature": None, "frequency": None}]
+
+        info = "drm-driver: i915\ndrm-pdev: gpu0\ndrm-client-id: 7\ndrm-engine-render: {} ns"
+        ticks = 0
+        with (patch.object(monitor.time, "monotonic", side_effect=range(6)),
+              patch.object(monitor, "cpu_sensors", return_value=[]),
+              patch.object(monitor, "graphics", graphics),
+              patch.object(monitor, "graphics_descriptors", return_value=["fd"]),
+              patch.object(monitor, "read", side_effect=lambda path: info.format(ticks) if path == "fd" else "")):
+            sampler = monitor.Sampler()
+            self.assertIsNone(sampler.sample(gpu=True)["gpu"])
+            present = False
+            self.assertIsNone(sampler.sample(gpu=True)["gpu"])
+            present = True
+            ticks = 3000000000
+            self.assertIsNone(sampler.sample(gpu=True)["gpu"])
+            ticks += 500000000
+            self.assertEqual(sampler.sample(gpu=True)["gpu"], 50)
+
     def test_gpu_preview_reopens_after_an_empty_client_scan(self):
         def graphics(intel, now):
-            return [{"gpu": intel.sample(now).get("gpu0"), "gpuTemperature": None, "frequency": None}]
+            return [{"driver": "i915", "gpu": intel.sample(now).get("gpu0"), "gpuTemperature": None, "frequency": None}]
 
         info = "drm-driver: i915\ndrm-pdev: gpu0\ndrm-client-id: 7\ndrm-engine-render: {} ns"
         ticks = 0

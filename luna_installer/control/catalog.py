@@ -1,6 +1,7 @@
 """The operation IDs, scopes and parameter schemas used by both transports."""
 from dataclasses import dataclass
 from pathlib import Path
+import re
 
 from .common import require
 from .system import SYSTEM
@@ -33,6 +34,8 @@ def check_field(field, value, key):
         require(field.get("minimum", value) <= value <= field.get("maximum", value), key=key)
     if isinstance(value, str):
         require("\0" not in value, key=key)
+        if "pattern" in field:
+            require(re.fullmatch(field["pattern"], value), key=key)
         if field.get("format") == "path":
             require(Path(value).is_absolute() and ".." not in Path(value).parts, key=key)
     if isinstance(value, list) and "items" in field:
@@ -171,6 +174,17 @@ add("resources.processes", "devices", optional={"interval": INT, "search": TEXT,
 add("resources.history", "devices", optional={"minutes": {"type": "integer", "enum": [1, 5, 15]}}, live=True)
 add("resources.open", "desktop rules", optional={"viewer": BOOL}, live=True, write=True)
 add("resources.pause", "desktop devices", {"paused": BOOL}, live=True, write=True)
+add("nearby.status", "devices security", live=True)
+for verb, arguments in {
+    "pair": {}, "preview": {}, "cancel": {},
+    "trust": {"fingerprint": {"type": "string", "pattern": "^[0-9a-f]{64}$"}, "confirm": BOOL},
+    "forget": {"confirm": BOOL},
+    "mode": {"mode": choice("off", "lid", "lock", "touch", "auto"), "confirm": BOOL},
+    "threshold": {"near": integer(-85, -35)},
+    "adjust": {"delta": {"type": "integer", "enum": [-3, 3]}},
+    "calibrate": {},
+}.items():
+    add("nearby." + verb, "devices security", arguments, live=True, write=True)
 add("devices.list", "devices", optional={"id": TEXT})
 add("devices.start", "devices", write=True)
 device_options = fields({"dpi": INT, "report-rate": INT, "wheel": choice("free", "fixed", "auto"),

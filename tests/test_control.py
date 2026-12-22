@@ -100,6 +100,39 @@ class ControlTests(unittest.TestCase):
             with self.subTest(operation=name):
                 self.assertEqual(result["error"]["code"], "invalid")
 
+    def test_nearby_requires_unlocked_session_and_explicit_trust(self):
+        trust = {"fingerprint": "ab" * 32, "confirm": True}
+        self.assertEqual(self.cli("nearby", "status", code=1)["error"]["code"], "session")
+        denied, = self.mcp(["devices"], [("run_action", {"action": "nearby.trust", "arguments": trust})])
+        self.assertEqual(denied["error"]["code"], -32602)
+        for action, args, error in [
+            ("trust", dict(trust, fingerprint="abcd"), "invalid"),
+            ("trust", dict(trust, confirm=False), "permission"),
+            ("mode", {"mode": "auto", "confirm": False}, "permission"),
+            ("forget", {"confirm": False}, "permission"),
+            ("mode", {"mode": "other", "confirm": True}, "invalid"),
+            ("threshold", {"near": -86}, "invalid"),
+            ("adjust", {"delta": 1}, "invalid"),
+            ("pair", trust, "invalid"),
+            ("trust", trust, "session"),
+        ]:
+            result = self.cli("nearby", action, json.dumps(args), code=1)
+            peer, = self.mcp(["security", "devices"], [
+                ("run_action", {"action": "nearby." + action, "arguments": args})])
+            self.assertEqual(result["error"]["code"], error)
+            self.assertEqual(peer, result)
+        self.assertEqual(self.cli("config", "set", "nearby", json.dumps(trust), code=1)["error"]["code"], "unknown")
+        self.assertFalse(self.settings.exists())
+
+    def test_mixed_layout_offline_cli_and_mcp(self):
+        positions = {"last": 5, "second": {"column": 0, "row": 1}, "first": 0}
+        self.cli("config", "apply", json.dumps({"iconRows": 3, "positions": positions}))
+        args = {"key": "autoArrange", "value": True}
+        result, = self.mcp(["theme", "files"], [("run_action", {"action": "config.set", "arguments": args})])
+        expected = ["first", "second", "last"]
+        self.assertEqual(result["changes"]["order"]["current"], expected)
+        self.assertEqual(self.cli("config", "get", "order")["settings"]["order"]["current"], expected)
+
     def test_config_round_trip_and_preserve_newer_and_legacy_values(self):
         self.settings.parent.mkdir(parents=True)
         initial = {"sortByName": True, "windows": {"future": 42, "unsnapAll": False},

@@ -1,6 +1,7 @@
 """Drive the isolated Quickshell instance started by tools/check-atspi."""
 import json
 from pathlib import Path
+import subprocess
 import time
 
 import gi
@@ -58,6 +59,50 @@ def press(role, name, action="Press"):
     invoke(find(role, name), action)
 
 
+def nearby(action, **args):
+    return json.loads(subprocess.check_output(["./luna", "nearby", action, json.dumps(args)], timeout=12))
+
+
+def nearby_controls(labels):
+    def mcp(action, **args):
+        calls = [("initialize", {"protocolVersion": "2025-11-25"}),
+                 ("tools/call", {"name": "run_action", "arguments": {"action": "nearby." + action, "arguments": args}})]
+        data = "".join(json.dumps(dict(jsonrpc="2.0", id=i, method=name, params=params)) + "\n"
+                       for i, (name, params) in enumerate(calls))
+        result = subprocess.check_output(["./luna", "mcp", "--allow", "devices", "--allow", "security"],
+                                         input=data, text=True, timeout=12)
+        return json.loads(result.splitlines()[-1])["result"]["structuredContent"]
+
+    button = Atspi.Role.PUSH_BUTTON
+    press(button, labels["nearby.pair"])
+    assert nearby("status")["pairing"]
+    assert not mcp("cancel")["pairing"]
+    assert nearby("pair")["pairing"]
+    pin = wait("signed readings", lambda: mcp("status")["candidate"])
+    assert pin == "ab" * 32
+    assert mcp("trust", fingerprint="cd" * 32, confirm=True)["error"]["code"] == "conflict"
+    assert nearby("trust", fingerprint=pin, confirm=True)["near"] == -57
+    for mode in ("lid", "touch", "auto", "lock"):
+        state = mcp("mode", mode=mode, confirm=True)
+        assert state["mode"] == mode and state["armed"] and not state["preview"]
+    assert nearby("calibrate")["near"] == -65
+    assert mcp("mode", mode="off", confirm=True)["paired"]
+    assert nearby("threshold", near=-84)["far"] == -96
+    assert mcp("adjust", delta=-3)["near"] == -85
+    press(button, "+3 dB")
+    assert nearby("status")["near"] == -82
+    wait("preview", lambda: nearby("status")["rssi"])
+    assert mcp("calibrate")["near"] == -57
+    press(button, labels["nearby.forget"])
+    assert not nearby("status")["paired"]
+    assert mcp("pair")["pairing"]
+    find(button, labels["nearby.trust"], lambda node: node.get_state_set().contains(Atspi.StateType.ENABLED))
+    press(button, labels["nearby.trust"])
+    assert nearby("status")["fingerprint"] == pin
+    assert nearby("mode", mode="off", confirm=True)["mode"] == "off"
+    assert not mcp("forget", confirm=True)["paired"]
+
+
 def settings_pages(labels):
     tabs = find(Atspi.Role.PAGE_TAB_LIST, labels["settingsAll"])
 
@@ -71,6 +116,8 @@ def settings_pages(labels):
         if not node.get_state_set().contains(Atspi.StateType.SHOWING):
             invoke(node, "Show on Screen")
         press(Atspi.Role.PAGE_TAB, name)
+        if name == labels["nearbyTab"]:
+            nearby_controls(labels)
         if name == labels["logiTab"]:
             # The full device view can hide the sidebar on scaled screens.
             press(Atspi.Role.PUSH_BUTTON, labels["logi.quick"])
@@ -97,6 +144,18 @@ def exercise(language):
     find(Atspi.Role.COMBO_BOX, columns, lambda node: node.get_description() == choice)
 
     settings_pages(labels)
+    if language == "en":
+        # Check the timed preview without a settings panel holding the receiver open.
+        nearby("pair")
+        pin = wait("candidate", lambda: nearby("status")["candidate"])
+        nearby("trust", fingerprint=pin, confirm=True)
+        nearby("mode", mode="off", confirm=True)
+        assert not nearby("status")["preview"]
+        assert nearby("preview")["preview"]
+        wait("preview signal", lambda: nearby("status")["rssi"])
+        assert nearby("calibrate")["near"] == -57
+        assert not nearby("cancel")["preview"]
+        nearby("forget", confirm=True)
 
     press(Atspi.Role.PAGE_TAB, labels["settingsSnap"])
     distance = labels["distance"]

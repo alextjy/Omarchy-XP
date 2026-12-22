@@ -40,6 +40,7 @@ MCP 可用 `set_theme_setting({"key":"windows.gap","value":8,"expected":0,"previ
 - 软件包窗口有命令运行时，在已解锁的 XP 会话用 `packages` 权限调用 `packages.terminal`。核对提示后用 `packages.input` 提交返回的 revision、text（如 `"y\r"`）和 confirm=true。版本冲突时重新核对提示，密码交给用户在窗口输入。
 - 软件包先查 `packages.list` 或 `packages.updates`。多选使用 `packages.batch`，每个 target 包含 source、name 和可选 version。网络设置查询 `mihomo.settings`、`tailscale.settings`，再查对应 configure 的参数结构。通过 `tailscale.help` 发现本机命令，执行 `tailscale.tool` 需要 network、tailscale-tools 和明确确认。
 - 搜索设备或用户用 `tailscale.status` 的 filter，state 可选 all、online、offline、exit。Mihomo 的 groups、connections、rules、providers 支持 filter。调用 `mihomo.rule` 时使用返回的原始 index，将对应记录作为 expected。用 `clamav.history` 的 view 查询 pending、quarantine 或 handled。用户要求重置扫描选项时调用 `clamav.reset`。
+- Android 随行锁需要已解锁的 XP 会话和 devices、security。用 `nearby.pair` 开始，两分钟内读取 `nearby.status`。请用户在手机上核对 display 的四组指纹，获得确认后将当次完整 candidate 作为 fingerprint 传给 `nearby.trust`。候选变化或过期要重新核对。`nearby.mode` 支持 off、lid、lock、touch、auto，`nearby.forget` 解绑。这三项写入都要明确确认并传 confirm=true。关闭模式用 `nearby.preview` 限时测量，`nearby.cancel` 结束预览或配对。`nearby.calibrate` 使用当前信号，`nearby.threshold` 接受 near（−85 至 −35），`nearby.adjust` 接受 delta（±3）。
 - 读取通知正文需要 desktop 和 notifications。用 `notifications.list` 取 id 和 revision。读取历史传 `{"history":true}`。执行 `notifications.activate` 另需 menu 和明确确认。ClamAV 扫描可传新文件路径 report。用 `clamav.analysis` 预览脱敏文本，得到发送授权后向 `clamav.askAgent` 提交原 evidence、以 prompt 为值的 expected 和 `confirm: true`，需要 security、transfer 和 agent。
 
 ## 状态和权限

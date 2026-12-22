@@ -60,6 +60,19 @@ TestCase {
         compare(applied.next.positions, {})
     }
 
+    function test_autoArrangeMixedPositions() {
+        const positions = {last: 5, second: {column: 0, row: 1}, first: 0}
+        const patch = {autoArrange: true}
+        const scopes = ["theme", "files"]
+        const saved = {positions, iconRows: 3}
+        compare(Settings.edit(saved, {patch, scopes}).next.order, ["first", "second", "last"])
+        positions.middle = {x: 80, y: 0}
+        const layout = {positions: {first: {x: 0, y: 0}, second: {x: 0, y: 80},
+                                    middle: {x: 80, y: 0}, last: {x: 80, y: 160}}}
+        const desktop = {iconGrid: {ready: true, horizontal: {limit: 8}, vertical: {limit: 5}, layout}}
+        compare(Settings.edit(saved, {patch, scopes}, desktop).next.order, ["first", "second", "middle", "last"])
+    }
+
     function test_legacyPinchSettings() {
         compare(Windows.normalize().barIn, "centerWindow")
         compare(Windows.normalize({unsnapAll: false}).barIn, "disabled")

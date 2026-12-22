@@ -45,6 +45,8 @@ SettingsFile {
     readonly property var resourceData: Object.assign({}, resourceSample, resourceSample.links?.[resourceAdapter])
     readonly property var updateIntervals: Settings.updateIntervals
     readonly property int updateInterval: model.updateInterval
+    property QtObject iconGrid
+    property QtObject nearbyControl
     property QtObject themeUpdater
     readonly property int themeUpdateMinutes: Number.isInteger(values.themeUpdateMinutes)
         && values.themeUpdateMinutes >= 15 && values.themeUpdateMinutes <= 10080 ? values.themeUpdateMinutes : 0
@@ -159,7 +161,7 @@ SettingsFile {
     }
 
     function update(changes) {
-        return save(Object.assign({}, values, Settings.arrange(model, changes)))
+        return save(Object.assign({}, values, Settings.arrange(model, changes, iconGrid?.ready ? iconGrid.layout : null)))
     }
 
     function save(next) {

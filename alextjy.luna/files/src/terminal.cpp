@@ -157,7 +157,8 @@ bool UpdateTerminal::writeInput(const QByteArray &bytes) {
         return false;
     verticalScrollBar()->setValue(verticalScrollBar()->maximum());
     const bool accepted = send(bytes.constData(), bytes.size());
-    emit inputSent();
+    if (accepted)
+        emit inputSent();
     return accepted;
 }
 

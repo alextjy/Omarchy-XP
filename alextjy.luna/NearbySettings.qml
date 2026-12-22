@@ -1,8 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import Quickshell.Io
 import qs.Commons
-import "lock" as Lock
 import "lock/Nearby.js" as Nearby
 
 Column {
@@ -12,70 +10,26 @@ Column {
     readonly property var options: host.nearby
     readonly property bool paired: !!options.fingerprint
     readonly property bool lidMode: options.mode === "lid"
-    property bool laptop: false
-    readonly property bool preview: pairing.running || (paired && options.mode === "off")
-    property string candidate: ""
-    property var sample: Nearby.initial()
+    readonly property var control: host.nearbyControl
+    readonly property bool pairing: control.pairing
     property var report: ({})
     readonly property int rssi: Number.isInteger(report.rssi) ? report.rssi : 0
     spacing: Style.space(12)
 
-    function save(changes) {
-        const next = Object.assign({}, host.values.nearby, changes)
-        return host.update({nearby: next})
+    Component.onCompleted: control.panels++
+    Component.onDestruction: if (control) control.panels--
+
+    function act(action, args = {}) {
+        const result = control.run(action, args, true)
+        report = result.error ? control.run("status") : result
     }
 
-    function refresh() {
-        if (preview) {
-            report = {rssi: Nearby.fresh(sample, Date.now()) ? sample.level : null, failed: !!reader.item?.failed}
-            return
-        }
-        const result = IpcRegistry.call("lock", "nearbyStatus", [])
-        try { report = result.ran ? JSON.parse(result.output) : {failed: true} }
-        catch (_) { report = {failed: true} }
-    }
-
-    function observe(fingerprint, rssi, at) {
-        if (paired && fingerprint !== options.fingerprint) return
-        if (candidate && candidate !== fingerprint && Nearby.fresh(sample, at)) return
-        if (candidate !== fingerprint) sample = Nearby.initial()
-        candidate = fingerprint
-        sample = Nearby.observe(sample, rssi, at, options)
-        refresh()
-    }
-
-    function clear() {
-        candidate = ""
-        sample = Nearby.initial()
-        report = {}
-    }
-
-    onPreviewChanged: clear()
-    Process {
-        running: true
-        command: ["omarchy-hw-laptop"]
-        onExited: code => panel.laptop = code === 0
-    }
-    Timer {
-        id: pairing
-        interval: 120000
-    }
-    Loader {
-        id: reader
-        active: panel.preview
-        sourceComponent: Lock.NearbyRadio {
-            identity: panel.options.fingerprint
-            program: Qt.resolvedUrl("../alextjy.luna-lock/luna-nearby")
-            onReading: (fingerprint, rssi, at) => panel.observe(fingerprint, rssi, at)
-            onReset: panel.clear()
-        }
-    }
     Timer {
         interval: 1000
-        running: panel.visible && (panel.paired || panel.preview)
+        running: panel.visible && (panel.paired || panel.pairing)
         triggeredOnStart: true
         repeat: true
-        onTriggered: panel.refresh()
+        onTriggered: panel.act("status")
     }
 
     component Label: Text {
@@ -97,16 +51,16 @@ Column {
                 text: panel.strings.t("nearby.setup")
             }
             Label {
-                visible: !panel.paired && panel.laptop
+                visible: !panel.paired && panel.control.laptop
                 text: panel.strings.t("nearby.lid")
             }
             Label {
-                visible: panel.paired || pairing.running
+                visible: panel.paired || panel.pairing
                 color: panel.report.failed ? "#993300" : "#164b94"
                 font.bold: true
                 text: panel.report.failed ? panel.strings.t("nearby.error")
                     : !panel.rssi ? panel.strings.t("nearby.wait")
-                    : panel.strings.t("nearby.signal").arg(Nearby.display(panel.options.fingerprint || panel.candidate))
+                    : panel.strings.t("nearby.signal").arg(panel.report.display)
                         .arg(I18n.formatNumber(panel.rssi))
             }
             Label {
@@ -125,29 +79,22 @@ Column {
                     visible: !panel.paired
                     width: Math.min(implicitWidth, parent.width)
                     primary: true
-                    enabled: !pairing.running || (!!panel.rssi && !!panel.candidate)
-                    text: panel.strings.t(pairing.running ? "nearby.trust" : "nearby.pair")
-                    onClicked: {
-                        if (!pairing.running) {
-                            pairing.start()
-                            return
-                        }
-                        if (!panel.candidate || !Nearby.fresh(panel.sample, Date.now()) || panel.sample.level === null) return
-                        if (panel.save({fingerprint: panel.candidate, near: Nearby.calibration(panel.sample.level),
-                                        mode: panel.laptop ? "lid" : "off"}))
-                            pairing.stop()
-                    }
+                    enabled: !panel.pairing || (!!panel.rssi && !!panel.report.candidate)
+                    text: panel.strings.t(panel.pairing ? "nearby.trust" : "nearby.pair")
+                    onClicked: panel.pairing
+                        ? panel.act("trust", {fingerprint: panel.report.candidate, confirm: true})
+                        : panel.act("pair")
                 }
                 LunaButton {
-                    visible: pairing.running
+                    visible: panel.pairing
                     text: panel.strings.t("cancel")
-                    onClicked: pairing.stop()
+                    onClicked: panel.act("cancel")
                 }
                 LunaButton {
                     visible: panel.paired
                     width: Math.min(implicitWidth, parent.width)
                     text: panel.strings.t("nearby.forget")
-                    onClicked: if (panel.host.update({nearby: undefined})) panel.clear()
+                    onClicked: panel.act("forget", {confirm: true})
                 }
             }
         }
@@ -167,7 +114,7 @@ Column {
                     wrapLabel: true
                     text: panel.strings.t("nearby." + modelData)
                     checked: panel.options.mode === modelData
-                    onPicked: if (!checked) panel.save({mode: modelData})
+                    onPicked: if (!checked) panel.act("mode", {mode: modelData, confirm: true})
                 }
             }
             Label {
@@ -194,17 +141,17 @@ Column {
                     width: Math.min(implicitWidth, parent.width)
                     enabled: !!panel.rssi
                     text: panel.strings.t("nearby.here")
-                    onClicked: panel.save({near: Nearby.calibration(panel.rssi)})
+                    onClicked: panel.act("calibrate")
                 }
                 LunaButton {
                     enabled: panel.options.near > -85
                     text: "−3 dB"
-                    onClicked: panel.save({near: Math.max(-85, panel.options.near - 3)})
+                    onClicked: panel.act("adjust", {delta: -3})
                 }
                 LunaButton {
                     enabled: panel.options.near < -35
                     text: "+3 dB"
-                    onClicked: panel.save({near: Math.min(-35, panel.options.near + 3)})
+                    onClicked: panel.act("adjust", {delta: 3})
                 }
             }
         }

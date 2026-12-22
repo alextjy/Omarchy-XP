@@ -862,6 +862,13 @@ XP 启用时，「我的电脑」会注册 Cryptomator 保险库、VeraCrypt、T
 4. 坐在常用位置，按平时的方式携带手机。等读数稳定后点「用当前位置校准」。按「−3 dB」可放宽识别范围，按「+3 dB」要求手机信号更强。
 5. 在合盖模式下，合盖立即请求锁屏，手机离线时也会锁屏。开盖或随开盖从睡眠恢复后，电脑在 30 秒内重新验证绑定手机。连续三次信号达标且持续至少三秒就自动解锁，手机可以熄屏，无需移动鼠标。超时、手动锁屏、单独睡眠或开始输入密码后，使用原来的密码或指纹。开机登录和磁盘解锁沿用系统流程。
 
+在已解锁的 XP 桌面运行 `omarchy-xp nearby 操作名`。MCP 用 `omarchy-xp mcp --allow devices --allow security` 启动，调用 `run_action` 时传 `action` 和 `arguments`，例如 `{"action":"nearby.status","arguments":{}}`。
+
+- 完成系统蓝牙配对后运行 `omarchy-xp nearby pair`，两分钟内用 `omarchy-xp nearby status` 查看信号。核对手机与 `display` 的四组指纹，确认一致后用完整的 `candidate` 替换下例中的值，运行 `omarchy-xp nearby trust '{"fingerprint":"完整候选指纹","confirm":true}'`。候选改变或读数过期时重新核对。
+- `omarchy-xp nearby mode '{"mode":"lock","confirm":true}'` 选择仅锁屏。其他值为 `off` 关闭、`lid` 合盖、`touch` 回来后操作解锁、`auto` 回来后自动解锁。
+- 关闭模式可用 `preview` 预览两分钟。信号稳定后用 `calibrate` 校准，或用 `adjust '{"delta":3}'` 调整 ±3 dB，`threshold '{"near":-61}'` 设置 −85 到 −35 dBm 的整数阈值。`status` 显示返回阈值 `near` 和离开阈值 `far`。
+- `cancel` 结束配对或限时预览，`forget '{"confirm":true}'` 解除绑定。主题快照排除手机授权。
+
 手机约每两秒测量一次蓝牙信号。如果选择离开时锁屏，连续三次达到返回阈值且持续至少三秒后，电脑开始检测离开。信号中位数降到离开阈值并持续八秒，或二十秒没收到有效读数，电脑空闲满五秒后锁屏。停止手机连接也会触发失联计时。回来后同样要连续收到强信号，选择移动指针或按键解锁时，操作后五秒内还要收到新的有效读数。
 
 电脑只保存手机公钥的 SHA-256 指纹、模式和阈值。私钥由 Android Keystore 保管。RSSI 会受人体、桌板、显示器和天线朝向影响。手机留在桌旁或信号被中继时，别人也可能打开会话。在共用环境可选择仅锁屏。

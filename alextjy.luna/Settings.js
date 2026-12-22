@@ -65,19 +65,32 @@ function resetWindows(saved) {
     return next
 }
 
-function arrange(model, patch) {
+function positionOrder(model, layout) {
+    // The live layout already resolved old indices, collisions and scaling.
+    // Offline, sort comparable coordinates within their original slots.
+    const groups = new Map()
+    const slots = []
+    for (const [key, saved] of Object.entries(model.positions)) {
+        let point = layout?.positions?.[key] ?? saved
+        if (Number.isInteger(point) && model.iconRows)
+            point = {column: Math.floor(point / model.iconRows), row: point % model.iconRows}
+        const kind = Number.isInteger(point) ? "index" : Number.isInteger(point?.column) ? "grid" : "pixel"
+        if (!groups.has(kind)) groups.set(kind, [])
+        const group = groups.get(kind)
+        slots.push({group, index: group.length})
+        const x = kind === "index" ? point : point?.column ?? point?.x
+        const y = point?.row ?? point?.y
+        group.push({key, x: Number.isFinite(x) ? x : Infinity, y: Number.isFinite(y) ? y : 0})
+    }
+    for (const group of groups.values()) group.sort((a, b) => a.x - b.x || a.y - b.y)
+    return slots.map(({group, index}) => group[index].key)
+}
+
+function arrange(model, patch, layout) {
     const changes = Object.assign({}, patch)
     if ("autoArrange" in changes && changes.autoArrange !== model.autoArrange) {
-        if (changes.autoArrange && !model.sortMode && !("order" in changes)) {
-            const points = model.positions
-            const linear = Object.values(points).every(Number.isInteger)
-            changes.order = Object.keys(points).sort((left, right) => {
-                if (linear) return points[left] - points[right]
-                const a = points[left] ?? {}
-                const b = points[right] ?? {}
-                return (a.column ?? a.x) - (b.column ?? b.x) || (a.row ?? a.y) - (b.row ?? b.y)
-            })
-        }
+        if (changes.autoArrange && !model.sortMode && !("order" in changes))
+            changes.order = positionOrder(model, layout)
         if (!("positions" in changes)) changes.positions = {}
     }
     return changes
@@ -222,7 +235,7 @@ function edit(saved, request, desktop) {
         for (const [key, value] of Object.entries(sorted))
             if (!(key in changes)) changes[key] = value
     }
-    const next = Object.assign({}, saved, arrange(model, changes))
+    const next = Object.assign({}, saved, arrange(model, changes, grid?.ready ? grid.layout : null))
     const updated = normalize(next)
     const final = catalog(updated, null)
     // Legacy reads tolerate malformed entries. A new write must never silently

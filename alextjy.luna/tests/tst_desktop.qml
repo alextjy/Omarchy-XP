@@ -128,6 +128,25 @@ TestCase {
         }
     }
 
+    function test_groupDragAcrossScreenEdges() {
+        const items = icons(2)
+        for (const align of [true, false]) {
+            for (const size of [[1280, 720, 75], [1440, 900, 94], [800, 600, 112]]) {
+                const [width, height, cell] = size
+                const layout = Layout.place(items, {}, width, height, cell, cell, align)
+                for (const dx of [-2880, 2880]) {
+                    const moved = Layout.move(layout, ["item0", "item1"], dx, 1800)
+                    const next = Layout.place(items, moved, width, height, cell, cell, align)
+                    const {item0, item1} = next.positions
+                    compare(item0.x, item1.x)
+                    compare(item1.y - item0.y, cell)
+                    verify(item0.x >= 0 && item0.x + cell <= width)
+                    verify(item0.y >= 0 && item1.y + cell <= height)
+                }
+            }
+        }
+    }
+
     function test_groupDragFromCaption() {
         const items = icons(39)
         const grid = Layout.place(items, {}, 1436, 860, 75, 75)

@@ -85,7 +85,7 @@ XP 的每个内置功能和设置都需要对应的 CLI 与 MCP 调用。新增�
 | `Expose.qml`、`WindowPreview.qml`、`WorkspacePreview.qml` | 按住快捷键 → 等待显示 → 工作区和窗口选择 → 接受或取消。短按直接切换，已经映射的总览等表面关闭后激活目标。目标消失时重算选择。 |
 | `WindowFeed.qml`、`PreviewWindows.js`、`capture/Feed.qml`、`capture/capture.cpp` | 按稳定标识发现窗口 → 协商会话 → 请求缓冲区 → 收帧 → 定时刷新。同一事件循环内合并多屏预览请求。尺寸变化换缓冲，无法捕获时回退图标，最后一个消费者退出时释放会话和挂起豁免。 |
 | `DesktopIcons.qml`、`DesktopLayout.js` | 空闲 → 按住图标、背景或右键 → 框选、拖动、放下或撤销。Esc 恢复选择和焦点。手动布局先保留已有格位，再按屏幕边界修正导入起点。切回自动排列时按旧版格位索引恢复顺序。小屏临时位移保留原位置。导入等候所有标识到齐或超时。 |
-| `DesktopFiles.qml`、`DesktopLocations.qml`、`desktop-files` | 监听收藏、桌面、回收站和剪贴板 → 合并刷新 → 仅在目录内容或元数据变化时更新图标列表。菜单、F5 和 `desktop.refresh` 清除选择，复用图标和已有缩略图。可见时闪动 32 毫秒，减少动画时跳过。文件操作串行，缩略图按批次丢弃旧结果。区分复制、剪切、链接和虚拟快捷方式。 |
+| `DesktopFiles.qml`、`DesktopLocations.qml`、`desktop-files` | 监听收藏、桌面、回收站和剪贴板 → 合并刷新 → 仅在目录内容或元数据变化时更新图标列表。菜单、F5 和 `desktop.refresh` 清除选择，复用图标和已有缩略图。可见时闪动 60 毫秒，减少动画时跳过。文件操作串行，缩略图按批次丢弃旧结果。区分复制、剪切、链接和虚拟快捷方式。 |
 | `ShelfSettings.qml`、`ShelfOptions.js`、`EdgeShelf.qml`、`ShelfPanel.qml` | 每屏边缘命中 → 等待或拖入即开 → 编辑、保持展开或移出收回。提前离开取消等待，主动关闭须移出后再触发。AT-SPI 打开时自动收回延长到 15 秒，指针进入后恢复常规收回间隔。`frame.cpp` 按输入区域补发指针离开事件。桌面图标抓取和外部拖放共用投递入口。锁屏、总览和桌面菜单等遮罩隐藏面板，收回完成且无待处理请求时释放内容。 |
 | `ShelfDocument.qml`、`ShelfTasks.qml`、`ShelfEntries.qml`、`ShelfRequest.qml`、`shelf.py` | 每次展开按存放目录和模块顺序恢复待处理的编辑与复制。连续输入合并写入，收起或切换文档时立即提交，回执只更新文件身份。勾选任务时保留原标记格式和间距，收藏的文本保留原换行符。目录锁串行化多屏写入，版本冲突保留两个副本，失败保留草稿。剪贴板复用 Omarchy 历史，收藏独立保存，文件交给 `desktop.cpp` 的 `shelf-copy`。 |
 | `frame/selection.hpp`、`ShelfClipboard.qml`、`clipboard.sources` | 复制时核对焦点窗口与 Wayland 数据源，XWayland 仅参考焦点。按文本和 PNG 分别关联 Omarchy 的新收录事件及历史首条，超时、冲突或排除项标记未知。主任务栏持有内存关联，历史按原文或图片路径、代次及 inode 核对，收藏按写入回执的文件版本匹配。清除历史、锁屏或停用时释放。各屏、CLI 和 MCP 共用这份来源，查询只返回序号、类型、推测状态、应用 ID 和名称。 |
@@ -143,7 +143,7 @@ XP 的每个内置功能和设置都需要对应的 CLI 与 MCP 调用。新增�
 | `luna.lua`、`Desktop.qml`、`capture/scroll.cpp`、`capture/scroll.hpp` | Hyprland 与桌面启动入口追加 Qt 插件路径和通用插件名。Qt 6 Wayland 插件在手势开始时检查主题开关，仅为标准 Qt Quick 视图换算符合原始轴比例的纵向更新。已挂载本地过滤器的视图跳过通用过滤器。配置卸载时恢复仍由主题管理的环境值。 |
 | `luna.lua`、`workspaces.lua` | 配置载入按版本选择原生装饰或 Hyprbars，卸载恢复环境并取消总览。工作区重排先验证槽位、借用空编号、轮转，再重标最小化窗口。编号失败逆序恢复。 |
 | `frame/frame.cpp`、`frame/decoration.hpp`、`frame/animation.hpp` | `DecorationMode` 记录装饰协商。映射、浮动及全屏决定 Hidden、Normal 或 Maximized。Minimize、Restore、Resize 动画在抵达、取消或销毁时清理遮罩。菜单关闭等 Shell 和图层确认再恢复焦点。 |
-| `frame/frame.cpp`、`frame/windowActions.hpp`、`frame/gestures.hpp` | 载入窗框或窗口进入最大化时，按工作区检查 Hyprland 的内部最大化状态，包括滚动布局中移出视野的列。布局负责还原旧窗口。独占全屏和暂存最小化窗口的工作区由 Hyprland 管理。移入时优先保留目标工作区的最大化窗口，显式最大化会取消待处理的移入回调。CLI 和 MCP 通过 `windows.action` 复用原生操作，最大化后复核地址、PID 和同工作区的窗口状态。 |
+| `frame/frame.cpp`、`frame/windowActions.hpp`、`frame/gestures.hpp` | 同工作区各窗口独立保留 Hyprland 最大化模式。任务栏切换同步焦点、层级和输入，滚动布局保留各列宽度。打开和移入窗口后按布局结果恢复被自动解除的最大化状态。CLI 和 MCP 的 `windows.action` 复核目标地址、PID 和最大化状态。 |
 | `frame/pointer.hpp` | `FrameGrab::Phase` 从 Idle 到 Pressed、Dragging 或 MenuDrag，按 Commit 或 Cancel 结束。菜单移动或缩放可撤销并恢复相邻分隔线。首指确定接收方，多指取消按钮，长按打开菜单，设备移除清空接触序列。 |
 | `FrameControls.qml`、`MenuBackdrop.qml` | 接收窗口或任务按钮事件后，按输出、窗口地址和操作能力生成菜单。标题图标首击显示菜单，双击关闭窗口。键盘触发移动和缩放等待松键，目标销毁或锁屏清空待执行操作。 |
 | `HotCornerSettings.qml`、`TouchpadSettings.qml`、`luna.lua`、`frame/pointer.hpp` | 角落命中计时，移出取消，触发后等待移出。触摸板只下发显式覆盖值，按设备能力校验，设备热插拔和设置重置后重新应用。 |

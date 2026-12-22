@@ -651,7 +651,7 @@ PanelWindow {
     }
 
     // Keep delegates and thumbnails alive through the refresh pulse.
-    Timer { id: repaint; interval: 32 }
+    Timer { id: repaint; interval: 60 }
     Rectangle {
         anchors.fill: parent
         color: "#12000000"

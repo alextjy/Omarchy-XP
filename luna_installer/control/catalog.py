@@ -270,7 +270,7 @@ add("windows.action", "desktop", {**target, "action": choice(
     "centerWindow", "rightHalf", "bottomLeft", "bottomHalf", "bottomRight", "fullscreen", "previousWorkspace",
     "nextWorkspace", "hideApp", "closeApp", "cycleBack", "cycleForward", "activateWindow", "newWindow", "expose",
     "togglePin", "toggleFloat", "middle") | {
-        "description": "Maximizing a window restores the previously maximized window on the same workspace."
+        "description": "Windows on the same workspace can stay maximized independently."
     }}, {"grid": choice("2x2", "3x2", "3x3")}, live=True, write=True)
 add("workspaces.list", "desktop", live=True)
 add("workspaces.action", "desktop", {"action": choice("cycleBack", "cycleForward", "centerWindow",

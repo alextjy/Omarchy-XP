@@ -84,7 +84,7 @@ The preview shows which keys to hold, which button to press and how to move your
 
 ### Arrange windows and adjust gestures
 
-Each workspace can have one maximized window. When you maximize another window there, Luna restores the previous one.
+Several windows can stay maximized on the same workspace. Switching between them preserves their sizes. Restore affects only the selected window.
 
 Hover over the maximize or restore button for half a second or right-click it to open the snap grid. Press **7** for the upper left or **5** to center. You can also drag a title bar to the edge of the screen and release when the shaded preview fits. Drag a shared border to resize both windows together. [Windows and gestures](docs/guide.en.md#windows-and-gestures)
 

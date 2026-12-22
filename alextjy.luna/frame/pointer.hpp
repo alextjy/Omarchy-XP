@@ -234,7 +234,7 @@ struct PointerState {
         const bool maximized = frame->mode == Frame::Mode::Maximized;
         const auto bar = frame->bounds(window->presentation().renderPresentation());
         if (maximized)
-            Fullscreen::controller()->setFullscreenMode(window, Fullscreen::FSMODE_NONE);
+            setMaximized(frame, false);
         Snap::rememberDragStart(frame);
         const bool unsnap = Snap::options.dragRestore && Snap::isSnapped(frame);
         if (window->isFloating() && (maximized || unsnap)) {

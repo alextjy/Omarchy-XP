@@ -485,7 +485,7 @@ class ControlTests(unittest.TestCase):
             self.assertIn(fragment, action["description"])
             self.assertIn("maximize", action["enum"])
 
-    def test_maximize_verifies_the_target_and_only_its_workspace(self):
+    def test_maximize_accepts_other_maximized_windows_and_verifies_the_target(self):
         args = {"id": 123, "pid": 10, "action": "maximize"}
         workspace = {"id": 1, "address": "1", "name": "1"}
         window = {"mapped": True, "address": "0x7b", "pid": 10, "workspace": workspace, "fullscreen": 0}
@@ -497,7 +497,7 @@ class ControlTests(unittest.TestCase):
             ([maximized, dict(old, workspace={"name": "special:minimized"})], None),
             ([maximized, dict(old, workspace={"name": "1", "address": "name:1"})], None),
             ([maximized, dict(old, mapped=False)], None),
-            ([maximized, old], "failed"),
+            ([maximized, old], None),
             ([window], "failed"),
             ([dict(window, fullscreen=2)], "failed"),
             ([dict(maximized, workspace={"id": -99, "name": "special:minimized"})], "failed"),

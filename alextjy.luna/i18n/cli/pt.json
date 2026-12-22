@@ -266,7 +266,7 @@
   "The XP browser profile is already in use at {0}": "The XP browser profile is already in use at {0}",
   "Could not read the current Hyprland window state.": "Could not read the current Hyprland window state.",
   "The target changed. Refresh the window list.": "The target changed. Refresh the window list.",
-  "Maximizing a window restores the previously maximized window on the same workspace.": "Ao maximizar uma janela, a janela anteriormente maximizada na mesma área de trabalho é restaurada.",
+  "Windows on the same workspace can stay maximized independently.": "Várias janelas da mesma área de trabalho podem permanecer maximizadas de forma independente.",
   "Choose a normal, inactive window.": "Choose a normal, inactive window.",
   "Choose a positive workspace number.": "Choose a positive workspace number.",
   "Only floating windows can be positioned or resized.": "Only floating windows can be positioned or resized.",

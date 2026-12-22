@@ -273,7 +273,10 @@ struct Destination {
             return;
         }
         if (fullscreen->isFullscreen(window)) {
-            fullscreen->setFullscreenMode(window, Fullscreen::FSMODE_NONE);
+            if (fullscreen->isFullscreen(window, Fullscreen::FSMODE_MAXIMIZED))
+                setMaximized(frame, false);
+            else
+                fullscreen->setFullscreenMode(window, Fullscreen::FSMODE_NONE);
             if (action == Action::Restore)
                 return;
         }

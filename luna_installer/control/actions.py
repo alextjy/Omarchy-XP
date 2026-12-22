@@ -275,10 +275,6 @@ def windows(context, action, args):
         require(current, "conflict")
         return current
 
-    def workspace(row):
-        # Named and special workspaces have no numeric ID in Hyprland 0.57.
-        return row["workspace"].get("address") or row["workspace"]["name"]
-
     target(read_hyprland(env, "clients"))
     name = args["action"]  # enum validated by the shared catalog
     grid = args.get("grid", "2x2")
@@ -293,12 +289,8 @@ def windows(context, action, args):
     if name == "maximize":
         # A successful dispatch only acknowledges delivery. A closed, fixed
         # size or exclusively fullscreen window may have declined the action.
-        clients = read_hyprland(env, "clients")
-        current = target(clients)
-        destination = workspace(current)
-        require(destination != "special:minimized" and current["fullscreen"] == 1, "failed")
-        require(not any(row is not current and row.get("mapped") and row["fullscreen"] == 1
-                        and workspace(row) == destination for row in clients), "failed")
+        current = target(read_hyprland(env, "clients"))
+        require(current["workspace"]["name"] != "special:minimized" and current["fullscreen"] == 1, "failed")
     return {"requested": name, "id": window}
 
 

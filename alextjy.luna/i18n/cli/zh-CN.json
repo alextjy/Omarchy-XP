@@ -266,7 +266,7 @@
   "The XP browser profile is already in use at {0}": "XP 浏览器配置目录已被占用：{0}",
   "Could not read the current Hyprland window state.": "无法读取当前 Hyprland 窗口状态。",
   "The target changed. Refresh the window list.": "目标已变化。请刷新窗口列表。",
-  "Maximizing a window restores the previously maximized window on the same workspace.": "最大化窗口时，同一工作区内先前最大化的窗口会自动还原。",
+  "Windows on the same workspace can stay maximized independently.": "同一工作区内的多个窗口可以各自保持最大化。",
   "Choose a normal, inactive window.": "请选择未激活的普通窗口。",
   "Choose a positive workspace number.": "请选择正整数工作区编号。",
   "Only floating windows can be positioned or resized.": "仅支持对浮动窗口调整位置和大小。",

@@ -201,7 +201,9 @@ static void taskGesture(const SP<Frame>& frame, PHLMONITOR monitor, Action actio
         } else if (action == Action::Activate || (action == Action::Restore && frame->minimized)) {
             activateTask(target);
         } else {
-            if (frame->minimized && (isCell(action) || action == Action::Maximize || action == Action::Fullscreen || action == Action::Center))
+            if (action == Action::Fullscreen)
+                activateTask(target);
+            else if (frame->minimized && (isCell(action) || action == Action::Maximize || action == Action::Center))
                 restoreTask(target);
             Destination{action, {}, target->m_monitor}.apply(frame);
         }

@@ -93,6 +93,18 @@ TestCase {
         verify(inserted.item0.row < 2 && inserted.item0.column < 2)
     }
 
+    function test_freeImportAtScreenEdges() {
+        // Six existing icons fill the first two columns.
+        const grid = Layout.place(icons(8), {}, 225, 225, 75, 75, false)
+        const keys = ["item6", "item7"]
+        const bottom = Layout.insert(grid, keys, 150, 205)
+        compare(bottom.item6, {x: 150, y: 150})
+        compare(bottom.item7, {x: 150, y: 75})
+        const top = Layout.insert(grid, keys, 150, -15)
+        compare(top.item6, {x: 150, y: 0})
+        compare(top.item7, {x: 150, y: 75})
+    }
+
     function test_smallerScreenPreservesManualPositions() {
         for (const align of [true, false]) {
             const saved = align

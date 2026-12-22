@@ -216,18 +216,24 @@ class IntelActivity:
     """Estimate the busiest engine from visible DRM clients on Xe and i915."""
 
     def __init__(self):
-        self.paths = []
+        self.paths = {}
         self.refresh = 0
         self.previous = {}
 
     def sample(self, now):
         if now >= self.refresh:
-            self.paths = list(graphics_descriptors())
+            self.paths = dict.fromkeys(graphics_descriptors())
             self.refresh = now + 10
         current = {}
         engines = {}
-        clients = {}
-        for path in self.paths:
+        clients = set()
+        paths = {}
+        for path, previous_client in self.paths.items():
+            # Keep duplicate descriptors as fallbacks without reading a
+            # client's counters again while its first descriptor is live.
+            if previous_client in clients:
+                paths[path] = previous_client
+                continue
             fields = {}
             for line in read(path).splitlines():
                 if line.startswith("drm-"):
@@ -235,9 +241,12 @@ class IntelActivity:
                     fields[key] = value.strip()
             device = fields.get("drm-pdev")
             client = fields.get("drm-client-id")
-            if not device or not client or (device, client) in clients:
+            if not device or not client:
                 continue
-            clients[device, client] = path
+            paths[path] = (device, client)
+            if (device, client) in clients:
+                continue
+            clients.add((device, client))
             for engine, busy, clock, capacity in engine_counters(fields, now):
                 identity = device, client, engine
                 current[identity] = busy, clock
@@ -248,7 +257,7 @@ class IntelActivity:
                 loads = engines.setdefault(device, {})
                 loads[engine] = loads.get(engine, 0) + usage
         self.previous = current
-        self.paths = list(clients.values())
+        self.paths = paths
         return {device: min(100, round(100 * max(loads.values()))) for device, loads in engines.items()}
 
 

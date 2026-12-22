@@ -121,6 +121,16 @@ class ResourceTests(unittest.TestCase):
             files.update(a=xe.format(11, 102))
             self.assertEqual(sampler.sample(4), {"gpu0": 10})
 
+    def test_intel_activity_survives_closing_one_duplicate_descriptor(self):
+        sampler = monitor.IntelActivity()
+        client = "drm-driver: i915\ndrm-pdev: gpu0\ndrm-client-id: 7\ndrm-engine-render: {} ns"
+        files = {"a": client.format(0), "b": client.format(0)}
+        with (patch.object(monitor, "graphics_descriptors", return_value=files.keys()),
+              patch.object(monitor, "read", side_effect=files.get)):
+            self.assertEqual(sampler.sample(1), {})
+            files.update(a="", b=client.format(500000000))
+            self.assertEqual(sampler.sample(2), {"gpu0": 50})
+
     def test_nvidia_missing_sensors_and_timeout(self):
         with patch.object(monitor.subprocess, "check_output", return_value="75, N/A, 1125, 128, 4096\n") as query:
             self.assertEqual(monitor.nvidia_readings("gpu0"),

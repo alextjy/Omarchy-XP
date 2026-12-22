@@ -57,10 +57,11 @@ def version(path):
     return f"{info.st_dev}/{info.st_ino}/{info.st_ctime_ns}/{info.st_size}"
 
 
-def read_text(path):
+def read_text(path, *, newline=None):
     if not path.is_file() or path.is_symlink() or path.stat().st_size > MAX_TEXT:
         raise ValueError
-    return path.read_text(encoding="utf-8")
+    with path.open(encoding="utf-8", newline=newline) as stream:
+        return stream.read()
 
 
 def prefix(title):
@@ -185,7 +186,7 @@ def listing(folder, kind, index_only=False):
                         row["title"] = document_title(path, source.readline(4096))
             elif kind == "clipboard":
                 if path.suffix == ".txt":
-                    row["text"] = read_text(path)
+                    row["text"] = read_text(path, newline="")
                 else:
                     mime = mimetypes.guess_type(path)[0] or ""
                     if not mime.startswith("image/") or not path.is_file():

@@ -209,7 +209,8 @@ def record(folder):
             or not data["name"].isprintable() or not 0 < len(data["name"]) <= 256
             or not data["version"].isprintable() or not 0 < len(data["version"]) <= 256
             or not re.fullmatch(r"[0-9a-f]{40}", data["sha1"])
-            or not isinstance(data.get("size"), int) or not isinstance(data.get("files"), dict)):
+            or type(data.get("size")) is not int or not 0 <= data["size"] <= (1 << 63) - 1
+            or not isinstance(data.get("files"), dict)):
         raise ValueError(tr("Invalid installation record for {0}", folder))
     data["id"] = folder.name
     data.setdefault("icon", "icon.png")

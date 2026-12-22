@@ -98,7 +98,9 @@ class Registry:
         self.path = Path(os.getenv("XDG_CONFIG_HOME") or self.home / ".config") / "omarchy/luna-widgets.json"
         self.base = self.home / ".local/share/omarchy-xp/widgets"
         raw = read_json(self.path)
-        packages.require(isinstance(raw, dict) and (not self.path.exists() or raw.get("version") == 1), self.path)
+        packages.require(isinstance(raw, dict), self.path)
+        if self.path.exists():
+            packages.require(type(raw.get("version")) is int and raw["version"] == 1, self.path)
         self.state = {"version": 1, "installed": {}, "instances": [], "settings": {}, **raw}
         self.installed = self.state["installed"]
         self.instances = self.state["instances"]
@@ -158,10 +160,14 @@ class Registry:
             identifier = spec["id"]
             old = self.installed.get(identifier, {})
             new = {"current": self.created}
-            if old:
+            if old and self.catalog[identifier].get("broken"):
+                # A repair must not rotate a damaged copy into the rollback slot.
+                if "previous" in old:
+                    new["previous"] = old["previous"]
+            elif old:
                 # Retrying an install must not displace the last working rollback.
                 current = old["current"]
-                if (not self.catalog[identifier].get("broken") and current.get("hash") == self.created["hash"]
+                if (current.get("hash") == self.created["hash"]
                         and current.get("trusted") == self.created["trusted"]):
                     self.discard.append(self.created)
                     return
@@ -178,7 +184,10 @@ class Registry:
                 del self.catalog[identifier]
                 return
             packages.require("previous" in record, "previous")
-            record["current"], record["previous"] = record["previous"], record["current"]
+            if self.catalog[identifier].get("broken"):
+                record["current"] = record.pop("previous")
+            else:
+                record["current"], record["previous"] = record["previous"], record["current"]
         record = self.installed[identifier]
         spec = packages.describe(self.base, identifier, record["current"])
         self.catalog[identifier] = dict(spec, rollback="previous" in record)

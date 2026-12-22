@@ -79,9 +79,11 @@ class WidgetTests(unittest.TestCase):
 
     def test_corrupt_state_is_protected(self):
         self.path.parent.mkdir(parents=True)
-        self.path.write_text("{")
-        self.cli("place", "luna.music", fail=True)
-        self.assertEqual(self.path.read_text(), "{")
+        for text in ("{", '{"version":true}', '{"version":1.0}'):
+            with self.subTest(text=text):
+                self.path.write_text(text)
+                self.cli("place", "luna.music", fail=True)
+                self.assertEqual(self.path.read_text(), text)
 
     def test_countdown_discards_late_alarm(self):
         self.cli("place", "luna.countdown", "--key", "tea", "--options", '{"deadline":2}')
@@ -320,6 +322,29 @@ class WidgetTests(unittest.TestCase):
         self.assertEqual(self.cli("list")["instances"][0]["options"]["label"], "Test")
         self.assertEqual(self.cli("uninstall", "local.desk")["instances"], [])
         self.assertTrue(manifest.exists())
+
+    @unittest.skipUnless(RENDERER, "needs working Bubblewrap namespaces and Qt Quick")
+    def test_repair_preserves_last_working_widget_and_local_edits(self):
+        self.cli("create", self.package)
+        first = self.cli("install", self.package)["catalog"][-1]
+        manifest = self.package / "manifest.json"
+        doc = json.loads(manifest.read_text())
+        doc["version"] = "2.0"
+        manifest.write_text(json.dumps(doc))
+        second = self.cli("install", self.package)["catalog"][-1]
+        edited = widgets.Registry().base / second["revision"] / "Widget.qml"
+        edited.write_text("local edits")
+        self.assertTrue(self.cli("list")["catalog"][-1]["broken"])
+        repaired = self.cli("install", self.package)["catalog"][-1]
+        self.assertTrue(repaired["rollback"])
+        restored = self.cli("rollback", "local.desk")["catalog"][-1]
+        self.assertEqual(restored["revision"], first["revision"])
+        self.assertEqual(edited.read_text(), "local edits")
+        current = widgets.Registry().base / restored["revision"]
+        (current / "Widget.qml").unlink()
+        recovered = self.cli("rollback", "local.desk")["catalog"][-1]
+        self.assertEqual(recovered["revision"], repaired["revision"])
+        self.assertFalse(recovered["rollback"])
 
     @unittest.skipUnless(RENDERER, "needs working Bubblewrap namespaces and Qt Quick")
     def test_every_builtin_renders(self):

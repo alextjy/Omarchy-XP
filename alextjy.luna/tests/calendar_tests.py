@@ -343,6 +343,17 @@ class HolidayTests(unittest.TestCase):
         self.assertEqual(path.read_bytes(), saved)
         self.assertEqual(list(path.parent.iterdir()), [path])
 
+    def test_unsubscribe_during_region_refresh_drops_cached_private_events(self):
+        helper.save_url(LINK)
+        path = helper.subscription_path()
+        with patch.object(feeds, "download", return_value=EXAMPLE):
+            list(feeds.holidays([], "en", LINK, FIRST, path))
+        job = feeds.holidays(["US"], "en", LINK, FIRST, path)
+        self.assertEqual(next(job)["events"], {"2026-01-01": ["New Year"]})
+        helper.save_url("")
+        with patch.object(feeds, "download", return_value=calendar("DTSTART:20260102\nSUMMARY:Regional")):
+            self.assertEqual(list(job), [{"events": {"2026-01-02": ["Regional"]}, "status": ""}])
+
     def test_unsubscribe_while_queued_skips_download(self):
         helper.save_url(LINK)
         job = feeds.holidays([], "en", LINK, FIRST, helper.subscription_path())

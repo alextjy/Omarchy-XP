@@ -452,11 +452,15 @@ def holidays(codes, language, url, first, subscription=None):
     feeds = {code: read_cache(cache_path(address), opened, first) for code, address in sources.items()}
     yield report(feeds, opened)
     for code, address in sources.items():
-        if feed_status(feeds[code][0], opened) != "loading":
+        if code not in feeds or feed_status(feeds[code][0], opened) != "loading":
             continue
         result = refresh(address, first, feeds[code], subscription if not code else None)
         if result is None:
             del feeds[code]
         else:
             feeds[code] = result
+        # A regional refresh can outlive a private subscription, even when
+        # its cached events were fresh enough to skip refresh altogether.
+        if "" in feeds and not subscribed(subscription, cache_path(url)):
+            del feeds[""]
         yield report(feeds, opened)

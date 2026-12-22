@@ -196,6 +196,10 @@ function insert(layout, keys, x, y) {
         const cell = gridCell(layout, point.x, point.y)
         occupied.add(cell.column * layout.rows + cell.row)
     }
+    // Fit the drop origin before offsetting neighbours so the edge
+    // doesn't compress several imported icons into the same space.
+    x = clamp(x, layout.width - layout.cellWidth)
+    y = clamp(y, layout.height - layout.cellHeight)
     const {column, row} = gridCell(layout, x, y)
     for (const key of keys) {
         const slot = closestSlot(layout, occupied, column, row)

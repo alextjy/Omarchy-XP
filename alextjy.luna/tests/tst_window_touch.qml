@@ -50,6 +50,16 @@ TestCase {
         compare(model.positions.computer.row, 1)
     }
 
+    function test_autoArrangePreservesLegacyCellOrder() {
+        const saved = {positions: {trash: 12, network: 2, computer: 0}}
+        const patch = {autoArrange: true}
+        const expected = ["computer", "network", "trash"]
+        compare(Settings.arrange(Settings.normalize(saved), patch).order, expected)
+        const applied = Settings.edit(saved, {patch, scopes: ["theme", "files"]})
+        compare(applied.next.order, expected)
+        compare(applied.next.positions, {})
+    }
+
     function test_legacyPinchSettings() {
         compare(Windows.normalize().barIn, "centerWindow")
         compare(Windows.normalize({unsnapAll: false}).barIn, "disabled")

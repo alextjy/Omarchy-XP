@@ -70,7 +70,9 @@ function arrange(model, patch) {
     if ("autoArrange" in changes && changes.autoArrange !== model.autoArrange) {
         if (changes.autoArrange && !model.sortMode && !("order" in changes)) {
             const points = model.positions
+            const linear = Object.values(points).every(Number.isInteger)
             changes.order = Object.keys(points).sort((left, right) => {
+                if (linear) return points[left] - points[right]
                 const a = points[left] ?? {}
                 const b = points[right] ?? {}
                 return (a.column ?? a.x) - (b.column ?? b.x) || (a.row ?? a.y) - (b.row ?? b.y)

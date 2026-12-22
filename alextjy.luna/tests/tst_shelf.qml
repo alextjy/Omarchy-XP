@@ -31,6 +31,13 @@ TestCase {
         }
     }
 
+    function test_editPreservesTaskFormatting() {
+        const rows = Shelf.taskLines("  * [X]\tkeep\n- [ ]   edit\n+ [ ]next\n")
+        rows[1].done = true
+        rows[1].label = "updated"
+        compare(Shelf.markdown(rows), "  * [X]\tkeep\n- [x]   updated\n+ [ ]next\n")
+    }
+
     function test_markdownPreservesAdditionalLines() {
         const text = "Description\n- [ ] one\n  * [x] two\n\nMore text\n"
         const rows = Shelf.taskLines(text)

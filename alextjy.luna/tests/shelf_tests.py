@@ -129,6 +129,12 @@ class ShelfTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.request("pin", "clipboard", image=str(self.root / "private.png"))
 
+    def test_pinned_clip_preserves_mixed_line_endings_after_reload(self):
+        text = "first\r\nsecond\rthird\n"
+        self.request("pin", "clipboard", text=text)
+        item, = self.request("load", "clipboard")["items"]
+        self.assertEqual(item["text"], text)
+
     def test_saved_image_survives_history_cleanup(self):
         state = self.root.parent / "state"
         source = state / "omarchy/clipboard-images/screen.png"

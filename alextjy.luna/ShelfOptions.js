@@ -45,10 +45,14 @@ function taskLines(body) {
     return body.split("\n").map(line => {
         const match = /^(\s*[-*+]\s+\[)([ xX])\](\s*)(.*)$/.exec(line)
         if (!match) return {prefix: "", done: false, label: line}
-        return {prefix: match[1], done: match[2] !== " ", label: match[4]}
+        return {prefix: match[1], done: match[2] !== " ", checkedMark: match[2] === "X" ? "X" : "x",
+            spacing: match[3], label: match[4]}
     })
 }
 
 function markdown(lines) {
-    return lines.map(row => row.prefix ? row.prefix + (row.done ? "x" : " ") + "] " + row.label : row.label).join("\n")
+    return lines.map(row => {
+        if (!row.prefix) return row.label
+        return row.prefix + (row.done ? row.checkedMark : " ") + "]" + row.spacing + row.label
+    }).join("\n")
 }

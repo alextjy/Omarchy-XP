@@ -126,7 +126,7 @@ curl -fsSL https://raw.githubusercontent.com/alextjy/Omarchy-XP/main/install.sh 
 | [套件管理員](docs/guide.md#软件包管理器) | [ClamAV](docs/guide.md#clamav-控制面板) |
 | --- | --- |
 | ![套件管理員顯示 curl 的相依關係和範例更新](alextjy.luna/files/updates.png) | ![ClamAV 掃描選項中的檢測項目、檔案類型和限制](docs/media/clamav-zh-TW.png) |
-| 從開始功能表檢查多個來源的更新、查詢軟體、展開相依關係，選擇要安裝的更新。 | 在開始功能表檢視防護狀態。開啟控制台選擇掃描範圍、檢查結果和管理隔離檔案。 |
+| 從開始功能表尋找軟體、檢視相依關係。在「可更新」中選取套件，查看版本變化、來源和下載大小等可用資訊。 | 在開始功能表檢視防護狀態。開啟控制台選擇掃描範圍、檢查結果和管理隔離檔案。 |
 
 ### 主題更新、日曆和系統設定
 

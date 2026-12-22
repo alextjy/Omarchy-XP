@@ -24,6 +24,7 @@
 #include <QStandardPaths>
 #include <QTabBar>
 #include <QTextDocument>
+#include <QTextEdit>
 #include <QToolButton>
 #include <QTreeWidget>
 #include <QVBoxLayout>
@@ -128,6 +129,35 @@ QString rowId(const QJsonObject &pkg) {
 
 QJsonObject selected(QTreeWidgetItem *item) {
     return item ? item->data(0, Qt::UserRole).toJsonObject() : QJsonObject();
+}
+
+QString updateSummary(const QJsonObject &pkg, bool multiple) {
+    const auto fields = pkg["updateDetails"].toObject();
+    const auto repository = fields["repository"].toString();
+    QString origin = sourceTitle(pkg["source"].toString());
+    if (!repository.isEmpty())
+        origin += " / " + repository;
+    const auto heading = multiple ? pkg["name"].toString() : QObject::tr("Update details");
+    QString html = "<b style='color:#003399'>" + heading.toHtmlEscaped() + "</b> &nbsp; "
+                   + pkg["current"].toString().toHtmlEscaped() + " → <b style='color:#17601d'>"
+                   + pkg["available"].toString().toHtmlEscaped() + "</b>";
+    if (multiple)
+        return html + " &nbsp; · &nbsp; " + origin.toHtmlEscaped();
+
+    QStringList info{origin};
+    if (!fields["installedVersion"].toString().isEmpty())
+        info << QObject::tr("Version") + " " + fields["installedVersion"].toString();
+    if (!fields["downloadSize"].toString().isEmpty())
+        info << QObject::tr("Download size") + " " + fields["downloadSize"].toString();
+    if (!fields["installedSize"].toString().isEmpty())
+        info << QObject::tr("Size after update") + " " + fields["installedSize"].toString();
+    html += "<br>" + info.join("   ·   ").toHtmlEscaped();
+    const auto description = fields["description"].toString(pkg["description"].toString());
+    if (!description.isEmpty())
+        html += "<br>" + description.toHtmlEscaped();
+    if (!fields["website"].toString().isEmpty())
+        html += "<br>" + QObject::tr("Website") + " " + fields["website"].toString().toHtmlEscaped();
+    return html;
 }
 
 QString removalImpact(const QList<QJsonObject> &plan) {
@@ -355,6 +385,13 @@ PackageBrowser::PackageBrowser() {
     bodyLayout->setSpacing(4);
     description = new DetailLabel;
     bodyLayout->addWidget(description);
+    updateDetails = new QTextEdit;
+    updateDetails->setObjectName("updateDetails");
+    updateDetails->setAccessibleName(tr("Update details"));
+    updateDetails->setReadOnly(true);
+    updateDetails->setTabChangesFocus(true);
+    updateDetails->setStyleSheet("QTextEdit { background: white; border: 1px solid #7f9db9; }");
+    bodyLayout->addWidget(updateDetails, 1);
 
     auto *trees = new QHBoxLayout;
     trees->setSpacing(8);
@@ -508,7 +545,8 @@ void PackageBrowser::fitPanes() {
     addImage->setToolButtonStyle(filePicker || width() >= 900 ? Qt::ToolButtonTextBesideIcon : Qt::ToolButtonIconOnly);
     const bool stackActions = !editImage->isHidden() && width() < 620;
     detailHeader->setDirection(stackActions ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
-    metadata->setVisible(stackActions || width() >= 860 || editImage->isHidden());
+    metadata->setVisible((stackActions || width() >= 860 || editImage->isHidden())
+                         && (page != Updates || width() >= 640));
     if (page != Discover) {
         term->setToolTip(tr("Filter packages (Ctrl+F)"));
         term->setPlaceholderText(width() < 780 ? tr("Filter") : term->toolTip());
@@ -516,18 +554,21 @@ void PackageBrowser::fitPanes() {
 
     // A small splitter can leave neither the selection nor its dependencies
     // readable. Keep package actions available while switching between them.
-    const bool shortView = height() < 270 && !selection.isEmpty();
+    const bool shortView = height() < (page == Updates ? 310 : 270) && !selection.isEmpty();
     const bool expanded = shortView && toggleDetails->isChecked();
     list->setVisible(!expanded);
     table->setMinimumHeight(shortView ? 60 : 95);
     toggleDetails->setVisible(shortView);
     toggleDetails->setArrowType(expanded ? Qt::DownArrow : Qt::UpArrow);
     detailContent->setVisible(!shortView || expanded);
+    const int lines = expanded ? 2 : height() < 400 ? 3 : 4;
+    updateDetails->setMinimumHeight(updateDetails->fontMetrics().lineSpacing() * lines + 12);
     for (auto *tree : {dependencies, dependents})
         tree->setMinimumHeight(expanded ? 46 : 70);
     details->layout()->activate();
     const bool trees = !dependencies->isHidden() || !dependents->isHidden();
-    const int maximum = expanded || (!shortView && trees) ? QWIDGETSIZE_MAX : details->layout()->sizeHint().height();
+    const bool scrollable = trees || !updateDetails->isHidden();
+    const int maximum = expanded || (!shortView && scrollable) ? QWIDGETSIZE_MAX : details->layout()->sizeHint().height();
     if (details->maximumHeight() != maximum) {
         details->setMaximumHeight(maximum);
         split->refresh();
@@ -684,9 +725,11 @@ void PackageBrowser::indexPackages() {
         }
     }
     for (const auto &source : packageSources) {
-        const auto available = report.value(source).toObject().value("items").toArray();
-        for (const auto &item : available) {
-            const auto row = item.toArray();
+        const auto group = report.value(source).toObject();
+        const auto available = group.value("items").toArray();
+        const auto metadata = group.value("details").toArray();
+        for (qsizetype i = 0; i < available.size(); ++i) {
+            const auto row = available.at(i).toArray();
             QJsonObject pkg{{"name", row[0]}, {"source", source}, {"version", row[1]}};
             const auto id = key(pkg);
             const auto installed = packages.value(id);
@@ -695,7 +738,12 @@ void PackageBrowser::indexPackages() {
                 continue;
             if (installed["source"] == source)
                 pkg = installed;
+            // Flatpak can report a commit change within the same version.
+            // Keep the inventory version for commands and the report pair for display.
+            pkg.insert("current", row[1]);
             pkg.insert("available", row[2]);
+            if (metadata.size() == available.size())
+                pkg.insert("updateDetails", metadata.at(i).toObject());
             updates.insert(id, pkg);
             if (installed["source"] == source)
                 packages[id] = pkg;
@@ -731,7 +779,8 @@ void PackageBrowser::populate(bool restore) {
     auto addRow = [&](const QJsonObject &pkg) {
         const auto source = pkg["source"].toString();
         const auto available = pkg["available"].toString();
-        auto *row = new PackageRow(table, {pkg["name"].toString(), sourceTitle(source), pkg["version"].toString(),
+        const auto version = page == Updates ? pkg["current"].toString() : pkg["version"].toString();
+        auto *row = new PackageRow(table, {pkg["name"].toString(), sourceTitle(source), version,
                                            available, pkg["size"].toString(), pkg["description"].toString()});
         row->setIcon(Name, source == "AppImage" && pkg.contains("icon") ? QIcon(pkg["icon"].toString()) : icons[source]);
         row->setData(Name, Qt::UserRole, pkg);
@@ -811,8 +860,15 @@ void PackageBrowser::filter(bool matchName) {
         const auto pkg = selected(item);
         const auto source = pkg["source"].toString();
         const auto name = item->text(Name);
+        QString searchable;
+        if (page == Updates && !words.isEmpty()) {
+            const auto fields = pkg["updateDetails"].toObject();
+            searchable = QStringList{source, pkg["current"].toString(), pkg["available"].toString(),
+                                     fields["repository"].toString(), fields["description"].toString()}.join(' ');
+        }
         const bool matches = searching || std::all_of(words.begin(), words.end(), [&](const QString &word) {
-            return name.contains(word, Qt::CaseInsensitive) || item->text(Description).contains(word, Qt::CaseInsensitive);
+            return name.contains(word, Qt::CaseInsensitive) || item->text(Description).contains(word, Qt::CaseInsensitive)
+                   || searchable.contains(word, Qt::CaseInsensitive);
         });
         const bool inSource = channel.isEmpty() || channel == source;
         const auto type = pkg["automatic"].toBool() ? Dependency : Explicit;
@@ -973,6 +1029,7 @@ void PackageBrowser::showDetails() {
     const auto pkg = multi ? QJsonObject() : history.last();
     const auto source = pkg["source"].toString();
     const bool candidate = pkg["candidate"].toBool();
+    const bool showUpdate = page == Updates && history.size() <= 1;
     back->setVisible(history.size() > 1);
     QStringList info;
     QString text;
@@ -981,16 +1038,19 @@ void PackageBrowser::showDetails() {
         const auto size = reportedSize(selection);
         if (!size.isEmpty())
             info << size;
-        QStringList names;
-        for (const auto &item : std::as_const(selection))
-            names << item["name"].toString();
-        text = names.join(", ");
+        if (!showUpdate) {
+            QStringList names;
+            for (const auto &item : std::as_const(selection))
+                names << item["name"].toString();
+            text = names.join(", ");
+        }
     } else {
         QString name = pkg["name"].toString();
         if (history.size() > 1)
             name += "   " + pkg["version"].toString();
         title->display(name);
-        info << sourceTitle(source);
+        if (!showUpdate)
+            info << sourceTitle(source);
         if (pkg.contains("automatic"))
             info << (pkg["orphan"].toBool() ? tr("Orphan") : pkg["automatic"].toBool() ? tr("Dependency") : tr("Explicit"));
         if (!pkg["size"].toString().isEmpty())
@@ -998,12 +1058,19 @@ void PackageBrowser::showDetails() {
         text = pkg["description"].toString();
         if (text.isEmpty() && candidate && source == "uv")
             text = tr("uv will resolve this exact name on PyPI during installation.");
-        if (text.isEmpty() && !candidate && !pkg.contains("depends"))
+        if (text.isEmpty() && !showUpdate && !candidate && !pkg.contains("depends"))
             text = tr("This source does not report dependencies.");
     }
     metadata->setText(info.join(" · "));
+    updateDetails->setVisible(showUpdate);
+    if (showUpdate) {
+        QStringList lines;
+        for (const auto &item : std::as_const(selection))
+            lines << updateSummary(item, multi);
+        updateDetails->setHtml(lines.join("<br>"));
+    }
     description->display(text);
-    description->setVisible(!text.isEmpty());
+    description->setVisible(!showUpdate && !text.isEmpty());
 
     const bool ready = !loading() && !local.isEmpty() && !local.contains("error");
     auto action = [&](QPushButton *button, const QString &label, int count) {
@@ -1214,7 +1281,7 @@ bool PackageBrowser::confirm(const QList<QJsonObject> &plan, const QString &acti
     list->setStyleSheet("QTreeView::item { padding: 2px; }");
     for (const auto &pkg : plan) {
         const auto source = pkg["source"].toString();
-        auto version = pkg["version"].toString();
+        auto version = action == "update" ? pkg["current"].toString() : pkg["version"].toString();
         if (action != "remove" && !pkg["available"].toString().isEmpty()) {
             if (!version.isEmpty())
                 version += " → ";

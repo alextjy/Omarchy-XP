@@ -586,6 +586,43 @@ fi""")):
             run.assert_called_once()
             self.assertEqual(run.call_args.args[0][2:], ["package", "update", "Pacman", "first", "", "AUR", "second", "2"])
 
+    def test_package_update_details_in_cli_and_mcp(self):
+        command = self.home / "timeout"
+        command.write_text("""#!/bin/sh
+shift 3
+case "$1" in
+    checkupdates) echo 'app 1 -> 2'; echo 'tool 3 -> 4' ;;
+    pacman)
+        test "$2" = -Si && test "$3" = --dbpath && test -d "$4" || exit 1
+        echo 'Repository : core
+Name : app
+Version : 2
+
+Repository : extra
+Name : tool
+Version : 4
+Description : Text editor
+Download Size : 5 MiB' ;;
+    yay) echo offline >&2; exit 1 ;;
+    mise|npm) echo '{}' ;;
+esac
+""")
+        command.chmod(0o700)
+        args = {"source": "Pacman", "filter": "EXTRA editor 4", "details": True}
+        result = self.cli("packages", "updates", json.dumps(args))
+        self.assertEqual(result, {"Pacman": {"items": [
+            dict(name="tool", source="Pacman", version="3", available="4", repository="extra",
+                 description="Text editor", downloadSize="5 MiB")], "error": ""}})
+        original = self.cli("run", "packages.updates", '{"source":"Pacman"}')
+        self.assertEqual(original, {"Pacman": {"items": [["app", "1", "2"], ["tool", "3", "4"]], "error": ""}})
+        peer, partial, invalid = self.mcp(["packages"], [
+            ("run_action", {"action": "packages.updates", "arguments": options})
+            for options in (args, {"details": True}, {"details": "yes"})])
+        self.assertEqual(peer, result)
+        self.assertIn("offline", partial["AUR"]["error"])
+        self.assertEqual(partial["Pacman"]["items"][1], result["Pacman"]["items"][0])
+        self.assertEqual(invalid["error"]["code"], "invalid")
+
     def test_package_filters_follow_source_and_installation_type(self):
         items = [{"name": "doc", "description": "Text editor"}, {"name": "text", "automatic": True},
                  {"name": "editor", "description": "Plain Text", "automatic": True, "orphan": True}]

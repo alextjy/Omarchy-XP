@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from urllib.parse import urlsplit
 import uuid
 
 from appimage_updates import fetch, inspect_image, latest, update_source
@@ -538,7 +539,7 @@ def available(app):
     return release, version_label(version[:200], release.sha1)
 
 
-def check(automatic=False):
+def check(automatic=False, *, details=None):
     # Discover all pending versions before downloads start consuming the time
     # budget for the other apps. The lock serializes the subsequent installs.
     pending = []
@@ -556,6 +557,8 @@ def check(automatic=False):
             if release:
                 item = [name, version, label]
                 pending.append(item)
+                if details is not None:
+                    details[name] = dict(repository=urlsplit(release.url).hostname, downloadSize=f"{release.size} B")
                 if app["options"]["updates"] == "default":
                     eligible.append(item)
         except (OSError, ValueError, KeyError, AttributeError, TypeError) as error:

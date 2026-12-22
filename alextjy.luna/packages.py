@@ -9,7 +9,7 @@ import subprocess
 import sys
 
 import appimages
-from updates import SYSTEM, flatpaks, query, sources, uv_tools
+from updates import SYSTEM, flatpaks, pacman_fields, query, sources, uv_tools
 
 from luna_i18n import plugin_description, tr
 
@@ -46,17 +46,7 @@ def arch_packages():
     info = query("pacman", "-Qi", "--color", "never", limit=32_000_000)
     packages = {}
     providers = {}
-    for block in info.split("\n\n"):
-        fields = {}
-        for line in block.splitlines():
-            if line.startswith(" ") and fields:
-                fields[key] += " " + line.strip()
-            elif " : " in line:
-                key, value = line.split(" : ", 1)
-                key = key.strip()
-                fields[key] = value
-        if not fields:
-            continue
+    for fields in pacman_fields(info):
         name = fields["Name"]
         source = "AUR" if name in foreign else "Pacman"
         if name in SYSTEM:

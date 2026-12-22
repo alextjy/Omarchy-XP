@@ -277,7 +277,7 @@ package_filter = {"source": package_sources, "filter": TEXT}
 add("packages.list", "packages", optional={**package_filter, "reason": choice("all", "explicit", "dependency", "orphan")},
     background=True)
 add("packages.search", "packages", {"term": TEXT}, {"source": choice("", *package_sources["enum"])}, background=True)
-add("packages.updates", "packages", optional=package_filter, background=True)
+add("packages.updates", "packages", optional={**package_filter, "details": BOOL}, background=True)
 add("packages.terminal", "packages", live=True)
 add("packages.input", "packages", {"revision": TEXT, "text": TEXT, "confirm": BOOL}, live=True, write=True)
 add("packages.upgrade", "packages", {"sources": {"type": "array", "items": package_sources}, "confirm": BOOL},

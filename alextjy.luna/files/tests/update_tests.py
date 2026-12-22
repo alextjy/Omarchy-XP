@@ -36,7 +36,11 @@ class UpdateTests(unittest.TestCase):
             self.assertEqual(args[0], "timeout")
             command = args[4]
             if command == "checkupdates":
-                self.assertTrue(Path(kwargs["env"]["CHECKUPDATES_DB"]).is_dir())
+                self.database = kwargs["env"]["CHECKUPDATES_DB"]
+                self.assertTrue(Path(self.database).is_dir())
+            if command == "pacman":
+                self.assertEqual(args[5:11], ["-Si", "--dbpath", self.database, "--color", "never", "--"])
+                self.assertTrue(Path(self.database).is_dir())
             if command == "mise":
                 self.assertEqual(kwargs["env"]["MISE_MINIMUM_RELEASE_AGE"], "0")
             return subprocess.CompletedProcess(args, *replies[command])
@@ -49,6 +53,23 @@ class UpdateTests(unittest.TestCase):
         with patch.object(updates, "checkout", return_value=[["test.plugin", "aaa", "bbb"]]):
             report = self.check({
                 "checkupdates": (0, "omarchy 4.6-1 -> 4.6-2\nlinux 1 -> 2\n", ""),
+                "pacman": (0, """Repository : omarchy
+Name : omarchy
+Version : 4.6-2
+Description : Desktop
+
+Repository : testing
+Name : linux
+Version : 3
+
+Repository : core
+Name : linux
+Version : 2
+Description : Kernel
+              and modules
+Download Size : 123 MiB
+Installed Size : 222 MiB
+URL : https://example.org/linux""", ""),
                 "yay": (0, "code-bin 1:2.0-3 -> 1:3.0-1\ngcc14 1 -> 2\n", ""),
                 "mise": (0, '{"node":{"current":"22.1","requested":"22","latest":"22.8"}}', ""),
             })
@@ -57,6 +78,19 @@ class UpdateTests(unittest.TestCase):
             [["code-bin", "1:2.0-3", "1:3.0-1"]], [["node", "22.1", "22.8"]],
             [["test.plugin", "aaa", "bbb"]],
         ])
+        self.assertFalse(Path(self.database).exists())
+        self.assertEqual(report["Omarchy"]["details"], [dict(repository="omarchy", description="Desktop")])
+        self.assertEqual(report["Pacman"]["details"], [
+            dict(repository="core", description="Kernel and modules", downloadSize="123 MiB",
+                 installedSize="222 MiB", website="https://example.org/linux")])
+
+    def test_failed_metadata_query_keeps_available_versions(self):
+        report = self.check({"checkupdates": (0, "linux 1 -> 2\nomarchy 3 -> 4", ""),
+                             "pacman": (1, "", "unavailable"), "yay": (1, "", ""), "mise": (0, "{}", "")})
+        self.assertEqual(report["Pacman"]["items"], [["linux", "1", "2"]])
+        self.assertEqual(report["Omarchy"]["items"], [["omarchy", "3", "4"]])
+        self.assertIn("unavailable", report["Pacman"]["error"])
+        self.assertFalse(report["AUR"]["error"])
 
     @unittest.skipUnless(shutil.which("quickshell"), "requires Quickshell")
     def test_start_menu_ignores_damaged_session_reports(self):
@@ -259,12 +293,15 @@ Optional For    : {user}""" for name, user in [("extra", "editor"), ("old-lib", 
         def flatpak(program, verb, *args):
             if verb == "list":
                 return installed
-            return f"app/{ref}\t1\tddd" if "--user" in args else ""
+            return f"app/{ref}\t1\tddd\tflathub\t4 MB\t9 MB\tEditor" if "--user" in args else ""
 
         with patch.object(updates, "query", flatpak):
             rows = list(packages.flatpak_packages())
             self.assertEqual(rows[1]["requiredBy"], ["user:" + ref])
-            self.assertEqual(updates.flatpak_updates(), [["user:" + ref, "aaa", "ddd"]])
+            details = {}
+            self.assertEqual(updates.flatpak_updates(details=details), [["user:" + ref, "aaa", "ddd"]])
+            self.assertEqual(details["user:" + ref], dict(repository="flathub", downloadSize="4 MB",
+                                                       installedSize="9 MB", description="Editor", installedVersion="1"))
             self.assertEqual(packages.command("update", "Flatpak", "user:" + ref, "1"),
                              ["flatpak", "update", "--user", ref])
 
@@ -770,7 +807,10 @@ esac''')
         self.install()
         new = self.image(self.source, 2)
         self.offer(new)
-        row, = appimages.check()["items"]
+        with patch.object(updates, "query", return_value="{}"):
+            group = updates.check()["AppImage"]
+        row, = group["items"]
+        self.assertEqual(group["details"], [dict(repository="download.example.org", downloadSize=f"{len(new)} B")])
         self.assertTrue(row[2].startswith("2.0"))
         binary = self.folder / "app.AppImage"
         for invalid in (b"partial download", self.image(self.source, 3), self.image(self.source, 2, machine=183)):

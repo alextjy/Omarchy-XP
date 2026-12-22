@@ -55,10 +55,46 @@ def packages(text):
     return rows
 
 
-def repository():
+def pacman_fields(info):
+    for block in info.split("\n\n"):
+        fields = {}
+        for line in block.splitlines():
+            if line.startswith(" ") and fields:
+                fields[key] += " " + line.strip()
+            elif " : " in line:
+                key, value = line.split(" : ", 1)
+                key = key.strip()
+                fields[key] = value
+        if fields:
+            yield fields
+
+
+def repository(*, details=None, errors=None):
     # The stock update indicator may be using checkupdates' default DB too.
     with tempfile.TemporaryDirectory(prefix="luna-check-") as db:
-        return packages(query("checkupdates", "--nocolor", env={"CHECKUPDATES_DB": db}, empty_code=2))
+        rows = packages(query("checkupdates", "--nocolor", env={"CHECKUPDATES_DB": db}, empty_code=2))
+        validate_rows(rows)
+        if not rows or details is None:
+            return rows
+        # Read the same snapshot before checkupdates' private database disappears.
+        # A name may occur in more than one repository, in priority order.
+        targets = {name: version for name, _, version in rows}
+        try:
+            info = query("pacman", "-Si", "--dbpath", db, "--color", "never", "--", *targets,
+                         seconds=12, limit=32_000_000)
+        except (OSError, ValueError, subprocess.TimeoutExpired) as error:
+            if errors is None:
+                raise
+            errors.append(str(error))
+            return rows
+        keys = {"Repository": "repository", "Description": "description", "Download Size": "downloadSize",
+                "Installed Size": "installedSize", "URL": "website"}
+        for fields in pacman_fields(info):
+            name = fields.get("Name")
+            if name in targets and fields.get("Version") == targets[name] and name not in details:
+                details[name] = {key: fields[field] for field, key in keys.items()
+                                 if fields.get(field) not in (None, "", "None") and len(fields[field]) <= 1024}
+        return rows
 
 
 def aur():
@@ -114,20 +150,27 @@ def validate_rows(rows, previous=0):
         raise ValueError(tr("Invalid update list"))
 
 
-def flatpak_updates(*, errors=None):
+def flatpak_updates(*, errors=None, details=None):
     installed = {name: (version, commit) for name, version, _, _, commit in flatpaks()}
 
     def lookup(scope):
         flag = "--" + scope if scope in ("user", "system") else "--installation=" + scope
-        text = query("flatpak", "remote-ls", flag, "--updates", "--columns=ref,version,commit")
+        columns = "ref,version,commit,origin,download-size,installed-size,description"
+        text = query("flatpak", "remote-ls", flag, "--updates", "--columns=" + columns)
         rows = []
         for line in text.splitlines():
-            ref, version, commit = line.split("\t")
+            ref, version, commit, *extra = line.split("\t")
             ref = ref.removeprefix("app/").removeprefix("runtime/")
             name = f"{scope}:{ref}"
             if name in installed:
                 current, active = installed[name]
-                rows.append([name, current, version] if version and version != current else [name, active, commit])
+                version_changed = version and version != current
+                rows.append([name, current, version] if version_changed else [name, active, commit])
+                if details is not None:
+                    keys = ("repository", "downloadSize", "installedSize", "description")
+                    details[name] = {key: value for key, value in zip(keys, extra) if value and len(value) <= 1024}
+                    if not version_changed and current != active:
+                        details[name]["installedVersion"] = current
         return rows
 
     rows = []
@@ -176,6 +219,8 @@ def checkout(path, development=False):
 
 def check(automatic=False):
     result = {name: {"items": [], "error": ""} for name in sources()}
+    details = {name: {} for name in result}
+    errors = {name: [] for name in result}
     root = Path.home() / ".config/omarchy/plugins"
     development = Path(os.environ.get("OMARCHY_PATH", "/usr/share/omarchy"))
     deadline = time.monotonic() + 60
@@ -189,15 +234,14 @@ def check(automatic=False):
             raise ValueError(f"{path.name}: {error}") from error
 
     with ThreadPoolExecutor(max_workers=8) as pool:
-        jobs = [("Pacman", pool.submit(repository)), ("AUR", pool.submit(aur)),
-                ("mise", pool.submit(tools))]
-        images = pool.submit(appimages.check, automatic)
+        jobs = [("Pacman", pool.submit(repository, details=details["Pacman"], errors=errors["Pacman"])),
+                ("AUR", pool.submit(aur)), ("mise", pool.submit(tools))]
+        images = pool.submit(appimages.check, automatic, details=details["AppImage"])
         for name, scan in (("npm", npm_updates), ("uv", lambda: list(uv_tools(True)))):
             if name in result:
                 jobs.append((name, pool.submit(scan)))
-        flatpak_errors = []
         if "Flatpak" in result:
-            jobs.append(("Flatpak", pool.submit(flatpak_updates, errors=flatpak_errors)))
+            jobs.append(("Flatpak", pool.submit(flatpak_updates, errors=errors["Flatpak"], details=details["Flatpak"])))
         if development != Path("/usr/share/omarchy"):
             jobs.append(("Omarchy", pool.submit(checkout, development, True)))
         for path in sorted(root.glob("*/.git")):
@@ -207,19 +251,22 @@ def check(automatic=False):
         for source, job in jobs:
             try:
                 rows = job.result()
-                if source == "Flatpak":
-                    result[source]["error"] = "\n".join(flatpak_errors)[:1000]
-                else:
+                if source not in ("Pacman", "Flatpak"):
                     validate_rows(rows)
                 for row in rows:
                     name = "Omarchy" if source == "Pacman" and row[0] in SYSTEM else source
                     result[name]["items"].append(row)
             except (ValueError, TypeError, AttributeError, OSError, subprocess.TimeoutExpired) as error:
-                group = result[source]
-                group["error"] = "\n".join(filter(None, [group["error"], str(error)]))[:1000]
-                if source == "Pacman":
-                    result["Omarchy"]["error"] = str(error)[:300]
+                errors[source].append(str(error))
         result["AppImage"] = images.result()
+    errors["Omarchy"].extend(errors["Pacman"])
+    # Keep the three-column rows consumed by the shell and existing session reports.
+    for source, group in result.items():
+        if errors[source]:
+            group["error"] = "\n".join(errors[source])[:1000]
+        metadata = details["Pacman" if source == "Omarchy" else source]
+        if metadata and group["items"]:
+            group["details"] = [metadata.get(row[0], {}) for row in group["items"]]
     return result
 
 

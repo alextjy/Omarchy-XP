@@ -341,7 +341,8 @@ omarchy-xp widget list
 - 左栏可筛选手动安装、依赖安装和孤立依赖。窗口较窄时，点「筛选」选择来源和安装类型。高度有限时，点选中包名旁的箭头展开详情，再点一次返回列表。「孤立依赖」采用 `pacman -Qdtq` 的结果，排除仍被其他包用作可选依赖的包。
 - 下方的**依赖关系查看器**并排列出「依赖项」和「依赖此包」。点击加号展开下一层，双击进入关联包，点「后退」或按 Alt+← 返回。Arch 包可跨来源追踪，Flatpak 显示运行时关联，npm 显示直接依赖。
 - 在「**查找软件包**」里输入关键词后按回车，选中搜索结果并点「安装」。选择 Plugins 时输入插件的 HTTPS Git 地址，选择 uv 时输入 PyPI 工具全名。mise 安装到全局配置，卸载时按选中的版本处理。
-- 在「**可更新**」里比较当前版本和可用版本。选择包更新，或使用顶部的「按来源更新」菜单和「全部更新」按钮。正式版 Omarchy 和其他 Pacman 仓库包会一并升级。开发版仅有 Git 源码更新时可以单独更新该仓库。Plugins 检测 Git 管理的插件。
+- 在「**可更新**」里选中一个包，下方「更新详情」显示完整版本变化和来源。部分来源还提供仓库、下载大小、更新后大小、软件说明和项目网址。Flatpak 同版本更新会显示提交号变化。按 Ctrl+F 可按包名、版本、来源、仓库或说明筛选。多选时可逐包比较版本。
+- 选择包更新，或使用顶部的「按来源更新」菜单和「全部更新」按钮。正式版 Omarchy 和其他 Pacman 仓库包会一并升级。开发版仅有 Git 源码更新时可以单独更新该仓库。Plugins 检测 Git 管理的插件。
 
 按住 Ctrl 或 Shift 多选，按 Ctrl+C 复制包名。批量安装、卸载或更新前可核对包名、来源和版本。卸载预览列出仍需这些包的软件和可选依赖关系。跨来源批量操作中，某一步失败时会停止后续步骤，已完成的更改会保留。
 
@@ -481,7 +482,8 @@ omarchy-xp snapshot delete before-layout
 | 回收与撤销 | `trash.properties` 按文件系统显示数量和剩余空间。清空前调用无筛选的 `trash.list`，核对 items，将返回的 expected 原样连同 `confirm: true` 交给 `trash.empty`。只清理清单中身份相符的项目。把可逆操作返回的 undo 数组作为 `files.undo` 的 steps。永久删除和替换文件前用 `files.properties` 核对 identity。 |
 | 服务 | `tailscale.status` 可传 filter 搜索设备或用户，state 可选 all、online、offline、exit。用 `tailscale.settings` 查设置。`mihomo.groups`、`mihomo.connections`、`mihomo.rules` 和 `mihomo.providers` 支持 filter。修改规则使用返回的原始 index。Mihomo 从进程环境读取 MIHOMO_HOST、MIHOMO_PORT、MIHOMO_SECRET。用 `syncthing.folders` 读取本机同步目录，`localsend.discover` 发现接收设备。 |
 | 软件包终端 | XP 会话解锁且软件包命令运行时，使用 `packages` 权限调用 `packages.terminal` 读取最近输出和 `revision`。调用 `packages.input` 时带上该版本、`confirm: true` 和 `text`（最多 4096 个 UTF-8 字节）。例如 JSON 字符串 `"y\r"` 表示输入 y 并回车。提示变化或有人输入后需重新读取。密码请在图形终端输入。 |
-| 维护 | `packages.list` 支持按来源、安装类型和关键词筛选。用 `packages.updates` 查更新。`packages.change`、`packages.batch` 和 `packages.upgrade` 需要 `confirm: true`。批量提交 targets 中每项的 source、name 和可选 version。另有 `mole.settings`、`clamav.settings`、`clamd.settings`、`freshclam.settings`、`lifecycle.doctor`。修改服务配置先取 revision 作为 expected。系统命令沿用本机账户的授权。 |
+| 软件包更新详情 | `omarchy-xp packages updates '{"details":true,"source":"Pacman","filter":"curl"}'` 或 MCP `run_action` 调用 `packages.updates` 并传相同参数。省略 source 和 filter 可查看所有来源。各来源的 items 包含 name、source、version、available，以及来源提供的 repository、description、downloadSize、installedSize 和 website。Flatpak 用提交号表示变化时，installedVersion 给出安装版本。检查各来源的 error 了解缺失的信息。省略 details 时返回原有的三列数组。 |
+| 维护 | `packages.list` 支持按来源、安装类型和关键词筛选。`packages.change`、`packages.batch` 和 `packages.upgrade` 需要 `confirm: true`。批量提交 targets 中每项的 source、name 和可选 version。另有 `mole.settings`、`clamav.settings`、`clamd.settings`、`freshclam.settings`、`lifecycle.doctor`。修改服务配置先取 revision 作为 expected。系统命令沿用本机账户的授权。 |
 | 样本检测 | `clamav.reset` 恢复扫描选项默认值。`clamav.history` 的 view 可选 pending、quarantine、handled，省略时列出全部记录。`virustotal.hash` 只在本机计算 SHA-256。查询散列和上传完整样本分别授权，上传时再次核对摘要。服务密钥从进程环境 VT_API_KEY 读取。报告用 `virustotal.report` 按 id 查询。 |
 
 操作目录中的 `session` 表示需要已解锁的桌面。离线时 `system.list` 和 `system.get` 仍可查询本机可读的 Omarchy 设置。依赖桌面服务的条目会标注不可用，`system.set` 需要解锁的 Omarchy 会话。没有显示服务器时，主题偏好通过 Qt Core 校验和保存，返回 `pending_session`，XP 下次加载时生效。已连接 XP 时由主任务栏应用设置，返回 `live`。遇到锁屏、多个候选会话或版本失配时停止，分别检查会话、`status` 与 `doctor --json`。

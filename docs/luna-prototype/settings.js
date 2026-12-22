@@ -143,17 +143,19 @@ function field(app,id,[title,initial,min,max,step,unit]) {
 }
 function settingsForm(app,id) {
     const groups = forms[app][id] || []
-    let before = '', after = ''
+    let after=''
     if (id==='desktop') return desktopSettings()
     if (id==='about') return `<div class="about">${icon('omarchy',64)}<h2>Omarchy XP</h2>1.7.0-rc.1</div>`+
         groupBox('诊断',['Omarchy','Hyprland','Quickshell','MCP'].map(v=>`<div class="info">${icon('ok')} ${v}<span>${t('可用')}</span></div>`).join(''))
-    if (id==='sounds') before = `<div class="user-head">${avatar()}Guest</div>`
-    if (['snap','layout','corners','bar','title'].includes(id)) before=desktopMap(id)
     if (id==='edge') after=command('app:shelf','打开随手栏','shelf')
     if (id==='tools') after=command('tool','运行预览','play')
     if (id==='controller') after=command('yaml','载入 YAML','folder')
-    const content=groups.map(([title,...fields])=>groupBox(title,fields.map(f=>field(app,id,f)).join(''))).join('')
-    return before+content+after
+    const content=groups.map(([title,...fields],i)=>{
+        const rows=fields.map(f=>field(app,id,f)).join('')
+        if(i===0) return rows
+        return `<details><summary>${t(title)}</summary>${rows}</details>`
+    }).join('')
+    return content+after
 }
 function avatar() {
     return '<img src="../../alextjy.luna/avatars/guest.png" alt="" class="avatar">'
@@ -174,29 +176,26 @@ function miniDesktop(interactive=false) {
         ${interactive?windowMap():''}
         <div class="mini-task">${interactive?start+btn('page:theme:bar',t('任务栏手势'),'mini-bar'):'<i></i>'}</div></div>`
 }
-function desktopMap(id) {
-    const areas = id==='corners' ? ['左上角','右上角','左下角','右下角'] : ['左半屏','右半屏']
-    return `<div class="map ${id}" style="background-image:url(${wall()})">${areas.map(name=>`<span>${t(name)}</span>`).join('')}</div>`
-}
 function wallpaperStrip() {
     return `<div class="film">${pictures.map((p,i)=>btn('wall:'+i,`<img src="${wall(i)}" alt="${t(wallNames[i])}">`,'wall',wallNames[i],i===state.wallpaper)).join('')}</div>`
 }
 function desktopSettings() {
     const control = f=>field('theme','desktop',f)
-    const picks = `<div class="wall-choice">${miniDesktop()}<div><strong>${t(wallNames[state.wallpaper])}</strong>
-        ${control(['启用动态壁纸',true])}${control(['电池供电时',['电量高于 30% 时播放','始终播放','静态壁纸']])}</div></div>`
     const flags=[['显示桌面图标',true],['使用大图标',false],['自动排列',false],['对齐到网格',true]]
-    return groupBox('桌面壁纸',picks+wallpaperStrip())+
-        groupBox('桌面图标',`<div class="flags">${flags.map(control).join('')}</div>`+
-            control(['排序方式',['手动排列','名称','大小','类型']])+control(['图标列数',['自动','6','8','10','12']])+control(['行数',['自动','5','6','8']]))+
-        groupBox('显示语言',languageSelect())
+    return `<div class="desktop-preview">${miniDesktop()}<div><h2>${t(wallNames[state.wallpaper])}</h2>
+        ${control(['启用动态壁纸',true])}${control(['电池供电时',['电量高于 30% 时播放','始终播放','静态壁纸']])}</div></div>`+
+        wallpaperStrip()+`<details><summary>${t('桌面图标')}</summary>${flags.map(control).join('')}
+        ${control(['排序方式',['手动排列','名称','大小','类型']])}${control(['图标列数',['自动','6','8','10','12']])}
+        ${control(['行数',['自动','5','6','8']])}</details><label class="field">${t('显示语言')}${languageSelect()}</label>`
 }
 function deferred(app,id) {
+    if(app==='proxy'&&id==='activity') return false
     return app!=='theme' || ['keys','rules','touch','logi'].includes(id)
 }
 function formActions(app,id) {
-    if (!deferred(app,id)) return `<span class="hint">${t('更改即时生效。')}</span>`+command('reset:'+app+':'+id,'恢复默认值')
+    if(collection(app,id)||id==='about'||id==='activity') return ''
+    if(!deferred(app,id)) return `<div class="reset-field">${textAction('reset:'+app+':'+id,'恢复默认值')}</div>`
     const dirty=Object.keys(state.draft).some(key=>key.startsWith(app+'.'+id+'.'))
-    return command('cancel:'+app+':'+id,'取消','',false,!dirty)+command('apply:'+app+':'+id,
-        ['keys','rules','touch'].includes(id)?'保存规则':'应用','',true,!dirty)
+    return `<div class="save-actions" ${dirty?'':'hidden'}>${command('cancel:'+app+':'+id,'取消')}
+        ${command('apply:'+app+':'+id,['keys','rules','touch'].includes(id)?'保存规则':'应用','',true)}</div>`
 }

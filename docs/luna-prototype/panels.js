@@ -10,11 +10,22 @@ function noteValue(index=state.note) {
 function taskValue(i) {
     return state.tasks[i]??t(taskLines[i])
 }
+function shelfSummary(id) {
+    if(id==='notes') return noteValue().split('\n')[0]||t('未命名')
+    if(id==='tasks') return taskValue(0)
+    if(id==='temp') return state.files[0]||'azul.webp'
+    return clipboardItems().at(-1)
+}
 function shelfBody(id) {
-    if(id==='notes') return `<div class="note-control"><select data-note aria-label="${t('笔记本')}">
-        ${options(state.notes.map((n,i)=>[i,escapeText(noteValue(i).split('\n')[0])||'未命名']),state.note)}</select>
-        ${quick('add-note','edit','新建笔记本')}</div>
-        <textarea data-notepad aria-label="${t('笔记本')}" placeholder="${t('写下笔记')}">${escapeText(noteValue())}</textarea>`
+    if(id==='notes') {
+        const choices=state.notes.map((n,i)=>{
+            const label=escapeText(noteValue(i).split('\n')[0])||t('未命名')
+            return `<option value="${i}" ${state.note===i?'selected':''}>${label}</option>`
+        })
+        const selector=state.notes.length>1?`<select data-note aria-label="${t('笔记本')}">${choices.join('')}</select>`:''
+        return `<div class="note-control">${selector}${quick('add-note','edit','新建笔记本')}</div>
+            <textarea data-notepad aria-label="${t('笔记本')}" placeholder="${t('写下笔记')}">${escapeText(noteValue())}</textarea>`
+    }
     if(id==='tasks') {
         const tasks=state.tasks.map((x,i)=>`<label class="task-entry"><input type="checkbox" data-task="${i}" ${state.done.includes(i)?'checked':''}>
             <span>${escapeText(taskValue(i))}</span></label>`).join('')
@@ -33,43 +44,37 @@ function shelfBody(id) {
         ${state.files.map((file,i)=>`<div class="info">${icon('sheet')}<span>${escapeText(file)}</span>${quick('remove:'+i,'close','移除')}</div>`).join('')}
         ${['pictures-1','documents-1'].map(id=>fileTile(filesIn(id.split('-')[0])[1],28)).join('')}`
 }
-function shelfPane(id,header=true) {
-    const [,name,img]=section('shelf',id)
-    return `<section class="module ${id}">${header?btn('focus:'+id,icon(img,23)+t(name),'module-title'):''}
-        <div class="module-content scroll">${shelfBody(id)}</div></section>`
+function shelfTabs(id) {
+    return `<nav class="module-tabs">${sections.shelf.map(([key,label,img])=>
+        btn('page:shelf:'+key,icon(img,25)+`<span>${t(label)}</span>`,'','',id===key)).join('')}</nav>`
 }
 function shelfLayout() {
-    const id=page('shelf'), list=sections.shelf
-    const tabs=(style='tabs')=>tabList('shelf',list,id,style,22)
-    const focus=shelfPane(id,false)
-    if(state.compact) return tabs()+focus
+    const id=state.pages.shelf
+    if(state.browse==='shelf') return finder('shelf',true)
+    if(id||state.variant==='A') {
+        const active=id||'notes'
+        const header=state.variant==='A'?'':titleLine(section('shelf',active)[1],'','home:shelf')
+        return header+`<div class="editor scroll">${shelfBody(active)}</div>`+shelfTabs(active)
+    }
     switch(state.variant) {
-        case 'A': return `<div class="modules">${list.map(([key])=>shelfPane(key)).join('')}</div>`
-        case 'B': return tabs()+focus
-        case 'C': return state.pages.shelf ? `<div class="toolbar">${returnButton('shelf')}</div>`+shelfPane(id):
-            catalog('shelf',list.map((r,i)=>[...r,[noteValue().split('\n')[0],taskValue(0),clips[0],'azul.webp'][i]].map(escapeText)))
-        case 'D': return `<div class="accordion scroll">${list.map(([key,title,img])=>btn('expand:shelf:'+key,
-            icon(img,24)+t(title)+'<i>'+(key===id?'−':'+')+'</i>','expand','',key===id)+
-            (key===id&&!state.expanded.shelf?shelfPane(key,false):'')).join('')}</div>`
-        case 'E': return `<div class="split inspect">${tabs('links')}${focus}</div>`
-        case 'F': {
-            const results=list.filter(([key,title],i)=>matches('shelf',title,[noteValue(),state.tasks.map((x,n)=>taskValue(n)).join(),clipboardItems().join(),state.files.join()][i]))
-            return `<div class="finder">${search('shelf','搜索随手栏')}</div>
-                <div class="split inspect">${tabList('shelf',results,id,'links',22)}${results.length?shelfPane(results.some(r=>r[0]===id)?id:results[0][0],false):empty()}</div>`
-        }
-        case 'G': return `<div class="split twins">${[id,state.second.shelf].map((key,i)=>`<div class="paired">
-            <div class="toolbar">${chooser('shelf',key,i===1)}</div>${shelfPane(key,false)}</div>`).join('')}</div>`
-        case 'H': return focus+tabs('bottom-tabs')
-        case 'I': return `<div class="modules scroll">${[id,...list.map(r=>r[0]).filter(k=>k!==id)].map(k=>shelfPane(k)).join('')}</div>`
-        case 'J': return `<div class="modules board">${list.map(([key])=>shelfPane(key)).join('')}</div>`
+        case 'B': return recentView('shelf')
+        case 'C': return tiles('shelf',frequent.shelf,51)
+        case 'D': return accordion('shelf')
+        case 'E': return spotlight('shelf')
+        case 'F': return finder('shelf')
+        case 'G': return pairedView('shelf')
+        case 'H': return segmented('shelf')
+        case 'I': return titleLine('待办事项',browseLink('shelf'))+shelfBody('tasks')
+        case 'J': return `<div class="postcard">${btn('page:shelf:temp',`<img src="${wall(1)}" alt="">`,'','临时文件')}
+            ${btn('page:shelf:notes',escapeText(noteValue()),'excerpt','笔记本')}</div>
+            ${rowList('shelf',['tasks','clipboard'])}`
     }
 }
 function shelf() {
-    return `<div class="shelf">
-        <div class="shelf-bar">${icon('shelf',23)}<b>${t('随手栏')}</b>
-        ${btn('pin',icon('pin',17)+t('保持展开'),'small','',state.pinned)}
-        ${quick('page:theme:edge','gear','主题设置')}${quick('dismiss','close','关闭')}</div>
-        <div class="shelf-body">${shelfLayout()}</div></div>`
+    return `<div class="shelf"><div class="shelf-bar">${icon('shelf',20)}<b>${t('随手栏')}</b>
+        ${quick('pin','pin','保持展开',state.pinned)}${quick('page:theme:edge','gear','主题设置')}
+        ${btn('dismiss','','win-btn close','关闭')}</div>
+        <div class="shelf-body scroll">${shelfLayout()}</div></div>`
 }
 const startTargets = {
     files:['我的电脑','files','app:files'],network:['网上邻居','network','app:network'],
@@ -78,7 +83,7 @@ const startTargets = {
     widget:['桌面小组件','widgets','page:theme:widgets'],layout:['分屏与快捷键','keys','page:theme:layout'],
     corner:['触发角','arrow','page:theme:corners'],touch:['触控操作','touch','page:theme:touch'],
     settings:['Omarchy 设置','omarchy','page:theme:omarchy'],plugins:['Omarchy 插件','box','page:theme:plugins'],
-    update:['更新和线材','box','page:theme:updates'],logi:['罗技设备','mouse','page:theme:logi'],
+    themeUpdate:['更新和线材','box','page:theme:updates'],logi:['罗技设备','mouse','page:theme:logi'],
     about:['关于与诊断','help','page:theme:about'],input:['输入法','keys','page:theme:input'],
     terminal:['Ghostty','window','sample:Ghostty'],browser:['Brave','globe','sample:Brave'],
     packages:['软件包管理器','box','sample:packages'],security:['ClamAV','lock','sample:ClamAV'],
@@ -88,7 +93,7 @@ const startGroups = {
     apps:['files','network','proxy','shelf','theme','terminal','browser'],
     appearance:['desktop','widget','sounds','theme'],trigger:['corner','touch','layout'],
     setup:['settings','theme','input','logi','plugins'],install:['packages','plugins'],
-    remove:['packages','plugins'],update:['update','packages'],learn:['about','layout'],
+    remove:['packages','plugins'],update:['themeUpdate','packages'],learn:['about','layout'],
     system:['security','lock','power']
 }
 function startEntries(id) {
@@ -98,60 +103,35 @@ function startEntries(id) {
     })
     return startGroups[id].map(k=>[k,...startTargets[k]])
 }
-function startItem([id,title,img,action],size=25,inspect=false) {
-    return btn(inspect?'select:start:'+id:action,icon(img,size)+`<span>${t(title)}</span>`,'entry','',inspect?state.selected.start===id:null)
+function startItem([id,title,img,action],size=28) {
+    return btn(action,icon(img,size)+`<span>${t(title)}</span>`,'entry')
 }
-function startList(id,inspect=false) {
-    return startEntries(id).map(r=>startItem(r,26,inspect)).join('')||empty()
-}
-function startHome() {
-    return Object.values(startTargets).slice(0,5).map(r=>startItem(['',...r],28)).join('')
-}
-function startCategories(inline=false) {
-    return sections.start.filter(r=>r[0]!=='places').map(([id,title,img])=>{
-        const open=state.pages.start===id
-        return btn('group:'+id,icon(img,24)+t(title)+'<i class="triangle"></i>','entry','',open)+
-            (inline&&open?`<div class="nested">${startList(id)}</div>`:'')
-    }).join('')
+function startList(id) {
+    return startEntries(id).map(r=>startItem(r)).join('')||empty()
 }
 function startBody() {
-    const id=page('start'), list=sections.start
-    const tabs=(css='tabs')=>tabList('start',list,id,css,20)
-    const stack=key=>`<div class="stack">${startList(key)}</div>`
-    const active=state.pages.start
-    if(state.query.start) {
-        const all=Object.entries(startTargets).map(([key,r])=>[key,...r]).concat(startEntries('places'))
-        return `<div class="results scroll">${all.filter(r=>matches('start',r[0],r[1])).map(r=>startItem(r)).join('')||empty()}</div>`
-    }
+    const id=state.pages.start
+    if(state.query['find-start']) return `<div class="results">${findResults('start')}</div>`
+    if(state.browse==='start') return titleLine('所有程序','','leave-browse')+
+        `<div class="directory">${sections.start.map(r=>rowButton('start',r)).join('')}</div>`
+    if(id) return titleLine(section('start',id)[1],'','home:start')+startList(id)
     switch(state.variant) {
-        case 'A': return `<div class="start-columns"><div class="scroll">${startCategories()}</div>
-            <div class="places scroll">${active?startList(active):startItem(['files',...startTargets.files])+startList('places')+'<hr>'+startItem(['theme',...startTargets.theme])}</div></div>`
-        case 'B': return tabs()+stack(id)
-        case 'C': return state.pages.start?`<div class="toolbar">${returnButton('start')}${t(section('start')[1])}</div>`+stack(id):
-            `<div class="start-icons scroll">${list.map(([key,title,img])=>btn('page:start:'+key,icon(img,38)+t(title),'entry')).join('')}</div>`
-        case 'D': return `<div class="scroll start-tree">${startCategories(true)}${link('page:files:home','收藏夹','star')}</div>`
-        case 'E': {
-            const r=startEntries(id).find(r=>r[0]===state.selected.start)||startEntries(id)[0]
-            return `<div class="toolbar">${chooser('start',id)}</div><div class="start-columns">
-                <div class="scroll">${startList(id,true)}</div><div class="places inspector">${r?
-                    icon(r[2],65)+'<h2>'+t(r[1])+'</h2>'+command(r[3],'打开','play',true):empty()}</div></div>`
-        }
-        case 'F': return `<div class="results scroll">${active?returnButton('start')+startList(active):
-            startHome()+startItem(['terminal',...startTargets.terminal])+startItem(['browser',...startTargets.browser])+
-            tabList('start',list.slice(1),'','links',22)}</div>`
-        case 'G': return `<div class="start-columns">${[id,state.second.start].map((key,i)=>`<div class="scroll">
-            ${chooser('start',key,!!i)}${startList(key)}</div>`).join('')}</div>`
-        case 'H': return stack(id)+tabs('bottom-tabs')
-        case 'I': return state.pages.start?returnButton('start')+stack(id):
-            `<div class="scroll">${startHome()}${chooser('start',id)}${link('page:start:apps','所有程序','play')}</div>`
-        case 'J': return `<div class="start-columns"><div class="scroll">${startCategories()}</div>
-            <div class="places scroll visual-places">${active?startList(active):btn('page:files:pictures',
-                `<img src="${wall(1)}" alt="">${t('图片')}`,'place-photo')+startHome()}</div></div>`
+        case 'A': return tiles('start',frequent.start,42)
+        case 'B': return recentView('start')
+        case 'C': return tiles('start',['files','browser','terminal','theme'],60)
+        case 'D': return accordion('start')
+        case 'E': return spotlight('start')
+        case 'F': return `<div class="results">${rowList('start',historyItems('start'))}</div>`
+        case 'G': return pairedView('start')
+        case 'H': return segmented('start')
+        case 'I': return rowList('start',['files','shelf','theme','terminal'])
+        case 'J': return `<div class="launch-photo">${btn('page:files:pictures',`<img src="${wall(1)}" alt="">
+            <span>${t('图片')}</span>`,'')}${tiles('start',['files','browser','terminal','theme'],35)}</div>`
     }
 }
 function startMenu() {
-    const bottom=['security','packages','lock','power']
-    return `<div class="start-menu"><div class="user-head">${avatar()}Guest${search('start','搜索应用程序')}</div>
-        ${startBody()}<div class="start-foot">${bottom.map(k=>btn(startTargets[k][2],icon(startTargets[k][1],21)+
-            `<span>${t(startTargets[k][0])}</span>`,'',startTargets[k][0])).join('')}</div></div>`
+    return `<div class="start-menu"><div class="start-search">${btn('page:theme:sounds',avatar(),'','开始菜单和声音')}${search('find-start','搜索应用程序')}</div>
+        <div class="start-body scroll">${startBody()}</div>
+        <div class="start-foot">${state.browse==='start'?textAction('leave-browse','首页'):browseLink('start')}
+            ${quick('sample:lock','lock','锁定')}${quick('sample:power','power','关闭计算机')}</div></div>`
 }

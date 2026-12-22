@@ -45,6 +45,27 @@ const iconLibrary = (() => {
         path('M5 23Q9 9 26 5L29 9 22 13 21 18 15 18 14 23 20 25 24 22 28 28 35 32 31 41 26 44 23 55 20 48 20 40 15 36 16 30 9 28Z M36 6Q51 8 57 22L52 26 48 19 43 21 46 25 54 29 50 36 44 35 43 45 36 51 35 42 31 37 36 29 42 28 39 24 34 24 31 19 38 14 34 11Z','leaf','#499131',.9) +
         line('M6 32Q31 38 58 29M32 4Q8 33 32 59M32 4Q55 33 32 59','#e6ffff70',1) +
         line('M6 28Q9 10 26 6','#ebffff',2.2) + glass
+    // A landmark and skyline distinguish destinations even in the compact route picker.
+    function skyline(sky,landmark) {
+        return oval(32,32,30,30,sky,'#42507f')+
+            path('M6 45V38H11V32H16V41H22V35H39V40H45V30H50V37H57V46Q33 69 6 45Z','#14265952','none')+
+            landmark+path('M6 45Q32 40 58 45Q32 78 6 45Z','screen','#163b82',1)+
+            line('M17 48H39M36 51H46M22 53H31','#d3f5ff',1.1)+glass
+    }
+    object.tokyo = skyline('blue',line('M32 7V18M22 43Q31 34 32 16Q34 34 42 43M26 37H38M27 31H37','#92341b',3.6)+
+        line('M32 7V18M22 43Q31 34 32 16Q34 34 42 43M26 37H38M27 31H37','#ff7527',2)+
+        line('M25 29H39M29 20H35','#fff',3))
+    object.hk = skyline('violet',path('M20 43V22L34 12V25L43 32V43Z','aqua',edge)+
+        line('M21 22L42 42M34 12V43M34 25L21 40M34 10V6M29 13V9','#f1ffff',1.8))
+    object.osaka = skyline('aqua',box(23,22,18,21,0,'paper')+
+        path('M15 40L24 32H40L49 40ZM17 31L26 23H38L47 31ZM20 22L32 12L44 22Z','green','#0d5c55')+
+        line('M25 16L21 12M39 16L43 12','#ffdd43',3))
+    object.sg = skyline('gold',path('M15 43L18 23H24L21 43M28 43L31 22H36L35 43M41 43L43 21H48L48 43','pearl')+
+        path('M11 19Q33 20 53 15L49 23L14 25Z','aqua',edge))
+    object.sea = skyline('ocean',line('M32 8V43M25 43L32 21L39 43','#e8f6ff',3)+
+        oval(32,22,15,5,'pearl')+oval(32,19,11,3,'gold','#bd6d11',1))
+    object.de = skyline('leaf',path('M15 43V24H22V43M25 43V13H33L38 20V43M41 43V28H49V43','blue',edge)+
+        line('M29 18V39M32 23H36M32 29H36M18 27V38M45 31V39','#dbf8ff',1.8))
     const panel = box(8,10,45,33,3,'rim') + box(10,12,41,29,2,'screen','#132775',1.2) +
         path('M11 27V13H49Q30 16 11 27','shine','none') + line('M15 16H27M15 19H23','#fff9',1.2)
     object.pc = path('M17 44L9 53 10 58 44 61 54 55 52 51 39 47Z','steel') +

@@ -1,185 +1,209 @@
-function railGroup(title,items) {
-    return `<section class="rail-group"><h3>${t(title)}</h3>${items}</section>`
+
+function accordion(app) {
+    const ids=shortcutsFor(app)
+    return ids.map(id=>{
+        const item=entry(app,id)
+        const open=state.fold[app]===id
+        const head=btn('fold:'+app+':'+id,thumb(item,32)+`<b>${t(item[1])}</b>
+            <small>${subtext(app,item)}</small><i class="chevron"></i>`,'record disclosure','',open)
+        if(!open) return head
+        let detail=''
+        if(app==='files') {
+            detail=filesIn(id).slice(0,3).map(r=>rowButton(app,r)).join('')+textAction('open:'+id,'打开',true)
+        } else if(app==='theme') {
+            const sample=id==='desktop'?wallpaperStrip():forms.theme[id][0].slice(1,3).map(f=>field('theme',id,f)).join('')
+            detail=sample+textAction('page:theme:'+id,'更多设置',true)
+        } else if(app==='shelf') detail=shelfBody(id)
+        else if(app==='start') detail=startList(id)
+        else detail=`<p>${item[4]} · ${app==='network'?item[6]||t(item[5]):item[3]}</p>
+            <div class="actions">${selectionTools(app,item)}${textAction('info:'+app+':'+id,'属性')}</div>`
+        return head+`<div class="fold-body">${detail}</div>`
+    }).join('')
 }
-function rail(app) {
-    const current=page(app)
+function spotlight(app) {
+    const ids=shortcutsFor(app)
+    const id=ids.includes(state.selected[app])?state.selected[app]:ids[0]
+    const current=entry(app,id)
+    let content=''
     if(app==='theme') {
-        const results=themeGroups.map(([title,rows])=>{
-            const list=rows.filter(r=>matches('theme',...r,...fieldsOf(r[0])))
-            return list.length?railGroup(title,tabList(app,list,current,'links',21)):''
-        }).join('')
-        return `<aside class="rail">${search('theme','搜索设置')}${results||empty()}</aside>`
+        const preview=id==='desktop'?wallPreview():thumb(current,72)
+        content=`<div class="spot">${preview}<div><h2>${t(current[1])}</h2><p>${t(current[3])}</p>
+            ${command(actionFor(app,id),'打开','',true)}</div></div>`
+    } else if(app==='start'||app==='shelf') {
+        content=`<div class="spot">${thumb(current,68)}<div><h2>${t(current[1])}</h2>
+            ${app==='shelf'?`<p>${subtext(app,current)}</p>`:''}${command(actionFor(app,id),'打开','',true)}</div></div>`
+    } else content=objectDetails(app,current)
+    const picks=ids.map(id=>{
+        const item=entry(app,id)
+        return btn('select:'+app+':'+id,thumb(item,32)+`<span>${t(item[1])}</span>`,'pick','',id===current[0])
+    }).join('')
+    return content+`<div class="picks">${picks}</div>`
+}
+const segments={
+    theme:[['common','常用'],['desktop','桌面壁纸'],['snap','窗口管理']],
+    files:[['photos','最近使用'],['folders','收藏夹'],['drives','驱动器']],
+    network:[['online','在线'],['offline','离线'],['route','路由']],
+    proxy:[['fast','低延迟'],['all','全部节点'],['activity','流量']],
+    shelf:[['notes','笔记本'],['tasks','待办事项'],['clipboard','剪贴板'],['temp','临时文件']],
+    start:[['apps','应用程序'],['places','收藏夹'],['system','系统']]
+}
+function segmented(app) {
+    const options=segments[app]
+    const id=state.segment[app]||options[0][0]
+    const tabs=options.map(([key,title])=>btn('segment:'+app+':'+key,t(title),'segment','',key===id))
+    let body=''
+    switch(id) {
+        case 'common': body=essentials(); break
+        case 'desktop': body=wallPreview()+wallpaperStrip(); break
+        case 'snap': body=settingsForm(app,id); break
+        case 'photos': body=galleryPhotos(recentPictures(6)); break
+        case 'folders': body=fileGrid(state.favorite.map(key=>entry(app,key))); break
+        case 'drives': body=fileGrid(Object.keys(drives).map(driveItem)); break
+        case 'online': case 'offline': body=deviceList(peers.slice(1).filter(r=>!!r[6]===(id==='online'))); break
+        case 'route': body=settingsForm(app,id)+formActions(app,id); break
+        case 'fast': body=nodeList(nodes.filter(item=>item[state.measured?6:5]<80)); break
+        case 'all': body=nodeList(nodes); break
+        case 'activity': body=activity(); break
+        default: body=app==='shelf'?shelfBody(id):startList(id)
     }
-    if(app==='files') return `<aside class="rail">
-        ${railGroup('系统任务',link('app:theme','主题设置','theme')+link('app:network','网上邻居','network')+link('app:proxy','宽带连接','proxy'))}
-        ${railGroup('其他位置',link('page:files:home','我的电脑','files',current==='home')+
-            link('page:files:documents','文档','documents')+link('page:files:pictures','图片','pictures')+link('page:files:bin','回收站','bin'))}
-        ${railGroup('详细信息',`<div class="rail-summary"><b>${t(section(app)[1])}</b><p>${current==='home'?'Omarchy XP':filesIn(current).map(x=>x[1]).slice(0,2).join(' · ')}</p></div>`)}
-    </aside>`
-    const net=app==='network'
-    const split=net?5:4
-    return `<aside class="rail">${railGroup(net?'网络任务':'Mihomo',tabList(app,sections[app].slice(0,split),current,'links',22))}
-        ${railGroup(net?'账户与工具':'管理',tabList(app,sections[app].slice(split),current,'links',22))}
-        ${railGroup(net?'本机':'使用中',`<div class="rail-summary">${net?'luna-pc<br>100.80.0.1':t(nodes.find(r=>r[0]===state.node)[1])+'<br>PROXY'}</div>`)}
-    </aside>`
+    return `<div class="touch-content scroll">${body}</div><nav class="dock">${tabs.join('')}</nav>`
 }
-function fieldsOf(id) {
-    return (forms.theme[id]||[]).flatMap(g=>[g[0],...g.slice(1).map(f=>f[0])])
+function edgeView(app) {
+    switch(app) {
+        case 'theme': return wallPreview()+essentials()
+        case 'files': return galleryPhotos(recentPictures(2))+rowList(app,shortcutsFor(app).slice(0,3))
+        case 'network': return `<div class="actions">${networkToggle()}${textAction('page:network:route','出口节点',true)}</div>`+deviceList(peers.slice(1,4),true)
+        case 'proxy': return routeSummary()+nodeList(nodes.slice(0,3))+textAction('latency','测延迟')
+    }
 }
-function pageToolbar(app,id) {
-    if(app==='files') return locationBar(id)
-    if(collection(app,id)) return netFilter(app)
-    return ''
+function pairedView(app) {
+    const pair=(id,other)=>{
+        let body=''
+        if(app==='theme'&&id==='desktop') body=wallPreview()+wallpaperStrip()+field('theme','desktop',['显示桌面图标',true])
+        else if(app==='files') body=id==='pictures'?galleryPhotos([0,1,2,3,4,5,6]):fileGrid(filesIn(id),36)
+        else if(app==='start') body=startList(id)
+        else if(app==='shelf') body=shelfBody(id)
+        else if(app==='network'&&id==='devices') body=deviceList(peers.slice(1),true)
+        else if(app==='proxy'&&id==='groups') body=nodeList(nodes)
+        else body=pageBody(app,id)+formActions(app,id)
+        return `<section class="paired">${chooser(app,id,other)}<div class="scroll">${body}</div></section>`
+    }
+    return `<div class="twins">${pair(state.first[app]||sections[app][0][0],false)}${pair(state.second[app],true)}</div>`
 }
-function pageContent(app,id,view='') {
-    if(app==='network' && id==='devices' && !state.connected)
-        return `<div class="disconnected">${icon('network',58)}<h2>${t('已断开')}</h2>${command('connect','连接','play',true)}</div>`
+function visualView(app) {
+    if(app==='files') return galleryPhotos(recentPictures(5),'mosaic')
+    if(app==='theme') return miniDesktop(true)+wallpaperStrip()
+    const devices=app==='network'
+    const source=devices?'luna-pc':'Mihomo'
+    const destinations=devices?peers.slice(1):nodes
+    const objects=destinations.map(item=>{
+        const [id,label,img]=item
+        const active=devices?!!item[6]:state.node===id
+        const info=devices?item[6]||t(item[5]):latency(item)
+        return btn(actionFor(app,id),icon(img,44)+`<span>${t(label)}</span><small>${info}</small>`,'endpoint','',active)
+    }).join('')
+    return `<div class="topology">${btn(devices?'info:network:local':'page:proxy:general',
+        icon(devices?'pc':'router',68)+source,'origin')}<div class="endpoints">${objects}</div></div>`
+}
+function pageBody(app,id) {
+    if(app==='files') {
+        if(id==='pictures'&&!state.showList) return galleryPhotos(pictures.map((_,i)=>i))
+        return state.showList?rowList(app,filesIn(id).map(r=>r[0])):fileGrid(filesIn(id))
+    }
+    if(app==='network'&&id==='devices') {
+        return `<div class="actions">${networkToggle()}<select data-status aria-label="${t('筛选')}">${options(
+            [['all','全部设备'],['on','在线'],['off','离线'],['out','出口节点']],state.statusFilter)}</select></div>`+deviceList(filterItems(app,id))
+    }
+    if(app==='proxy'&&id==='groups') return `<div class="actions">${proxyMode()}${textAction('latency','测延迟')}</div>`+nodeList(nodes)
     if(app==='proxy'&&id==='activity') return activity()
-    if(!collection(app,id)) return settingsForm(app,id)
-    const list=filterItems(app,id)
-    if(view==='inline') return itemRows(app,list,view)
-    if(view==='visual') return app==='files'?fileShow(id):topology(app,list)
-    if(app==='files'&&!fileListMode()) {
-        if(state.variant==='H' && id==='home' && !state.query.files) {
-            const recent=filesIn('pictures').slice(0,4).map(r=>fileTile(r,78)).join('')
-            return groupTitle('最近使用')+`<div class="recent">${recent}</div>`+fileGrid(id,list.filter(r=>drives[r[0]]))
-        }
-        return fileGrid(id,list,view)
-    }
-    return itemRows(app,list)
+    return settingsForm(app,id)
 }
-function pageActions(app,id) {
-    if(app==='files') return fileActions(id)
-    if(collection(app,id)) {
-        if(app==='network'&&!state.connected) return ''
-        return selectionTools(app,currentItem(app,filterItems(app,id)))
-    }
-    return formActions(app,id)
-}
-function foot(content) {
-    return content?`<div class="foot">${content}</div>`:''
-}
-function pane(app,id,view='',title=true,footer=true) {
-    const [,label,img]=section(app,id)
-    const header=title&&!collection(app,id)?heading(label,img):''
-    return `<section class="pane">${header}${pageToolbar(app,id)}
-        <div class="paper scroll" data-scroll="${app}-${id}">${pageContent(app,id,view)}</div>
-        ${footer?foot(pageActions(app,id)):''}</section>`
-}
-function netBand(app) {
-    return ['network','proxy'].includes(app)?netHeader(app):''
-}
-function paneTabs(app,id,bottom=false) {
+function detailView(app,id) {
+    let extra=''
     if(app==='files') {
-        const ids=bottom?['home',...state.favorite,'bin']:['home','documents','pictures','download']
-        if(!ids.includes(id)) ids.push(id)
-        return tabList(app,ids.map(key=>section(app,key)),id,bottom?'bottom-tabs':'tabs',bottom?26:19)
+        const saved=state.favorite.includes(id)
+        extra=quick('list',state.showList?'apps':'menu',state.showList?'图标':'列表')+
+            (id==='home'?quick('connect-drive','remote','连接网络驱动器'):quick('favorite:'+id,'star',saved?'从收藏夹移除':'添加到收藏夹',saved))
     }
-    if(app==='theme') {
-        const [,rows]=themeGroups.find(([,group])=>group.some(r=>r[0]===id))
-        const categories=themeGroups.map(([title,group])=>[group[0][0],title,group[0][2]])
-        return `<div class="theme-tabs">${tabList(app,categories,rows[0][0],bottom?'bottom-tabs':'tabs',bottom?26:19)}
-            ${chooser(app,id,false,rows)}</div>`
+    const title=app==='files'&&id==='home'?'位置':section(app,id)[1]
+    const back=app==='files'&&state.history.length?'back':'home:'+app
+    return titleLine(title,extra+toolsFor(app),back)+pageBody(app,id)+(collection(app,id)?'':formActions(app,id))
+}
+const headings={
+    theme:'常用设置',files:'常用位置',network:'网络设备',proxy:'代理组',shelf:'随手栏',start:'应用程序'
+}
+function homeView(app) {
+    const title=(label=headings[app])=>titleLine(label,toolsFor(app))
+    switch(state.variant) {
+        case 'A': return essentialView(app)
+        case 'B': return title('最近使用')+recentView(app)
+        case 'C': return title()+tiles(app,shortcutsFor(app))
+        case 'D': return title()+accordion(app)
+        case 'E': return title()+spotlight(app)
+        case 'F': return finder(app)
+        case 'G': return title()+pairedView(app)
+        case 'H': return title()+segmented(app)
+        case 'I': return title()+edgeView(app)
+        case 'J': return title(app==='files'?'最近使用':app==='theme'?'桌面':headings[app])+visualView(app)
     }
-    return tabList(app,sections[app],id,bottom?'bottom-tabs':'tabs',bottom?26:17)
-}
-function catalog(app,list,compact=false,action='page') {
-    return `<div class="catalog ${compact?'dense':''}">${list.map(([id,title,img,sub])=>
-        btn(action+':'+app+':'+id,icon(img,compact?27:44)+`<span><b>${t(title)}</b>${sub?`<small>${t(sub)}</small>`:''}</span>`,'catalog-item')).join('')||empty()}</div>`
-}
-function directory(app) {
-    if(state.pages[app]) return `<div class="toolbar">${returnButton(app)} ${chooser(app,page(app))}</div>`+pane(app,page(app))
-    if(app==='files') return pane(app,'home','large',false)
-    const groups=app==='theme'?themeGroups:[[apps[app],sections[app]]]
-    let highlights=''
-    if((app==='network'&&state.connected)||app==='proxy') {
-        const rows=items(app).slice(0,4).map(r=>[r[0],r[1],r[2],app==='network'?r[5]:r[state.measured?6:5]+' ms'])
-        highlights=groupTitle(app==='network'?'网络设备':'代理组')+catalog(app,rows,true,'info')
-    }
-    return netBand(app)+`<section class="directory scroll">${highlights}${groups.map(([label,list])=>
-        groupTitle(label)+catalog(app,list)).join('')}</section>`
-}
-function inlineLayout(app,id) {
-    const isList=collection(app,id)
-    if(app!=='theme'&&isList) return netBand(app)+(app==='files'?'':paneTabs(app,id))+pageToolbar(app,id)+
-        `<section class="scroll inline-list">${pageContent(app,id,'inline')}</section>`
-    const rows=sections[app].map(([key,label,img,desc])=>{
-        const open=key===id&&!state.expanded[app]
-        const body=open?`<div class="expand-body">${pageContent(app,key)}${foot(pageActions(app,key))}</div>`:''
-        return btn('expand:'+app+':'+key,icon(img,24)+`<b>${t(label)}</b><small>${t(desc||'')}</small><i>${open?'−':'+'}</i>`,'expand', '',open)+body
-    })
-    return `<section class="scroll accordion">${rows.join('')}</section>`
-}
-function inspectorLayout(app,id) {
-    if(!collection(app,id)||(app==='network'&&!state.connected)) {
-        const list=sections[app].filter(r=>matches('inspect',...r,...fieldsOf(r[0])))
-        return `<div class="split inspect"><aside>${search('inspect','筛选')}
-            <div class="scroll">${tabList(app,list,id,'links',24)}${list.length?'':empty()}</div></aside>
-            ${pane(app,id)}</div>`
-    }
-    const rows=filterItems(app,id)
-    return netBand(app)+(app==='files'?'':paneTabs(app,id))+pageToolbar(app,id)+`<div class="split inspect">
-        <div class="scroll">${itemRows(app,rows,'compact')}</div>
-        <div class="scroll">${objectDetails(app,currentItem(app,rows))}</div></div>`
-}
-function searchLayout(app,id) {
-    const scope='find-'+app
-    let records=[]
-    if(app==='files') {
-        const all=state.query[scope]?Object.keys(folders).flatMap(filesIn):[]
-        records=places().concat(all).map(r=>['open:'+r[0],r])
-    } else {
-        if((app==='network'&&state.connected)||app==='proxy') records=items(app).map(r=>['info:'+app+':'+r[0],r])
-        records.push(...sections[app].map(r=>['page:'+app+':'+r[0],r]))
-    }
-    const results=records.filter(([,r])=>matches(scope,...r,...fieldsOf(r[0])))
-    const input=search(scope,app==='theme'?'搜索设置':'搜索')
-    const content=results.map(([action,[key,label,img,sub]],i)=>
-        btn(action,icon(img,25)+`<b>${t(label)}</b><small>${t(sub||'')}</small><kbd>↵</kbd>`,'result','',i===0)).join('')
-    if(state.pages[app]&&!state.query[scope]) return netBand(app)+`<div class="toolbar">${returnButton(app)}${input}</div>`+pane(app,id)
-    return `<div class="finder">${input}</div><section class="scroll results">${content||empty()}</section>`
-}
-function twoPanes(app,id) {
-    const pair=(current,other)=>`<div class="paired"><div class="toolbar">${icon(section(app,current)[2],23)}${chooser(app,current,other)}</div>
-        <div class="scroll paper">${pageContent(app,current)}</div>${foot(pageActions(app,current))}</div>`
-    return netBand(app)+`<div class="split twins">${pair(id,false)}${pair(state.second[app],true)}</div>`
-}
-function edgeLayout(app,id) {
-    if(state.pages[app]) return netBand(app)+`<div class="toolbar">${returnButton(app)}${chooser(app,id)}</div>`+pane(app,id,'',false)
-    let quickPanel=''
-    if(app==='theme') {
-        quickPanel=wallpaperStrip()+field('theme','desktop',['显示桌面图标',true])+field('theme','sounds',['启用系统音效',true])+
-            field('theme','snap',['启用边缘吸附',true])+field('theme','layout',['窗口间距',8,0,32,1,'px'])
-    } else if(app==='files') {
-        quickPanel=groupTitle('最近使用')+filesIn('pictures').slice(0,2).map(r=>fileTile(r,40)).join('')
-    } else if(app==='network'&&!state.connected) {
-        quickPanel=netHeader(app)
-    } else {
-        quickPanel=netHeader(app)+itemRows(app,items(app).slice(0,3),'compact')+
-            `<div class="actions">${selectionTools(app,currentItem(app,items(app)))}</div>`
-    }
-    return `<section class="scroll edge-body">${quickPanel}${groupTitle(apps[app])}${tabList(app,sections[app],'','links',22)}</section>`
-}
-function visualLayout(app,id) {
-    if(app==='theme'&&!state.pages[app]) return `<section class="scroll visual-settings">${miniDesktop(true)}${wallpaperStrip()}
-        ${catalog('theme',[section('theme','widgets'),section('theme','edge'),section('theme','input')],true)}</section>
-        ${foot(chooser(app,id)+command('page:theme:desktop','全部设置','theme'))}`
-    if(!collection(app,id)) return `<div class="toolbar">${returnButton(app)}${chooser(app,id)}</div>`+pane(app,id)
-    return (app==='files'?'':netBand(app)+paneTabs(app,id))+pane(app,id,'visual')
 }
 function layout(app) {
-    const id=page(app)
-    switch(state.variant) {
-        case 'A': return netBand(app)+`<div class="split classic">${rail(app)}${pane(app,id,'',true,false)}</div>`+
-            foot(pageActions(app,id)+command('close','关闭'))
-        case 'B': return netBand(app)+paneTabs(app,id)+pane(app,id)
-        case 'C': return directory(app)
-        case 'D': return inlineLayout(app,id)
-        case 'E': return inspectorLayout(app,id)
-        case 'F': return searchLayout(app,id)
-        case 'G': return twoPanes(app,id)
-        case 'H': return netBand(app)+pane(app,id,app==='files'?'large':'',false)+paneTabs(app,id,true)
-        case 'I': return edgeLayout(app,id)
-        case 'J': return visualLayout(app,id)
+    const id=state.pages[app]
+    let body,css=''
+    if(state.browse===app) body=finder(app,true)
+    else if(app==='network'&&!state.connected&&(!id||id==='devices')) {
+        body=titleLine('Tailscale',browseLink(app))+`<div class="disconnected">${icon('network',72)}
+            <h2>${t('已断开')}</h2>${command('connect','连接','',true)}</div>`
+    } else if(id) {
+        css='detail'
+        body=detailView(app,id)
+    } else {
+        css='landing'
+        body=homeView(app)
+    }
+    return `<div class="canvas scroll ${css}"><div class="sheet">${body}</div></div>`
+}
+
+function wallPreview() {
+    return btn('page:theme:desktop',`<img src="${wall()}" alt=""><span>${t(wallNames[state.wallpaper])}</span>`,'scenery','桌面壁纸')
+}
+function essentials() {
+    return field('theme','desktop',['显示桌面图标',true])+field('theme','widgets',['显示小组件',true])+
+        field('theme','sounds',['启用系统音效',true])+field('theme','snap',['启用边缘吸附',true])
+}
+function deviceList(entries,compact=false) {
+    return entries.map(item=>{
+        const [id,label,img,ip,os,status,time]=item
+        return `<div class="device">${btn('info:network:'+id,icon(img,compact?30:37)+
+            `<span><b>${label}</b><small>${os}</small></span>`,'device-name')}
+            <span class="signal ${time?'live':''}">${t(status)}</span>
+            ${btn('copy:'+id,ip+'<i class="copy-mark"></i>','ip','复制 IP')}</div>`
+    }).join('')||empty()
+}
+function nodeList(entries) {
+    return entries.map(item=>{
+        const [id,label]=item
+        return btn('switch:'+id,`<span class="radio"></span><b>${t(label)}</b>
+            <span class="delay">${latency(item)}</span>`,'node','',state.node===id)
+    }).join('')||empty()
+}
+function routeSummary() {
+    const item=activeNode()
+    return `<div class="route-summary">${icon('proxy',56)}<div>
+        <small>Mihomo · PROXY</small><h2>${t(item[1])}</h2></div>
+        <strong>${latency(item)}</strong></div>`
+}
+function essentialView(app) {
+    switch(app) {
+        case 'theme': return titleLine('个性化',toolsFor(app))+
+            `<div class="personal">${wallPreview()}<div>${essentials()}</div></div>`+
+            `<div class="jump-links">${['layout','input','edge'].map(id=>rowButton(app,entry(app,id),'',false,'<i class="chevron"></i>')).join('')}</div>`
+        case 'files': return titleLine('收藏夹',toolsFor(app))+fileGrid(state.favorite.map(key=>entry(app,key)),57)+
+            `<div class="subhead">${t('最近使用')}</div>`+galleryPhotos(recentPictures(3))
+        case 'network': return titleLine('luna-pc',networkToggle()+toolsFor(app))+
+            `<div class="identity">Tailscale · 100.80.0.1</div>`+deviceList(peers.slice(1))
+        case 'proxy': return titleLine('当前线路',proxyMode()+toolsFor(app))+routeSummary()+
+            `<div class="subhead">${textAction('page:proxy:groups','全部节点',true)}${textAction('latency','测延迟')}</div>`+
+            nodeList(nodes.filter(item=>item[0]!==state.node).slice(0,3))
     }
 }

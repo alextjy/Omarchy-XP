@@ -30,6 +30,30 @@ omarchy-xp widget list
 
 Check the returned selected key and matching instance, the global enabled flag and per-instance hidden flag. When revising a package, reinstall the same ID to keep its instances. Use the previous revision if verification fails. With access to the requested desktop, check the visible result and ensure nearby icons remain usable.
 
+## Build the custom example
+
+Choose **Theme settings → Desktop widgets → Custom widgets** or use the commands below. The custom template creates a date and greeting card. Use a fresh folder with a lowercase name like `desk-card`. A dotted name supplies the exact package ID. Keep the `luna.` namespace for built-ins.
+
+```bash
+omarchy-xp widget create ./desk-card --template custom
+omarchy-xp widget validate ./desk-card
+omarchy-xp widget preview ./desk-card --size 144 108 --language zh-TW --output ./small.png
+omarchy-xp widget preview ./desk-card --options '{"label":"Studio"}' --output ./card.png
+omarchy-xp widget install ./desk-card
+omarchy-xp widget place local.desk-card --key welcome
+omarchy-xp widget set welcome '{"options":{"label":"Studio"}}'
+```
+
+Edit `Widget.qml` for layout and typography, `manifest.json` for defaults, and `i18n/{en,zh-CN,zh-TW}.json` for `name` and `greeting`. A string `options.label` in the manifest exposes a per-instance label in Settings, including for sandboxed views. Validate, preview and reinstall the source after edits. `reload` refreshes the installed copy. Restore a working revision with `rollback local.desk-card`. Keep previews outside the package.
+
+## XP MCP and structured CLI
+
+Read the schema with `list_capabilities({"name":"widget.preview"})` or `omarchy-xp capabilities widget.preview`. Use `run_action` with `{"action":"widget.create","arguments":{"directory":"/absolute/path/desk-card","template":"custom"}}` or pass the same argument object to `omarchy-xp run widget.create`. Development works offline. A detected session must be unlocked.
+
+- With `files`, use `widget.create` with `directory`, then `widget.validate` and `widget.preview` with `target` (absolute path or ID). Preview returns a PNG data URL in `image`. Both return declared `feeds`. Use `samples` for an absolute JSON file path.
+- With `files` and `desktop`, use `widget.install` with `directory` and the reviewed preview's `digest` as `expected`. Then call `widget.place` with the returned `installedId` as `id`. Read `widget.list` before editing. Use `widget.set` with `key` and `changes`, such as `{"options":{"label":"Studio"}}`. Use `widget.settings` for global changes. `widget.uninstall` requires `id` and `confirm: true`.
+- Add `network` to use `allowFeeds: true`, `widget.data` or `widget.frame`. Reviewed in-process installation with `trust: true` requires `network`, `lifecycle` and `confirm: true`. Use it only with explicit permission. `widget.skill` requires `desktop`, `files` and `agent`.
+
 ## Commands and state
 
 - Templates are `analog-clock`, `digital-clock`, `calendar`, `weather`, `metrics`, `note`, `music`, `countdown` and `custom`. Built-in IDs start with `luna.` and match template names except `luna.system-monitor` for metrics.

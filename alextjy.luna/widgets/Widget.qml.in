@@ -4,14 +4,28 @@ import "Luna"
 Item {
     id: widget
     required property var api
+
+    // The host supplies the frame, clock and an independent label for each copy.
     WidgetText {
+        id: greeting
         api: widget.api
-        anchors.centerIn: parent
         width: parent.width
+        height: parent.height * 0.58
         text: widget.api.t("greeting") + "  " + (widget.api.options.label || widget.api.title)
         pixels: 22
-        wrapMode: Text.Wrap
+        font.bold: true
+        verticalAlignment: Text.AlignBottom
     }
+    WidgetText {
+        api: widget.api
+        anchors.top: greeting.bottom
+        anchors.topMargin: widget.api.dp(4)
+        width: parent.width
+        text: Qt.formatDate(widget.api.now, widget.api.locale,
+                            width < widget.api.dp(200) ? Locale.ShortFormat : Locale.LongFormat)
+        color: widget.api.accent
+    }
+    // Taps reach the view when the package runs as trusted QML.
     TapHandler {
         onTapped: widget.api.action("settings")
     }

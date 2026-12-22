@@ -233,20 +233,42 @@ bash install.sh --version 1.6.0-rc.2 --desktop-only
 
 在此页点「一键安装 Agent 技能」，将 [luna-make-widget](../alextjy.luna/widgets/luna-make-widget/SKILL.md) 安装到 `~/.agents/skills/luna-make-widget/`。让支持该目录的 Agent 重新发现技能后，可以说「在主屏幕右上角做一个显示 CPU 和内存的玻璃风格小组件，先预览再放置」。设置页可以更新或卸载技能。手动修改的同名技能会保留。
 
-已安装环境使用 `omarchy-xp widget`，源码入口为 `./luna widget`。预览和包校验需要 `bubblewrap` 与 `qt6-declarative`。在工作目录创建、预览并放置一个独立组件的示例：
+### 开发自定义小组件
+
+在「自定义小组件」中输入新文件夹的绝对路径，末级名称用 `desk-card` 这类小写名称。选择「自定义 QML → 创建示例」，即可得到一张问候和日期卡片。已有目录会保留。也可以从八种内置模板开始，例如选「系统监控」后修改 `manifest.json` 中的 `items`。
+
+1. 在编辑器中打开源目录。`manifest.json` 定义 ID、尺寸和默认选项。把 `Widget.qml` 中的 `pixels: 22` 改为 `pixels: 18`，在 `i18n/zh-CN.json` 中把 `greeting` 改为「早上好」。同步维护 `zh-TW.json` 和 `en.json` 的同名键。请保留根对象的 `required property var api` 和 `Luna/` 控件目录。
+2. 点「校验并预览」。宿主在离线沙箱中生成图片，使用样例数据。出错时按提示修改文件再试。校验、预览和安装需要 `bubblewrap` 和 `qt6-declarative`。
+3. 点「安装 → 添加小组件」。在已放置的实例中修改「标签」，问候语会显示这个名字。修改源码后重新安装同一 ID，所有实例更新并保留各自的标签与位置。「重新加载」只重读已安装版本。
+
+已安装环境使用 `omarchy-xp widget`，源码入口为 `./luna widget`。以下命令在当前工作目录新建示例，使用 `local.desk-card` 作为包 ID，使用 `welcome` 标识桌面上的这一个实例。
 
 ```bash
-omarchy-xp widget create desk-load --template metrics
-omarchy-xp widget validate desk-load
-omarchy-xp widget preview desk-load --language zh-CN --style glass --output desk-load.png
-omarchy-xp widget install desk-load
-omarchy-xp widget place local.desk-load --screen primary --anchor top-right
+omarchy-xp widget create desk-card --template custom
+omarchy-xp widget validate desk-card
+omarchy-xp widget preview desk-card --language zh-CN --style glass --output desk-card.png
+omarchy-xp widget install desk-card
+omarchy-xp widget place local.desk-card --key welcome --screen primary --anchor top-right
+omarchy-xp widget set welcome '{"options":{"label":"工作室"}}'
 omarchy-xp widget list
 ```
 
-当前包损坏时，重装会保留上一版。也可以用 `omarchy-xp widget rollback local.desk-load` 恢复上一版。损坏副本中的本地修改会保留在磁盘上。
+已安装的组件包可以用 `omarchy-xp widget rollback local.desk-card` 恢复上一版。当前包损坏时，重装会保留上一版和损坏副本中的本地修改。`omarchy-xp widget uninstall local.desk-card` 移除包和全部实例，保留源码目录。
 
-在「已安装的组件包」中输入源码目录的绝对路径可安装本地组件，也可重新加载、回滚或卸载。重新安装同一 ID 会更新已有实例。卸载组件包会移除该包的所有实例。自定义 QML 默认由沙箱定期生成静态视图。已审阅且需要实时交互的组件可以用 `install 目录 --trust` 在桌面进程中运行，享有与桌面相同的用户权限。Python 数据脚本在独立离线沙箱里执行。在线数据源由宿主按联网偏好读取。
+自定义 QML 默认由沙箱定期生成静态视图。需要实时交互时，审阅源码、导入和辅助脚本，在预览后勾选以桌面权限运行，或使用 `install 目录 --trust`。受信任的 QML 享有与桌面相同的用户权限，可处理点击。Python 数据脚本在独立离线沙箱里执行。在线数据源由宿主按联网偏好读取。
+
+XP MCP 用 `omarchy-xp mcp --allow files --allow desktop` 启动。用 `list_capabilities` 查询 `widget.create` 等操作。`run_action` 和 `omarchy-xp run` 共用参数，目录使用绝对路径。创建、校验和预览需要 `files`，管理组件包、实例和布局另需 `desktop`。支持离线开发，有桌面会话时会检查锁屏。以下每行是一次 `run_action` 的参数。
+
+```jsonl
+{"action":"widget.create","arguments":{"directory":"/home/me/desk-card","template":"custom"}}
+{"action":"widget.validate","arguments":{"target":"/home/me/desk-card"}}
+{"action":"widget.preview","arguments":{"target":"/home/me/desk-card","language":"zh-CN"}}
+{"action":"widget.install","arguments":{"directory":"/home/me/desk-card"}}
+{"action":"widget.place","arguments":{"id":"local.desk-card","key":"welcome"}}
+{"action":"widget.set","arguments":{"key":"welcome","changes":{"options":{"label":"工作室"}}}}
+```
+
+预览返回 `image`（PNG 数据 URL）和声明的 `feeds`。预览目录时还会返回 `digest`，安装时将它作为 `expected` 传入即可核对源码是否有改动。`allowFeeds: true` 需要 `network`，`trust: true` 需要 `network`、`lifecycle` 和 `confirm: true`。用 `widget.list` 检查实例。`widget.frame` 和 `widget.data` 另需 `network`，读取实例的实际数据。`widget.skill` 另需 `agent`。卸载组件包用 `widget.uninstall` 并传 `id` 和 `confirm: true`。
 
 ### 在一个小组件里组合联网和本机数据
 

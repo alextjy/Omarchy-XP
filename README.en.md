@@ -52,7 +52,7 @@ Uninstalling while XP is active restores your previous theme and wallpaper. File
 
 ### Desktop and Start menu
 
-- Right-click the desktop and choose **Desktop widgets → Add a widget**. In [Desktop widgets](docs/guide.en.md#desktop-widgets), choose from eight built-ins, manage packages or install the Agent skill.
+- Right-click the desktop and choose **Desktop widgets → Add a widget**. Pick one of eight built-ins, install the Agent skill or use **Custom widgets** to create, preview and install a QML example. [Build and use desktop widgets](docs/guide.en.md#desktop-widgets)
 
 Right-click an empty spot on the desktop and open **Omarchy XP Theme Settings**. Press **Ctrl+F** to search and **Enter** to jump to a setting. Start and My Computer share your favorites. Right-click the desktop to add shortcuts, then drag a selection box around icons to move them together. [Start and taskbar](docs/guide.en.md#start-and-taskbar) · [Language and appearance](docs/guide.en.md#theme-settings)
 

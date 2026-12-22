@@ -27,6 +27,9 @@ def register(commands, only=None):
     if only is None or only == "mcp":
         register_mcp(commands)
     for group in sorted(GROUPS - {"mcp"}):
+        # The widget command also has a positional CLI for shell refreshes.
+        if group in commands.choices:
+            continue
         if only is not None and group != only:
             continue
         parser = commands.add_parser(group, help={

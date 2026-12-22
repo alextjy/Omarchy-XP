@@ -73,7 +73,8 @@ XP 的每个内置功能和设置都需要对应的 CLI 与 MCP 调用。新增�
 | `BarWidget.qml`、`TrayButton.qml`、`CalendarStyle.qml`、`NotificationStyle.qml` | 通过 Qt 的 Accessible 接口复用当前按钮、菜单项、日期和通知动作。按键展开托盘后留出读取时间，子菜单变动时重建条目。锁屏、遮挡和通知脱敏状态约束可用动作。 |
 | `SettingsNavigation.qml`、`ThemeSettings.qml`、`SettingsSlider.qml` | 页签支持 Press 和 Show on Screen。隐藏页收起占位，滑块的 Increase、Decrease 和数值写入回到同一偏好。CLI 与内置 MCP 复用配置校验及保存入口。 |
 | `BarWidget.qml`、`Desktop.qml` | 同一任务栏左侧和托盘实例共享主实例。主实例负责设置、IPC 和采样，输出变化重新选主。桌面在普通、上下文菜单、设置、选择器之间切换。锁屏隐藏表面并保护未完成的编辑。 |
-| `luna widget`、`luna_installer/widgets.py`、`widget_packages.py` | 设置、桌面和 Agent 共用实例命令。取得用户锁 → 读版本化布局 → 校验与暂存包 → 隔离渲染 → 原子写入新布局 → 清理旧版本。失败时保留现有版本。回滚交换两个可用版本。修复损坏包时保留上一版，直接回滚时移除损坏版本的引用，保留本地改动。技能安装写所有权记录，显式移除与主题卸载按摘要保护用户改动。 |
+| `WidgetSettings.qml`、`WidgetService.qml`、`control/actions.py` | 设置页将创建、校验预览和安装排入主实例队列。`run widget.*` 和 MCP `run_action` 共用操作表，复用 `luna widget` 的包处理和实例命令。新建目录写入模板与三语词典。校验、预览使用离线样例，预览返回内存中的 PNG，目录变化后丢弃旧结果。按原 ID 安装后更新已有实例。 |
+| `luna widget`、`luna_installer/widgets.py`、`widget_packages.py` | 取得用户锁 → 读版本化布局 → 校验与暂存包 → 隔离渲染 → 原子写入新布局 → 清理旧版本。失败时保留现有版本。回滚交换两个可用版本。修复损坏包时保留上一版，直接回滚时移除损坏版本的引用，保留本地改动。技能安装写所有权记录，显式移除与主题卸载按摘要保护用户改动。 |
 | `WidgetService.qml`、`DesktopWidgets.qml`、`WidgetLayout.js`、`WidgetSettings.qml` | 主实例串行提交，监听 `luna-widgets.json` 的创建、替换和删除，各输出按稳定实例键显示。先放手动位置，再查找空闲矩形。拖动松手提交，取消保留原值。断屏只临时回主屏。倒计时按绝对时间到期，通知前复核实例和截止时间。 |
 | `WidgetSources.js`、`DesktopWidgets.qml`、`WidgetRequest.qml` | 按全局与实例偏好订阅共享采样、UPower、MPRIS 和更新报告。仅提取声明的标量，通过标准输入传给宿主。实时 QML 绑定本机读数，隔离视图和 Python 按周期读快照。参数变化取消旧请求，锁屏和遮挡暂停刷新。 |
 | `widgets/WidgetCard.qml`、`widget_data.py`、`widget_render.py` | 宿主合并命名 HTTPS 数据源、本机组件及专用目录的 JSON，按 URL 加锁、缓存和回退。各源独立报告离线、禁用、缺失和失败。QML 从 `api.sources` 读取，脚本选择 `providerInput: sources` 后接收同一快照。验证和预览使用样例。自定义组件按信任方式载入或隔离出图。 |

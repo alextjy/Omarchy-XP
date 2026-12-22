@@ -89,20 +89,42 @@ Right-click a widget to resize, duplicate, lock or remove it. **Edit widget layo
 
 Choose **Install Agent skill** to install [luna-make-widget](../alextjy.luna/widgets/luna-make-widget/SKILL.md) under `~/.agents/skills/`. Once your agent discovers the skill, ask it to create, preview and place a widget. The same panel updates and removes the skill. A locally edited skill is preserved.
 
-Use `omarchy-xp widget` after installation or `./luna widget` in a checkout. Previews and package verification require `bubblewrap` and `qt6-declarative`.
+### Build a custom widget
+
+Under **Custom widgets**, enter the absolute path of a new folder with a lowercase name such as `desk-card`. Select **Custom QML → Create example** to generate a greeting and date card. Existing folders are preserved. To start from a built-in instead, choose its template. For example, the system monitor exposes its rows in `manifest.json` under `items`.
+
+1. Open the source folder in an editor. `manifest.json` defines the ID, sizes and default options. Change `pixels: 22` to `pixels: 18` in `Widget.qml` and edit `greeting` in `i18n/en.json`. Keep the same keys in `zh-CN.json` and `zh-TW.json`. Keep the root item's `required property var api` and the `Luna/` controls.
+2. Select **Validate and preview** to render a PNG with offline sample data. Fix any errors in the source and try again. Verification, previews and installation require `bubblewrap` and `qt6-declarative`.
+3. Choose **Install → Add a widget**. Set **Label** on the placed copy to personalize its greeting. After editing the source, reinstall the same ID to update all copies while keeping their labels and positions. **Reload** reads the installed revision.
+
+Use `omarchy-xp widget` after installation or `./luna widget` in a checkout. In this example `local.desk-card` identifies the package and `welcome` identifies one copy on the desktop.
 
 ```bash
-omarchy-xp widget create desk-load --template metrics
-omarchy-xp widget validate desk-load
-omarchy-xp widget preview desk-load --output desk-load.png
-omarchy-xp widget install desk-load
-omarchy-xp widget place local.desk-load --screen primary --anchor top-right
+omarchy-xp widget create desk-card --template custom
+omarchy-xp widget validate desk-card
+omarchy-xp widget preview desk-card --language en --style glass --output desk-card.png
+omarchy-xp widget install desk-card
+omarchy-xp widget place local.desk-card --key welcome --screen primary --anchor top-right
+omarchy-xp widget set welcome '{"options":{"label":"Studio"}}'
 omarchy-xp widget list
 ```
 
-Reinstalling a damaged widget preserves its previous revision. Use `omarchy-xp widget rollback local.desk-load` to restore that revision. Local edits to the damaged copy stay on disk.
+Use `omarchy-xp widget rollback local.desk-card` to restore the previous revision. Reinstalling a damaged widget preserves that revision and local edits. `omarchy-xp widget uninstall local.desk-card` removes the package and all its instances while keeping your source folder.
 
-Install from a local directory in Settings, reinstall the same ID to update, or roll back to the previous version. Package removal deletes its instances. Custom QML defaults to periodically refreshed sandboxed images. Use `install DIR --trust` for reviewed interactive code that may run with the desktop shell’s privileges. Python providers run in an offline sandbox. The host handles online feeds. Switching themes stops the host. Uninstalling XP removes the managed, unmodified skill and keeps the layout and notes in `~/.config/omarchy/luna-widgets.json` and packages in `~/.local/share/omarchy-xp/widgets/`.
+Custom QML defaults to periodically refreshed sandboxed images. For live interactions, review the QML, imports and helpers before enabling desktop privileges after preview or using `install DIR --trust`. Trusted code runs with the desktop shell’s privileges. Python providers run in an offline sandbox. The host handles online feeds. Switching themes stops the host. Uninstalling XP removes the managed, unmodified skill and keeps the layout and notes in `~/.config/omarchy/luna-widgets.json` and packages in `~/.local/share/omarchy-xp/widgets/`.
+
+Start XP MCP with `omarchy-xp mcp --allow files --allow desktop`. Inspect `widget.create` and related actions with `list_capabilities`. Each line below is one `run_action` input. Use the same arguments with `omarchy-xp run` and supply absolute paths. Creation, validation and previews require `files`. Managing packages, instances and layout also requires `desktop`. Development works offline. A detected desktop session must be unlocked.
+
+```jsonl
+{"action":"widget.create","arguments":{"directory":"/home/me/desk-card","template":"custom"}}
+{"action":"widget.validate","arguments":{"target":"/home/me/desk-card"}}
+{"action":"widget.preview","arguments":{"target":"/home/me/desk-card","language":"en"}}
+{"action":"widget.install","arguments":{"directory":"/home/me/desk-card"}}
+{"action":"widget.place","arguments":{"id":"local.desk-card","key":"welcome"}}
+{"action":"widget.set","arguments":{"key":"welcome","changes":{"options":{"label":"Studio"}}}}
+```
+
+Previews return `image` as a PNG data URL and the declared `feeds`. For a source folder, pass the returned `digest` as `expected` when installing to check for changes since preview. Installing with `allowFeeds: true` requires `network`. Installing with `trust: true` requires `network`, `lifecycle` and `confirm: true`. Inspect instances with `widget.list`. Reading live instance data with `widget.frame` or `widget.data` also requires `network`. Managing `widget.skill` requires the additional `agent` scope. Pass `id` and `confirm: true` to `widget.uninstall`.
 
 ### Combine local and online data
 

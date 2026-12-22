@@ -245,6 +245,7 @@
   "Allow the host to fetch declared HTTPS feeds": "Allow the host to fetch declared HTTPS feeds",
   "Preview with named sample values from a JSON file": "Preview with named sample values from a JSON file",
   "Local component values as JSON, or - for stdin": "Local component values as JSON, or - for stdin",
+  "Choose a new folder. {0} already exists.": "Choose a new folder. {0} already exists.",
   "Invalid widget field: {0}": "Invalid widget field: {0}",
   "Manage desktop widgets and the Agent skill": "Manage desktop widgets and the Agent skill",
   "Run this QML inside the desktop shell": "Run this QML inside the desktop shell",

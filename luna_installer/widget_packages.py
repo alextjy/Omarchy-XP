@@ -17,6 +17,8 @@ PLUGIN = Path(__file__).resolve().parents[1] / "alextjy.luna"
 LIBRARY = PLUGIN / "widgets"
 BUILTINS = {item["id"]: item for item in json.loads((LIBRARY / "catalog.json").read_text())}
 TEMPLATES = {item["template"]: item for item in BUILTINS.values()}
+CREATE_TEMPLATES = ("custom", *TEMPLATES, "clock")
+LANGUAGES = ("en", "zh-CN", "zh-TW")
 STYLES = ("classic", "glass", "minimal")
 ANCHORS = ("top-left", "top-right", "bottom-left", "bottom-right", "center")
 METRICS = ("cpu", "memory", "swap", "disk", "gpu", "temperature", "upload", "download", "read", "write")
@@ -154,7 +156,7 @@ def manifest(path):
     if "provider" in raw:
         require(raw["provider"] == "provider.py" and (path / "provider.py").is_file(), "provider")
     data["translations"] = {}
-    for code in ("en", "zh-CN", "zh-TW"):
+    for code in LANGUAGES:
         labels = read_json(path / "i18n" / (code + ".json"))
         require(isinstance(labels, dict) and all(isinstance(v, str) for v in labels.values()), "i18n")
         data["translations"][code] = labels
@@ -176,16 +178,21 @@ def package_digest(path):
     return fingerprint.hexdigest()
 
 
-def create(path, template):
+def create(path, template="custom"):
+    require(template in CREATE_TEMPLATES, "template")
+    if template == "clock":
+        template = "digital-clock"
     name = path.name
     identifier = name if "." in name else "local." + name
     require(valid_id(identifier) and not identifier.startswith("luna."), "id")
-    require(not path.exists(), path)
+    if path.exists() or path.is_symlink():
+        raise ValueError(tr("Choose a new folder. {0} already exists.", path))
     data = dict(TEMPLATES.get(template, {}))
     title = name.split(".")[-1].replace("-", " ").title()
     data.update(id=identifier, apiVersion=1, name=title, version="1.0.0")
     if template == "custom":
-        data.update(entry="Widget.qml", defaultSize=[256, 152], minimumSize=[144, 108])
+        data.update(template="custom", entry="Widget.qml", defaultSize=[256, 152],
+                    minimumSize=[144, 108], options={"label": ""})
     path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=path.parent) as stage:
         folder = Path(stage) / name
@@ -197,6 +204,7 @@ def create(path, template):
         for code, greeting in (("en", "Hello"), ("zh-CN", "你好"), ("zh-TW", "你好")):
             write_json(folder / "i18n" / (code + ".json"), {"name": title, "greeting": greeting})
         folder.rename(path)
+    return identifier
 
 
 def revision_path(base, revision):
@@ -221,9 +229,11 @@ def describe(base, identifier, revision):
     return data
 
 
-def publish(base, path, trusted, check, *, allow_feeds=False):
+def publish(base, path, trusted, check, *, allow_feeds=False, expected=None):
     require(not base.resolve().is_relative_to(path.resolve()), path)
     original = package_digest(path)
+    if expected is not None and expected != original:
+        raise ValueError(tr("The target changed or a rule conflicts. Read it again."))
     base.mkdir(mode=0o700, parents=True, exist_ok=True)
     revision = {"key": uuid.uuid4().hex, "hash": original, "trusted": trusted}
     with tempfile.TemporaryDirectory(dir=base) as stage:

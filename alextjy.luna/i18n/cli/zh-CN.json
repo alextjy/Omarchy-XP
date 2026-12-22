@@ -245,6 +245,7 @@
   "Allow the host to fetch declared HTTPS feeds": "允许宿主读取已声明的 HTTPS 数据源",
   "Preview with named sample values from a JSON file": "使用 JSON 文件中的数据源样例预览",
   "Local component values as JSON, or - for stdin": "本机组件的 JSON 数据，可用 - 从标准输入读取",
+  "Choose a new folder. {0} already exists.": "{0} 已存在。请选择新文件夹。",
   "Invalid widget field: {0}": "小组件字段无效：{0}",
   "Manage desktop widgets and the Agent skill": "管理桌面小组件和 Agent 技能",
   "Run this QML inside the desktop shell": "在桌面进程中执行此 QML",

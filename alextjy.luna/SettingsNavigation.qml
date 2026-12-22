@@ -29,6 +29,7 @@ Rectangle {
                 "changeLanguage", "settingsUninstall"]},
         {section: "settingsDesktop", id: "widget.tab", icon: "apps",
             keys: ["widget.add", "widget.installSkill", "widget.layout", "widget.enabled",
+                "widget.development", "widget.create", "widget.preview", "widget.install", "widget.custom",
                 "widget.snap", "widget.avoidIcons", "widget.lockAll", "widget.installed", "widget.network",
                 "widget.analog-clock", "widget.digital-clock", "widget.calendar", "widget.weather",
                 "widget.metrics", "widget.note", "widget.music", "widget.countdown"]},

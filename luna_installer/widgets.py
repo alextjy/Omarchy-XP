@@ -22,12 +22,12 @@ def add_commands(commands):
     actions = parser.add_subparsers(dest="action", required=True)
     create = actions.add_parser("create")
     create.add_argument("directory", type=Path)
-    create.add_argument("--template", choices=(*packages.TEMPLATES, "clock", "custom"), default="custom")
+    create.add_argument("--template", choices=packages.CREATE_TEMPLATES, default="custom")
     for name in ("validate", "preview"):
         render = actions.add_parser(name)
         render.add_argument("target")
         render.add_argument("--options", default="{}")
-        render.add_argument("--language", choices=("en", "zh-CN", "zh-TW"))
+        render.add_argument("--language", choices=packages.LANGUAGES)
         render.add_argument("--samples", type=Path, help=tr("Preview with named sample values from a JSON file"))
         if name == "preview":
             render.add_argument("--output", type=Path)
@@ -65,6 +65,8 @@ def add_commands(commands):
 
 
 def object_arg(value):
+    if isinstance(value, dict):
+        return value
     data = json.loads(sys.stdin.readline(131072) if value == "-" else value)
     packages.require(isinstance(data, dict), "JSON")
     return data
@@ -114,6 +116,7 @@ class Registry:
         self.catalog = dict(packages.BUILTINS)
         self.discard = []
         self.created = None
+        self.installed_id = None
         for identifier, record in self.installed.items():
             packages.require(packages.valid_id(identifier) and not identifier.startswith("luna.")
                              and isinstance(record, dict) and "current" in record, "installed")
@@ -156,8 +159,9 @@ class Registry:
         from .widget_render import verify
         if args.action == "install":
             spec, self.created = packages.publish(self.base, args.directory, args.trust, verify,
-                                                  allow_feeds=args.allow_feeds)
+                                                  allow_feeds=args.allow_feeds, expected=getattr(args, "expected", None))
             identifier = spec["id"]
+            self.installed_id = identifier
             old = self.installed.get(identifier, {})
             new = {"current": self.created}
             if old and self.catalog[identifier].get("broken"):
@@ -208,7 +212,7 @@ class Registry:
         elif args.action == "place":
             item = {"key": args.key or uuid.uuid4().hex, "id": args.id, "screen": args.screen,
                     "anchor": args.anchor, "position": args.position, "options": object_arg(args.options)}
-            if args.size:
+            if args.size is not None:
                 item["size"] = args.size
             return self.place(item)
         elif args.action == "expire":
@@ -249,6 +253,8 @@ class Registry:
         try:
             selected = self.update(args)
             report = self.report(selected)
+            if self.installed_id:
+                report["installedId"] = self.installed_id
             write_json(self.path, self.state)
         except BaseException:
             # A signal can arrive after the atomic rename and before write_json returns.
@@ -276,42 +282,62 @@ def widget_lock(home):
         os.close(fd)
 
 
-def execute(args):
+def render_target(args):
+    from . import widget_render
+    path = Path(args.target)
+    if path.is_absolute():
+        digest = packages.package_digest(path)
+        spec = packages.manifest(path)
+    else:
+        digest = None
+        registry = Registry()
+        spec = registry.catalog.get(args.target)
+        packages.require(spec and not spec.get("broken"), args.target)
+        path = (packages.revision_path(registry.base, registry.installed[args.target]["current"])
+                if args.target in registry.installed else None)
+    options = {**spec.get("options", {}), **object_arg(args.options)}
+    packages.validate_options(options)
+    result = {"id": spec["id"], "template": spec["template"], "feeds": spec.get("feeds", {})}
+    if digest:
+        result["digest"] = digest
+    return result, widget_render.preview(spec, path, options, args)
+
+
+def perform(args):
+    """Run a widget command without writing transport-specific output to stdout."""
     if args.action == "create":
-        packages.create(args.directory, "digital-clock" if args.template == "clock" else args.template)
-        print(args.directory)
-        return
+        identifier = packages.create(args.directory, args.template)
+        return {"id": identifier, "directory": str(args.directory)}
     if args.action in ("preview", "validate"):
-        from . import widget_render
-        path = Path(args.target)
-        if path.is_dir():
-            packages.package_digest(path)
-            spec = packages.manifest(path)
-        else:
-            registry = Registry()
-            spec = registry.catalog.get(args.target)
-            packages.require(spec and not spec.get("broken"), args.target)
-            path = (packages.revision_path(registry.base, registry.installed[args.target]["current"])
-                    if args.target in registry.installed else None)
-        options = {**spec.get("options", {}), **object_arg(args.options)}
-        packages.validate_options(options)
-        result = widget_render.preview(spec, path, options, args)
+        result, png = render_target(args)
         if args.action == "preview":
-            output = args.output or Path(spec["id"] + ".png")
-            packages.require(output.suffix.lower() == ".png" and not output.is_symlink(), "output")
-            output.write_bytes(result)
-            print(output.absolute())
-        else:
-            print(spec["id"])
-        return
+            import base64
+            result["image"] = "data:image/png;base64," + base64.b64encode(png).decode()
+        return result
     if args.action in ("data", "calendar", "frame"):
         from . import widget_data
         snapshot = object_arg(args.snapshot) if getattr(args, "snapshot", None) is not None else None
-        print(json.dumps(widget_data.fetch(args, Registry(), snapshot), ensure_ascii=False, allow_nan=False))
-        return
+        return widget_data.fetch(args, Registry(), snapshot)
     if args.action == "list" or (args.action == "skill" and args.operation == "status"):
-        report = Registry().report()
+        return Registry().report()
+    with widget_lock(Path.home()):
+        return Registry().save(args)
+
+
+def execute(args):
+    if args.action in ("preview", "validate") and Path(args.target).is_dir():
+        args.target = str(Path(args.target).absolute())
+    if args.action == "preview":
+        result, png = render_target(args)
+        output = args.output or Path(result["id"] + ".png")
+        packages.require(output.suffix.lower() == ".png" and not output.is_symlink(), "output")
+        output.write_bytes(png)
+        print(output.absolute())
+        return
+    report = perform(args)
+    if args.action == "create":
+        print(report["directory"])
+    elif args.action == "validate":
+        print(report["id"])
     else:
-        with widget_lock(Path.home()):
-            report = Registry().save(args)
-    print(json.dumps(report, ensure_ascii=False, allow_nan=False))
+        print(json.dumps(report, ensure_ascii=False, allow_nan=False))

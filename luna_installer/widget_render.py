@@ -52,8 +52,11 @@ def render(spec, folder, options, dimensions, style, code, *, data=None, sources
         spec = dict(spec, source="file:///package/Widget.qml", isolated=False,
                     checkSettings=(folder / "Settings.qml").is_file())
     translations = {}
-    for locale in ("en", code):
-        labels = json.loads((PLUGIN / "i18n" / (locale + ".json")).read_text())
+    for locale in dict.fromkeys(("en", code)):
+        catalog = PLUGIN / "i18n" / (locale + ".json")
+        if not catalog.is_file():
+            continue
+        labels = json.loads(catalog.read_text())
         translations.update({k: v for k, v in labels.items() if k.startswith(("widget.", "resource."))})
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)

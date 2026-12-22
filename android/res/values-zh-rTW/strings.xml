@@ -10,7 +10,14 @@
     <string name="start">啟動連線</string>
     <string name="stop">停止連線</string>
     <string name="compare">核對下方的公開金鑰指紋，兩端一致後在電腦上確認綁定。</string>
-    <string name="connecting">正在等候電腦連線…</string>
+    <string name="connecting">正在連線至電腦…</string>
+    <string name="negotiating">正在協商藍牙封包大小…</string>
+    <string name="mtu_failed">藍牙封包大小協商失敗，正在重試…</string>
+    <string name="discovering">正在尋找電腦的隨行鎖服務…</string>
+    <string name="service_missing">找不到隨行鎖服務，請檢查電腦是否已開啟綁定或隨行鎖模式。</string>
+    <string name="subscribing">正在訂閱藍牙通知…</string>
+    <string name="subscription_failed">藍牙通知訂閱失敗，正在重試…</string>
+    <string name="waiting_challenge">正在等候電腦驗證要求…</string>
     <string name="connected">正在傳送附簽章的訊號讀數</string>
     <string name="retry">正在重新連線…請檢查藍牙配對和電腦的隨行鎖設定。</string>
     <string name="key_error">無法使用裝置金鑰，請將手機解鎖後重試。</string>

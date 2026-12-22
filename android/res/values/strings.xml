@@ -10,7 +10,14 @@
     <string name="start">Start connection</string>
     <string name="stop">Stop connection</string>
     <string name="compare">Confirm the pairing on your computer only if the fingerprints match.</string>
-    <string name="connecting">Waiting for the computer…</string>
+    <string name="connecting">Connecting to the computer…</string>
+    <string name="negotiating">Negotiating Bluetooth packet size…</string>
+    <string name="mtu_failed">Bluetooth packet size negotiation failed. Retrying…</string>
+    <string name="discovering">Looking for the computer’s lock service…</string>
+    <string name="service_missing">Lock service unavailable. Check pairing mode on the computer.</string>
+    <string name="subscribing">Subscribing to Bluetooth notifications…</string>
+    <string name="subscription_failed">Bluetooth subscription failed. Retrying…</string>
+    <string name="waiting_challenge">Waiting for a verification request…</string>
     <string name="connected">Sending verified signal readings</string>
     <string name="retry">Reconnecting… Check the pairing and Android lock settings on your computer.</string>
     <string name="key_error">Cannot use the device key. Unlock your phone and try again.</string>

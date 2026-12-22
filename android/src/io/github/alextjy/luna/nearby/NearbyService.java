@@ -51,6 +51,7 @@ public final class NearbyService extends Service {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService crypto = Executors.newSingleThreadExecutor();
     private final Runnable reconnect = this::connect;
+    private final ConnectionAttempts attempts = new ConnectionAttempts();
     private final Runnable timeout = () -> retry(R.string.retry);
     private BluetoothGatt link;
     private BluetoothGattCharacteristic proof;
@@ -69,6 +70,7 @@ public final class NearbyService extends Service {
                 show(R.string.bluetooth_off);
             } else if (state == BluetoothAdapter.STATE_ON && link == null) {
                 handler.removeCallbacks(reconnect);
+                attempts.reset();
                 connect();
             }
         }
@@ -209,8 +211,9 @@ public final class NearbyService extends Service {
                 return;
             }
             show(R.string.connecting);
-            link = device.connectGatt(this, true, callbacks, BluetoothDevice.TRANSPORT_LE,
-                    BluetoothDevice.PHY_LE_1M_MASK, handler);
+            link = attempts.start(autoConnect -> device.connectGatt(this, autoConnect, callbacks,
+                    BluetoothDevice.TRANSPORT_LE, BluetoothDevice.PHY_LE_1M_MASK, handler),
+                    delay -> handler.postDelayed(timeout, delay));
             if (link == null) retry(R.string.retry);
         } catch (IllegalStateException error) {
             retry(R.string.retry);
@@ -242,13 +245,21 @@ public final class NearbyService extends Service {
                 retry(R.string.retry);
                 return;
             }
+            attempts.reset();
+            show(R.string.negotiating);
             expectReply();
             perform(() -> gatt.requestMtu(247));
         }
 
         @Override public void onMtuChanged(BluetoothGatt gatt, int mtu, int result) {
             if (gatt != link || proof != null) return;
-            perform(() -> result == BluetoothGatt.GATT_SUCCESS && mtu >= Proof.MIN_MTU && gatt.discoverServices());
+            if (result != BluetoothGatt.GATT_SUCCESS || mtu < Proof.MIN_MTU) {
+                retry(R.string.mtu_failed);
+                return;
+            }
+            show(R.string.discovering);
+            expectReply();
+            perform(gatt::discoverServices);
         }
 
         @Override public void onServicesDiscovered(BluetoothGatt gatt, int result) {
@@ -256,14 +267,21 @@ public final class NearbyService extends Service {
             var service = gatt.getService(Proof.SERVICE);
             proof = service == null ? null : service.getCharacteristic(Proof.CHARACTERISTIC);
             var descriptor = proof == null ? null : proof.getDescriptor(Proof.CCC);
-            perform(() -> result == BluetoothGatt.GATT_SUCCESS && descriptor != null
-                    && gatt.setCharacteristicNotification(proof, true) && subscribe(gatt, descriptor));
+            if (result != BluetoothGatt.GATT_SUCCESS || descriptor == null) {
+                retry(R.string.service_missing);
+                return;
+            }
+            show(R.string.subscribing);
+            expectReply();
+            perform(() -> gatt.setCharacteristicNotification(proof, true) && subscribe(gatt, descriptor));
         }
 
         @Override public void onDescriptorWrite(BluetoothGatt gatt, BluetoothGattDescriptor descriptor, int result) {
             if (gatt != link) return;
-            if (result == BluetoothGatt.GATT_SUCCESS) expectReply();
-            else retry(R.string.retry);
+            if (result == BluetoothGatt.GATT_SUCCESS) {
+                show(R.string.waiting_challenge);
+                expectReply();
+            } else retry(R.string.subscription_failed);
         }
 
         @Override public void onServiceChanged(BluetoothGatt gatt) {

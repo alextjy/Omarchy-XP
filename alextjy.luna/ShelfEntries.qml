@@ -15,17 +15,25 @@ ShelfPane {
     property bool dragging: false
     property bool favorites: false
     readonly property string filter: search.text.trim().toLowerCase()
-    readonly property var history: {
-        if (files || favorites || !view.opened) return []
-        const items = host.clipboard?.history
-        if (!items) return Quickshell.clipboardText ? [{text: Quickshell.clipboardText}] : []
-        return items.map(item => typeof item === "string" ? {text: item} : item)
+    readonly property var entries: {
+        if (files || favorites || !view.opened || !host.clipboard) return saved
+        const history = host.clipboard.history ?? (Quickshell.clipboardText ? [{text: Quickshell.clipboardText}] : [])
+        const pins = new Set()
+        const origins = new Set()
+        for (const item of saved) {
+            if (!item.text) continue
+            pins.add(item.text)
+            const origin = host.clipboard.originFor(item)
+            if (origin) origins.add(origin.token)
+        }
+        // A later copy of saved text from another app has its own source.
+        return saved.concat(history.filter(item => {
+            if (item.type === "image") return true
+            if (item.origin) return !origins.has(item.origin.token)
+            return item.text && !pins.has(item.text)
+        }))
     }
-    readonly property var results: {
-        const pins = new Set(saved.map(item => item.text).filter(Boolean))
-        const all = saved.concat(history.filter(item => item.type === "image" || (item.text && !pins.has(item.text))))
-        return filter ? all.filter(item => label(item).toLowerCase().includes(filter)) : all
-    }
+    readonly property var results: filter ? entries.filter(item => label(item).toLowerCase().includes(filter)) : entries
     pending: io.busy || copying.running || copyImage.running || dragging || queue.length > 0
     editing: search.activeFocus
     Component.onCompleted: run({action: "load"})
@@ -41,9 +49,11 @@ ShelfPane {
             if (!host.pinned) host.dismiss()
         } else if (item.type === "image") {
             if (copyImage.running) return
+            host.clipboard?.reusing(item)
             copyImage.command = ["env", "omarchy-clipboard-paste-file", "--copy-only", item.mime, item.path]
             copyImage.running = true
         } else {
+            host.clipboard?.reusing(item)
             Quickshell.clipboardText = item.text
             copied()
         }
@@ -68,7 +78,8 @@ ShelfPane {
             copying.running = true
         } else {
             if (files) run({action: "text", text: data})
-            else run(typeof data === "string" ? {action: "pin", text: data} : {action: "pin", image: data.path})
+            else if (data.type === "image") run({action: "pin", image: data.path})
+            else run({action: "pin", text: data.text ?? data})
         }
     }
 
@@ -92,6 +103,7 @@ ShelfPane {
         onTriggered: if (shelf.message === "shelf.copied") shelf.message = ""
     }
     onReceived: (query, reply) => {
+        if (reply?.pinnedVersion) host.clipboard?.rememberPin(reply.pinnedVersion, queue[0]?.origin)
         // A history image can expire while its save is queued. A subsequent
         // retry should refresh the list instead of replaying a missing path.
         if (query.image) queue = queue.slice(1)
@@ -163,10 +175,14 @@ ShelfPane {
                 readonly property bool imageClip: modelData.type === "image"
                 readonly property bool stored: !!modelData.version
                 readonly property string label: shelf.label(modelData)
+                readonly property var origin: shelf.files ? null : shelf.host.clipboard?.originFor(modelData)
+                readonly property string sourceLabel: shelf.files ? "" : origin
+                    ? shelf.strings.t("shelf.inferredSource").arg(origin.app)
+                    : shelf.strings.t("shelf.unknownSource")
                 readonly property string entryName: imageClip ? label + " " + I18n.formatNumber(index + 1) : label
                 readonly property bool selected: hit.hovered || hit.visualFocus || (search.activeFocus && ListView.isCurrentItem)
                 width: list.width - (bar.visible ? bar.width : 0)
-                height: Style.space(43)
+                height: Math.max(Style.space(43), caption.implicitHeight + Style.space(6))
                 color: selected ? "#dcecff" : index % 2 ? "#f3f7fe" : "white"
                 AbstractButton {
                     id: hit
@@ -174,7 +190,7 @@ ShelfPane {
                     hoverEnabled: true
                     Accessible.name: row.entryName
                     Accessible.role: Accessible.ListItem
-                    Accessible.description: sizeLabel.visible ? sizeLabel.text : ""
+                    Accessible.description: detail.visible ? detail.text : ""
                     Accessible.selectable: true
                     Accessible.selected: activeFocus || (search.activeFocus && row.ListView.isCurrentItem)
                     Accessible.onPressAction: if (visible && enabled) click()
@@ -200,6 +216,7 @@ ShelfPane {
                             }
                         }
                         Column {
+                            id: caption
                             anchors { left: icon.right; leftMargin: Style.space(7); right: parent.right; verticalCenter: parent.verticalCenter }
                             Text {
                                 id: title
@@ -215,19 +232,23 @@ ShelfPane {
                                 maximumLineCount: shelf.files ? 1 : 2
                             }
                             Text {
-                                id: sizeLabel
+                                id: detail
                                 Accessible.ignored: true
-                                visible: shelf.files && !row.modelData.directory
+                                visible: !shelf.files || !row.modelData.directory
                                 width: parent.width
-                                text: Stats.size(row.modelData.size, I18n)
+                                text: shelf.files ? Stats.size(row.modelData.size, I18n) : row.sourceLabel
                                 textFormat: Text.PlainText
+                                elide: Text.ElideRight
                                 color: "#536781"
                                 font.family: Style.font.family
                                 font.pixelSize: Style.font.caption
                             }
                         }
                     }
-                    LunaTip { visible: hit.hovered && !hit.down && title.truncated; text: row.label.slice(0, 500) }
+                    LunaTip {
+                        visible: hit.hovered && !hit.down && (title.truncated || detail.truncated)
+                        text: row.label.slice(0, 500) + (row.sourceLabel ? "\n" + row.sourceLabel : "")
+                    }
                     DragHandler { id: drag; target: null; acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad }
                     Drag.active: drag.active
                     Drag.dragType: Drag.Automatic
@@ -248,7 +269,7 @@ ShelfPane {
                     onClicked: {
                         const item = row.modelData
                         if (row.stored) shelf.run({action: "trash", name: item.name, version: item.version})
-                        else shelf.receive(row.imageClip ? item : item.text)
+                        else shelf.receive(item)
                     }
                 }
             }

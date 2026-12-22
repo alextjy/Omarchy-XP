@@ -462,6 +462,7 @@ class GuiParityTests(unittest.TestCase):
             "Tasks.qml": ("workspaces.lua", "windows.list windows.workspace workspaces.list workspaces.focus workspaces.reorder"),
             "frame/frame.cpp": ("showDesktop", "windows.move windows.resize desktop.show"),
             "TrayButton.qml": ("tray.expanded", "tray.list tray.drawer tray.set"),
+            "ShelfEntries.qml": ("row.sourceLabel", "clipboard.sources"),
             "NotificationStyle.qml": ("service.keyboardOrder", "notifications.count notifications.list notifications.activate "
                                       "notifications.close notifications.history notifications.dismiss notifications.clear"),
             "ResourceViewer.qml": ("viewer.setPaused(", "resources.snapshot resources.history resources.pause resources.open"),

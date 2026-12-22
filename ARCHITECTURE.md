@@ -85,6 +85,7 @@ XP 的每个内置功能和设置都需要对应的 CLI 与 MCP 调用。新增�
 | `DesktopFiles.qml`、`DesktopLocations.qml`、`desktop-files` | 监听收藏、桌面、回收站和剪贴板 → 合并刷新 → 发布。文件操作串行，缩略图按批次丢弃旧结果。区分复制、剪切、链接和虚拟快捷方式。 |
 | `ShelfSettings.qml`、`ShelfOptions.js`、`EdgeShelf.qml`、`ShelfPanel.qml` | 每屏边缘命中 → 等待或拖入即开 → 编辑、保持展开或移出收回。提前离开取消等待，主动关闭须移出后再触发。AT-SPI 打开时自动收回延长到 15 秒，指针进入后恢复常规收回间隔。`frame.cpp` 按输入区域补发指针离开事件。桌面图标抓取和外部拖放共用投递入口。锁屏、总览和设置隐藏面板，收回完成且无待处理请求时释放内容。 |
 | `ShelfDocument.qml`、`ShelfTasks.qml`、`ShelfEntries.qml`、`ShelfRequest.qml`、`shelf.py` | 每次展开按存放目录和模块顺序恢复待处理的编辑与复制。连续输入合并写入，收起或切换文档时立即提交，回执只更新文件身份。勾选任务时保留原标记格式和间距，收藏的文本保留原换行符。目录锁串行化多屏写入，版本冲突保留两个副本，失败保留草稿。剪贴板复用 Omarchy 历史，收藏独立保存，文件交给 `desktop.cpp` 的 `shelf-copy`。 |
+| `frame/selection.hpp`、`ShelfClipboard.qml`、`clipboard.sources` | 复制时核对焦点窗口与 Wayland 数据源，XWayland 仅参考焦点。按文本和 PNG 分别关联 Omarchy 的新收录事件及历史首条，超时、冲突或排除项标记未知。主任务栏持有内存关联，历史按原文或图片路径、代次及 inode 核对，收藏按写入回执的文件版本匹配。清除历史、锁屏或停用时释放。各屏、CLI 和 MCP 共用这份来源，查询只返回序号、类型、推测状态、应用 ID 和名称。 |
 | `ShortcutPicker.qml`、`AvatarPicker.qml`、`Avatar.qml` | 搜索、翻页、多选 → 计算增删 → 写入或保留草稿。移除快捷方式可撤销。头像在内置、浏览和预览间切换，解码、保存失败时保留原头像。 |
 | `StartMenu.qml`、`Cascade.qml`、`StartNavigation.js` | 打开根菜单后由 `searching` 和分支栈 `levels` 决定搜索、展开和返回。Esc 逐层收起、清空搜索或退出。提供者更新保留根行。键盘选择保持到指针实际移动。 |
 | `OverviewSession.qml`、`Expose.qml`、`WindowPreview.qml`、`WorkspacePreview.qml` | `Closed` → `Waiting` → 70 毫秒后 `Cycling`，直接浏览进入 `Browsing`。短按可直接激活。已映射时进入 `Closing`，等表面解除映射后激活一次。取消或重开清除待激活目标，窗口消失时重算选择。 |

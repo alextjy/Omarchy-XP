@@ -63,7 +63,7 @@ Right-click an empty spot on the desktop and open **Omarchy XP Theme Settings**.
 
 ### Edge shelf
 
-Rest the pointer at the top of a screen for 350 ms, or drag files or text to the edge to open the shelf immediately. Choose **Keep open** to work between apps. Open the shelf settings to change the edge, delay, panel selection, order and storage folder. Each notebook and to-do list saves automatically in its own Markdown file. Dropped files are copied. Search clipboard history and star the clips you want to keep. [Edge shelf guide](docs/guide.en.md#edge-shelf)
+Rest the pointer at the top of a screen for 350 ms, or drag files or text to the edge to open the shelf immediately. Choose **Keep open** to work between apps. Open the shelf settings to change the edge, delay, panel selection, order and storage folder. Each notebook and to-do list saves automatically in its own Markdown file. Dropped files are copied. Search clipboard history, see the likely source app for each clip and star the clips you want to keep. [Edge shelf guide](docs/guide.en.md#edge-shelf)
 
 ### Selection toolbar
 

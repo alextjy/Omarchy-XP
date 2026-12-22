@@ -1,6 +1,7 @@
 #pragma once
 
 #include <hyprland/src/protocols/PrimarySelection.hpp>
+#include <hyprland/src/protocols/core/DataDevice.hpp>
 
 namespace Luna::Selection {
 
@@ -10,7 +11,7 @@ using namespace std::chrono_literals;
 // requests the text directly from Wayland after the gesture has settled.
 static std::vector<CHyprSignalListener> listeners;
 static std::set<uint32_t> consumed;
-static bool automatic = false, holdPaste = false;
+static bool automatic = false, holdPaste = false, shelfClipboard = false;
 static uint64_t generation = 0, serial = 0;
 static PHLWINDOWREF owner;
 
@@ -80,6 +81,54 @@ static bool hasText(const WP<IDataSource>& source, bool primary) {
             text = true;
     }
     return text;
+}
+
+static bool ownsClipboard(wl_client* client, const SP<CWLDataSourceResource>& source) {
+    if (source->m_device)
+        return source->m_device->client() == client;
+    // Hyprland 0.57 can leave m_device empty when the client creates its
+    // data device first. Match the actual wl_data_source on that client.
+    struct Lookup {
+        CWLDataSourceResource* source;
+        bool found = false;
+    } lookup{source.get()};
+    wl_client_for_each_resource(client, [](wl_resource* resource, void* data) {
+        auto& lookup = *static_cast<Lookup*>(data);
+        if (std::string_view(wl_resource_get_class(resource)) != "wl_data_source"
+            || !wl_resource_get_user_data(resource) || CWLDataSourceResource::fromResource(resource).get() != lookup.source)
+            return WL_ITERATOR_CONTINUE;
+        lookup.found = true;
+        return WL_ITERATOR_STOP;
+    }, &lookup);
+    return lookup.found;
+}
+
+// Snapshot the focused owner before the clipboard manager's asynchronous
+// capture. Only the window address and supported kinds cross the event socket.
+static void clipboardChanged() {
+    if (!shelfClipboard || g_pSessionLockManager->isSessionLocked())
+        return;
+    const auto source = g_pSeatManager->m_selection.currentSelection.lock();
+    if (!source)
+        return;
+    bool text = false, image = false;
+    for (const auto& mime : source->mimes()) {
+        if (mime == "x-kde-passwordManagerHint")
+            return;
+        text |= mime.starts_with("text/") || mime == "UTF8_STRING" || mime == "STRING" || mime == "TEXT";
+        image |= mime == "image/png";
+    }
+    if (!text && !image)
+        return;
+
+    const auto window = Desktop::focusState()->window();
+    const auto surface = validMapped(window) ? window->wlSurface()->resource() : nullptr;
+    const auto wayland = dynamicPointerCast<CWLDataSourceResource>(source);
+    const bool ownerMatches = surface && (wayland ? ownsClipboard(surface->client(), wayland)
+        : source->type() == DATA_SOURCE_TYPE_X11 && window->backend().isX11()
+            && g_pSeatManager->m_state.keyboardFocus == surface);
+    (void)Config::Actions::event(std::format("luna-shelf,{},{},{}", ownerMatches ? std::format("{:x}", window) : "",
+        text, image));
 }
 
 static void offer(bool selection) {
@@ -280,6 +329,7 @@ static int command(lua_State* lua) {
         dismiss();
         automatic = lua_toboolean(lua, 2);
         holdPaste = lua_toboolean(lua, 3);
+        shelfClipboard = lua_toboolean(lua, 4);
     } else if (action == "show") {
         dismiss();
         gesture.window = Desktop::focusState()->window();
@@ -303,6 +353,7 @@ static void start() {
     auto& input = Event::bus()->m_events.input;
     owner = selectionOwner(true);
     listeners.push_back(g_pSeatManager->m_events.setPrimarySelection.listen(changed));
+    listeners.push_back(g_pSeatManager->m_events.setSelection.listen(clipboardChanged));
     listeners.push_back(g_pSessionLockManager->m_events.lock.listen([] {
         owner.reset();
         dismiss();

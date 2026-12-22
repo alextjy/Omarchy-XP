@@ -29,6 +29,8 @@
   "shelf.favorites": "صرف پسندیدہ دکھائیں",
   "shelf.pin": "کلپ محفوظ کریں",
   "shelf.image": "تصویر",
+  "shelf.inferredSource": "غالباً %1 سے",
+  "shelf.unknownSource": "ماخذ نامعلوم",
   "shelf.copied": "کاپی ہو گیا",
   "shelf.dropFiles": "نقل رکھنے کے لیے فائلیں یہاں چھوڑیں۔",
   "shelf.dropClip": "متن محفوظ کرنے کے لیے یہاں چھوڑیں۔",

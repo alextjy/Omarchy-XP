@@ -165,6 +165,8 @@ def notifications(context, action, args):
 
 
 def clipboard(context, action, args):
+    if action == "sources":
+        return context.shell(clipboard=action)
     program = [sys.executable, "-B", context.plugin / "desktop-files"]
 
     def read():

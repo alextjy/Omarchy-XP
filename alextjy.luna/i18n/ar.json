@@ -29,6 +29,8 @@
   "shelf.favorites": "عرض المفضلة فقط",
   "shelf.pin": "حفظ المقتطف",
   "shelf.image": "صورة",
+  "shelf.inferredSource": "على الأرجح من %1",
+  "shelf.unknownSource": "المصدر غير معروف",
   "shelf.copied": "تم النسخ",
   "shelf.dropFiles": "أفلت الملفات هنا لحفظ نسخة منها.",
   "shelf.dropClip": "أفلت النص هنا لحفظه.",

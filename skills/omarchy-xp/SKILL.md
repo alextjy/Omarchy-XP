@@ -36,6 +36,7 @@ MCP 可用 `set_theme_setting({"key":"windows.gap","value":8,"expected":0,"previ
 - 桌面图标用 `desktop.icons` 获取 key 和格位，用 `desktop.open` 打开。先查 `shortcuts.list`，将 ids 作为 expected 交给 `shortcuts.edit`。撤销移除时把最新 ids 作为 expected，连同 removed 传给 `shortcuts.undo`。用 `tray.drawer` 和 `tray.set` 控制托盘，用 `desktop.action` 调用音量、亮度和媒体动作。
 - 窗口用 `windows.list` 取 id 和 pid，核对后调用 `windows.action`。吸附可传 grid，`middle` 需要三列。工作区操作用 `workspaces.action`。用 `resources.snapshot` 即时采样，用 `resources.processes` 独立查询分组、排序和筛选后的进程。`resources.history` 读取已有采样，所有界面隐藏时历史可能有间断。`resources.pause` 冻结或恢复已打开的查看器及其历史。
 - 目录设置先查 `files.settings`。关闭 rememberViews 时写入 view 会影响全部目录。用 `files.preview` 或 `archive.preview` 读取预览，PDF 从第 1 页开始，音视频按 nextOffset 续读。用 `files.compressImages` 在原图旁生成多份压缩副本。粘贴前从 `clipboard.list` 读取 items 和 mode 作为 expected 和 mode。
+- 查看随手栏剪贴板来源用 `clipboard.sources`，需要已解锁的 XP 会话、随手栏剪贴板、Omarchy 历史以及 desktop 和 files 权限。index 按 Omarchy 历史从新到旧从 0 起算，仅对当前结果有效。source 为 inferred 时将 app 表述为推测来源，unknown 时保留未知。
 - 永久删除或替换文件前核对 `files.properties` 的 identity。清空回收站先读取无筛选的 `trash.list`，核对项目后原样提交 expected 和 `confirm: true` 给 `trash.empty`。发现冲突后重新核对。可逆操作返回的 undo 数组可作为 `files.undo` 的 steps。
 - 软件包窗口有命令运行时，在已解锁的 XP 会话用 `packages` 权限调用 `packages.terminal`。核对提示后用 `packages.input` 提交返回的 revision、text（如 `"y\r"`）和 confirm=true。版本冲突时重新核对提示，密码交给用户在窗口输入。
 - 软件包先查 `packages.list` 或 `packages.updates`。多选使用 `packages.batch`，每个 target 包含 source、name 和可选 version。网络设置查询 `mihomo.settings`、`tailscale.settings`，再查对应 configure 的参数结构。通过 `tailscale.help` 发现本机命令，执行 `tailscale.tool` 需要 network、tailscale-tools 和明确确认。

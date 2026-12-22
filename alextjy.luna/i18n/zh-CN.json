@@ -29,6 +29,8 @@
   "shelf.favorites": "仅显示收藏",
   "shelf.pin": "收藏片段",
   "shelf.image": "图片",
+  "shelf.inferredSource": "可能来自 %1",
+  "shelf.unknownSource": "来源未知",
   "shelf.copied": "已复制",
   "shelf.dropFiles": "拖入文件，在这里暂存一份副本。",
   "shelf.dropClip": "将文字拖到这里即可收藏。",

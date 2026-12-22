@@ -29,6 +29,8 @@
   "shelf.favorites": "Hanya tampilkan favorit",
   "shelf.pin": "Simpan cuplikan",
   "shelf.image": "Gambar",
+  "shelf.inferredSource": "Kemungkinan dari %1",
+  "shelf.unknownSource": "Sumber tidak diketahui",
   "shelf.copied": "Disalin",
   "shelf.dropFiles": "Letakkan berkas di sini untuk menyimpan salinannya.",
   "shelf.dropClip": "Letakkan teks di sini untuk menyimpannya.",

@@ -29,6 +29,8 @@
   "shelf.favorites": "Show saved clips only",
   "shelf.pin": "Save clip",
   "shelf.image": "Image",
+  "shelf.inferredSource": "Likely from %1",
+  "shelf.unknownSource": "Unknown source",
   "shelf.copied": "Copied",
   "shelf.dropFiles": "Drop files here to keep a copy.",
   "shelf.dropClip": "Drop text here to save it.",

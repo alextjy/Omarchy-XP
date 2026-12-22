@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import select
 import subprocess
 import sys
 import tempfile
@@ -224,17 +225,25 @@ class Desktop:
                     assert reading.get("rssi") == -55 and reading["fingerprint"] == self.fingerprint, reading
                 else:
                     assert reading["event"] == "reset"
+            assert select.select([self.process.stdout], [], [], 1)[0], "Missing disconnect event"
+            assert json.loads(self.process.stdout.readline())["event"] == "disconnected"
+            if self.reconnect:
+                self.reconnect = False
+                self.call(path, CH, "StartNotify")
+                self.send(packet, False)
+                return
             self.loop.quit()
         except Exception as exc:
             self.fail(exc)
 
     def exercise(self, phone, pin, active=True, suspend=False):
+        self.reconnect = active and pin == self.fingerprint and not suspend
         self.phone = phone
         self.active = active
         self.suspend = suspend
         self.matches = pin in ("--pair", self.fingerprint)
         env = dict(os.environ, DBUS_SYSTEM_BUS_ADDRESS=os.environ["DBUS_SESSION_BUS_ADDRESS"])
-        with subprocess.Popen([sys.argv[1], pin], env=env, stdout=subprocess.PIPE) as self.process:
+        with subprocess.Popen([sys.argv[1], pin], env=env, stdout=subprocess.PIPE, bufsize=0) as self.process:
             def ready(*_):
                 line = self.process.stdout.readline()
                 if not line or json.loads(line)["event"] != "ready":

@@ -58,6 +58,21 @@ TestCase {
         verify(!Nearby.mayReturn(near, "auto", near.last + 6000, 0))
     }
 
+    function test_short_disconnect_keeps_departure_deadline_but_requires_new_proof() {
+        const armed = series([-48, -49, -50])
+        const lost = Nearby.disconnected(armed)
+        verify(lost.armed)
+        compare(lost.level, null)
+        verify(!Nearby.shouldLock(lost, armed.last + 19999, true))
+        verify(Nearby.shouldLock(lost, armed.last + 20000, true))
+        const one = series([-51], lost)
+        verify(!Nearby.mayReturn(one, "auto", one.last, 0))
+        const two = series([-52], one)
+        verify(!Nearby.mayReturn(two, "auto", two.last, 0))
+        const three = series([-53], two)
+        verify(Nearby.mayReturn(three, "auto", three.last, 0))
+    }
+
     function test_new_readings_required_after_disconnect() {
         const state = series([-49, -52, -50])
         const first = Nearby.observe(state, -53, state.last + 7000, options)

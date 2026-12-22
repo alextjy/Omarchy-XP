@@ -26,6 +26,12 @@ function initial() {
     return {samples: [], last: 0, level: null, armed: false, weakSince: 0, strongSince: 0}
 }
 
+// The last reading still starts the loss timeout. A new subscription
+// must establish its own signal history before pairing or returning.
+function disconnected(state) {
+    return Object.assign(initial(), {armed: state.armed, last: state.last})
+}
+
 function fresh(state, now) {
     return state.last > 0 && now >= state.last && now - state.last <= freshMs
 }

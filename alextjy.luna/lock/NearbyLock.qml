@@ -142,6 +142,10 @@ Item {
         active: false
         sourceComponent: NearbyRadio {
             identity: phone.options.fingerprint
+            onDisconnected: {
+                phone.touched = 0
+                phone.signalState = Nearby.disconnected(phone.signalState)
+            }
             onReset: sleep => {
                 if (sleep && phone.lidMode) phone.clearReadings()
                 else phone.reset()

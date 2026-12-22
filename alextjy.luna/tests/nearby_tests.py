@@ -52,3 +52,67 @@ ShellRoot {
         for expected in ("stale conflict", "save save false", "left false conflict", "expired conflict false",
                          "locked locked false", "resumed false conflict"):
             self.assertIn(expected, log)
+
+    def test_only_owned_secure_lock_can_return(self):
+        self.stage("lock/NearbyLock.qml", "lock/NearbyRadio.qml")
+        for helper in (self.home / "omarchy", self.shell / "lock/luna-nearby"):
+            helper.write_text("#!/bin/sh\nexec sleep 1\n")
+            helper.chmod(0o700)
+        (self.shell / "Commons/Color.qml").write_text("""pragma Singleton
+import QtQml
+QtObject { property var shellValues: ({"lock.layout": "alextjy.luna"}) }
+""")
+        (self.shell / "Commons/WatchedFile.qml").write_text("""import QtQml
+QtObject {
+    property string path
+    property string text: JSON.stringify({nearby: {mode: "auto", fingerprint: "ab".repeat(32)}})
+    function reread() {}
+}
+""")
+        log = self.launch("""import QtQuick
+import Quickshell
+import "lock" as Lock
+ShellRoot {
+    QtObject {
+        id: session
+        property bool lockRequested: false
+        readonly property bool sessionLocked: lockRequested
+        property bool strandedLock: false
+        property bool previewVisible: false
+        property bool passwordPamConfigured: true
+        property bool authenticatingPassword: false
+        property string enteredPassword: ""
+        property int returns: 0
+        function hasRealScreen() { return true }
+        function currentlyLocked() { return lockRequested }
+        function beginLock() { lockRequested = true; return true }
+        function finishUnlock() { returns++; lockRequested = false }
+    }
+    Lock.NearbyLock { id: phone; host: session; secure: false }
+    Component.onCompleted: Qt.callLater(() => {
+        const pin = "ab".repeat(32)
+        function readings() {
+            phone.since = Date.now() - 5000
+            for (let i = 2; i >= 0; --i) phone.sample(pin, -42, Date.now() - 2000 * i)
+        }
+        phone.requestLock()
+        readings()
+        console.log("pending", phone.ownLock, session.returns)
+        phone.secure = true
+        readings()
+        console.log("automatic", session.returns, session.lockRequested)
+        session.beginLock()
+        readings()
+        console.log("manual", session.returns, session.lockRequested)
+        session.lockRequested = false
+        phone.requestLock()
+        session.enteredPassword = "x"
+        session.enteredPassword = ""
+        readings()
+        console.log("password", session.returns, session.lockRequested, phone.ownLock)
+        Qt.quit()
+    })
+}
+""")
+        for expected in ("pending true 0", "automatic 1 false", "manual 1 true", "password 1 true false"):
+            self.assertIn(expected, log)

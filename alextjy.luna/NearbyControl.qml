@@ -149,7 +149,7 @@ Item {
             program: Qt.resolvedUrl("../alextjy.luna-lock/luna-nearby")
             onReading: (fingerprint, rssi, at) => control.observe(fingerprint, rssi, at)
             onReset: control.clear()
-            onFailedChanged: if (failed) control.clear()
+            onDisconnected: control.clear()
         }
     }
 }

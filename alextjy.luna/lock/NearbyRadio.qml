@@ -10,6 +10,7 @@ Item {
     property url program: Qt.resolvedUrl("luna-nearby")
     readonly property bool failed: retry.running
     signal reading(string fingerprint, int rssi, double at)
+    signal disconnected()
     signal reset(bool sleep)
     signal lidState(bool closed, bool sleeping, double at)
 
@@ -21,6 +22,10 @@ Item {
             if (sample.event === "lid" && typeof sample.closed === "boolean"
                     && typeof sample.sleeping === "boolean" && Number.isSafeInteger(sample.at))
                 lidState(sample.closed, sample.sleeping, sample.at)
+            return
+        }
+        if (sample.event === "disconnected") {
+            disconnected()
             return
         }
         if (sample.event === "reset") {
@@ -43,6 +48,7 @@ Item {
         stdout: SplitParser { onRead: line => radio.receive(line) }
         onExited: {
             if (radio.monitorLid) radio.reset(false)
+            else radio.disconnected()
             retry.restart()
         }
     }

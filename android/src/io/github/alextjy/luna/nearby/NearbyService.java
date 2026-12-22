@@ -14,7 +14,10 @@ import android.bluetooth.BluetoothGattDescriptor;
 import android.bluetooth.BluetoothManager;
 import android.bluetooth.BluetoothProfile;
 import android.bluetooth.BluetoothStatusCodes;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.ServiceInfo;
 import android.os.Build;
 import android.os.Handler;
@@ -47,12 +50,34 @@ public final class NearbyService extends Service {
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService crypto = Executors.newSingleThreadExecutor();
+    private final Runnable reconnect = this::connect;
     private final Runnable timeout = () -> retry(R.string.retry);
     private BluetoothGatt link;
     private BluetoothGattCharacteristic proof;
     private byte[] challenge;
     private boolean writing;
     private KeyPair key;
+
+    // A pending autoConnect can lose its GATT registration when Bluetooth
+    // powers down before the first connection callback.
+    private final BroadcastReceiver bluetooth = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            if (!running || key == null || !BluetoothAdapter.ACTION_STATE_CHANGED.equals(intent.getAction())) return;
+            int state = intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR);
+            if (state == BluetoothAdapter.STATE_TURNING_OFF || state == BluetoothAdapter.STATE_OFF) {
+                closeLink();
+                show(R.string.bluetooth_off);
+            } else if (state == BluetoothAdapter.STATE_ON && link == null) {
+                handler.removeCallbacks(reconnect);
+                connect();
+            }
+        }
+    };
+
+    @Override public void onCreate() {
+        super.onCreate();
+        registerReceiver(bluetooth, new IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED));
+    }
 
     @Override public IBinder onBind(Intent intent) { return null; }
 
@@ -154,6 +179,7 @@ public final class NearbyService extends Service {
     }
 
     @Override public void onDestroy() {
+        unregisterReceiver(bluetooth);
         crypto.shutdownNow();
         closeLink();
         running = false;
@@ -167,7 +193,7 @@ public final class NearbyService extends Service {
     private void retry(int message) {
         closeLink();
         show(message);
-        handler.postDelayed(this::connect, 5000);
+        handler.postDelayed(reconnect, 5000);
     }
 
     private void connect() {
@@ -182,6 +208,7 @@ public final class NearbyService extends Service {
                 stopSelf();
                 return;
             }
+            show(R.string.connecting);
             link = device.connectGatt(this, true, callbacks, BluetoothDevice.TRANSPORT_LE,
                     BluetoothDevice.PHY_LE_1M_MASK, handler);
             if (link == null) retry(R.string.retry);

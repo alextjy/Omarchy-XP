@@ -5,7 +5,10 @@ import android.app.Activity;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothManager;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.graphics.Insets;
 import android.os.Build;
@@ -26,6 +29,12 @@ public final class MainActivity extends Activity {
     private Spinner chooser;
     private TextView status;
     private Button toggle;
+    private String selected = "";
+    private final BroadcastReceiver bluetooth = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            render();
+        }
+    };
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -72,16 +81,23 @@ public final class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        IntentFilter filter = new IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED);
+        filter.addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED);
+        registerReceiver(bluetooth, filter);
         NearbyService.listener = this::render;
         render();
     }
 
     @Override protected void onPause() {
+        unregisterReceiver(bluetooth);
         NearbyService.listener = null;
         super.onPause();
     }
 
     private void render() {
+        int current = chooser.getSelectedItemPosition();
+        if (NearbyService.running) selected = NearbyService.address;
+        else if (current >= 0 && current < devices.size()) selected = devices.get(current).getAddress();
         devices.clear();
         List<String> names = new ArrayList<>();
         BluetoothAdapter adapter = getSystemService(BluetoothManager.class).getAdapter();
@@ -107,7 +123,7 @@ public final class MainActivity extends Activity {
         list.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         chooser.setAdapter(list);
         for (int i = 0; i < devices.size(); ++i)
-            if (devices.get(i).getAddress().equals(NearbyService.address)) chooser.setSelection(i);
+            if (devices.get(i).getAddress().equals(selected)) chooser.setSelection(i);
         status.setText(message);
         chooser.setEnabled(!running);
         chooser.setVisibility(names.isEmpty() ? View.GONE : View.VISIBLE);

@@ -166,6 +166,7 @@ public:
             } else if (method == "StopNotify") {
                 pulse.stop();
                 challenge.cancel();
+                report({{"event", "disconnected"}});
             } else if (method == "WriteValue" && request.signature() == "aya{sv}") {
                 const auto args = request.arguments();
                 const auto options = qdbus_cast<QVariantMap>(args.at(1));

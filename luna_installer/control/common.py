@@ -76,9 +76,9 @@ def run(argv, *, env=None, data=None, seconds=10, codes=(0,)):
     return result.stdout.strip()
 
 
-def native_call(program, name, args, *, job=None):
+def native_call(program, name, args, *, job=None, env=None):
     packet = json.dumps({"version": 1, "action": name, "arguments": args, "job": job})
-    response = run([program, "--control"], data=packet, seconds=3600)
+    response = run([program, "--control"], data=packet, seconds=3600, env=env)
     reply = decode(response)
     require(isinstance(reply, dict) and reply.get("version") == 1 and isinstance(reply.get("result"), dict), "version")
     data = reply["result"]

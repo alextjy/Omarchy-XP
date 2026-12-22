@@ -330,7 +330,9 @@ omarchy-xp widget list
 
 按住 Ctrl 或 Shift 多选，按 Ctrl+C 复制包名。批量安装、卸载或更新前可核对包名、来源和版本。卸载预览列出仍需这些包的软件和可选依赖关系。跨来源批量操作中，某一步失败时会停止后续步骤，已完成的更改会保留。
 
-在「交互终端」输入密码和确认选项。运行中或结束后，点击「完整输出」可以从头查看并复制本次命令的标准输出和错误输出，包括清屏前的内容和进度变化。关闭密码回显时输入的内容不会进入记录。记录保留到下一次操作或关闭窗口。更新期间可以最小化，结束后自动重新读取安装清单并检测更新。按 F5 手动刷新。某个来源失败时，点击「错误详情」查看原因。
+在「交互终端」直接输入密码或确认选项，按 Enter 提交。支持中文输入法、Tab、方向键和退格。右键选择「粘贴」或按 Ctrl+Shift+V、Shift+Insert 粘贴，自动去除换行和控制字符。按 Ctrl+C 向当前进程发送中断。
+
+运行中或结束后，点击「完整输出」可以从头查看并复制本次命令的标准输出和错误输出，包括清屏前的内容和进度变化。关闭密码回显时输入的内容不会进入记录。记录保留到下一次操作或关闭窗口。更新期间可以最小化，结束后自动重新读取安装清单并检测更新。按 F5 手动刷新。某个来源失败时，点击「错误详情」查看原因。
 
 在「开始 → Omarchy XP 主题设置 → 更新和线材 → 软件更新」里设置检测间隔。默认每小时检测一次，可选 15 分钟到 24 小时或「仅手动检测」。开始菜单底部显示待更新总数和来源，来源较多时会自动换行。编译内嵌终端需要 libtsm 4.1 以上，版本检测使用 pacman-contrib 的 `checkupdates`、`yay`、`mise`、`git` 和相应渠道的命令。
 
@@ -461,6 +463,7 @@ omarchy-xp snapshot delete before-layout
 | 预览与压缩 | `files.preview` 和 `archive.preview` 可读取文本、图片、PDF 页和音视频分块。图片用 step 选上一张或下一张，压缩包用 member 选成员。`files.compressImage` 指定输出路径，`files.compressImages` 批量在原图旁生成副本，maxEdge 为 0 时保留原尺寸。 |
 | 回收与撤销 | `trash.properties` 按文件系统显示数量和剩余空间。清空前调用无筛选的 `trash.list`，核对 items，将返回的 expected 原样连同 `confirm: true` 交给 `trash.empty`。只清理清单中身份相符的项目。把可逆操作返回的 undo 数组作为 `files.undo` 的 steps。永久删除和替换文件前用 `files.properties` 核对 identity。 |
 | 服务 | `tailscale.status` 可传 filter 搜索设备或用户，state 可选 all、online、offline、exit。用 `tailscale.settings` 查设置。`mihomo.groups`、`mihomo.connections`、`mihomo.rules` 和 `mihomo.providers` 支持 filter。修改规则使用返回的原始 index。Mihomo 从进程环境读取 MIHOMO_HOST、MIHOMO_PORT、MIHOMO_SECRET。用 `syncthing.folders` 读取本机同步目录，`localsend.discover` 发现接收设备。 |
+| 软件包终端 | XP 会话解锁且软件包命令运行时，使用 `packages` 权限调用 `packages.terminal` 读取最近输出和 `revision`。调用 `packages.input` 时带上该版本、`confirm: true` 和 `text`（最多 4096 个 UTF-8 字节）。例如 JSON 字符串 `"y\r"` 表示输入 y 并回车。提示变化或有人输入后需重新读取。密码请在图形终端输入。 |
 | 维护 | `packages.list` 支持按来源、安装类型和关键词筛选。用 `packages.updates` 查更新。`packages.change`、`packages.batch` 和 `packages.upgrade` 需要 `confirm: true`。批量提交 targets 中每项的 source、name 和可选 version。另有 `mole.settings`、`clamav.settings`、`clamd.settings`、`freshclam.settings`、`lifecycle.doctor`。修改服务配置先取 revision 作为 expected。系统命令沿用本机账户的授权。 |
 | 样本检测 | `clamav.reset` 恢复扫描选项默认值。`clamav.history` 的 view 可选 pending、quarantine、handled，省略时列出全部记录。`virustotal.hash` 只在本机计算 SHA-256。查询散列和上传完整样本分别授权，上传时再次核对摘要。服务密钥从进程环境 VT_API_KEY 读取。报告用 `virustotal.report` 按 id 查询。 |
 

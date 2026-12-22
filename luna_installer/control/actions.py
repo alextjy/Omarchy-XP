@@ -361,6 +361,11 @@ def filter_packages(report, args):
 
 
 def packages(context, action, args):
+    if action in ("terminal", "input"):
+        if action == "input":
+            require(args["revision"] and 0 < len(args["text"].encode()) <= 4096)
+        program = context.desktop.state / "luna-files/luna-files"
+        return native_call(program, "packages." + action, args, env=context.env)
     env = dict(context.env or os.environ, LUNA_NON_INTERACTIVE="1", OMARCHY_UPDATE_UNATTENDED="1")
     if action == "upgrade":
         sources = args["sources"]

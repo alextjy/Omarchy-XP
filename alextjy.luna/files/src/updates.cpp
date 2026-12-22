@@ -7,6 +7,7 @@
 #include <QCloseEvent>
 #include <QDBusConnection>
 #include <QDBusMessage>
+#include <QDBusReply>
 #include <QDateTime>
 #include <QDir>
 #include <QJsonArray>
@@ -20,6 +21,8 @@
 #include <QStackedWidget>
 #include <QStandardPaths>
 #include <QTextDocument>
+#include <QTextDocumentFragment>
+#include <QUuid>
 #include <QVBoxLayout>
 
 namespace {
@@ -207,6 +210,32 @@ public slots:
         startCheck(barActive());
     }
 
+    Q_SCRIPTABLE QByteArray terminalRequest(const QString &instance, const QString &operation,
+                                            const QByteArray &payload) {
+        if (instance.isEmpty() || instance != qEnvironmentVariable("HYPRLAND_INSTANCE_SIGNATURE"))
+            return R"({"error":"session"})";
+        if (!installing)
+            return R"({"error":"unavailable"})";
+        if (operation == "packages.terminal") {
+            QTextCursor cursor(history->document());
+            cursor.movePosition(QTextCursor::End);
+            cursor.setPosition(qMax(0, cursor.position() - 8192), QTextCursor::KeepAnchor);
+            const QJsonObject state{{"revision", revision}, {"output", cursor.selection().toPlainText()}};
+            return QJsonDocument(state).toJson(QJsonDocument::Compact);
+        }
+        const auto args = QJsonDocument::fromJson(payload).object();
+        if (operation != "packages.input" || !args.value("confirm").toBool())
+            return R"({"error":"permission"})";
+        if (args.value("revision").toString() != revision)
+            return R"({"error":"conflict"})";
+        const auto bytes = args.value("text").toString().toUtf8();
+        if (bytes.isEmpty() || bytes.size() > 4096 || bytes.contains('\0'))
+            return R"({"error":"invalid"})";
+        if (!terminal->writeInput(bytes))
+            return R"({"error":"failed"})";
+        return R"({"sent":true})";
+    }
+
 private:
     void startCheck(bool automatic) {
         if (installing || checking())
@@ -349,7 +378,7 @@ private:
         if (installing && reading)
             status << tr("Switch to the interactive terminal to respond to prompts.");
         else if (installing)
-            status << tr("Type directly in the terminal when prompted.");
+            status << tr("Type directly in the terminal when prompted.") << tr("Paste") + " Ctrl+Shift+V";
         else if (checking())
             status << tr("Checking for updates…");
         else if (checkState == CheckState::Failed)
@@ -406,6 +435,12 @@ private:
         delete history;
         delete terminal;
         terminal = new UpdateTerminal;
+        terminal->setAccessibleName(tr("Interactive terminal"));
+        // Invalidate delayed replies on new output, local typing and command changes.
+        const auto advance = [this] { revision = QUuid::createUuid().toString(QUuid::WithoutBraces); };
+        advance();
+        connect(terminal, &UpdateTerminal::output, this, advance);
+        connect(terminal, &UpdateTerminal::inputSent, this, advance);
         history = new TerminalOutput(terminal);
         pages->addWidget(terminal);
         pages->addWidget(history);
@@ -438,6 +473,7 @@ private:
     PackageBrowser *browser = new PackageBrowser;
     bool opened = false;
     UpdateTerminal *terminal = nullptr;
+    QString revision;
     TerminalOutput *history = nullptr;
     QProcess checker;
     QJsonObject report;
@@ -448,6 +484,16 @@ private:
     CheckState checkState = CheckState::Idle;
     bool installing = false;
 };
+}
+
+QJsonObject packageTerminalControl(const QString &operation, const QJsonObject &args) {
+    auto message = QDBusMessage::createMethodCall(service, "/", service, "terminalRequest");
+    message << qEnvironmentVariable("HYPRLAND_INSTANCE_SIGNATURE") << operation
+            << QJsonDocument(args).toJson(QJsonDocument::Compact);
+    const QDBusReply<QByteArray> reply = QDBusConnection::sessionBus().call(message, QDBus::Block, 5000);
+    if (!reply.isValid())
+        return {{"error", "unavailable"}};
+    return QJsonDocument::fromJson(reply.value()).object();
 }
 
 int runUpdates(bool showWindow, bool autoUpdateAppImages) {

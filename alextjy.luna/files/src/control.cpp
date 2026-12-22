@@ -11,6 +11,7 @@
 #include "preview.h"
 #include "tailscale.h"
 #include "treemap.h"
+#include "updates.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -409,6 +410,8 @@ QJsonObject usage(const QString &path, const QJsonObject &args) {
 }
 
 QJsonObject dispatch(const QString &operation, const QJsonObject &args) {
+    if (operation == "packages.terminal" || operation == "packages.input")
+        return packageTerminalControl(operation, args);
     if (operation.startsWith("apps.")) return appControl(operation, args);
     if (operation.startsWith("localsend.")) return localSendControl(operation, args);
     if (operation.startsWith("virustotal.")) return ClamAV::virusControl(operation, args);

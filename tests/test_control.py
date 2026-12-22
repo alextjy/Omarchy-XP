@@ -416,6 +416,17 @@ fi""")):
                               ({"filter": "phone", "state": "offline"}, set())]:
                 self.assertEqual(set(tailscale(None, "status", args)["data"]["Peer"]), ids)
 
+    def test_package_terminal_requires_live_session_and_confirmed_input(self):
+        arguments = {"text": "y\r", "revision": "old", "confirm": True}
+        for action, args in (("terminal", {}), ("input", arguments)):
+            result = self.cli("packages", action, json.dumps(args), code=1)
+            self.assertEqual(result["error"]["code"], "session")
+        calls = [("run_action", {"action": "packages.input", "arguments": dict(arguments, confirm=confirm)})
+                 for confirm in (False, True)]
+        rejected, offline = self.mcp(["packages"], calls)
+        self.assertEqual(rejected["error"]["code"], "permission")
+        self.assertEqual(offline["error"]["code"], "session")
+
     def test_package_batch_uses_one_request_and_validates_each_target(self):
         targets = [{"source": "Pacman", "name": "first"}, {"source": "AUR", "name": "second", "version": "2"}]
         args = {"targets": targets, "operation": "update", "confirm": True}

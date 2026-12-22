@@ -113,6 +113,7 @@ XP 的每个内置功能和设置都需要对应的 CLI 与 MCP 调用。新增�
 | `ResourceMonitor.qml`、`ResourcePreview.qml` | 悬停半秒显示只读分区预览。任一屏幕显示预览时向主任务栏请求 GPU 读数，移出、按下或锁屏时关闭。单击执行已保存的应用动作，连续双击只执行一次。 |
 | `ResourceViewer.qml`、`ResourceSnapshot.qml`、`ResourceProcesses.qml`、`ResourceInspector.qml` | live → paused → resuming，等下一份详情或采样中断再解除冻结。暂停期间任务栏保持基础采样。排序后按进程身份匹配行和详情，失效目标解除选择。 |
 | `ResourceProcessActions.qml`、`resource_monitor.py` | 选中后延迟读取命令行。提示框和请求携带 PID 与启动时刻，切换目标或冻结使旧确认失效。3.5 秒超时后等进程退出再释放请求。采样脚本通过固定进程句柄核对身份和权限。 |
+| `updates.cpp`、`terminal.cpp`、`control/actions.py` | 软件包命令独占 PTY。键盘、输入法、粘贴与已确认的 `packages.input` 共用写入队列，可写时续写。仅子进程输出进入历史。`packages.terminal` 经会话总线读取末尾 8192 个 UTF-16 单元及版本。命令更换、输入或输出使旧版本失效，进程结束后关闭输入并丢弃待写数据。 |
 | `UpdateStatus.qml`、`updates.py`、`packages.py` | 读取本次会话的报告 → 校验来源和版本行 → 计算下轮时间。间隔为零停用定时检查，损坏报告清空计数。各渠道和 Flatpak 各安装范围独立报告错误，保留成功结果。 |
 | `Desktop.qml`、`Wallpaper.qml`、`wallpaper/identify`、`wallpaper/Scene.qml` | 切换进行中只排队最新选择。`probe.phase` 从 idle 经 queued、identifying 到 settling。同路径换图也让旧结果失效。恢复可见后再显示匹配的场景。电源、图形能力、减少动画、遮挡、全屏及输出休眠控制时钟。离线生成见 `tools/wallpaper/`。 |
 | `luna cua --print-config`、`luna_installer/cua.py` | 匹配唯一 Hyprland 会话并核对主题、锁屏、驱动清单 → 输出官方程序路径、`mcp --direct` 参数与进程级 Wayland 开关后退出。保留 mise 的 `latest/bin` 或 `global/bin` 入口。默认在支持时附加 `--legacy-mcp` 以列出独立工具。清单同时声明 `--legacy-mcp` 和 `--pid` 时，XP 的 `--live` 选项使用原生分组工具。客户端继承登录环境并直接持有 MCP 连接。 |

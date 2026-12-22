@@ -1465,6 +1465,53 @@ exec /usr/bin/sleep 10
         QCOMPARE(read(config), "# Keep comment\nUser clamav\nCustom value\nLogTime yes\n");
     }
 
+    void interactiveTerminalInput() {
+        QWidget window;
+        UpdateTerminal terminal(&window);
+        QPushButton other(&window);
+        TerminalOutput history(&terminal);
+        QSignalSpy done(&terminal, &UpdateTerminal::completed);
+        window.show();
+        terminal.run("/bin/bash", {"-c", R"sh(
+set -e
+test -t 0 && test -t 1 || exit 1
+stty -echo
+printf 'password'
+IFS= read -r answer
+[[ $answer == $'中文\tsecret' ]]
+stty echo
+printf 'continue?'
+read -r answer
+[[ $answer == y ]]
+trap 'exit 0' INT
+printf 'waiting'
+read -r answer
+exit 2
+)sh"});
+        QTRY_VERIFY(history.toPlainText().endsWith("password"));
+        QTRY_VERIFY(terminal.hasFocus());
+        QInputMethodEvent composition("zhong", {});
+        QApplication::sendEvent(&terminal, &composition);
+        QInputMethodEvent commit;
+        commit.setCommitString("中文");
+        QApplication::sendEvent(&terminal, &commit);
+        QTest::keyClick(&terminal, Qt::Key_Tab);
+        QVERIFY(terminal.hasFocus());
+        QApplication::clipboard()->setText("secret\r\n");
+        QTest::keyClick(&terminal, Qt::Key_V, Qt::ControlModifier | Qt::ShiftModifier);
+        QTest::keyClick(&terminal, Qt::Key_Return);
+        QTRY_COMPARE(history.toPlainText(), "passwordcontinue?");
+        QTest::keyClicks(&terminal, "n");
+        QTest::keyClick(&terminal, Qt::Key_Backspace);
+        QTest::keyClicks(&terminal, "y");
+        QTest::keyClick(&terminal, Qt::Key_Return);
+        QTRY_VERIFY(history.toPlainText().endsWith("waiting"));
+        QTest::keyClick(&terminal, Qt::Key_C, Qt::ControlModifier);
+        QTRY_COMPARE(done.count(), 1);
+        QCOMPARE(done.first().first().toInt(), 0);
+        QVERIFY(!terminal.writeInput("late"));
+    }
+
     void completeTerminalOutput() {
         UpdateTerminal terminal;
         TerminalOutput history(&terminal);

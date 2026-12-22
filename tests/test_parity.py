@@ -344,8 +344,10 @@ class GuiParityTests(unittest.TestCase):
                 "tailscale.help": "Help", "tailscale.tool": "Run|Tailscale tools…",
                 "tailscale.console": "Admin console", "tailscale.accounts tailscale.switch": "Switch account…|Switch account",
             },
+            "terminal": {"packages.input": "Paste"},
             "updates": {
-                "": "Back to list|Minimize|Close|View output", "packages.list packages.updates": "Refresh|Errors",
+                "": "Back to list|Minimize|Close", "packages.terminal": "View output",
+                "packages.list packages.updates": "Refresh|Errors",
                 "packages.upgrade": "Update by source|Update all",
             },
             "virustotal": {

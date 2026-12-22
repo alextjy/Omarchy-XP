@@ -261,6 +261,8 @@ add("packages.list", "packages", optional={**package_filter, "reason": choice("a
     background=True)
 add("packages.search", "packages", {"term": TEXT}, {"source": choice("", *package_sources["enum"])}, background=True)
 add("packages.updates", "packages", optional=package_filter, background=True)
+add("packages.terminal", "packages", live=True)
+add("packages.input", "packages", {"revision": TEXT, "text": TEXT, "confirm": BOOL}, live=True, write=True)
 add("packages.upgrade", "packages", {"sources": {"type": "array", "items": package_sources}, "confirm": BOOL},
     {"all": BOOL}, write=True, live=True)
 add("packages.change", "packages", {"operation": choice("install", "update", "remove"),

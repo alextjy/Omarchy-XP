@@ -262,6 +262,7 @@ Use `run OPERATION 'JSON'` or `run OPERATION -` for input over stdin. MCP accept
 | Recycle Bin and undo | `trash.properties` returns counts and free space per volume. Review the unfiltered `trash.list` and pass its expected array with `confirm: true` to `trash.empty`. Only confirmed items with matching identities are removed. Pass undo items as steps to `files.undo`. Read `files.properties` for the file identity before replacing or erasing an item. |
 | Services | Use filter with `tailscale.status` to find devices or users. Set state to all, online, offline or exit. Read preferences with `tailscale.settings`. Use filter with `mihomo.groups`, `mihomo.connections`, `mihomo.rules` or `mihomo.providers`. Pass the original index from the result when editing a rule. Mihomo reads MIHOMO_HOST, MIHOMO_PORT and MIHOMO_SECRET from the environment. Use `syncthing.folders` to list local sync folders and `localsend.discover` to find receivers. |
 | ClamAV | Use `clamav.reset` to restore default scan settings. Pass pending, quarantine or handled as view to `clamav.history`. Omit view for all records. |
+| Package terminal | With the `packages` scope and an unlocked XP session, call `packages.terminal` during a package operation to read recent output and its `revision`. Pass that revision, `confirm: true` and `text` (up to 4096 UTF-8 bytes) to `packages.input`. The JSON string `"y\r"` sends y and Enter. Read again after any input or output. Enter passwords in the GUI. |
 | Maintenance | Filter `packages.list` by source, installation reason and keywords. Pass `confirm: true` to `packages.change`, `packages.batch` or `packages.upgrade`. Each batch target has a source, name and optional version. Inspect `packages.updates`, `mole.settings`, `clamav.settings`, `clamd.settings`, `freshclam.settings` and `lifecycle.doctor`. Pass the clamd or freshclam revision as expected when editing. System commands require the usual account permissions. |
 | Sample analysis | `virustotal.hash` computes a local SHA-256. Confirm hash lookup and file upload separately. Upload verifies the approved digest. Supply VT_API_KEY in the process environment, then query `virustotal.report` by id. |
 
@@ -522,6 +523,8 @@ Luna reads GPU counters when the taskbar shows a GPU metric, the hover preview i
 ## Packages and ClamAV
 
 Open **Package Manager** from Start to search installed packages, inspect dependencies and review updates. Ctrl+F searches names and descriptions. Press Enter to search available packages with the same terms. The source list reflects installed tools and can include Pacman, AUR/local packages, mise, plugins, npm, uv and Flatpak.
+
+During a package operation, type in **Interactive terminal** and press Enter to submit. Use your input method, Tab, arrow keys and Backspace. Right-click **Paste** or press Ctrl+Shift+V or Shift+Insert to paste without line breaks or control characters. Ctrl+C interrupts the foreground process. Switch to **Full output** to select and copy text.
 
 Choose **AppImage → Install AppImage…** and select a local file. Review the name and icon, then choose **Install**. Package Manager keeps the original and adds a Start menu shortcut to an executable copy under `$XDG_DATA_HOME/omarchy-xp/appimages` (by default under `~/.local/share`).
 

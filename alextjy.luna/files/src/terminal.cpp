@@ -1,7 +1,11 @@
 #include "terminal.h"
 
+#include <QApplication>
+#include <QClipboard>
 #include <QDir>
+#include <QInputMethodEvent>
 #include <QKeyEvent>
+#include <QMenu>
 #include <QPainter>
 #include <QScrollBar>
 #include <fcntl.h>
@@ -18,9 +22,21 @@ UpdateTerminal::UpdateTerminal(QWidget *parent) : QAbstractScrollArea(parent) {
     cell = {fontMetrics().horizontalAdvance('M'), fontMetrics().height()};
     setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOn);
     setFocusPolicy(Qt::StrongFocus);
+    setInputMethodHints(Qt::ImhSensitiveData | Qt::ImhNoPredictiveText);
     setMinimumHeight(120);
     viewport()->setCursor(Qt::IBeamCursor);
+    setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(this, &QWidget::customContextMenuRequested, this, [this](const QPoint &pos) {
+        if (master < 0)
+            return;
+        auto *menu = new QMenu(this);
+        menu->setAttribute(Qt::WA_DeleteOnClose);
+        auto *action = menu->addAction(tr("Paste"), this, &UpdateTerminal::paste);
+        action->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_V));
+        menu->popup(viewport()->mapToGlobal(pos));
+    });
     connect(&reader, &QSocketNotifier::activated, this, &UpdateTerminal::drain);
+    connect(&writer, &QSocketNotifier::activated, this, &UpdateTerminal::flushInput);
     connect(&process, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
         finish(status == QProcess::NormalExit ? code : -1);
     });
@@ -35,6 +51,7 @@ UpdateTerminal::UpdateTerminal(QWidget *parent) : QAbstractScrollArea(parent) {
 UpdateTerminal::~UpdateTerminal() {
     process.disconnect(this);
     reader.setEnabled(false);
+    writer.setEnabled(false);
     if (process.state() != QProcess::NotRunning) {
         process.kill();
         process.waitForFinished(1000);
@@ -67,7 +84,9 @@ void UpdateTerminal::run(const QString &program, const QStringList &arguments) {
         return;
     }
     reader.setSocket(master);
+    writer.setSocket(master);
     reader.setEnabled(true);
+    setAttribute(Qt::WA_InputMethodEnabled);
     resizeScreen();
 
     auto environment = QProcessEnvironment::systemEnvironment();
@@ -117,22 +136,83 @@ void UpdateTerminal::display(const QByteArray &bytes) {
 
 void UpdateTerminal::finish(int code) {
     reader.setEnabled(false);
+    writer.setEnabled(false);
+    pendingInput.clear();
+    setAttribute(Qt::WA_InputMethodEnabled, false);
     drain();
     ::close(master);
     master = -1;
     emit completed(code);
 }
 
-void UpdateTerminal::send(const char *data, size_t length) {
-    while (master >= 0 && length) {
-        const auto written = ::write(master, data, length);
+bool UpdateTerminal::send(const char *data, size_t length) {
+    if (master < 0 || !length)
+        return false;
+    pendingInput.append(data, length);
+    return flushInput();
+}
+
+bool UpdateTerminal::writeInput(const QByteArray &bytes) {
+    if (master < 0 || bytes.isEmpty())
+        return false;
+    verticalScrollBar()->setValue(verticalScrollBar()->maximum());
+    const bool accepted = send(bytes.constData(), bytes.size());
+    emit inputSent();
+    return accepted;
+}
+
+bool UpdateTerminal::flushInput() {
+    while (!pendingInput.isEmpty()) {
+        const auto written = ::write(master, pendingInput.constData(), pendingInput.size());
         if (written < 0 && errno == EINTR)
             continue;
-        if (written <= 0)
-            break;
-        data += written;
-        length -= written;
+        if (written < 0 && errno == EAGAIN) {
+            writer.setEnabled(true);
+            return true;
+        }
+        if (written <= 0) {
+            pendingInput.clear();
+            writer.setEnabled(false);
+            return false;
+        }
+        pendingInput.remove(0, written);
     }
+    writer.setEnabled(false);
+    return true;
+}
+
+bool UpdateTerminal::event(QEvent *event) {
+    // QWidget normally moves focus before keyPressEvent can see Tab.
+    if (master >= 0 && event->type() == QEvent::KeyPress) {
+        auto *key = static_cast<QKeyEvent *>(event);
+        if (key->key() == Qt::Key_Tab && key->modifiers() == Qt::NoModifier) {
+            keyPressEvent(key);
+            return true;
+        }
+    }
+    return QAbstractScrollArea::event(event);
+}
+
+void UpdateTerminal::inputMethodEvent(QInputMethodEvent *event) {
+    writeInput(event->commitString().toUtf8());
+    event->accept();
+}
+
+QVariant UpdateTerminal::inputMethodQuery(Qt::InputMethodQuery query) const {
+    if (screen && query == Qt::ImCursorRectangle) {
+        const QPoint cursor(tsm_screen_get_cursor_x(screen) * cell.width(),
+                            tsm_screen_get_cursor_y(screen) * cell.height());
+        return QRect(viewport()->pos() + cursor, cell);
+    }
+    return QAbstractScrollArea::inputMethodQuery(query);
+}
+
+void UpdateTerminal::paste() {
+    // A clipboard newline must not answer this or the following prompt.
+    auto text = QApplication::clipboard()->text();
+    text.removeIf([](QChar ch) { return ch.category() == QChar::Other_Control; });
+    writeInput(text.toUtf8());
+    setFocus();
 }
 
 void UpdateTerminal::keyPressEvent(QKeyEvent *event) {
@@ -140,20 +220,36 @@ void UpdateTerminal::keyPressEvent(QKeyEvent *event) {
                       (event->key() == Qt::Key_PageUp || event->key() == Qt::Key_PageDown)))
         return QAbstractScrollArea::keyPressEvent(event);
 
-    verticalScrollBar()->setValue(verticalScrollBar()->maximum());
+    const auto modifiers = event->modifiers();
+    if ((event->key() == Qt::Key_V && modifiers == (Qt::ControlModifier | Qt::ShiftModifier)) ||
+        (event->key() == Qt::Key_Insert && modifiers == Qt::ShiftModifier)) {
+        paste();
+        return;
+    }
+    if (modifiers == Qt::ControlModifier && event->key() >= Qt::Key_A && event->key() <= Qt::Key_Z) {
+        const char control = event->key() - Qt::Key_A + 1;
+        writeInput(QByteArray(1, control));
+        return;
+    }
     QByteArray bytes = event->text().toUtf8();
     switch (event->key()) {
+    case Qt::Key_Tab: bytes = "\t"; break;
     case Qt::Key_Enter:
     case Qt::Key_Return: bytes = "\r"; break;
     case Qt::Key_Backspace: bytes = "\x7f"; break;
     case Qt::Key_Escape: bytes = "\x1b"; break;
+    case Qt::Key_Delete: bytes = "\x1b[3~"; break;
+    case Qt::Key_Home: bytes = "\x1b[H"; break;
+    case Qt::Key_End: bytes = "\x1b[F"; break;
+    case Qt::Key_PageUp: bytes = "\x1b[5~"; break;
+    case Qt::Key_PageDown: bytes = "\x1b[6~"; break;
     case Qt::Key_Left: bytes = "\x1b[D"; break;
     case Qt::Key_Right: bytes = "\x1b[C"; break;
     case Qt::Key_Up: bytes = "\x1b[A"; break;
     case Qt::Key_Down: bytes = "\x1b[B"; break;
     default: break;
     }
-    send(bytes.constData(), bytes.size());
+    writeInput(bytes);
 }
 
 void UpdateTerminal::scrollContentsBy(int, int dy) {

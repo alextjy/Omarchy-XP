@@ -31,7 +31,8 @@ PanelWindow {
     implicitHeight: 32
     Commons.ShellIpc {
         target: "lock"
-        function isLocked(): bool { return false }
+        function isLocked(): bool { return widget.bar.sessionLocked }
+        function setLocked(value: bool): void { widget.bar.sessionLocked = value }
         function nearbyStatus(): string {
             return JSON.stringify({rssi: -60, armed: true, failed: false, lidFailed: false})
         }

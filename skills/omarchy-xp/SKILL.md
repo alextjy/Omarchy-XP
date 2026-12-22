@@ -33,6 +33,7 @@ MCP 可用 `set_theme_setting({"key":"windows.gap","value":8,"expected":0,"previ
 
 ## 按目标选择操作
 
+- 在已解锁的 XP 会话用 `omarchy-xp desktop settings` 打开或激活主题设置。MCP 需要 `desktop` 权限，用 `run_action({"action":"desktop.settings","arguments":{"page":"resourceTab"}})` 跳到资源监控。省略 page 返回当前页，用 `capabilities desktop.settings` 查可选值。切换窗口保留草稿。关闭时用 `windows.list` 核对标题、id 和 pid 后调用 `windows.action` 的 `close`，有草稿时由用户确认。
 - 桌面图标用 `desktop.icons` 获取 key 和格位，用 `desktop.open` 打开。刷新桌面用 `desktop.refresh`，需要 desktop 权限和已解锁的 XP 会话。先查 `shortcuts.list`，将 ids 作为 expected 交给 `shortcuts.edit`。撤销移除时把最新 ids 作为 expected，连同 removed 传给 `shortcuts.undo`。用 `tray.drawer` 和 `tray.set` 控制托盘，用 `desktop.action` 调用音量、亮度和媒体动作。
 - 自定义桌面小组件先用 `widget.create` 在新目录生成 `custom` 示例，编辑 `Widget.qml`、`manifest.json` 和三语词典。`widget.validate`、`widget.preview` 的 `target` 是绝对路径或组件 ID，预览返回 PNG 数据 URL。这三项需要 `files`。管理实例另需 `desktop`。向 `widget.install` 传 `directory`，将返回的 `installedId` 作为 `id` 交给 `widget.place`。用 `widget.list` 查实例键，`widget.set` 传 `key` 和 `changes`。重新安装同一 ID 可更新已有实例。默认隔离运行，按 `conditionalScopes` 核对联网和进程内执行授权。详见 `luna-make-widget` 技能。
 - 窗口用 `windows.list` 取 id 和 pid，核对后调用 `windows.action`。吸附可传 grid，`middle` 需要三列。工作区操作用 `workspaces.action`。用 `resources.snapshot` 即时采样，用 `resources.processes` 独立查询分组、排序和筛选后的进程。`resources.history` 读取已有采样，所有界面隐藏时历史可能有间断。`resources.pause` 冻结或恢复已打开的查看器及其历史。

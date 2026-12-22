@@ -197,7 +197,7 @@ class GuiParityTests(unittest.TestCase):
     def desktop_bindings(self):
         bindings = {
             "desktop.open": "open binOpen explore", "desktop.refresh": "refresh",
-            "config.list": "themeSettings arrange resource.settings", "config.set": (
+            "desktop.settings": "themeSettings resource.settings", "config.list": "arrange", "config.set": (
                 "autoArrange alignToGrid show sort sortSize sortType sortModified resource. resource.items resource.hide"),
             "resources.open": "resource.viewer resource.open", "clipboard.copy": "copy",
             "clipboard.cut": "cut", "clipboard.paste": "paste pasteShortcut", "clipboard.copyShortcuts": "copy",
@@ -393,6 +393,7 @@ class GuiParityTests(unittest.TestCase):
         pages_source = theme + source("OmarchySettings.qml") + source("OmarchyPlugins.qml")
         visible = set(re.findall(r'\b(?:page === |tab: )"([\w.]+)"', pages_source))
         self.assertCountEqual(pages, visible)
+        self.assertEqual(visible, enum("desktop.settings", "page"))
         touch_page = re.search(r'id: touchEditor\s+tab: "(\w+)"', theme)[1]
         self.assertEqual(visible, {"desktop", "settingsStart", "resourceTab", "settingsSystem", "logiTab",
                                    "settingsAbout", "settingsSnap", "titleGestures", "settingsBar", "settingsLayout",

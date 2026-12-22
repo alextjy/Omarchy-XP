@@ -146,6 +146,82 @@ def nearby_controls(labels):
     assert not mcp("forget", confirm=True)["paired"]
 
 
+def settings_window(labels):
+    title = labels["themeSettings"]
+    find(Atspi.Role.PUSH_BUTTON, title)  # Taskbar entry
+    socket = next(Path("/tmp/run").glob("sway-ipc.*.sock"))
+
+    def sway(*args):
+        return json.loads(subprocess.check_output(["swaymsg", "-s", socket, "-r", *args], timeout=4))
+
+    def windows():
+        def walk(node):
+            if node.get("app_id") == "org.quickshell" and node.get("name") == title:
+                yield node
+            for child in node["nodes"] + node["floating_nodes"]:
+                yield from walk(child)
+
+        return list(walk(sway("-t", "get_tree")))
+
+    def settings(code=0, **args):
+        command = ["./luna", "desktop", "settings", json.dumps(args)]
+        result = subprocess.run(command, capture_output=True, text=True, timeout=12)
+        assert result.returncode == code, (result.stdout, result.stderr)
+        return json.loads(result.stdout)
+
+    def lock(value):
+        subprocess.run(["omarchy-shell", "lock", "setLocked", value], check=True, timeout=4)
+
+    window, = windows()
+    for page, button, picker in (("desktop", "shortcuts", "choose"), ("settingsStart", "changePicture", "profile")):
+        assert settings(page=page)["page"] == page
+        press(Atspi.Role.PUSH_BUTTON, labels[button])
+        find(Atspi.Role.DIALOG, labels[picker])
+        assert settings(code=1, page="resourceTab")["error"]["code"] == "busy"
+        press(Atspi.Role.PUSH_BUTTON, labels["cancel"])
+        find(Atspi.Role.PUSH_BUTTON, labels[button], lambda node: node.get_state_set().contains(Atspi.StateType.ENABLED))
+        assert settings()["page"] == page
+
+    assert settings(page="inputRules")["page"] == "inputRules"
+    press(Atspi.Role.CHECK_BOX, labels["inputPunctuation"])
+    sway("workspace 2")
+    unfocused, = windows()
+    assert unfocused["id"] == window["id"] and not unfocused["focused"]
+    sway("workspace 1")
+    assert mcp_action("desktop.settings", ["desktop"], {})["page"] == "inputRules"
+    press(Atspi.Role.PUSH_BUTTON, labels["shelfTab"])
+    panel = find(Atspi.Role.PANEL, labels["shelfTab"])
+    button = wait("shelf settings", lambda: next((node for node in descendants(panel)
+        if node.get_role() == Atspi.Role.PUSH_BUTTON and node.get_name() == title), None))
+    invoke(button, "Press")
+    find(Atspi.Role.PAGE_TAB, labels["shelfTab"], lambda tab: tab.get_state_set().contains(Atspi.StateType.SELECTED))
+    press(Atspi.Role.PUSH_BUTTON, labels["start"], "Toggle")
+    press(Atspi.Role.MENU_ITEM, title)
+    assert settings()["page"] == "shelfTab"
+    assert mcp_action("desktop.settings", ["desktop"], {"page": "resourceTab"})["page"] == "resourceTab"
+    find(Atspi.Role.PAGE_TAB, labels["resourceTab"], lambda tab: tab.get_state_set().contains(Atspi.StateType.SELECTED))
+    same, = windows()
+    assert same["id"] == window["id"]
+    sway(f'[con_id={same["id"]}] kill')
+    find(Atspi.Role.PUSH_BUTTON, labels["discardChanges"])
+    press(Atspi.Role.PUSH_BUTTON, labels["cancel"])
+
+    lock("true")
+    wait("settings hidden on lock", lambda: not windows())
+    assert settings(code=1)["error"]["code"] == "locked"
+    assert mcp_action("desktop.settings", ["desktop"], {})["error"]["code"] == "locked"
+    lock("false")
+    find(Atspi.Role.FRAME, title)
+    assert settings()["page"] == "resourceTab"
+    assert settings(page="inputRules")["page"] == "inputRules"
+    find(Atspi.Role.CHECK_BOX, labels["inputPunctuation"], lambda node: node.get_state_set().contains(Atspi.StateType.CHECKED))
+    press(Atspi.Role.PUSH_BUTTON, labels["close"])
+    press(Atspi.Role.PUSH_BUTTON, labels["discardChanges"])
+    wait("settings closed", lambda: not windows())
+    assert settings()["page"] == "desktop"
+    find(Atspi.Role.FRAME, title)
+
+
 def settings_pages(labels):
     tabs = find(Atspi.Role.PAGE_TAB_LIST, labels["settingsAll"])
 
@@ -181,6 +257,9 @@ def exercise(language):
         find(Atspi.Role.PUSH_BUTTON, labels["shelfTab"])
     press(Atspi.Role.PUSH_BUTTON, labels["start"], "Toggle")
     press(Atspi.Role.MENU_ITEM, labels["themeSettings"])
+    find(Atspi.Role.FRAME, labels["themeSettings"])
+    if language == "en":
+        settings_window(labels)
     columns = labels["iconColumns"]
     choice = "3" if find(Atspi.Role.COMBO_BOX, columns).get_description() == "4" else "4"
     press(Atspi.Role.COMBO_BOX, columns)
@@ -215,7 +294,7 @@ def exercise(language):
     press(Atspi.Role.SLIDER, distance, "Decrease")
     wait("Decrease", lambda: value.get_current_value() == initial)
     press(Atspi.Role.PUSH_BUTTON, labels["close"])
-    wait("Close", lambda: not any(visible(Atspi.Role.DIALOG)))
+    wait("Close", lambda: not any(node.get_name() == labels["themeSettings"] for node in visible(Atspi.Role.FRAME)))
     print(f"{language} OK", flush=True)
 
 

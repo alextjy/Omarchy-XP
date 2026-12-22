@@ -17,6 +17,8 @@ description: "Operate desktop apps on Omarchy XP / Hyprland with Cua Driver and 
 
 ## 确认环境与窗口
 
+主题设置是独立窗口。按当前语言匹配「Omarchy XP 主题设置」「Omarchy XP 主題設定」或「Omarchy XP Theme Settings」，核对窗口内的搜索框和页签。切换应用后可回到原页，锁屏再解锁后重新读取窗口 ID。
+
 1. 有本地命令权限时用 `omarchy-xp computer-use --status` 查看驱动版本、`cua_live_supported`、`cua_input_v3`、`cua_qt_keys` 和依赖。只有 MCP 时按可用清单调用 Cua `health_report` 和 Linux `doctor`。锁定、会话不明或 XP 已停用时暂停 XP 操作。
 2. 在可用的 Cua、Linux 连接分别调用 `list_windows`，Live 调用 `apps({})`。用 PID、应用、标题和工作区交叉确认，区分同一进程的多个窗口。每端沿用自己返回的窗口 ID。同名窗口用窗口截图或控件内容消歧。打开对话框、重启应用或切换标签后重新匹配。
 3. 后台任务先用可用的 Linux `focused_window`、Cua `get_cursor_position` 记录前台状态。有本地命令权限时，`omarchy-xp computer-use --windows` 一次给出焦点、各显示器当前工作区、逻辑工作区域、缩放和光标。对照动作前后状态，用户正在切换窗口时让出操作。

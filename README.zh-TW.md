@@ -50,7 +50,7 @@ curl -fsSL https://raw.githubusercontent.com/alextjy/Omarchy-XP/main/install.sh 
 
 ### 桌面與開始功能表
 
-在桌面空白處按右鍵，開啟「Omarchy XP 主題設定」。按 **Ctrl+F** 搜尋選項，按 Enter 跳到相應的控制項。桌面、開始功能表和「我的電腦」共用我的最愛。在桌面按右鍵也能新增捷徑，框選多個圖示後一起拖曳。[開始功能表與工作列](docs/guide.md#使用) · [顯示語言](docs/guide.md#显示语言)
+在桌面空白處按右鍵，開啟「Omarchy XP 主題設定」。切換到其他視窗時，設定會保留目前頁面和草稿。按一下工作列上的設定按鈕即可返回。按 **Ctrl+F** 搜尋選項，按 Enter 跳到相應的控制項。桌面、開始功能表和「我的電腦」共用我的最愛。在桌面按右鍵也能新增捷徑，框選多個圖示後一起拖曳。[開始功能表與工作列](docs/guide.md#使用) · [顯示語言](docs/guide.md#显示语言)
 
 | [桌布與圖示](docs/guide.md#壁纸) | [頭像與聲音](docs/guide.md#xp-系统音效) |
 | --- | --- |

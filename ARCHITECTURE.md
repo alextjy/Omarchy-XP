@@ -74,7 +74,7 @@ XP 的每个内置功能和设置都需要对应的 CLI 与 MCP 调用。新增�
 | `SettingsNavigation.qml`、`SettingsSection.qml`、`ResourceSettings.qml` | 导航维护分类与搜索，分区组件管理页面可见性，资源页绑定预览和选择。主设置页统一提交偏好。 |
 | `BarWidget.qml`、`TrayButton.qml`、`CalendarStyle.qml`、`NotificationStyle.qml` | 通过 Qt 的 Accessible 接口复用当前按钮、菜单项、日期和通知动作。按键展开托盘后留出读取时间，子菜单变动时重建条目。锁屏、遮挡和通知脱敏状态约束可用动作。 |
 | `SettingsNavigation.qml`、`ThemeSettings.qml`、`SettingsSlider.qml` | 页签支持 Press 和 Show on Screen。隐藏页收起占位，滑块的 Increase、Decrease 和数值写入回到同一偏好。CLI 与内置 MCP 复用配置校验及保存入口。 |
-| `BarWidget.qml`、`Desktop.qml` | 同一任务栏左侧和托盘实例共享主实例。主实例负责设置、IPC 和采样，输出变化重新选主。桌面在普通、上下文菜单、设置、选择器之间切换。锁屏隐藏表面并保护未完成的编辑。 |
+| `BarWidget.qml`、`Desktop.qml` | 同一任务栏左侧和托盘实例共享主实例。主实例负责设置、IPC 和采样，输出变化重新选主。桌面遮罩只承载菜单和选择器。锁屏隐藏表面并保护未完成的编辑。 |
 | `WidgetSettings.qml`、`WidgetService.qml`、`control/actions.py` | 设置页将创建、校验预览和安装排入主实例队列。`run widget.*` 和 MCP `run_action` 共用操作表，复用 `luna widget` 的包处理和实例命令。新建目录写入模板与三语词典。校验、预览使用离线样例，预览返回内存中的 PNG，目录变化后丢弃旧结果。按原 ID 安装后更新已有实例。 |
 | `luna widget`、`luna_installer/widgets.py`、`widget_packages.py` | 取得用户锁 → 读版本化布局 → 校验与暂存包 → 隔离渲染 → 原子写入新布局 → 清理旧版本。失败时保留现有版本。回滚交换两个可用版本。修复损坏包时保留上一版，直接回滚时移除损坏版本的引用，保留本地改动。技能安装写所有权记录，显式移除与主题卸载按摘要保护用户改动。 |
 | `WidgetService.qml`、`DesktopWidgets.qml`、`WidgetLayout.js`、`WidgetSettings.qml` | 主实例串行提交，监听 `luna-widgets.json` 的创建、替换和删除，各输出按稳定实例键显示。先放手动位置，再查找空闲矩形。拖动松手提交，取消保留原值。断屏只临时回主屏。倒计时按绝对时间到期，通知前复核实例和截止时间。 |
@@ -86,14 +86,15 @@ XP 的每个内置功能和设置都需要对应的 CLI 与 MCP 调用。新增�
 | `WindowFeed.qml`、`PreviewWindows.js`、`capture/Feed.qml`、`capture/capture.cpp` | 按稳定标识发现窗口 → 协商会话 → 请求缓冲区 → 收帧 → 定时刷新。同一事件循环内合并多屏预览请求。尺寸变化换缓冲，无法捕获时回退图标，最后一个消费者退出时释放会话和挂起豁免。 |
 | `DesktopIcons.qml`、`DesktopLayout.js` | 空闲 → 按住图标、背景或右键 → 框选、拖动、放下或撤销。Esc 恢复选择和焦点。手动布局先保留已有格位，再按屏幕边界修正导入起点。切回自动排列时按旧版格位索引恢复顺序。小屏临时位移保留原位置。导入等候所有标识到齐或超时。 |
 | `DesktopFiles.qml`、`DesktopLocations.qml`、`desktop-files` | 监听收藏、桌面、回收站和剪贴板 → 合并刷新 → 仅在目录内容或元数据变化时更新图标列表。菜单、F5 和 `desktop.refresh` 清除选择，复用图标和已有缩略图。可见时闪动 32 毫秒，减少动画时跳过。文件操作串行，缩略图按批次丢弃旧结果。区分复制、剪切、链接和虚拟快捷方式。 |
-| `ShelfSettings.qml`、`ShelfOptions.js`、`EdgeShelf.qml`、`ShelfPanel.qml` | 每屏边缘命中 → 等待或拖入即开 → 编辑、保持展开或移出收回。提前离开取消等待，主动关闭须移出后再触发。AT-SPI 打开时自动收回延长到 15 秒，指针进入后恢复常规收回间隔。`frame.cpp` 按输入区域补发指针离开事件。桌面图标抓取和外部拖放共用投递入口。锁屏、总览和设置隐藏面板，收回完成且无待处理请求时释放内容。 |
+| `ShelfSettings.qml`、`ShelfOptions.js`、`EdgeShelf.qml`、`ShelfPanel.qml` | 每屏边缘命中 → 等待或拖入即开 → 编辑、保持展开或移出收回。提前离开取消等待，主动关闭须移出后再触发。AT-SPI 打开时自动收回延长到 15 秒，指针进入后恢复常规收回间隔。`frame.cpp` 按输入区域补发指针离开事件。桌面图标抓取和外部拖放共用投递入口。锁屏、总览和桌面菜单等遮罩隐藏面板，收回完成且无待处理请求时释放内容。 |
 | `ShelfDocument.qml`、`ShelfTasks.qml`、`ShelfEntries.qml`、`ShelfRequest.qml`、`shelf.py` | 每次展开按存放目录和模块顺序恢复待处理的编辑与复制。连续输入合并写入，收起或切换文档时立即提交，回执只更新文件身份。勾选任务时保留原标记格式和间距，收藏的文本保留原换行符。目录锁串行化多屏写入，版本冲突保留两个副本，失败保留草稿。剪贴板复用 Omarchy 历史，收藏独立保存，文件交给 `desktop.cpp` 的 `shelf-copy`。 |
 | `frame/selection.hpp`、`ShelfClipboard.qml`、`clipboard.sources` | 复制时核对焦点窗口与 Wayland 数据源，XWayland 仅参考焦点。按文本和 PNG 分别关联 Omarchy 的新收录事件及历史首条，超时、冲突或排除项标记未知。主任务栏持有内存关联，历史按原文或图片路径、代次及 inode 核对，收藏按写入回执的文件版本匹配。清除历史、锁屏或停用时释放。各屏、CLI 和 MCP 共用这份来源，查询只返回序号、类型、推测状态、应用 ID 和名称。 |
 | `ShortcutPicker.qml`、`AvatarPicker.qml`、`Avatar.qml` | 搜索、翻页、多选 → 计算增删 → 写入或保留草稿。移除快捷方式可撤销。头像在内置、浏览和预览间切换，解码、保存失败时保留原头像。 |
 | `StartMenu.qml`、`Cascade.qml`、`StartNavigation.js` | 打开根菜单后由 `searching` 和分支栈 `levels` 决定搜索、展开和返回。Esc 逐层收起、清空搜索或退出。提供者更新保留根行。键盘选择保持到指针实际移动。 |
 | `OverviewSession.qml`、`Expose.qml`、`WindowPreview.qml`、`WorkspacePreview.qml` | `Closed` → `Waiting` → 70 毫秒后 `Cycling`，直接浏览进入 `Browsing`。短按可直接激活。已映射时进入 `Closing`，等表面解除映射后激活一次。取消或重开清除待激活目标，窗口消失时重算选择。 |
 | `DesktopIcons.qml`、`DesktopLayout.js`、`DesktopDrop.js` | `gesture` 持有 icon、context、band、activate 或 drag 及原选择。Esc 或锚点消失时恢复选择和焦点，放下时复核目标。小屏临时位移保留手动格位。导入等待标识到齐或 3 秒超时。选择、文件操作和导入结束后才合并保存。 |
-| `ThemeSettings.qml`、`SettingsNavigation.qml`、`SettingsForm.qml` | 选择分类 → 搜索 → 定位、滚动和高亮。窄屏切换导航和内容。规则编辑器首次访问才加载，切页保持草稿。 |
+| `SettingsWindow.qml`、`ThemeSettings.qml` | 主任务栏按需加载一个独立顶层窗口，用本地化标题关联任务栏与 AT-SPI。菜单和 `desktop.settings` 共用打开、激活和跳页入口。失焦保留页面，最小化或离开工作区暂停可见内容，锁屏隐藏窗口。系统关闭请求、Esc 和关闭按钮共用草稿确认，确认关闭后释放窗口。 |
+| `SettingsNavigation.qml`、`SettingsForm.qml` | 选择分类 → 搜索 → 定位、滚动和高亮。窄屏切换导航和内容。规则编辑器首次访问才加载，切页保持草稿。 |
 | `RuleEditor.qml`、`RuleList.qml`、`RecordKey.qml`、`SettingsConfirmation.qml` | 按原触发条件定位草稿。`new`、`saved`、`editing`、`stale` 决定能否保存或删除。外部移除后仍能查看和放弃草稿。失焦、隐藏或 Esc 结束录键。离开、重置和卸载使用 `pending` 保存操作及焦点，取消恢复焦点，设备写入期间保护编辑。确认卸载后由独立终端执行已安装入口。 |
 | `TouchOperations.qml`、`ThemeSettings.qml`、`TriggerPreview.qml`、`GestureDiagram.qml` | 规则草稿或窗口手势 → `TouchOptions.js` 换算实际滑动方向 → 演示修饰键、按键和指法。切换输入重新播放，移出视区或隐藏时停止，减少动画时显示静态示意。 |
 | `SettingsFile.qml`、`LunaPreferences.qml`、`Desktop.qml`、`*Options.js` | 设置对象和快捷方式数组共用 `ReadState`。切换路径进入 Loading，Missing 可创建，Loaded 可编辑，Blocked 保留上次有效值。提交前等待在途读取，值被替换时拒绝旧写入。原子保存失败回读，`writeFailed` 单独记录结果。偏好按旧格式规范化，触控规则修订号使过期事件失效。 |
@@ -204,7 +205,7 @@ XP 的每个内置功能和设置都需要对应的 CLI 与 MCP 调用。新增�
 
 桌面和锁屏分别使用 `alextjy.luna/i18n/` 和 `alextjy.luna/lock/i18n/`，按稳定键维护全部语言词典。原生工具和脚本在 `alextjy.luna/files/i18n/` 和 `alextjy.luna/i18n/cli/` 按英文原文查找各语言译文。面向用户的标签在显示时翻译，保存和传输使用原有标识。新增动态键时补充 `tests/test_i18n.py` 的覆盖范围。
 
-运行 `./tools/check-atspi`，用仓库内隔离的 Sway、Quickshell 和 AT-SPI 总线检查边缘面板、开始菜单、三语设置页、下拉框及滑块动作和数值绑定。在查看器暂停后对照 CLI 与 MCP 的历史，恢复后核对进程表。模拟手机读数，交叉验证图形界面、CLI 和 MCP 的配对、取消、核对指纹、切换模式、校准和解绑。需要 Sway、PyGObject 和 Atspi 2.0。改动双 MCP 适配时，另在隔离的 Hyprland 桌面用最新官方发行版核验真实输入、读回、跨工作区焦点、主题切换与卸载，版本选择见 [开发约定](AGENTS.md)。
+运行 `./tools/check-atspi`，用仓库内隔离的 Sway、Quickshell 和 AT-SPI 总线检查边缘面板、开始菜单、三语设置页、下拉框及滑块动作和数值绑定。跨工作区核对设置窗口、任务按钮、CLI 和 MCP 跳页、关闭确认及锁屏前后的草稿。在查看器暂停后对照 CLI 与 MCP 的历史，恢复后核对进程表。模拟手机读数，交叉验证图形界面、CLI 和 MCP 的配对、取消、核对指纹、切换模式、校准和解绑。需要 Sway、PyGObject 和 Atspi 2.0。改动双 MCP 适配时，另在隔离的 Hyprland 桌面用最新官方发行版核验真实输入、读回、跨工作区焦点、主题切换与卸载，版本选择见 [开发约定](AGENTS.md)。
 
 运行 `./tools/check`。需要本机的 Omarchy、Bubblewrap、Qt 6 测试工具和 README 所列编译依赖。每次运行独占仓库内的临时目录，外部文件系统只读，隔离网络和会话。覆盖安装记录、组件、输入设备、QML、吸附、原生构建和资源管理器 CTest。安装 Xvfb 和 Qt 6 的 `qml` 工具后，另用 `tests/logitech/` 的单实例测试客户端验证内嵌视图的点击、剪贴板、子窗口和重载。
 

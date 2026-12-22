@@ -9,7 +9,10 @@ from .catalog import OPERATIONS, SCOPES
 from .common import ControlError, decode, require, same_json
 
 
-def register(commands):
+GROUPS = {name.split(".")[0] for name in OPERATIONS} | {"run", "mcp"}
+
+
+def register_mcp(commands):
     mcp = commands.add_parser("mcp", help=tr("Start a local MCP server over standard input and output"))
     mcp.add_argument("--settings", action="store_true",
                      help=tr("Serve Luna and Omarchy settings over MCP on stdin and stdout"))
@@ -18,7 +21,14 @@ def register(commands):
     mcp.add_argument("--print-config", action="store_true", help=tr("Print an XP MCP client configuration and exit"))
     mcp.add_argument("--with-computer-use", action="store_true", help=tr("Include available Cua and computer-use-linux servers"))
     mcp.set_defaults(control=True)
-    for group in sorted({name.split(".")[0] for name in OPERATIONS} | {"run"}):
+
+
+def register(commands, only=None):
+    if only is None or only == "mcp":
+        register_mcp(commands)
+    for group in sorted(GROUPS - {"mcp"}):
+        if only is not None and group != only:
+            continue
         parser = commands.add_parser(group, help={
             "capabilities": tr("Discover operations and parameter schemas"),
             "status": tr("Check desktop and control API availability"),

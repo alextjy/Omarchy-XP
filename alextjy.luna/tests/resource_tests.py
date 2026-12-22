@@ -10,6 +10,33 @@ import resource_monitor as monitor
 
 
 class ResourceTests(unittest.TestCase):
+    def test_viewer_reuses_only_identical_rows_from_the_acknowledged_sample(self):
+        first = {"pid": 1, "start": 10, "cpu": 0}
+        second = {"pid": 2, "start": 12, "cpu": 10}
+        changed = [second, dict(first, start=20)]
+        sampler = SimpleNamespace(sample=lambda **options: next(samples))
+        samples = iter({"time": n, "details": {"processes": rows}} for n, rows in enumerate(
+            [[first, second], changed, changed, changed], 1))
+        requests = ["viewer", "viewer 1", "viewer 1", "viewer"]
+        tables = [item["details"]["processes"] for item in monitor.stream_samples(sampler, requests)]
+        self.assertEqual(tables, [[first, second], [1, changed[1]], changed, changed])
+
+    def test_process_query_samples_counters_without_probing_hardware(self):
+        before = "cpu 20 0 10 70 0 0 0 0"
+        after = "cpu 40 0 20 140 0 0 0 0"
+        baseline = {(12, 500): (10, None)}
+        rows = [{"pid": 12, "start": 500, "cpu": 5}]
+        with (patch.object(monitor, "read", side_effect=[before, after]) as read,
+              patch.object(monitor, "processes", side_effect=[([], baseline), (rows, {})]) as processes,
+              patch.object(monitor, "graphics") as graphics,
+              patch.object(monitor.time, "monotonic", side_effect=[1, 1.125, 1.5]),
+              patch.object(monitor.time, "sleep") as sleep):
+            self.assertEqual(monitor.snapshot("processes", 500), rows)
+        self.assertEqual([call.args[0] for call in read.call_args_list], ["/proc/stat", "/proc/stat"])
+        self.assertEqual(processes.call_args.args, (baseline, 100, 0.5))
+        sleep.assert_called_once_with(0.375)
+        graphics.assert_not_called()
+
     def test_cpu_guest_and_io_wait(self):
         self.assertEqual(monitor.cpu_times("cpu 30 5 10 40 5 5 3 2 15 5"), (100, 45, 35))
         self.assertEqual(monitor.cpu_usage((100, 45), (200, 65)), 80)

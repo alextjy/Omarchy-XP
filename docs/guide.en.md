@@ -533,7 +533,9 @@ Hover over the readings at the right end of the taskbar for half a second to see
 
 ![Taskbar preview with sample readings](media/resource-preview-en.png)
 
-Click the readings once to open **Resource Viewer** by default. Choose a device or a 1, 5 or 15 minute history. The viewer and taskbar share the selected network interface and sampling interval. Press Ctrl+F to find a process by name, PID or user. F5 or Pause freezes the viewer while the taskbar continues updating. Locking the screen stops sampling.
+Click the readings once to open **Resource Viewer** by default. Choose a device or a 1, 5 or 15 minute history. The viewer and taskbar share the selected network interface and sampling interval. Press Ctrl+F to find a process by name, PID or user. F5 or Pause freezes both the viewer and `resources.history` while the visible taskbar continues updating. Pausing, minimizing, switching away from the workspace or closing the viewer stops process scans.
+
+Background sampling stops when the screen locks or all views that use the readings are hidden. History may have gaps when sampling resumes. For a fresh reading, use `resources.snapshot` or `resources.processes` through the CLI or MCP.
 
 The graphs show averages and peaks. Hover to inspect individual samples. Utilization turns orange at 70% and red at 90%. Temperature thresholds are 80°C and 90°C. Process CPU figures are system-wide. Cell colors start at 50% and 90% of one core, 5% and 15% of physical memory or 10 and 100 MiB/s for disk I/O. Filter by owner or activity, inspect parent and child processes, or copy a command line. Terminating a process requires confirmation and permission.
 

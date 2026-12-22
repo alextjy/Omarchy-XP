@@ -12,6 +12,17 @@ function restoreTags(client) {
     return client.lastIpcObject?.tags?.filter(tag => /^omarchy-minimized-from-\d+$/.test(tag)) ?? []
 }
 
+function offscreen(task) {
+    if (task?.minimized) return true
+    const client = task?.client
+    const monitor = client?.monitor
+    if (monitor?.lastIpcObject?.dpmsStatus === false) return true
+    // Special workspaces can overlay the active numbered workspace.
+    const active = monitor?.activeWorkspace?.id
+    const workspace = client?.workspace?.id
+    return numbered(active) && numbered(workspace) && workspace !== active && !client.lastIpcObject?.pinned
+}
+
 function ordered(windows, clients) {
     const byWindow = new Map()
     for (const client of clients) {

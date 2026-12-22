@@ -33,9 +33,9 @@ Item {
     property var cursor: null
     property var submenuOwner: null
     readonly property bool searching: search.text.trim().length > 0
-    readonly property var applications: DesktopEntries.applications.values
-        .filter(app => !app.noDisplay && app.name)
-        .sort((a, b) => Applications.displayName(a, strings).localeCompare(Applications.displayName(b, strings)))
+    readonly property var applications: Applications.buildIndex(
+        DesktopEntries.applications.values.filter(app => !app.noDisplay && app.name), strings)
+        .sort((a, b) => a.label.localeCompare(b.label))
 
     // Reserve room for both status buttons even with long power labels.
     implicitWidth: Math.max(Style.space(404), Style.space(324) + Math.ceil(powerText.advanceWidth))
@@ -195,8 +195,8 @@ Item {
             })
         }
         if (nativeMenu.items[id]?.provider === "apps") {
-            for (const app of applications)
-                rows.push({id: app.id, label: Applications.displayName(app, strings), app})
+            for (const entry of applications)
+                rows.push({id: entry.app.id, label: entry.label, app: entry.app})
         }
         return rows
     }
@@ -218,7 +218,7 @@ Item {
     property var pendingGuards: null
     function control(data) {
         if (data.menu === "search") {
-            const matches = Applications.search(applications, data.search ?? "", strings)
+            const matches = Applications.search(applications, data.search ?? "")
             return {items: matches.map(app => ({id: app.id, name: Applications.displayName(app, strings)}))}
         }
         const parent = data.parent ?? "root"
@@ -648,7 +648,7 @@ Item {
                 pixelAligned: true
                 property bool fromKeys: true
                 readonly property int rowHeight: menu.rowSize(height, 33)
-                model: menu.searching ? Applications.search(menu.applications, search.text, menu.strings) : []
+                model: menu.searching ? Applications.search(menu.applications, search.text) : []
                 onModelChanged: {
                     currentIndex = model.length ? 0 : -1
                     positionViewAtBeginning()

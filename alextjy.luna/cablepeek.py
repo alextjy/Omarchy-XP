@@ -644,7 +644,7 @@ def watch_loop(events, network):
     reconnected = set()
     while True:
         now = time.monotonic()
-        if now >= deadline:
+        if deadline is not None and now >= deadline:
             ports = scan()
             update = snapshot(previous, ports, reconnected)
             if update:
@@ -652,10 +652,17 @@ def watch_loop(events, network):
             previous = ports
             removed.clear()
             reconnected.clear()
-            interval = 1 if live or not events or now < settling_until else 10
-            deadline = time.monotonic() + interval
+            # The popup requests a fresh scan on reveal. Once negotiation
+            # settles, both netlink subscriptions can wake a hidden watcher.
+            if live or not events or now < settling_until:
+                deadline = time.monotonic() + 1
+            elif not network:
+                deadline = time.monotonic() + 10
+            else:
+                deadline = None
 
-        ready, _, _ = select.select(inputs, [], [], max(0, deadline - time.monotonic()))
+        timeout = None if deadline is None else max(0, deadline - time.monotonic())
+        ready, _, _ = select.select(inputs, [], [], timeout)
         if sys.stdin in ready:
             status = os.read(sys.stdin.fileno(), 128)
             if not status:
@@ -691,7 +698,8 @@ def watch_loop(events, network):
                     elif node in removed:
                         reconnected.add(change[2].decode())
             # One insertion can enumerate a hub, its interfaces and several drives.
-            deadline = min(deadline, time.monotonic() + 0.25)
+            due = time.monotonic() + 0.25
+            deadline = due if deadline is None else min(deadline, due)
 
 
 if __name__ == "__main__":

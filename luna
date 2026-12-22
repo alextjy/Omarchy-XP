@@ -11,13 +11,6 @@ import sys
 sys.dont_write_bytecode = True
 
 from luna_installer import run, tr
-from luna_installer.diagnostics import doctor
-from luna_installer.components import Components, component_names
-from luna_installer.desktop import Desktop
-from luna_installer.journal import Journal
-from luna_installer.lifecycle import install, recover, revert
-from luna_installer.releases import run_update
-from luna_installer import widgets
 
 
 def parse_args():
@@ -25,16 +18,29 @@ def parse_args():
     previous = argparse._
     try:
         argparse._ = tr
-        return argument_parser().parse_args()
+        return argument_parser(sys.argv[1] if len(sys.argv) > 1 else None).parse_args()
     finally:
         argparse._ = previous
 
 
-def argument_parser():
+def argument_parser(requested=None):
     parser = argparse.ArgumentParser(description=tr(__doc__))
     version = (Path(__file__).resolve().parent / "VERSION").read_text().strip()
     parser.add_argument("--version", action="version", version=version, help=tr("Show the installed release"))
+    if requested == "--version":
+        return parser
     commands = parser.add_subparsers(dest="command", required=True)
+    # Widget refreshes spawn this entry point repeatedly. Build only the
+    # requested command tree, retaining the full menu for help and errors.
+    if requested == "widget":
+        from luna_installer import widgets
+        widgets.add_commands(commands)
+        return parser
+    from luna_installer.control.cli import GROUPS, register
+    if requested in GROUPS:
+        register(commands, requested)
+        return parser
+
     setup = commands.add_parser("install", help=tr("Install or update Omarchy XP"))
     setup.add_argument("--adopt-legacy", metavar=tr("PREVIOUS_THEME"),
                        help=tr("Restore this theme on uninstall after an older manual installation"))
@@ -69,11 +75,12 @@ def argument_parser():
     for command in (setup, update):
         command.add_argument("--desktop-only", action="store_true", help=tr("Skip early boot files"))
         command.add_argument("--non-interactive", action="store_true", help=tr("Disable password prompts"))
+    from luna_installer.components import component_names
     component = commands.add_parser("component", help=tr("Install an optional file manager component"))
     component.add_argument("name", choices=component_names, metavar="{" + ",".join(component_names) + "}",
                            help=tr("Component to install"))
+    from luna_installer import widgets
     widgets.add_commands(commands)
-    from luna_installer.control.cli import register
     register(commands)
     commands.metavar = "{" + ",".join(commands.choices) + "}"
     return parser
@@ -81,10 +88,12 @@ def argument_parser():
 
 def main():
     args = parse_args()
-    desktop = Desktop(Path(__file__).resolve().parent, Path.home())
     if args.command == "widget":
+        from luna_installer import widgets
         widgets.execute(args)
         return
+    from luna_installer.desktop import Desktop
+    desktop = Desktop(Path(__file__).resolve().parent, Path.home())
     if getattr(args, "control", False):
         from luna_installer.control.cli import main as control_main
         sys.exit(control_main(desktop, args))
@@ -95,9 +104,14 @@ def main():
         from luna_installer.computer_use import run_computer_use
         sys.exit(run_computer_use(desktop, args))
     if args.command == "doctor":
+        from luna_installer.diagnostics import doctor
         sys.exit(doctor(desktop, json_output=args.json))
     if args.command == "update":
+        from luna_installer.releases import run_update
         sys.exit(run_update(desktop, args))
+    from luna_installer.components import Components
+    from luna_installer.journal import Journal
+    from luna_installer.lifecycle import install, recover, revert
     if getattr(args, "non_interactive", False):
         os.environ["LUNA_NON_INTERACTIVE"] = "1"
     installed = Journal(desktop.home)

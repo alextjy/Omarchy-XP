@@ -63,15 +63,36 @@ def nearby(action, **args):
     return json.loads(subprocess.check_output(["./luna", "nearby", action, json.dumps(args)], timeout=12))
 
 
+def mcp_action(action, scopes, args):
+    calls = [("initialize", {"protocolVersion": "2025-11-25"}),
+             ("tools/call", {"name": "run_action", "arguments": {"action": action, "arguments": args}})]
+    data = "".join(json.dumps(dict(jsonrpc="2.0", id=i, method=name, params=params)) + "\n"
+                   for i, (name, params) in enumerate(calls))
+    options = [option for scope in scopes for option in ("--allow", scope)]
+    result = subprocess.check_output(["./luna", "mcp", *options], input=data, text=True, timeout=12)
+    return json.loads(result.splitlines()[-1])["result"]["structuredContent"]
+
+
+def resource_controls(labels):
+    button = Atspi.Role.PUSH_BUTTON
+    press(button, labels["resource.title"])
+    pause = find(button, labels["resource.pause"], lambda node: node.get_state_set().contains(Atspi.StateType.ENABLED))
+    invoke(pause, "Press")
+    find(button, labels["resource.resume"])
+    history = json.loads(subprocess.check_output(["./luna", "resources", "history"], timeout=12))
+    assert history["paused"] and history["items"]
+    time.sleep(history["interval"] / 1000 + .2)
+    assert mcp_action("resources.history", ["devices"], {}) == history
+    assert mcp_action("resources.pause", ["devices", "desktop"], {"paused": False}) == {"paused": False}
+    find(button, labels["resource.pause"])
+    press(Atspi.Role.PAGE_TAB, labels["resource.processes"])
+    wait("processes", lambda: any("PID " in row.get_name() for row in visible(Atspi.Role.LIST_ITEM)))
+    print("Resource viewer and frozen history OK", flush=True)
+
+
 def nearby_controls(labels):
     def mcp(action, **args):
-        calls = [("initialize", {"protocolVersion": "2025-11-25"}),
-                 ("tools/call", {"name": "run_action", "arguments": {"action": "nearby." + action, "arguments": args}})]
-        data = "".join(json.dumps(dict(jsonrpc="2.0", id=i, method=name, params=params)) + "\n"
-                       for i, (name, params) in enumerate(calls))
-        result = subprocess.check_output(["./luna", "mcp", "--allow", "devices", "--allow", "security"],
-                                         input=data, text=True, timeout=12)
-        return json.loads(result.splitlines()[-1])["result"]["structuredContent"]
+        return mcp_action("nearby." + action, ["devices", "security"], args)
 
     button = Atspi.Role.PUSH_BUTTON
     press(button, labels["nearby.pair"])
@@ -181,3 +202,4 @@ if __name__ == "__main__":
     Atspi.init()
     for locale in ("en", "zh-CN", "zh-TW"):
         exercise(locale)
+    resource_controls(json.loads(Path("alextjy.luna/i18n/zh-TW.json").read_text()))

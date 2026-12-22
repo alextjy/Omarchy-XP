@@ -295,6 +295,28 @@ class CableTests(unittest.TestCase):
         self.assertEqual(viewer.snapshot(plugged, viewer.scan(), set())["added"], ["port0"])
         self.assertEqual(viewer.snapshot(plugged, [], set()), {"ports": [], "added": []})
 
+    def test_hidden_watch_sleeps_until_an_event_and_rescans_on_reveal(self):
+        events, network, control = Mock(), Mock(), Mock()
+        clock = Mock(return_value=1)
+        events.recv.return_value = b"add@/devices/usb1\0SUBSYSTEM=usb\0"
+        waits = []
+        ready = iter(([events], [], [], [], [], [control], [control], [], [control]))
+
+        def wait(sockets, writers, errors, timeout):
+            waits.append(timeout)
+            readers = next(ready)
+            if not readers:
+                clock.return_value += timeout
+            return readers, [], []
+
+        with (redirect_stdout(io.StringIO()), patch.object(viewer.select, "select", wait),
+              patch.object(viewer.time, "monotonic", clock), patch.object(sys, "stdin", control),
+              patch.object(viewer.os, "read", side_effect=[b"1", b"0", b""]),
+              patch.object(viewer, "scan", return_value=[]) as scan):
+            viewer.watch_loop(events, network)
+        self.assertEqual(waits, [None, 0.25, 1, 1, 1, None, 1, 1, None])
+        self.assertEqual(scan.call_count, 7)
+
     def test_watch_without_netlink(self):
         control = Mock()
         clock = Mock(return_value=0)

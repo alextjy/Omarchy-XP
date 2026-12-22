@@ -108,25 +108,13 @@ def resources(context, action, args):
         return context.shell(pauseViewer=args["paused"])
     if action == "history":
         return context.shell(history=args.get("minutes", 1))
-    mode = "viewer" if action == "processes" else args.get("mode", "basic")
+    mode = "processes" if action == "processes" else args.get("mode", "basic")
     interval = args.get("interval", 500)
     require(100 <= interval <= 10000)
-    with subprocess.Popen([sys.executable, "-B", context.plugin / "resource_monitor.py"],
-                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                          text=True) as sampler:
-        try:
-            sampler.stdin.write(mode + "\n")
-            sampler.stdin.flush()
-            time.sleep(interval / 1000)
-            output, _ = sampler.communicate(mode + "\n", timeout=15)
-        except BaseException:
-            sampler.kill()
-            raise
-    rows = output.splitlines()
-    require(sampler.returncode == 0 and len(rows) == 2, "failed")
-    sample = decode(rows[-1])
+    sample = decode(helper(context, "resource_monitor.py", "--snapshot", mode, str(interval),
+                           seconds=15 + interval / 1000))
     if action == "processes":
-        return qt_core(context, processes=sample["details"]["processes"], request=args)
+        return qt_core(context, processes=sample, request=args)
     return sample
 
 

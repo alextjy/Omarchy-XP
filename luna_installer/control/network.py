@@ -1,14 +1,11 @@
 """Scoped clients for the same local controllers used by Explorer."""
-import http.client
 import ipaddress
 import json
 import os
 from pathlib import Path
 import re
-import ssl
 import subprocess
 from urllib.parse import quote, urlencode, urlsplit
-from xml.etree import ElementTree
 
 from .catalog import tailscale_options
 from .common import ControlError, decode, native_call, require, run, same_json
@@ -30,6 +27,8 @@ def public(data, section=""):
 
 
 def local_request(port, headers, method, path, data=None, *, tls=None, host="127.0.0.1", redact=True, timeout=15):
+    import http.client
+
     require(0 < port <= 65535 and host in ("127.0.0.1", "::1"))
     body = None if data is None else json.dumps(data).encode()
     client = (http.client.HTTPSConnection(host, port, context=tls, timeout=timeout)
@@ -199,6 +198,8 @@ def mihomo(context, action, args):
 
 
 def syncthing_config(context):
+    from xml.etree import ElementTree
+
     override = os.getenv("STCONFDIR") or os.getenv("STHOMEDIR")
     roots = [Path(override)] if override else [
         Path(os.getenv("XDG_STATE_HOME") or context.desktop.home / ".local/state") / "syncthing",
@@ -215,6 +216,7 @@ def syncthing_config(context):
     require(key and addr.port, "corrupt")
     tls = None
     if gui.get("tls") == "true":
+        import ssl
         tls = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
         tls.load_verify_locations(cafile=str(path.with_name("https-cert.pem")))
         tls.check_hostname = False  # Trust only the daemon's own certificate.

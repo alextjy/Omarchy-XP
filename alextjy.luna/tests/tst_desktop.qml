@@ -15,11 +15,12 @@ TestCase {
             {name: "Document Viewer", id: "docs"},
             {name: "Viewer Pro", id: "images", genericName: "图片浏览器"}
         ]
-        compare(Applications.search(apps, "  "), apps)
-        compare(Applications.search(apps, " viewer "), [apps[2], apps[1], apps[0]])
-        compare(Applications.search(apps, "图片 pro"), [apps[2]])
-        compare(Applications.search(apps, "web-browser"), [apps[0]])
-        compare(Applications.search(apps, "absent"), [])
+        const index = Applications.buildIndex(apps)
+        compare(Applications.search(index, "  "), apps)
+        compare(Applications.search(index, " viewer "), [apps[2], apps[1], apps[0]])
+        compare(Applications.search(index, "图片 pro"), [apps[2]])
+        compare(Applications.search(index, "web-browser"), [apps[0]])
+        compare(Applications.search(index, "absent"), [])
     }
 
     function test_localizedLauncher() {
@@ -29,8 +30,9 @@ TestCase {
             englishStrings: {computer: "My Computer", fileManager: "File Manager"}
         }
         compare(Applications.displayName(app, strings), "我的電腦")
+        const index = Applications.buildIndex([app], strings)
         for (const query of ["電腦", "檔案", "电脑", "文件", "My Computer", "File Manager", "luna-files"])
-            verify(Applications.search([app], query, strings)[0] === app, query)
+            verify(Applications.search(index, query)[0] === app, query)
         compare(app.name, "我的电脑")
     }
 

@@ -23,7 +23,8 @@ LunaDialog {
     readonly property var available: DesktopEntries.applications.values
         .filter(app => !app.noDisplay && app.name && app.id !== "luna-files")
         .sort((a, b) => a.name.localeCompare(b.name))
-    readonly property var matches: Applications.search(available, filter.text)
+    readonly property var searchIndex: Applications.buildIndex(available)
+    readonly property var matches: filter.text.trim() ? Applications.search(searchIndex, filter.text) : available
 
     // Size for the full library, so searching never moves the dialog or
     // its action buttons. Small screens page instead of shrinking icons.

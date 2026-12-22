@@ -35,6 +35,8 @@
 
 XP 的每个内置功能和设置都需要对应的 CLI 与 MCP 调用。新增、删除、改名或修改参数时，同步维护三端、下表中的状态持有者、内置 [Agent Skill](skills/omarchy-xp/SKILL.md)、[使用指南](docs/guide.md#无头配置与内置操作)和回归测试。以操作目标、状态变化、默认值、可选范围和失败行为核对 1:1 对应。例如在文件选择器中选中的路径是无头操作的参数，确认对话框对应目标快照和确认字段。焦点、悬停、选区、翻页和窗口内的导航历史由当前视图持有。需要观察这些画面状态时，Agent 通过 Cua 或 computer-use-linux 的独立连接访问。
 
+`luna` 按请求加载命令模块，`widget` 独立解析，控制命令只注册所选组，顶层帮助和未知命令列出完整目录。
+
 `luna_installer/control/catalog.py` 定义操作 ID、嵌套参数、所需权限、会话和后台执行能力。`cli.py` 的 `run`、`server.py` 的 `run_action` 及专用 MCP 工具都调用 `control.execute()`。CLI 的 `capabilities 操作名` 与 MCP 的 `list_capabilities` 返回同一份参数定义。MCP 的授权范围由启动参数决定，执行前再校验字段和权限。`conditionalScopes` 按参数追加权限，Mole 卸载需要 `files` 和 `packages`。主题写入按直接变更和联动变更逐键检查，后台任务按原操作检查。系统服务、窗口和设备的调用沿用当前账户、Omarchy 和 Wayland 的授权。
 
 | 入口与状态持有者 | 事件和恢复条件 |
@@ -43,7 +45,7 @@ XP 的每个内置功能和设置都需要对应的 CLI 与 MCP 调用。新增�
 | `Settings.js`、`LunaPreferences.qml`、`Headless.qml` | 统一默认值、规则、修饰键互换、排序和布局。开启自动排列按当前桌面坐标排序。离线时按已设行数换算旧索引，缺少几何信息时在各坐标类型原有的槽位内排序。窗口页重置保留触控页的 holdTime、turnAngle，完整重置恢复所有已知项。在线经主任务栏的 `ShellIpc.control` 读取本次私有请求，串行调用 FileView 保存。离线用匿名内存文件作为 Qt Core 的标准输入，确保大布局和进程列表能完整读取。保存时持锁复核源文件，原子替换并读回。保留未知配置，损坏时停止写入。 |
 | `NearbyControl.qml`、`control/actions.py` | 主任务栏持有唯一配对窗口，页面和 `nearby.*` 共用读数及写入入口。CLI/MCP 要求已解锁的 XP 会话和 devices、security。trust 复核完整候选指纹、三次读数和最近五秒内的有效信号。绑定、模式切换、解绑要求确认。主题导出和快照排除手机授权。 |
 | `StartMenu.qml`、`BarWidget.qml`、`Desktop.qml` | 从同一菜单模型刷新可见条件和动态内容 → 按父菜单、条目标识和版本核对 → 仅在启用且已确认时激活。实际命令来自现有菜单。快捷方式增删核对列表，撤销核对移除记录并恢复原位置。通知正文和历史需 notifications 授权，激活通知或菜单另需 menu 授权，版本变化后重新读取。 |
-| `ResourceStats.js`、`ResourceSampler.qml`、`ResourceViewer.qml` | 进程筛选、分组和排序复用 processRows。独立采样用 `resources.snapshot` 或 `resources.processes`。查看器暂停时冻结读数和时间线，恢复后读取当前采样，历史按可用时段截取。 |
+| `ResourceStats.js`、`ResourceSampler.qml`、`ResourceViewer.qml` | 进程筛选、分组和排序复用 processRows。独立查询在子进程内用两轮读数计算速率，只返回第二轮。`resources.snapshot` 按模式采样，`resources.processes` 只读 CPU 计数和进程。查看器暂停期间，`resources.history` 从冻结的时间线截取已有读数。 |
 | `frame/frame.cpp`、`workspaces.lua`、`TouchOptions.js` | 窗口操作复核地址和 PID 后交给 Luna 窗口插件。网格由目标动作和行列数决定。工作区动作作用于当前显示器，重排复用任务栏拖放逻辑。触控规则中音量、亮度和媒体等系统动作通过 Omarchy 已注册的全局绑定执行。 |
 | `preferences.py` | 校验整个补丁和预期值，区分布尔值和数字，预览只返回差异。快照记录已知主题键，恢复重新经过现行规则和权限检查。快照及任务记录由用户通过各自的 delete 操作移除。 |
 | `files/src/control.cpp`、`catalog.cpp`、`commands.cpp` | 文件程序在创建 QApplication 前选择 QCoreApplication。原生协议带版本。两端共用目录视图键、工具栏顺序、Catalog 排序筛选、硬链接占用统计及 DiskTree 排名。关闭 rememberViews 后读写全局视图。剪贴板粘贴核对原选择，清空回收站逐项核对未筛选清单的路径和文件身份。撤销沿用 Files::apply。 |
@@ -72,11 +74,11 @@ XP 的每个内置功能和设置都需要对应的 CLI 与 MCP 调用。新增�
 | `SettingsNavigation.qml`、`ThemeSettings.qml`、`SettingsSlider.qml` | 页签支持 Press 和 Show on Screen。隐藏页收起占位，滑块的 Increase、Decrease 和数值写入回到同一偏好。CLI 与内置 MCP 复用配置校验及保存入口。 |
 | `BarWidget.qml`、`Desktop.qml` | 同一任务栏左侧和托盘实例共享主实例。主实例负责设置、IPC 和采样，输出变化重新选主。桌面在普通、上下文菜单、设置、选择器之间切换。锁屏隐藏表面并保护未完成的编辑。 |
 | `luna widget`、`luna_installer/widgets.py`、`widget_packages.py` | 设置、桌面和 Agent 共用实例命令。取得用户锁 → 读版本化布局 → 校验与暂存包 → 隔离渲染 → 原子写入新布局 → 清理旧版本。失败时保留现有版本。回滚交换两个可用版本。修复损坏包时保留上一版，直接回滚时移除损坏版本的引用，保留本地改动。技能安装写所有权记录，显式移除与主题卸载按摘要保护用户改动。 |
-| `WidgetService.qml`、`DesktopWidgets.qml`、`WidgetLayout.js`、`WidgetSettings.qml` | 主实例串行提交并监听外部变更，各输出按稳定实例键显示。先放手动位置，再查找空闲矩形。拖动松手提交，取消保留原值。断屏只临时回主屏。倒计时按绝对时间到期，通知前复核实例和截止时间。 |
+| `WidgetService.qml`、`DesktopWidgets.qml`、`WidgetLayout.js`、`WidgetSettings.qml` | 主实例串行提交，监听 `luna-widgets.json` 的创建、替换和删除，各输出按稳定实例键显示。先放手动位置，再查找空闲矩形。拖动松手提交，取消保留原值。断屏只临时回主屏。倒计时按绝对时间到期，通知前复核实例和截止时间。 |
 | `WidgetSources.js`、`DesktopWidgets.qml`、`WidgetRequest.qml` | 按全局与实例偏好订阅共享采样、UPower、MPRIS 和更新报告。仅提取声明的标量，通过标准输入传给宿主。实时 QML 绑定本机读数，隔离视图和 Python 按周期读快照。参数变化取消旧请求，锁屏和遮挡暂停刷新。 |
 | `widgets/WidgetCard.qml`、`widget_data.py`、`widget_render.py` | 宿主合并命名 HTTPS 数据源、本机组件及专用目录的 JSON，按 URL 加锁、缓存和回退。各源独立报告离线、禁用、缺失和失败。QML 从 `api.sources` 读取，脚本选择 `providerInput: sources` 后接收同一快照。验证和预览使用样例。自定义组件按信任方式载入或隔离出图。 |
-| `StartMenu.qml`、`Cascade.qml`、`ApplicationSearch.js` | 关闭 → 根菜单 → 搜索或子级 → 返回或执行。键盘选中保持到指针移动。异步提供者、分隔符、禁用项和移出延迟共同约束展开。 |
-| `TaskModel.js`、`Tasks.qml` | 刷新按窗口标识保序，最小化窗口记住原工作区。任务栏和总览激活被最大化窗口遮住的平铺窗口时，原生窗框先将目标转为浮动，再由任务栏请求焦点，保留原窗口的最大化状态。按下冻结顺序 → 越过阈值拖动 → 验证并提交或取消。悬停延迟预览，按下、离开、窗口消失时取消。 |
+| `StartMenu.qml`、`Cascade.qml`、`ApplicationSearch.js` | 关闭 → 根菜单 → 搜索或子级 → 返回或执行。应用或语言变化时重建名称和关键词索引，开始菜单与 `apps.list` 共用匹配顺序。键盘选中保持到指针移动。异步提供者、分隔符、禁用项和移出延迟共同约束展开。 |
+| `TaskModel.js`、`Tasks.qml` | 主任务栏按窗口标识排序，各屏共享顺序，单独维护几何与拖动状态。最小化窗口记住原工作区。任务栏和总览激活被最大化窗口遮住的平铺窗口时，原生窗框先将目标转为浮动，再由任务栏请求焦点，保留原窗口的最大化状态。按下冻结顺序 → 越过阈值拖动 → 验证并提交或取消。悬停延迟预览，按下、离开、窗口消失时取消。 |
 | `Expose.qml`、`WindowPreview.qml`、`WorkspacePreview.qml` | 按住快捷键 → 等待显示 → 工作区和窗口选择 → 接受或取消。短按直接切换，已经映射的总览等表面关闭后激活目标。目标消失时重算选择。 |
 | `WindowFeed.qml`、`PreviewWindows.js`、`capture/Feed.qml`、`capture/capture.cpp` | 按稳定标识发现窗口 → 协商会话 → 请求缓冲区 → 收帧 → 定时刷新。同一事件循环内合并多屏预览请求。尺寸变化换缓冲，无法捕获时回退图标，最后一个消费者退出时释放会话和挂起豁免。 |
 | `DesktopIcons.qml`、`DesktopLayout.js` | 空闲 → 按住图标、背景或右键 → 框选、拖动、放下或撤销。Esc 恢复选择和焦点。手动布局先保留已有格位，再按屏幕边界修正导入起点。切回自动排列时按旧版格位索引恢复顺序。小屏临时位移保留原位置。导入等候所有标识到齐或超时。 |
@@ -107,10 +109,10 @@ XP 的每个内置功能和设置都需要对应的 CLI 与 MCP 调用。新增�
 | `InputSources.qml`、`input_sources.py`、`input_context.py` | 停用、编辑、监听由配置和编辑器归属决定。快捷键组变化及服务重建使旧编号失效。焦点稳定后按应用、网站、输入框及记忆选源。`Session.switch` 最多主动尝试三次，缺少输入上下文时等待通知。切换目标或手动选择会取代旧请求，失败保留记忆。 |
 | `OpenLogi.qml`、`openlogi.py` | `worker.request` 在启动前占用操作，携带草稿即写入。读取 → 可用、扫描或离线 → 编辑 → 身份和原值校验 → 写入 → 回读。编辑期间暂停刷新。扫描中断保存后只重读同一设备，启动失败释放请求。 |
 | `OpenLogiDesktop.qml`、`capture/Logitech.qml`、`capture/logitech.cpp` | 进入罗技设备页 → `openlogi.py` 检查宿主服务和依赖 → 私有 Xvfb → 内嵌 `openlogi-desktop`。客户端管理设备、外观资源、子窗口和保存，原服务负责硬件。按 XDamage 更新画面，焦点内转发输入。切页、锁屏或重载时关闭客户端和显示，等旧进程退出后再启动。启动超时、单实例冲突或缺少依赖时可重试或切到快捷设置。 |
-| `CablePeek.qml`、`CableInfo.js`、`cablepeek.py` | `popup` 同时持有模式 empty、devices 或 edge 及端口标识。热插拔、充电协商、悬停和常驻偏好决定显隐。`eject.mount` 防止重复弹出，执行前复核挂载，关闭后丢弃迟到提示。 |
-| `ResourceSampler.qml`、`resource_monitor.py`、`ResourceStats.js` | 按需启动 → 基础、GPU 或详细采样 → 发布。一次只等待一个响应。计数器回绕或设备更换重建基线，采样间隔改变清空历史。Intel 引擎每次采样先读取各描述符当前的设备和 DRM 客户端编号，再去重计算负载。描述符复用为新客户端时单独建立基线，主描述符关闭后使用同客户端的备用描述符，所有 Intel 设备移除或停止 GPU 采样后释放计数器基线。 |
+| `CablePeek.qml`、`CableInfo.js`、`cablepeek.py` | `popup` 同时持有模式 empty、devices 或 edge 及端口标识。热插拔、充电协商、悬停和常驻偏好决定显隐。隐藏且协商结束后由设备和网络两路 Netlink 事件唤醒，缺少订阅时轮询。显示时立即扫描并逐秒刷新。`eject.mount` 防止重复弹出，执行前复核挂载，关闭后丢弃迟到提示。 |
+| `ResourceSampler.qml`、`resource_monitor.py`、`ResourceStats.js` | 任务栏、设置预览、桌面组件和查看器均无可见需求时释放采样进程。基础、GPU 和详情请求共用一个进程，一次只等待一个响应。查看器回传上次采样时间，匹配后按上一张表的行号复用字段完全相同的进程。首次、重连、切换模式或时间不匹配时发送全表。计数器回绕或设备更换重建基线，修改采样间隔设置清空历史。Intel 引擎每次采样先读取各描述符当前的设备和 DRM 客户端编号，再去重计算负载。描述符复用为新客户端时单独建立基线，主描述符关闭后使用同客户端的备用描述符，所有 Intel 设备移除或停止 GPU 采样后释放计数器基线。 |
 | `ResourceMonitor.qml`、`ResourcePreview.qml` | 悬停半秒显示只读分区预览。任一屏幕显示预览时向主任务栏请求 GPU 读数，移出、按下或锁屏时关闭。单击执行已保存的应用动作，连续双击只执行一次。 |
-| `ResourceViewer.qml`、`ResourceSnapshot.qml`、`ResourceProcesses.qml`、`ResourceInspector.qml` | live → paused → resuming，等下一份详情或采样中断再解除冻结。暂停期间任务栏保持基础采样。排序后按进程身份匹配行和详情，失效目标解除选择。 |
+| `ResourceViewer.qml`、`ResourceSnapshot.qml`、`ResourceProcesses.qml`、`ResourceInspector.qml` | live → paused → resuming，等下一份详情或采样中断再解除冻结。暂停、最小化、离开所在普通工作区或输出休眠时停止进程详情，保留查看器的历史时长，其他可见入口仍按需采样。排序后按进程身份匹配行和详情，失效目标解除选择。 |
 | `ResourceProcessActions.qml`、`resource_monitor.py` | 选中后延迟读取命令行。提示框和请求携带 PID 与启动时刻，切换目标或冻结使旧确认失效。3.5 秒超时后等进程退出再释放请求。采样脚本通过固定进程句柄核对身份和权限。 |
 | `updates.cpp`、`terminal.cpp`、`control/actions.py` | 软件包命令独占 PTY。方向键和 Home、End 跟随终端光标模式，CAN 或 SUB 取消未完成的历史输出转义序列。键盘、输入法、粘贴与已确认的 `packages.input` 共用写入队列，可写时续写。仅子进程输出进入历史。`packages.terminal` 经会话总线读取末尾 8192 个 UTF-16 单元及版本。命令更换、已接受的输入或输出使旧版本失效，同步写入失败保留原版本，进程结束后关闭输入并丢弃待写数据。 |
 | `UpdateStatus.qml`、`updates.py`、`packages.py` | 读取本次会话的报告 → 校验来源和版本行 → 计算下轮时间。间隔为零停用定时检查，损坏报告清空计数。各渠道和 Flatpak 各安装范围独立报告错误，保留成功结果。 |
@@ -198,7 +200,7 @@ XP 的每个内置功能和设置都需要对应的 CLI 与 MCP 调用。新增�
 
 桌面和锁屏分别使用 `alextjy.luna/i18n/` 和 `alextjy.luna/lock/i18n/`，按稳定键维护全部语言词典。原生工具和脚本在 `alextjy.luna/files/i18n/` 和 `alextjy.luna/i18n/cli/` 按英文原文查找各语言译文。面向用户的标签在显示时翻译，保存和传输使用原有标识。新增动态键时补充 `tests/test_i18n.py` 的覆盖范围。
 
-运行 `./tools/check-atspi`，用仓库内隔离的 Sway、Quickshell 和 AT-SPI 总线检查边缘面板、开始菜单、三语设置页、下拉框及滑块动作和数值绑定。模拟手机读数，交叉验证图形界面、CLI 和 MCP 的配对、取消、核对指纹、切换模式、校准和解绑。需要 Sway、PyGObject 和 Atspi 2.0。改动双 MCP 适配时，另在隔离的 Hyprland 桌面用最新官方发行版核验真实输入、读回、跨工作区焦点、主题切换与卸载，版本选择见 [开发约定](AGENTS.md)。
+运行 `./tools/check-atspi`，用仓库内隔离的 Sway、Quickshell 和 AT-SPI 总线检查边缘面板、开始菜单、三语设置页、下拉框及滑块动作和数值绑定。在查看器暂停后对照 CLI 与 MCP 的历史，恢复后核对进程表。模拟手机读数，交叉验证图形界面、CLI 和 MCP 的配对、取消、核对指纹、切换模式、校准和解绑。需要 Sway、PyGObject 和 Atspi 2.0。改动双 MCP 适配时，另在隔离的 Hyprland 桌面用最新官方发行版核验真实输入、读回、跨工作区焦点、主题切换与卸载，版本选择见 [开发约定](AGENTS.md)。
 
 运行 `./tools/check`。需要本机的 Omarchy、Bubblewrap、Qt 6 测试工具和 README 所列编译依赖。每次运行独占仓库内的临时目录，外部文件系统只读，隔离网络和会话。覆盖安装记录、组件、输入设备、QML、吸附、原生构建和资源管理器 CTest。安装 Xvfb 和 Qt 6 的 `qml` 工具后，另用 `tests/logitech/` 的单实例测试客户端验证内嵌视图的点击、剪贴板、子窗口和重载。
 

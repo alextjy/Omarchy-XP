@@ -77,6 +77,115 @@ ShellRoot {
         self.assertEqual(json.loads(path.read_text()), {"n": 1})
         self.assertEqual(json.loads((self.home / "repaired").read_text()), {"n": 3})
 
+    def test_widget_registry_ignores_unrelated_files_and_tracks_first_placement(self):
+        self.stage("WidgetService.qml")
+        (self.home / ".config/omarchy").mkdir(parents=True)
+        program = self.home / ".local/bin/omarchy-xp"
+        program.parent.mkdir(parents=True)
+        program.write_text("""#!/usr/bin/python3
+import json
+import sys
+from pathlib import Path
+path = Path(".config/omarchy/luna-widgets.json")
+if sys.argv[1] == "replace":
+    if sys.argv[2]:
+        temp = path.with_suffix(".tmp")
+        temp.write_text(json.dumps([] if sys.argv[2] == "empty" else [{"key": sys.argv[2]}]))
+        temp.replace(path)
+    else:
+        path.unlink()
+    sys.exit()
+with open("calls", "a") as log:
+    print("list", file=log)
+print(json.dumps({"catalog": [], "settings": {}, "instances": json.loads(path.read_text()) if path.exists() else []}))
+""")
+        program.chmod(0o700)
+        log = self.launch("""import QtQuick
+import QtTest
+import Quickshell
+import Quickshell.Io
+ShellRoot {
+    WidgetService { id: service; primary: true; locked: false; strings: ({}) }
+    FileView { id: other; path: service.path + ".other"; printErrors: false; blockWrites: true }
+    Process { id: writer }
+    SignalSpy { id: updates; target: service; signalName: "snapshotChanged" }
+    Timer { id: settle; interval: 400 }
+    SignalSpy { id: elapsed; target: settle; signalName: "triggered" }
+    Timer { running: true; interval: 7000; onTriggered: Qt.quit() }
+    Component.onCompleted: Qt.callLater(() => {
+        updates.clear()
+        updates.wait()
+        other.setText("unrelated")
+        settle.start()
+        elapsed.wait()
+        for (const key of ["first", "second", "", "last", "empty"]) {
+            writer.command = [service.program, "replace", key]
+            writer.running = true
+            updates.wait()
+            console.log("placed", service.instances[0]?.key ?? "empty")
+        }
+        other.setText("changed")
+        settle.start()
+        elapsed.wait()
+        Qt.quit()
+    })
+}
+""")
+        for key in ("first", "second", "empty", "last"):
+            self.assertIn("placed " + key, log)
+        self.assertEqual((self.home / "calls").read_text().splitlines(), ["list"] * 6, log)
+
+    def test_resource_worker_sleeps_and_refreshes_its_process_baseline(self):
+        self.stage("ResourceSampler.qml", "ResourceStats.js", "PythonHelper.js", "PythonStream.qml")
+        (self.shell / "resource_monitor.py").write_text("""import json, sys
+with open("requests", "a") as log:
+    for n, request in enumerate(sys.stdin, 1):
+        print(request.strip(), file=log, flush=True)
+        result = {"time": n}
+        if request.startswith("viewer"):
+            rows = [0] if request.strip() == "viewer 1" else [{"pid": 12, "start": 500}]
+            result["details"] = {"processes": rows}
+        print(json.dumps(result), flush=True)
+""")
+        log = self.launch("""import QtQuick
+import QtTest
+import Quickshell
+ShellRoot {
+    QtObject {
+        id: prefs
+        property var resourceOptions: ({items: ["gpu"], interval: 60000, graph: "none"})
+        property var resourceSample: ({})
+    }
+    ResourceSampler { id: sampler; preferences: prefs; barRequested: false }
+    SignalSpy { id: samples; target: prefs; signalName: "resourceSampleChanged" }
+    Component.onCompleted: Qt.callLater(run)
+    function run() {
+        samples.clear()
+        sampler.sample()
+        sampler.viewing = true
+        samples.wait()
+        sampler.sample()
+        samples.wait()
+        console.log("restored", prefs.resourceSample.details.processes[0].start)
+        sampler.suspended = true
+        sampler.sample()
+        sampler.chartRequested = true
+        samples.wait()
+        console.log("widget", !prefs.resourceSample.details, sampler.mode)
+        sampler.paused = true
+        sampler.suspended = false
+        sampler.barRequested = true
+        samples.wait()
+        console.log("taskbar", sampler.mode)
+        Qt.quit()
+    }
+}
+""")
+        for expected in ("restored 500", "widget true sample", "taskbar gpu"):
+            self.assertIn(expected, log)
+        self.assertEqual((self.home / "requests").read_text().splitlines(),
+                         ["viewer", "viewer 1", "sample", "gpu"], log)
+
     def test_process_actions_follow_identity_pause_and_timeout(self):
         self.stage("ResourceProcessActions.qml", "ResourceLabel.qml", "ResourceStats.js", "PythonHelper.js",
                    "LunaButton.qml", "ButtonFace.qml", "LunaFocus.qml", "art/button-*.png")

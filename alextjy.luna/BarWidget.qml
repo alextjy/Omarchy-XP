@@ -8,6 +8,7 @@ import Quickshell
 import qs.Commons
 import qs.Ui
 import "TouchOptions.js" as TouchOptions
+import "TaskModel.js" as TaskModel
 import "McpOptions.js" as Mcp
 
 BarWidget {
@@ -42,6 +43,10 @@ BarWidget {
     readonly property bool widgetMetrics: !!desktop.item?.widgetMetrics
     readonly property bool widgetGpu: !!desktop.item?.widgetGpu
     readonly property var widgetConsumers: primary ? bar.moduleWidgets(moduleName).filter(w => w.widgetMetrics) : []
+    readonly property bool resourceVisible: options.resourceOptions.enabled
+        && tasks.item?.monitor?.lastIpcObject?.dpmsStatus !== false
+        && ((resources.visible && !underFullscreen && !bar?.barHidden) || !!desktop.item?.resourceSettingsVisible)
+    readonly property bool resourceRequested: primary && bar.moduleWidgets(moduleName).some(w => w.resourceVisible)
     readonly property alias localUpdates: updateStatus
     readonly property alias localTasks: tasks.item
     readonly property var systemTray: fullBar ? findTray(barWindow?.contentItem) : null
@@ -89,7 +94,7 @@ BarWidget {
                     return JSON.stringify({paused: viewer.item.paused})
                 }
                 if (data.history) {
-                    const history = viewer.item?.frozen?.timeline ?? sampler.item?.history
+                    const history = viewer.item?.frozen ? viewer.item.reading.timeline : sampler.item?.history
                     if (!history?.length) return JSON.stringify({error: "unavailable"})
                     const cutoff = history[history.length - 1].time - data.history * 60000
                     return JSON.stringify({items: history.filter(sample => sample.time >= cutoff),
@@ -335,9 +340,7 @@ BarWidget {
                 viewer.active = true
                 return
             }
-            const existing = tasks.item?.liveOrder.find(item => item.window.title === viewer.item?.title
-                && item.window.appId === "org.quickshell")
-            if (existing) tasks.item.switchTo(existing)
+            if (viewer.task) tasks.item.switchTo(viewer.task)
         }
         onWindowConfigChanged: Qt.callLater(root.syncWindows)
         onHotCornerConfigChanged: Qt.callLater(root.syncWindows)
@@ -352,23 +355,29 @@ BarWidget {
             && (preferences.resourceOptions.enabled || viewer.active || root.widgetConsumers.length > 0)
         sourceComponent: ResourceSampler {
             preferences: root.options
+            barRequested: root.resourceRequested
             viewing: viewer.active
+            suspended: viewer.suspended
             chartRequested: root.widgetConsumers.length > 0
             gpuRequested: root.widgetConsumers.some(w => w.widgetGpu)
-            savingPower: widgetService.savingPower && !preferences.resourceOptions.enabled && !viewer.active
+            savingPower: widgetService.savingPower && !root.resourceRequested && !detailed
             paused: viewer.item?.paused ?? false
-            previewing: root.bar.moduleWidgets(root.moduleName).some(widget => widget.showingResources)
+            previewing: root.bar.moduleWidgets(root.moduleName).some(widget => widget.resourceVisible && widget.showingResources)
         }
         onActiveChanged: if (!active) preferences.resourceSample = {}
     }
 
     Loader {
         id: viewer
+        readonly property var task: item ? tasks.item?.liveOrder.find(row => row.window.title === item.title
+            && row.window.appId === "org.quickshell") : null
+        readonly property bool suspended: TaskModel.offscreen(task)
         readonly property bool available: root.primary && !!root.barWindow && !root.bar?.sessionLocked
         active: false
         onAvailableChanged: if (!available) active = false
         sourceComponent: ResourceViewer {
             preferences: root.options
+            suspended: viewer.suspended
             strings: translations
             appLibrary: root.appLibrary
             onDismiss: viewer.active = false

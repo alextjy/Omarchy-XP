@@ -89,14 +89,6 @@ Item {
         preload: false
         onFileChanged: refresh.restart()
     }
-    // The first widget can be placed by a CLI while the desktop is already running.
-    FileView {
-        path: service.primary && !service.instances.length ? I18n.configHome + "/omarchy" : ""
-        watchChanges: !!path
-        printErrors: false
-        preload: false
-        onFileChanged: refresh.restart()
-    }
     Timer { id: refresh; interval: 80; onTriggered: service.run(["list"]) }
     Timer {
         id: timeout

@@ -57,6 +57,23 @@ TestCase {
         compare(activations.count, 0)
     }
 
+    function test_offscreenViewer() {
+        const monitor = {activeWorkspace: {id: 1}, lastIpcObject: {dpmsStatus: true}}
+        const client = {monitor, workspace: {id: 1}, lastIpcObject: {pinned: false}}
+        verify(!TaskModel.offscreen(null))
+        verify(!TaskModel.offscreen({client}))
+        verify(TaskModel.offscreen({client, minimized: true}))
+        monitor.activeWorkspace.id = 2
+        verify(TaskModel.offscreen({client}))
+        client.lastIpcObject.pinned = true
+        verify(!TaskModel.offscreen({client}))
+        client.lastIpcObject.pinned = false
+        client.workspace.id = -2
+        verify(!TaskModel.offscreen({client}))
+        monitor.lastIpcObject.dpmsStatus = false
+        verify(TaskModel.offscreen({client}))
+    }
+
     function test_refreshKeepsOrderAndRestoreTargets() {
         const first = {}, second = {}, dialog = {parent: first}, minimized = {parent: first}, other = {}
         const current = {id: 3, name: "3"}

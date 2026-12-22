@@ -20,6 +20,7 @@ PanelWindow {
     property var shelf
     readonly property bool widgetMetrics: widgetBoard.metrics
     readonly property bool widgetGpu: widgetBoard.gpu
+    readonly property bool resourceSettingsVisible: settings.visible && settings.item?.page === "resourceTab"
     required property bool primary
     required property var widgets
     property var route: null

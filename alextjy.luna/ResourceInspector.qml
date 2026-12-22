@@ -28,6 +28,8 @@ Rectangle {
     Connections {
         target: inspector.monitor
         function onIntervalChanged() { inspector.trace = [] }
+        // A reused row still contributes a new point to the trace.
+        function onReadingChanged() { if (inspector.entry) Qt.callLater(inspector.record) }
     }
     readonly property int pad: Style.space(10)
     readonly property bool wide: width > Style.space(410)
@@ -40,7 +42,8 @@ Rectangle {
         const children = monitor.processes.filter(row => row.parent === entry.pid)
         return parent ? [parent, ...children] : children
     }
-    onEntryChanged: {
+    onEntryChanged: Qt.callLater(record)
+    function record() {
         const key = entry ? Stats.processId(entry) : ""
         const previous = trace[trace.length - 1]
         if (previous?.key !== key) {

@@ -42,7 +42,10 @@ Item {
     // Freeze the slots only while a numbered workspace can be dragged.
     readonly property var pressedOrder: pressSlot?.order ?? null
     readonly property var ordered: pressedOrder ?? liveOrder
-    readonly property var liveOrder: TaskModel.ordered(ToplevelManager.toplevels.values, Hyprland.toplevels.values)
+    // All outputs use the same registry. Keep drag state and geometry local.
+    readonly property var localOrder: primaryTasks === tasks
+        ? TaskModel.ordered(ToplevelManager.toplevels.values, Hyprland.toplevels.values) : []
+    readonly property var liveOrder: primaryTasks?.localOrder ?? []
 
     // Painting, hit testing and native captions share the same button slots.
     // Leave room for multi-digit workspace buttons even in icon-only mode.

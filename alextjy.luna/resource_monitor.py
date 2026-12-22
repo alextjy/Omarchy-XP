@@ -16,11 +16,11 @@ TICKS = os.sysconf("SC_CLK_TCK")
 PAGE_SIZE = os.sysconf("SC_PAGE_SIZE")
 
 
-def read(path):
+def read(path, limit=-1):
     try:
         # Procfs and sysfs entries are short and read only once per sample.
         with open(path, "rb", buffering=0) as stream:
-            return stream.read().decode(errors="replace").strip()
+            return stream.read(limit).decode(errors="replace").strip()
     except OSError:
         return ""
 
@@ -385,7 +385,7 @@ def process_request(action, pid, start):
 
 def process_io(path):
     values = {}
-    for line in read(path).splitlines():
+    for line in read(path, 4096).splitlines():
         key, _, value = line.partition(": ")
         if key in ("read_bytes", "write_bytes") and value.isdigit():
             values[key] = int(value)
@@ -396,14 +396,18 @@ def process_io(path):
 
 def processes(previous, total_ticks, elapsed):
     rows, current = [], {}
+    user = os.getuid()
     for directory in os.scandir("/proc"):
         if not directory.name.isdigit():
             continue
-        try:
-            uid = directory.stat().st_uid
-        except OSError:
-            continue
-        entry = process_stat(read(directory.path + "/stat"))
+        if previous is not None:
+            try:
+                uid = directory.stat().st_uid
+            except OSError:
+                continue
+        # Both stat and io fit in one page. A bounded read avoids a second
+        # syscall for EOF on every accessible procfs file.
+        entry = process_stat(read(directory.path + "/stat", 4096))
         if not entry:
             continue
         pid = int(directory.name)
@@ -411,7 +415,9 @@ def processes(previous, total_ticks, elapsed):
         ticks = entry.pop("ticks")
         io = process_io(directory.path + "/io")
         current[key] = ticks, io
-        entry.update(pid=pid, user=username(uid), mine=uid == os.getuid(), canSignal=can_signal(pid, uid),
+        if previous is None:
+            continue
+        entry.update(pid=pid, user=username(uid), mine=uid == user, canSignal=can_signal(pid, uid),
                      seconds=round(ticks / TICKS, 1))
         if io:
             entry.update(readBytes=io[0], writeBytes=io[1])
@@ -437,8 +443,7 @@ class Sampler:
         self.intel = IntelActivity()
         self.cores = {}
         self.process_times = {}
-        self.processor = next((line.partition(":")[2].strip() for line in read("/proc/cpuinfo").splitlines()
-                               if line.startswith("model name")), "")
+        self.processor = None
 
     def sample(self, gpu=False, detailed=False):
         now = time.monotonic()
@@ -469,6 +474,9 @@ class Sampler:
         elif self.intel.refresh:
             self.intel = IntelActivity()
         if detailed:
+            if self.processor is None:
+                self.processor = next((line.partition(":")[2].strip() for line in read("/proc/cpuinfo").splitlines()
+                                       if line.startswith("model name")), "")
             cores = {}
             for line in remaining.splitlines():
                 if not line.startswith("cpu"):
@@ -494,12 +502,57 @@ class Sampler:
         return result
 
 
+def snapshot(mode, interval):
+    # Keep the baseline in this process. Sending a large first table to a
+    # sleeping client can fill the pipe and distort the sampling interval.
+    if mode == "processes":
+        start = time.monotonic()
+        before = cpu_times(read("/proc/stat").partition("\n")[0])
+        _, previous = processes(None, 0, 0)
+    else:
+        sampler = Sampler()
+        sampler.sample(gpu=mode == "gpu", detailed=mode == "viewer")
+        start = sampler.timestamp
+
+    time.sleep(max(0, start + interval / 1000 - time.monotonic()))
+    if mode == "processes":
+        elapsed = time.monotonic() - start
+        after = cpu_times(read("/proc/stat").partition("\n")[0])
+        total = after[0] - before[0] if cpu_usage(before, after) is not None else 0
+        return processes(previous, total, elapsed)[0]
+    return sampler.sample(gpu=mode == "gpu", detailed=mode == "viewer")
+
+
+def stream_samples(sampler, requests):
+    previous_time = None
+    previous = {}
+    for request in requests:
+        mode, _, base = request.strip().partition(" ")
+        reading = sampler.sample(gpu=mode == "gpu", detailed=mode == "viewer")
+        if mode == "viewer":
+            rows = reading["details"]["processes"]
+            # Only the receiver holding this exact table can use row indices.
+            # Full equality includes process start time, ownership and permissions.
+            if base == previous_time:
+                encoded = []
+                for row in rows:
+                    index, old = previous.get(row["pid"], (None, None))
+                    encoded.append(index if old == row else row)
+                reading["details"]["processes"] = encoded
+            previous = {row["pid"]: (index, row) for index, row in enumerate(rows)}
+            previous_time = str(reading["time"])
+        else:
+            previous.clear()
+            previous_time = None
+        yield reading
+
+
 if __name__ == "__main__":
+    if len(sys.argv) == 4 and sys.argv[1] == "--snapshot":
+        print(json.dumps(snapshot(sys.argv[2], int(sys.argv[3])), separators=(",", ":")))
+        sys.exit()
     if len(sys.argv) == 4:
         print(json.dumps(process_request(sys.argv[1], int(sys.argv[2]), int(sys.argv[3]))))
         sys.exit()
-    sampler = Sampler()
-    for request in sys.stdin:
-        mode = request.strip()
-        print(json.dumps(sampler.sample(gpu=mode == "gpu", detailed=mode == "viewer"),
-                         separators=(",", ":")), flush=True)
+    for reading in stream_samples(Sampler(), sys.stdin):
+        print(json.dumps(reading, separators=(",", ":")), flush=True)

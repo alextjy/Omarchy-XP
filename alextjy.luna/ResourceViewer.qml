@@ -22,7 +22,15 @@ FloatingWindow {
 
     property string page: "overview"
     property int minutes: 1
-    ResourceSnapshot { id: samplesView; latest: viewer.preferences.resourceSample }
+    property bool suspended: false
+    ResourceSnapshot { id: samplesView; latest: ({}) }
+    Binding {
+        target: samplesView
+        property: "latest"
+        value: viewer.preferences.resourceSample
+        when: !viewer.suspended && (!!viewer.preferences.resourceSample.details || viewer.preferences.resourceSample.time == null)
+        restoreMode: Binding.RestoreNone
+    }
     readonly property bool paused: samplesView.phase === "paused"
     readonly property bool frozen: samplesView.phase !== "live"
     readonly property alias reading: samplesView.reading

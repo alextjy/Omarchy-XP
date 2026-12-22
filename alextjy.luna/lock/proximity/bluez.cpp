@@ -126,8 +126,8 @@ public:
         session = sessionPath.value().path();
         if (!bus.connect(login, loginPath, loginManager, "PrepareForSleep",
                          this, SLOT(sleepChanged(bool)))
-                || !bus.connect(bluez, adapter, properties, "PropertiesChanged",
-                                this, SLOT(adapterChanged(QString,QVariantMap,QStringList)))
+                || !bus.connect(bluez, {}, properties, "PropertiesChanged",
+                                this, SLOT(changed(QString,QVariantMap,QStringList,QDBusMessage)))
                 || !bus.connect(bluez, "/", manager, "InterfacesRemoved",
                                 this, SLOT(removed(QDBusObjectPath,QStringList))))
             return false;
@@ -165,8 +165,7 @@ public:
                 QTimer::singleShot(300, this, &Peripheral::sendChallenge);
             } else if (method == "StopNotify") {
                 pulse.stop();
-                challenge.cancel();
-                report({{"event", "disconnected"}});
+                disconnectPeer();
             } else if (method == "WriteValue" && request.signature() == "aya{sv}") {
                 const auto args = request.arguments();
                 const auto options = qdbus_cast<QVariantMap>(args.at(1));
@@ -184,16 +183,32 @@ private slots:
         report({{"event", "reset"}, {"sleep", true}});
     }
 
-    void adapterChanged(const QString &iface, const QVariantMap &changed, const QStringList &) {
-        if (iface == "org.bluez.Adapter1" && changed.contains("Powered") && !changed["Powered"].toBool())
+    void changed(const QString &iface, const QVariantMap &values, const QStringList &,
+                 const QDBusMessage &message) {
+        if (message.path() == adapter && iface == "org.bluez.Adapter1"
+                && values.contains("Powered") && !values["Powered"].toBool())
             lost();
+        if (message.path() == peer && (iface == "org.bluez.Bearer.LE1" || iface == "org.bluez.Device1")
+                && values.contains("Connected") && !values["Connected"].toBool())
+            disconnectPeer();
     }
 
-    void removed(const QDBusObjectPath &path, const QStringList &) {
+    void removed(const QDBusObjectPath &path, const QStringList &interfaces) {
         if (path.path() == adapter) lost();
+        if (path.path() == peer && (interfaces.contains("org.bluez.Device1")
+                || interfaces.contains("org.bluez.Bearer.LE1")))
+            disconnectPeer();
     }
 
 private:
+    void disconnectPeer() {
+        // BlueZ may retain the subscription for a bonded peer. Only StopNotify
+        // stops the timer, so a reconnect can receive a fresh challenge.
+        peer.clear();
+        challenge.cancel();
+        report({{"event", "disconnected"}});
+    }
+
     void lost() {
         challenge.cancel();
         QCoreApplication::exit(1);
@@ -227,6 +242,7 @@ private:
             return false;
         const auto reading = challenge.accept(packet, bootTime());
         if (!reading) return false;
+        peer = options.value("device").value<QDBusObjectPath>().path();
         auto call = QDBusMessage::createMethodCall(login, session, properties, "GetAll");
         call << login + ".Session";
         const QDBusReply<QVariantMap> result = bus.call(call, QDBus::Block, 500);
@@ -245,6 +261,7 @@ private:
     QDBusServiceWatcher watch{bluez, bus, QDBusServiceWatcher::WatchForUnregistration};
     QString owner;
     QString adapter;
+    QString peer;
     QString session;
     QTimer pulse;
     luna::Challenge challenge;

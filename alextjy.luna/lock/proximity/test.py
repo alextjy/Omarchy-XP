@@ -217,16 +217,35 @@ class Desktop:
             self.send(bytes([202]) + packet[1:], False)
             self.send(packet, self.matches)
             self.send(packet, False)
-            self.call(path, CH, "StopNotify")
-            # StopNotify is processed after all successful writes have been published.
             if self.matches:
                 reading = json.loads(self.process.stdout.readline())
                 if self.active:
                     assert reading.get("rssi") == -55 and reading["fingerprint"] == self.fingerprint, reading
                 else:
                     assert reading["event"] == "reset"
+            if self.bearer_loss == "removed":
+                self.bus.emit_signal(None, "/", MANAGER, "InterfacesRemoved",
+                    variant("(oas)", (ADAPTER + "/dev_PHONE", ["org.bluez.Device1"])))
+            elif self.bearer_loss:
+                # A bonded peer can keep its subscription across a physical disconnect.
+                self.bus.emit_signal(None, "/", MANAGER, "InterfacesRemoved",
+                    variant("(oas)", (ADAPTER + "/dev_PHONE", ["org.bluez.Bearer.BREDR1"])))
+                for peer, interface in (("OTHER", "org.bluez.Bearer.LE1"),
+                                        ("PHONE", "org.bluez.Bearer.BREDR1")):
+                    self.bus.emit_signal(None, ADAPTER + "/dev_" + peer, PROPERTIES, "PropertiesChanged",
+                        variant("(sa{sv}as)", (interface, {"Connected": variant("b", False)}, [])))
+                self.bus.flush_sync(None)
+                assert not select.select([self.process.stdout], [], [], 0.1)[0], "Unexpected disconnect"
+                self.bus.emit_signal(None, ADAPTER + "/dev_PHONE", PROPERTIES, "PropertiesChanged",
+                    variant("(sa{sv}as)", ("org.bluez.Bearer.LE1", {"Connected": variant("b", False)}, [])))
+            else:
+                self.call(path, CH, "StopNotify")
             assert select.select([self.process.stdout], [], [], 1)[0], "Missing disconnect event"
             assert json.loads(self.process.stdout.readline())["event"] == "disconnected"
+            if self.bearer_loss:
+                self.bearer_loss = False
+                self.send(packet, False)
+                return  # BlueZ can resume notifications without another StartNotify.
             if self.reconnect:
                 self.reconnect = False
                 self.call(path, CH, "StartNotify")
@@ -236,8 +255,9 @@ class Desktop:
         except Exception as exc:
             self.fail(exc)
 
-    def exercise(self, phone, pin, active=True, suspend=False):
-        self.reconnect = active and pin == self.fingerprint and not suspend
+    def exercise(self, phone, pin, active=True, suspend=False, bearer_loss=None):
+        self.bearer_loss = bearer_loss
+        self.reconnect = active and pin == self.fingerprint and not suspend and not bearer_loss
         self.phone = phone
         self.active = active
         self.suspend = suspend
@@ -274,6 +294,8 @@ if __name__ == "__main__":
             desktop.fingerprint = hashlib.sha256(phone.sign(bytes(16))[1:92]).hexdigest()
             desktop.exercise(phone, "--pair")
             desktop.exercise(phone, desktop.fingerprint)
+            desktop.exercise(phone, desktop.fingerprint, bearer_loss="disconnected")
+            desktop.exercise(phone, desktop.fingerprint, bearer_loss="removed")
             desktop.exercise(phone, desktop.fingerprint, suspend=True)
             desktop.exercise(phone, desktop.fingerprint, active=False)
             desktop.exercise(phone, "0" * 64)

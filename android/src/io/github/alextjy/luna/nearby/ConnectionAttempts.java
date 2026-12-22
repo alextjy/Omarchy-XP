@@ -1,5 +1,7 @@
 package io.github.alextjy.luna.nearby;
 
+import android.bluetooth.BluetoothGatt;
+
 import java.util.function.Function;
 import java.util.function.LongConsumer;
 
@@ -10,6 +12,13 @@ final class ConnectionAttempts {
 
     void reset() {
         background = false;
+    }
+
+    // A connected link can still reject authenticated GATT operations.
+    boolean proofWritten(int status) {
+        if (status != BluetoothGatt.GATT_SUCCESS) return false;
+        reset();
+        return true;
     }
 
     <T> T start(Function<Boolean, T> connect, LongConsumer armTimeout) {

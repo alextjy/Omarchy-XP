@@ -245,7 +245,6 @@ public final class NearbyService extends Service {
                 retry(R.string.retry);
                 return;
             }
-            attempts.reset();
             show(R.string.negotiating);
             expectReply();
             perform(() -> gatt.requestMtu(247));
@@ -311,7 +310,7 @@ public final class NearbyService extends Service {
         @Override public void onCharacteristicWrite(BluetoothGatt gatt, BluetoothGattCharacteristic ch, int result) {
             if (gatt != link || ch != proof) return;
             writing = false;
-            if (result == BluetoothGatt.GATT_SUCCESS) {
+            if (attempts.proofWritten(result)) {
                 expectReply();
                 show(R.string.connected);
             } else retry(GattFailure.write(result, R.string.retry));

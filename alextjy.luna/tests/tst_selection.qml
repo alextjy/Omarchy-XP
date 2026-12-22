@@ -40,7 +40,8 @@ TestCase {
         compare(Clip.url("search", options, value, "en"), "https://duckduckgo.com/?q=" + encoded)
         compare(Clip.url("custom", options, value, "en"), "https://example.org/?query=" + encoded)
         verify(Clip.url("translate", options, value, "zh-TW").includes("tl=zh-TW&text=" + encoded))
-        for (const url of ["file:///{text}", "https://{text}/", "javascript:alert(1)", "https://host/no-query"])
+        for (const url of ["file:///{text}", "https://{text}/", "javascript:alert(1)", "https://host/no-query",
+                          "https://./{text}", "https://host:99999/?q={text}", "https://host/?q={TEXT}"])
             compare(Clip.normalize({template: url}).template, "")
     }
 

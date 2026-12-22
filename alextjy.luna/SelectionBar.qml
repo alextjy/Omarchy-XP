@@ -8,6 +8,7 @@ import Quickshell.Wayland
 import qs.Commons
 import "PythonHelper.js" as Helper
 import "SelectionOptions.js" as Clip
+import "TaskModel.js" as Tasks
 
 PanelWindow {
     id: bar
@@ -19,8 +20,10 @@ PanelWindow {
     property var result: null
     property int cursor: -1
     readonly property var actions: result ? Clip.available(options, result, request.clipboard) : []
-    readonly property var client: Hyprland.activeToplevel
-    readonly property string address: String(client?.address ?? "").replace(/^0x/, "")
+    // When the shell starts with a window already focused, Hyprland's
+    // activeToplevel may be empty until the first focus change.
+    readonly property var client: Hyprland.activeToplevel ?? Hyprland.toplevels.values.find(item => item.wayland?.activated)
+    readonly property string address: Tasks.addressOf(client)
     readonly property string app: client?.wayland?.appId || client?.lastIpcObject?.class || ""
     readonly property int cell: Style.space(40)
     readonly property int padding: Style.space(4)
@@ -51,6 +54,7 @@ PanelWindow {
         if (request && action) dispatch(action, request.serial)
         delay.stop()
         timeout.stop()
+        expiry.stop()
         reader.active = false
         tip.dismiss()
         cursor = -1
@@ -61,9 +65,12 @@ PanelWindow {
     function show(fields) {
         dismiss("")
         const [, , serial, output, windowId, x, y, below, keyboard, selection, clipboard, field, terminal, pid] = fields
+        if (!/^\d+$/.test(serial)) return
         const target = Quickshell.screens.find(item => item.name === output)
-        if (!target || !/^\d+$/.test(serial) || windowId !== address || Clip.blocked(options, app)
-                || (keyboard !== "true" && !options.automatic)) return
+        if (!target || windowId !== address || Clip.blocked(options, app) || (keyboard !== "true" && !options.automatic)) {
+            dispatch("dismiss", serial)
+            return
+        }
         screen = target
         request = {serial, x: Number(x), y: Number(y), below: below === "true", keyboard: keyboard === "true",
             selection: selection === "true", clipboard: clipboard === "true", field: field === "true",
@@ -81,6 +88,7 @@ PanelWindow {
             return
         }
         cursor = query.keyboard ? 0 : -1
+        if (!hover.hovered) expiry.restart()
     }
 
     function notify(key) {
@@ -122,7 +130,7 @@ PanelWindow {
                     const back = action === "previous" || action === (I18n.rightToLeft ? "right" : "left")
                     const count = bar.actions.length + 1
                     bar.cursor = (bar.cursor + (back ? -1 : 1) + count) % count
-                    expiry.restart()
+                    if (!hover.hovered) expiry.restart()
                 }
             }
         }
@@ -133,7 +141,6 @@ PanelWindow {
     Timer {
         id: expiry
         interval: bar.request?.keyboard ? 12000 : 5500
-        running: bar.visible && !hover.hovered
         onTriggered: bar.dismiss()
     }
     Loader {
@@ -193,7 +200,13 @@ PanelWindow {
                 GradientStop { position: 1; color: "#e5e2d1" }
             }
         }
-        HoverHandler { id: hover }
+        HoverHandler {
+            id: hover
+            onHoveredChanged: {
+                if (bar.visible && !hovered) expiry.restart()
+                else expiry.stop()
+            }
+        }
         Grid {
             x: bar.padding
             y: bar.padding

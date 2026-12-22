@@ -1,6 +1,6 @@
 #pragma once
 
-#include <hyprland/src/protocols/types/DataDevice.hpp>
+#include <hyprland/src/protocols/PrimarySelection.hpp>
 
 namespace Luna::Selection {
 
@@ -24,7 +24,7 @@ struct Gesture {
     bool waiting = false, offered = false, keyboard = false;
 };
 static Gesture gesture;
-static PHLLSREF pressedLayer;
+static std::optional<PHLLSREF> pressedLayer;
 static std::optional<int32_t> touched;
 
 static void dismiss() {
@@ -41,6 +41,31 @@ static bool current() {
     const auto window = gesture.window.lock();
     return validMapped(window) && window == Desktop::focusState()->window() && Sources::available()
         && g_pSeatManager->m_state.keyboardFocus == window->wlSurface()->resource();
+}
+
+static PHLWINDOW selectionOwner(bool restoring) {
+    const auto source = g_pSeatManager->m_selection.currentPrimarySelection.lock();
+    const auto window = Desktop::focusState()->window();
+    if (!source || !validMapped(window) || g_pSessionLockManager->isSessionLocked())
+        return nullptr;
+    const auto primary = dynamicPointerCast<CPrimarySelectionSource>(source);
+    // A new selection can also arrive via XWayland. After a theme switch
+    // only recover a known Wayland source with one possible owner.
+    if (!primary || !primary->m_device)
+        return restoring ? nullptr : window;
+    const auto client = primary->m_device->client();
+    const auto surface = window->wlSurface()->resource();
+    if (!surface || surface->client() != client)
+        return nullptr;
+    if (restoring) {
+        for (const auto& other : Desktop::windowState()->windows()) {
+            if (other == window || !validMapped(other))
+                continue;
+            if (const auto resource = other->wlSurface()->resource(); resource && resource->client() == client)
+                return nullptr;
+        }
+    }
+    return window;
 }
 
 static bool hasText(const WP<IDataSource>& source, bool primary) {
@@ -82,7 +107,7 @@ static void offer(bool selection) {
 
 static void changed() {
     ++generation;
-    owner = g_pSeatManager->m_selection.currentPrimarySelection ? Desktop::focusState()->window() : nullptr;
+    owner = selectionOwner(false);
     if (!gesture.waiting && !gesture.offered)
         return;
     // Clients publish PRIMARY either while dragging or just after button-up.
@@ -164,10 +189,11 @@ static void button(IPointer::SButtonEvent event, Event::SCallbackInfo& info) {
         return;
     }
     info.cancelled = true;
-    if (g_pSeatManager->m_state.pointerFocus == pressedLayer->resource()) {
+    if (const auto layer = pressedLayer->lock(); layer && g_pSeatManager->m_state.pointerFocus == layer->resource()) {
         g_pSeatManager->sendPointerButton(event.timeMs, event.button, event.state);
         g_pSeatManager->sendPointerFrame();
-    }
+    } else
+        dismiss();
     if (event.state == WL_POINTER_BUTTON_STATE_RELEASED)
         pressedLayer.reset();
 }
@@ -233,7 +259,10 @@ static void key(IKeyboard::SKeyEvent event, Event::SCallbackInfo& info) {
             case KEY_RIGHT: action = "right"; break;
             case KEY_TAB: action = mods ? "previous" : "next"; break;
             case KEY_KPENTER: case KEY_ENTER: case KEY_SPACE: action = "accept"; break;
-            case KEY_ESC: action = "hide"; break;
+            case KEY_ESC:
+                consumed.insert(event.keycode);
+                info.cancelled = true;
+                return dismiss();
         }
         if (!action.empty()) {
             consumed.insert(event.keycode);
@@ -272,6 +301,7 @@ static int command(lua_State* lua) {
 
 static void start() {
     auto& input = Event::bus()->m_events.input;
+    owner = selectionOwner(true);
     listeners.push_back(g_pSeatManager->m_events.setPrimarySelection.listen(changed));
     listeners.push_back(g_pSessionLockManager->m_events.lock.listen([] {
         owner.reset();

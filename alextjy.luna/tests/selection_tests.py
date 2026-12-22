@@ -27,6 +27,8 @@ class SelectionTests(unittest.TestCase):
             self.assertEqual(selection.destination("~/two words.sh"), {"folder": directory})
             self.assertEqual(selection.destination(directory), {"folder": directory})
             self.assertEqual(selection.destination("~/missing"), {})
+            with patch.object(Path, "is_dir", side_effect=PermissionError):
+                self.assertEqual(selection.destination(str(file)), {})
 
     def test_read_primary_has_limits_and_preserves_whitespace(self):
         with tempfile.TemporaryDirectory() as directory:

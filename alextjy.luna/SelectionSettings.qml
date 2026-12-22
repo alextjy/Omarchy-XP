@@ -20,7 +20,7 @@ Column {
     }
 
     SettingsSection {
-        title: panel.strings.t("clipTab")
+        title: panel.strings.t("general")
         art: "pointer"
         contentItem: Column {
             spacing: Style.space(6)
@@ -52,7 +52,7 @@ Column {
                 Accessible.name: panel.strings.t("clip.exclude")
                 placeholderText: "kitty, org.mozilla.firefox"
                 onEditingFinished: {
-                    const ids = text.split(/[,，]/).map(id => id.trim()).filter(Boolean)
+                    const ids = text.split(/[,，،]/).map(id => id.trim()).filter(Boolean)
                     if (ids.join(",") !== panel.options.excluded.join(","))
                         panel.host.setSelection({excluded: [...new Set(ids)]})
                 }
@@ -98,9 +98,11 @@ Column {
                 enabled: site.text.trim() !== panel.options.template && (!site.text.trim() || Clip.validTemplate(site.text.trim()))
                 onClicked: {
                     const url = site.text.trim()
-                    const items = panel.options.items.filter(id => id !== "custom")
-                    if (url) items.push("custom")
-                    panel.host.setSelection({template: url, items})
+                    const items = panel.options.items
+                    const changes = {template: url}
+                    if (!url) changes.items = items.filter(id => id !== "custom")
+                    else if (!panel.options.template) changes.items = items.concat("custom")
+                    panel.host.setSelection(changes)
                 }
             }
         }

@@ -65,6 +65,10 @@ Right-click an empty spot on the desktop and open **Omarchy XP Theme Settings**.
 
 Rest the pointer at the top of a screen for 350 ms, or drag files or text to the edge to open the shelf immediately. Choose **Keep open** to work between apps. Open the shelf settings to change the edge, delay, panel selection, order and storage folder. Each notebook and to-do list saves automatically in its own Markdown file. Dropped files are copied. Search clipboard history and star the clips you want to keep. [Edge shelf guide](docs/guide.en.md#edge-shelf)
 
+### Selection toolbar
+
+Drag over text or double-click a word to copy, search or translate it. Select a URL, email address or path for more actions. Press **Super+Alt+V** to open the toolbar with the keyboard. Reorder buttons, exclude apps or add a web action in **Theme Settings → Selection toolbar**. [Selection toolbar guide](docs/guide.en.md#selection-toolbar)
+
 ### Keyboard, mouse and touchpad
 
 Enable custom actions under **Touch and input → Touch actions** and choose **Add rule**. Try a three-finger swipe to the right to move to the next browser tab. Select your browser and press **Ctrl+S** to save. [Gesture and shortcut controls](docs/guide.en.md#windows-and-gestures)

@@ -139,6 +139,17 @@ The default storage folder is `~/Documents/Luna Shelf`. Type a path, browse or d
 
 Notebooks and lists save as you type. Closing the shelf or switching documents submits pending edits immediately. If a file changed in another app, the shelf saves your edits in a separate file. If saving fails, fix the folder and click **Retry** while the shell is running.
 
+### Selection toolbar
+
+Drag over text or double-click a word in an app that publishes the Wayland primary selection (PRIMARY). The toolbar opens near the pointer on release. The app keeps keyboard focus. Press Esc, scroll, type, move the pointer away or click elsewhere to dismiss the toolbar. Selecting text leaves your regular clipboard available for paste.
+
+- **Edit and paste**. Detected editable fields offer Cut and, when the clipboard contains text, Paste. Hold the left mouse button for half a second and release in a field to show Paste on its own. Terminals use Ctrl+Shift+V. The input source indicator takes priority if configured for a long click.
+- **Keyboard controls**. Select text and press **Super+Alt+V**. Navigate with Tab, Shift+Tab or the left and right arrows, then press Enter or Space. You can also bind `omarchy-shell alextjy.luna popclip` to a shortcut.
+- **Context actions**. Open a URL, compose email or show a local path's folder in My Computer. Enable extra buttons to copy in uppercase, lowercase or as a single line.
+- **Web actions**. Choosing Search, Translate or a custom action sends the selection to that site in your browser. Pick a search engine in settings. Google Translate uses your Omarchy language. For a custom action enter an HTTPS address such as `https://en.wikipedia.org/wiki/Special:Search?search={text}` and choose **Apply**.
+
+Choose the settings icon at the end of the toolbar or search for `PopClip` in Theme Settings. Reorder actions, switch to manual activation or exclude apps by ID (the `class` field in `hyprctl -j activewindow`). Luna skips known password fields, sensitive selections and non-text data. Text is limited to 64 KiB and web queries to 2048 UTF-16 code units. Selection and edit detection depend on the app's Wayland and accessibility support.
+
 ### Theme releases
 
 Under **Updates and cables**, select **Check now**. When a newer release appears, choose **Install update**. The installer checks that the offer is still current. Updates restart Omarchy Shell and preserve the installed desktop or full scope. Stable installations stay on the stable channel.

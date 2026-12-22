@@ -16,11 +16,14 @@ var icons = {
 var glyphs = {mail: "@", translate: "文A", upper: "AA", lower: "aa", join: "↵"}
 
 function label(id) {
-    return ["copy", "cut", "paste"].includes(id) ? id : id === "settings" ? "clipTab" : "clip." + id
+    return id === "settings" ? "themeSettings" : "clip." + id
 }
 
 function validTemplate(url) {
-    return typeof url === "string" && url.length <= 2048 && /^https:\/\/[\w.-]+(?::\d{1,5})?\/[^\s\\]*\{text\}[^\s\\]*$/i.test(url)
+    if (typeof url !== "string" || url.length > 2048 || !url.includes("{text}")) return false
+    const match = /^https:\/\/([\w.-]+)(?::(\d{1,5}))?\/[^\s\\]*$/i.exec(url)
+    return !!match && match[1].split(".").every(part => /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/i.test(part))
+        && (!match[2] || (Number(match[2]) > 0 && Number(match[2]) <= 65535))
 }
 
 function normalize(saved) {

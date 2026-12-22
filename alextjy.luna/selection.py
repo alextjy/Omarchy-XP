@@ -50,11 +50,15 @@ def destination(text):
     if not value or len(value) > 2048 or any(ord(char) < 32 for char in value):
         return {}
     if value.startswith(("/", "~/")) and not value.startswith("//"):
-        path = Path(value).expanduser()
-        if path.is_dir():
-            return {"folder": str(path)}
-        if path.is_file():
-            return {"folder": str(path.parent)}
+        try:
+            path = Path(value).expanduser()
+            if path.is_dir():
+                return {"folder": str(path)}
+            if path.is_file():
+                return {"folder": str(path.parent)}
+        except (OSError, RuntimeError):
+            # A failed path lookup must still allow copying the selected text.
+            pass
         return {}
     if EMAIL.fullmatch(value):
         return {"mail": "mailto:" + quote(value, safe="@+.-_")}

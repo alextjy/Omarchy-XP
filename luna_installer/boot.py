@@ -16,6 +16,17 @@ boot_files = (
 boot_rebuild = Path("/usr/bin/omarchy-update-boot-splash")
 
 
+def check_boot_file(path, source, previous):
+    if path.parent.resolve() != path.parent or path.is_symlink():
+        raise RuntimeError(tr("Redirected boot path at {0}", path))
+    actual = digest(path)
+    if path.exists() and (not path.is_file() or actual != previous.get(path.name)):
+        raise RuntimeError(tr("Unmanaged boot file or local edits at {0}", path))
+    if source.resolve() != source or not source.is_file():
+        raise RuntimeError(tr("Missing boot resource: {0}", source))
+    return actual
+
+
 def plan_boot(info, root):
     # Check machine-wide conflicts before starting a desktop upgrade.
     stock = Path("/etc/initcpio/install/omarchy-splash")
@@ -28,14 +39,8 @@ def plan_boot(info, root):
     previous = info.get("boot", {})
     changes = {}
     for path in boot_files:
-        if path.parent.resolve() != path.parent or path.is_symlink():
-            raise RuntimeError(tr("Redirected boot path at {0}", path))
-        actual = digest(path)
-        if actual and actual != previous.get(path.name):
-            raise RuntimeError(tr("Unmanaged boot file or local edits at {0}", path))
         source = root / "alextjy.luna/boot" / path.name
-        if source.resolve() != source or not source.is_file():
-            raise RuntimeError(tr("Missing boot resource: {0}", source))
+        actual = check_boot_file(path, source, previous)
         if digest(source) != actual:
             changes[path] = source
     if changes:
@@ -58,6 +63,11 @@ def install_boot(journal, info, changes, theme, previous):
     if not changes:
         return
 
+    # The desktop build may take minutes. Recheck the entire batch before
+    # recording ownership, including files that were absent at preflight.
+    before = {path: check_boot_file(path, source, previous.get("boot", {}))
+              for path, source in changes.items()}
+
     # Journal both versions until the last file is in place. Install the
     # drop-in last so a partial first install cannot enable a missing hook.
     info["boot_dir_created"] = previous.get("boot_dir_created", not boot_assets.exists())
@@ -75,6 +85,8 @@ def install_boot(journal, info, changes, theme, previous):
     info["boot_pending"] = {path.name: digest(source) for path, source in changes.items()}
     journal.save(info)
     for path, source in changes.items():
+        if check_boot_file(path, source, info["boot"]) != before[path]:
+            raise RuntimeError(tr("Unmanaged boot file or local edits at {0}", path))
         run("sudo", "/usr/bin/install", "-DTm644", source, path)
         if digest(path) != info["boot_pending"][path.name]:
             raise RuntimeError(tr("Could not install {0}", path))

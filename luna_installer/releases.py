@@ -26,7 +26,7 @@ def verify_update(desktop, info):
     # Only the taskbar requires Luna to remain the active theme.
     auto = os.getenv("LUNA_UPDATE_AUTO")
     if ((info.get("version") or "") != expected
-            or (auto is not None and desktop.current_theme() != desktop.theme.name)
+            or (auto is not None and (not info or desktop.current_theme() != desktop.theme.name))
             or (auto == "1" and not preferences(desktop.home)[1])):
         raise RuntimeError(tr("Theme or update preferences changed. Check again."))
 
@@ -91,8 +91,10 @@ def run_update(desktop, args):
     with report.with_suffix(".lock").open("a") as guard:
         try:
             fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            return 0
+        except BlockingIOError as error:
+            if args.scheduled:
+                return 0
+            raise RuntimeError(tr("Luna is busy. Retry after the current operation.")) from error
         now = int(time.time() * 1000)
         previous = previous_report(report, current, now)
         if args.scheduled:
@@ -120,13 +122,14 @@ def run_update(desktop, args):
             if args.apply and latest != previous.get("latest"):
                 raise RuntimeError(tr("Theme or update preferences changed. Check again."))
             info = installed.load()
-            if info.get("version") != current or info.get("phase") != Phase.INSTALLED:
+            # VERSION is a comparison fallback, never a value read from a legacy journal.
+            if info.get("version") != recorded or info.get("phase") != Phase.INSTALLED:
                 raise RuntimeError(tr("Theme or update preferences changed. Check again."))
             data["status"] = "installing"
             write_json(report, data)
             code = install_release(desktop, latest, args.desktop_only or not info.get("boot"),
                                    args.non_interactive or args.scheduled,
-                                   LUNA_UPDATE_FROM=current, LUNA_UPDATE_AUTO="1" if args.scheduled else "0")
+                                   LUNA_UPDATE_FROM=recorded or "", LUNA_UPDATE_AUTO="1" if args.scheduled else "0")
             data["status"] = "failed" if code else "current"
             if not code:
                 data["current"] = latest

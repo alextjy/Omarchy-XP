@@ -1,4 +1,5 @@
 """Exercise the public bootstrap and update command without contacting GitHub."""
+import fcntl
 import hashlib
 import io
 import json
@@ -152,6 +153,11 @@ esac
                 verify_update(desktop, {"version": "1.6.0"})
             os.environ["LUNA_UPDATE_AUTO"] = "0"
             verify_update(desktop, {"version": "1.6.0"})
+            os.environ["LUNA_UPDATE_FROM"] = ""
+            verify_update(desktop, {"ready": True})
+            with self.assertRaises(RuntimeError):
+                verify_update(desktop, {})
+            os.environ["LUNA_UPDATE_FROM"] = "1.6.0"
             (desktop.state / "current/theme.name").write_text("stock")
             with self.assertRaises(RuntimeError):
                 verify_update(desktop, {"version": "1.6.0"})
@@ -191,6 +197,34 @@ esac
         self.invoke(ROOT / "luna", "update", "--check")
         result = self.invoke(ROOT / "luna", "update", "--apply")
         self.assertIn("received install --desktop-only", result.stdout, result.stderr)
+
+    def test_taskbar_can_update_an_installed_legacy_record_without_version(self):
+        self.prepare_session()
+        journal = self.root / ".local/state/omarchy/luna-install/changes.json"
+        journal.write_text('{"ready":true}')
+        for mode in ("--apply", "--scheduled"):
+            with self.subTest(mode=mode):
+                self.report.unlink(missing_ok=True)
+                if mode == "--apply":
+                    check = self.invoke(ROOT / "luna", "update", "--check")
+                    self.assertEqual(check.stdout.strip(), "9.0.0", check.stderr)
+                result = self.invoke(ROOT / "luna", "update", mode)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("received install --desktop-only", result.stdout)
+                self.assertIn("from \n", result.stdout)
+
+    def test_concurrent_explicit_update_reports_busy_without_replacing_report(self):
+        self.prepare_session()
+        self.invoke(ROOT / "luna", "update", "--check")
+        before = self.report.read_bytes()
+        with self.report.with_suffix(".lock").open("a") as guard:
+            fcntl.flock(guard, fcntl.LOCK_EX)
+            for mode in ("--check", "--apply", "--scheduled"):
+                with self.subTest(mode=mode):
+                    result = self.invoke(ROOT / "luna", "update", mode)
+                    self.assertEqual(result.returncode, 0 if mode == "--scheduled" else 1)
+                    self.assertNotIn("received", result.stdout)
+                    self.assertEqual(self.report.read_bytes(), before)
 
     def test_schedule_respects_lock_preference_and_last_check(self):
         self.prepare_session()

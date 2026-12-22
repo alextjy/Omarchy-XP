@@ -592,6 +592,42 @@ class InstallationTests(unittest.TestCase):
             rollback(self.desktop, self.installed, info)
         self.assertEqual([path.read_text() for path in images], ["v1", "v1"])
 
+    def boot_palette(self):
+        palette = self.home / "colors"
+        keys = ("background", "foreground", "accent", "error")
+        (self.home / "colors.toml").write_text("".join(f'splash_{key} = "#ABCDEF"\n' for key in keys))
+        palette.write_text("".join(f"{key}=#abcdef\n" for key in keys))
+        return palette
+
+    def test_boot_rechecks_conflicts_after_desktop_build(self):
+        palette = self.boot_palette()
+        self.installed.prepare()
+        for case in ("created", "edited", "redirected"):
+            with self.subTest(case=case):
+                target = self.home / case / "boot.png"
+                target.parent.mkdir()
+                changes = {target: ROOT / "alextjy.luna/boot/boot.png"}
+                previous = {}
+                if case == "edited":
+                    target.write_text("installed")
+                    previous = {"boot": {target.name: digest(target)}}
+                if case == "redirected":
+                    target.symlink_to(palette)
+                else:
+                    target.write_text("local edit")
+                before = digest(target)
+                attempt = {}
+                with (patch("luna_installer.boot.Path", return_value=palette),
+                      patch("luna_installer.boot.run") as command,
+                      patch.object(self.installed, "save") as save):
+                    with self.assertRaises(RuntimeError):
+                        install_boot(self.installed, attempt, changes, self.home, previous)
+                    command.assert_not_called()
+                    save.assert_not_called()
+                self.assertEqual(digest(target), before)
+                self.assertNotIn("boot_pending", attempt)
+                target.unlink()
+
     def test_boot_repair_restores_preexisting_absence_on_rollback(self):
         info = self.install()
         existing, missing = self.home / "boot.png", self.home / "blocks.png"
@@ -600,10 +636,7 @@ class InstallationTests(unittest.TestCase):
         plan = self.build(self.upgrade, "v2", info)
         plan.update(version="1.6.0", theme="old", background="", lock=False, desktop=True)
         changes = {path: ROOT / "alextjy.luna/boot" / path.name for path in (existing, missing)}
-        palette = self.home / "colors"
-        keys = ("background", "foreground", "accent", "error")
-        (self.home / "colors.toml").write_text("".join(f'splash_{key} = "#ABCDEF"\n' for key in keys))
-        palette.write_text("".join(f"{key}=#abcdef\n" for key in keys))
+        palette = self.boot_palette()
 
         def apply(*args):
             if args[1] == "/usr/bin/install":

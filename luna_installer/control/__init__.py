@@ -2,13 +2,14 @@
 from contextlib import nullcontext
 import subprocess
 
-from . import actions, network, preferences, system
+from . import actions, network, phone_shelf, preferences, system
 from .catalog import CONDITIONAL_SCOPES, OPERATIONS, authorized
 from .common import Context, ControlError, require, same_json
 
 
 HANDLERS = {
     "selection": actions.selection,
+    "phoneShelf": phone_shelf.execute,
     "clipboard": actions.clipboard, "tray": actions.tray, "notifications": actions.notifications,
     "desktop": actions.desktop, "widget": actions.widget, "menu": actions.menu,
     "config": preferences.config, "snapshot": preferences.snapshot,
@@ -33,6 +34,8 @@ def capabilities(context, name=None):
                         "write": spec.write, "background": spec.background}
         if key in CONDITIONAL_SCOPES:
             entries[key]["conditionalScopes"] = CONDITIONAL_SCOPES[key]
+        if key.startswith("phoneShelf."):
+            entries[key]["android"] = {"adb": "authorized", "unlocked": True, "foreground": "ShelfActivity"}
         if name:
             entries[key]["inputSchema"] = spec.schema()
     return {"schema": 1, "operations": entries, "granted": sorted(scopes)}

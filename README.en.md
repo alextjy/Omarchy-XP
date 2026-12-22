@@ -159,6 +159,8 @@ After sign-in, XP opens directly to the desktop. Omarchy handles disk unlock, lo
 
 Pair an Android 12 or newer phone under **Theme settings → Android lock**. Laptops default to locking when you close the lid and unlocking automatically when you open it with the paired phone nearby. You can also choose to lock when you walk away with your phone. Manual locks still require a password or fingerprint. [Install the phone app and calibrate the signal](docs/guide.en.md#android-lock)
 
+Open **Luna Shelf** on the phone to write notes, check off tasks, keep file copies and favorite text you paste or share. The shelf works independently of pairing. Use the system file picker to exchange Markdown and files with the desktop. [Android shelf and headless controls](docs/guide.en.md#android-shelf)
+
 <details>
 <summary>View the XP cursors and terminal palette</summary>
 

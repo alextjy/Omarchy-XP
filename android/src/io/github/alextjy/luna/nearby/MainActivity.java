@@ -48,6 +48,8 @@ public final class MainActivity extends Activity {
         chooser = findViewById(R.id.devices);
         status = findViewById(R.id.status);
         toggle = findViewById(R.id.toggle);
+        findViewById(R.id.shelf).setOnClickListener(view ->
+                startActivity(new Intent(this, ShelfActivity.class)));
         findViewById(R.id.settings).setOnClickListener(view ->
                 startActivity(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)));
         findViewById(R.id.grant).setOnClickListener(view -> {

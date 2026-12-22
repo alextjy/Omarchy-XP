@@ -894,6 +894,23 @@ XP 启用时，「我的电脑」会注册 Cryptomator 保险库、VeraCrypt、T
 
 升级时，若使用中的锁屏组件、任务栏界面代码或预览库有变化，安装器会自动重启一次 Omarchy Shell，再检查锁屏服务和任务栏响应。在已解锁的桌面可用 `omarchy-shell lock preview` 预览，单击任意位置退出。
 
+### Android 随手栏
+
+按下方「Android 随行锁」第 1 步安装手机端，打开「Luna 随行锁 → 随手栏」。随手栏独立使用应用私有目录，蓝牙配对只用于随行锁。卸载应用前请导出需要保留的内容。
+
+- 在「笔记」或「待办」点「新建」，填写标题与内容，点「保存」。待办可逐项添加、勾选，也可打开「编辑 Markdown」修改原文。其他入口改过同一条目时，可以另存副本。
+- 从其他应用分享一段文字或单个文件到随手栏，选择目标分区。也可以在「剪贴板」点「新建」后粘贴。清单只显示主动保存的片段。点条目旁的 ⋮ 可复制、加入收藏、移回剪贴板列表、分享、导出或删除，具体操作随分区变化。
+- 先切换到目标分区，点「导入」选择一个文件。「文件」保存原始副本，重名时自动编号。文字分区接收最多 2 MiB 的 UTF-8 文本。与桌面交换时，笔记、待办的 Markdown 放在 `Notes/`、`Tasks/`，标题用 `# 标题`，待办用 `- [ ]`、`- [x]`。收藏用 `Clipboard/*.txt`，普通文件放在 `Files/`。复制到系统剪贴板的文字上限为 128 KiB。
+
+电脑端需要已授权的 `adb`，多台设备时设置 `ANDROID_SERIAL`。解锁手机并让随手栏保持前台。CLI 使用 `omarchy-xp phoneShelf list '{"kind":"notes"}'`，MCP 使用 `omarchy-xp mcp --allow devices --allow files --allow transfer` 和 `run_action`，例如 `{"action":"phoneShelf.list","arguments":{"kind":"notes"}}`。本机有桌面会话时也检查锁定状态。
+
+| 操作 | 参数和结果 |
+| --- | --- |
+| `phoneShelf.list` | `kind` 可选 `notes`、`tasks`、`files`、`clipboard`、`favorites`。可传 `search` 查标题、文件名或片段文字。操作已有条目时传回 `kind`、`name`、`version`。 |
+| `phoneShelf.read`、`phoneShelf.save` | 读取或保存文字条目。`save` 传 `kind` 和 `body`，笔记、待办还需 `title`。省略 `name` 与 `version` 新建，编辑时两个都传。 |
+| `phoneShelf.import`、`phoneShelf.export` | `import` 传 `kind` 和电脑文件绝对路径 `path`。`export` 传条目标识与电脑上尚未占用的绝对路径 `path`。 |
+| `phoneShelf.favorite`、`phoneShelf.copy`、`phoneShelf.share`、`phoneShelf.delete` | 传条目标识。收藏另传 `enabled`，关闭后移回剪贴板列表。复制写入手机剪贴板，分享调出手机系统选择器，删除须明确确认并传 `confirm: true`。 |
+
 ### Android 随行锁
 
 电脑需要 BlueZ、开启的蓝牙适配器和 BLE 外设广播能力，手机需要 Android 12 或更高版本。电脑端由 `./luna install` 随欢迎屏幕安装。手机端独立安装。

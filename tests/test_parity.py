@@ -446,6 +446,17 @@ class GuiParityTests(unittest.TestCase):
 
     def test_gui_bindings_and_control_catalog_match_both_ways(self):
         mapped = self.desktop_bindings() | self.native_bindings()
+        phone = ROOT / "android/src/io/github/alextjy/luna/nearby"
+        shelf = (phone / "ShelfActivity.java").read_text() + (phone / "ShelfEditor.java").read_text()
+        provider = (phone / "ShelfProvider.java").read_text()
+        for action, binding in {
+            "list": "store.list(", "read": "store.read(", "save": "store().save(",
+            "import": "store.load(", "export": "Intent.ACTION_CREATE_DOCUMENT", "delete": "store.delete(",
+            "favorite": "store.favorite(", "copy": "setPrimaryClip(", "share": "Intent.createChooser(",
+        }.items():
+            self.assertIn(binding, shelf)
+            self.assertIn(f'"{action}"', provider)
+            mapped.add("phoneShelf." + action)
         commands = set(re.findall(r'add\(tr\("[^"]*"\), \{"([^"]+)"', native("mole.cpp")))
         self.assertEqual(enum("mole.run", "command"), (commands - {"--version"}) | {"version", "applications"})
         # Actions outside literal menus, including dynamic lists and system-backed panels.

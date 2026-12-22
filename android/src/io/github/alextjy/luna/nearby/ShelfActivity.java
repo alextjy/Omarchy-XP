@@ -2,6 +2,7 @@ package io.github.alextjy.luna.nearby;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.KeyguardManager;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
@@ -10,6 +11,7 @@ import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.PowerManager;
 import android.provider.OpenableColumns;
 import android.text.Editable;
 import android.text.TextWatcher;
@@ -47,13 +49,14 @@ import io.github.alextjy.luna.nearby.ShelfStore.Kind;
 public final class ShelfActivity extends Activity {
     private static final int OPEN = 1;
     private static final int CREATE = 2;
-    private static final int COPY_LIMIT = 128 * 1024;
+    static final int COPY_LIMIT = 128 * 1024;
     private static final ExecutorService IO = Executors.newSingleThreadExecutor();
     static volatile ShelfActivity foreground;
 
     private final ShelfStore store = ShelfProvider.store();
     private ShelfEditor editor;
     private LinearLayout tabs;
+    private ShelfClipboard clipboard;
     private EditText search;
     private ListView items;
     private TextView empty;
@@ -84,6 +87,7 @@ public final class ShelfActivity extends Activity {
             return window;
         });
         tabs = findViewById(R.id.tabs);
+        clipboard = new ShelfClipboard(this);
         items = findViewById(R.id.items);
         search = findViewById(R.id.search);
         empty = findViewById(R.id.empty);
@@ -137,9 +141,20 @@ public final class ShelfActivity extends Activity {
     }
 
     @Override protected void onPause() {
+        clipboard.stop();
         if (foreground == this) foreground = null;
         generation++;
         super.onPause();
+    }
+
+    @Override public void onTopResumedActivityChanged(boolean top) {
+        super.onTopResumedActivityChanged(top);
+        if (!top) clipboard.stop();
+    }
+
+    boolean unlocked() {
+        return foreground == this && getSystemService(PowerManager.class).isInteractive()
+                && !getSystemService(KeyguardManager.class).isKeyguardLocked();
     }
 
     @Override public void onBackPressed() { back(); }
@@ -156,6 +171,7 @@ public final class ShelfActivity extends Activity {
 
     private void select(Kind next) {
         kind = next;
+        findViewById(R.id.sync_clipboard).setVisibility(kind == Kind.clipboard ? View.VISIBLE : View.GONE);
         items.setAdapter(null);
         findViewById(R.id.create_item).setVisibility(kind == Kind.files ? View.GONE : View.VISIBLE);
         for (int i = 0; i < tabs.getChildCount(); i++) {
@@ -313,7 +329,7 @@ public final class ShelfActivity extends Activity {
         boolean plain = copy || (item.kind.clip() && item.size <= COPY_LIMIT);
         String text = plain ? store.read(item).body : null;
         if (!plain) store.file(item);
-        FutureTask<Void> launch = new FutureTask<>(() -> {
+        onMain(() -> {
             if (foreground != this || !hasWindowFocus()) throw new SecurityException();
             if (copy) {
                 getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText(getString(R.string.shelf), text));
@@ -331,11 +347,16 @@ public final class ShelfActivity extends Activity {
             startActivity(Intent.createChooser(send, getString(R.string.share)));
             return null;
         });
+    }
+
+    void onMain(Callable<Void> operation) throws IOException {
+        FutureTask<Void> launch = new FutureTask<>(operation);
         runOnUiThread(launch);
         try {
             launch.get(5, TimeUnit.SECONDS);
         } catch (Exception e) {
             launch.cancel(false);
+            if (e instanceof InterruptedException) Thread.currentThread().interrupt();
             throw new IOException(e);
         }
     }

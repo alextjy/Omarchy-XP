@@ -1,15 +1,12 @@
 package io.github.alextjy.luna.nearby;
 
-import android.app.KeyguardManager;
 import android.content.ContentProvider;
 import android.content.ContentValues;
-import android.content.Context;
 import android.database.Cursor;
 import android.database.MatrixCursor;
 import android.net.Uri;
 import android.os.Binder;
 import android.os.ParcelFileDescriptor;
-import android.os.PowerManager;
 import android.provider.OpenableColumns;
 import android.webkit.MimeTypeMap;
 
@@ -103,9 +100,8 @@ public final class ShelfProvider extends ContentProvider {
     }
 
     private boolean unlocked() {
-        Context context = getContext();
-        return ShelfActivity.foreground != null && context.getSystemService(PowerManager.class).isInteractive()
-                && !context.getSystemService(KeyguardManager.class).isKeyguardLocked();
+        ShelfActivity activity = ShelfActivity.foreground;
+        return activity != null && activity.unlocked();
     }
 
     private ParcelFileDescriptor control(Uri uri, String mode, String nonce) throws FileNotFoundException {

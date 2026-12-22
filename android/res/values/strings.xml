@@ -4,6 +4,16 @@
     <string name="tasks">Tasks</string>
     <string name="files">Files</string>
     <string name="clipboard">Clipboard</string>
+    <string name="sync_clipboard">Sync clipboard via Tailscale</string>
+    <string name="clipboard_pair_help">Turn on clipboard sync on your computer. Enter the address and code it shows. New plain text syncs both ways until you leave Luna Shelf or lock your phone.</string>
+    <string name="clipboard_address">Computer’s Tailscale IPv4 address</string>
+    <string name="clipboard_code">8-digit pairing code</string>
+    <string name="clipboard_connect">Connect</string>
+    <string name="clipboard_connecting">Connecting to %1$s…</string>
+    <string name="clipboard_connected">Syncing text with %1$s via Tailscale</string>
+    <string name="clipboard_network">Connect to Tailscale and check that this app can use the VPN.</string>
+    <string name="clipboard_failed">Couldn’t connect. Check the address and use a new pairing code.</string>
+    <string name="clipboard_stopped">Clipboard sync stopped. Reconnect with a new code.</string>
     <string name="favorites">Favorites</string>
     <string name="back">Back</string>
     <string name="import_item">Import</string>

@@ -4,6 +4,16 @@
     <string name="tasks">待办</string>
     <string name="files">文件</string>
     <string name="clipboard">剪贴板</string>
+    <string name="sync_clipboard">通过 Tailscale 同步剪贴板</string>
+    <string name="clipboard_pair_help">在电脑上开启剪贴板同步，输入电脑显示的地址和配对码。连接后双向同步新复制的纯文本，离开随手栏或锁屏即停止。</string>
+    <string name="clipboard_address">电脑的 Tailscale IPv4 地址</string>
+    <string name="clipboard_code">8 位数字配对码</string>
+    <string name="clipboard_connect">连接</string>
+    <string name="clipboard_connecting">正在连接 %1$s…</string>
+    <string name="clipboard_connected">正通过 Tailscale 与 %1$s 同步文本</string>
+    <string name="clipboard_network">请连接 Tailscale，并检查此应用能否使用该 VPN。</string>
+    <string name="clipboard_failed">连接失败，请核对地址并使用新的配对码。</string>
+    <string name="clipboard_stopped">剪贴板同步已停止，请使用新的配对码重新连接。</string>
     <string name="favorites">收藏</string>
     <string name="back">返回</string>
     <string name="import_item">导入</string>

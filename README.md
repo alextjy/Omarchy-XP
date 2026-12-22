@@ -161,6 +161,8 @@ curl -fsSL https://raw.githubusercontent.com/alextjy/Omarchy-XP/main/install.sh 
 
 在「主题设置 → Android 随行锁」绑定 Android 12 及以上的手机。笔记本默认合盖锁屏，开盖时检测到绑定手机在附近就自动解锁，无需移动鼠标。也可选择带手机离开时锁屏。手动锁屏仍需密码或指纹。[安装手机端与校准信号](docs/guide.md#android-随行锁)
 
+手机端首页的「随手栏」可以独立使用。写笔记、勾选待办、保存文件副本，或把主动粘贴和分享的文字加入收藏。通过系统文件选择器与桌面交换 Markdown 和文件。[手机随手栏与无头操作](docs/guide.md#android-随手栏)
+
 <details>
 <summary>查看 XP 鼠标指针与终端配色</summary>
 

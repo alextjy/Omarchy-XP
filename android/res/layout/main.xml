@@ -9,6 +9,8 @@
             android:textColor="#164a9b" android:textStyle="bold" android:textSize="28sp" />
         <TextView style="@style/Body" android:id="@+id/status" android:accessibilityLiveRegion="polite"
             android:textStyle="bold" />
+        <Button style="@style/Action" android:id="@+id/shelf" android:text="@string/shelf"
+            android:layout_marginTop="12dp" android:background="@drawable/button" android:textColor="#ffffff" />
         <TextView style="@style/Body" android:text="@string/instructions" />
         <Button style="@style/Action" android:id="@+id/settings" android:text="@string/bluetooth" />
         <Button style="@style/Action" android:id="@+id/grant" android:text="@string/grant" />

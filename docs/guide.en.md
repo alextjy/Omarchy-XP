@@ -158,6 +158,23 @@ Under **Updates and cables**, select **Check now**. When a newer release appears
 
 Scheduled checks and automatic installation are off by default. Set the interval between 15 minutes and 7 days to check GitHub Releases while XP is active and unlocked. You can opt into automatic installation separately. If the update requires a password, start it manually. The software package check below has its own schedule.
 
+### Android shelf
+
+Install the phone app using step 1 under Android lock. Open **Luna Shelf** on the home screen. Pairing is optional. The app keeps its own private files, so export anything you want to keep before uninstalling.
+
+- Choose **New** in Notes or Tasks, enter a title and content and tap **Save**. Add tasks individually, check them off or choose **Edit Markdown**. If another editor changed the entry, save a copy.
+- Share text or a single file from another app and choose a section. To keep a clip, choose **Clipboard → New** and paste. The list contains only entries you save. Use ⋮ for copying, favorites, sharing, export and deletion. Removing a favorite returns it to Clipboard.
+- Choose a section and use **Import**. Files keeps a copy and numbers duplicate names. Text entries use UTF-8 up to 2 MiB. To exchange entries with the desktop, put Markdown in `Notes/` or `Tasks/` with a `# Title` heading and `- [ ]` or `- [x]` for tasks. Store favorites in `Clipboard/*.txt` and file copies in `Files/`. Copying text to the system clipboard supports up to 128 KiB.
+
+Authorize the computer for `adb`, select the device with `ANDROID_SERIAL` if needed, unlock the phone and keep the shelf in the foreground. Run `omarchy-xp phoneShelf list '{"kind":"notes"}'` or start `omarchy-xp mcp --allow devices --allow files --allow transfer` and call `run_action` with `{"action":"phoneShelf.list","arguments":{"kind":"notes"}}`. An active desktop must also be unlocked.
+
+| Operation | Arguments and result |
+| --- | --- |
+| `phoneShelf.list` | Pass `kind` as `notes`, `tasks`, `files`, `clipboard` or `favorites`. Optional `search` filters titles, filenames or clip text. Use the returned `kind`, `name` and `version` to identify an existing item. |
+| `phoneShelf.read`, `phoneShelf.save` | Read or save a text entry. Supply `kind` and `body` to create an entry, plus `title` for notes or tasks. Include both `name` and `version` to edit. |
+| `phoneShelf.import`, `phoneShelf.export` | Import from an absolute computer `path` into `kind`. Export an existing item to an unused absolute computer `path`. |
+| `phoneShelf.favorite`, `phoneShelf.copy`, `phoneShelf.share`, `phoneShelf.delete` | Identify the existing entry. Set `enabled` to move a clip between Clipboard and Favorites. Copy writes to the phone clipboard. Share opens the Android chooser. Delete requires explicit confirmation and `confirm: true`. |
+
 ### Android lock
 
 Use an Android 12 or newer phone and a computer with BlueZ and a Bluetooth adapter that supports BLE peripheral advertising. `./luna install` builds the desktop component with the welcome screen.

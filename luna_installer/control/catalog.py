@@ -185,6 +185,24 @@ for verb, arguments in {
     "calibrate": {},
 }.items():
     add("nearby." + verb, "devices security", arguments, live=True, write=True)
+
+phone_kind = choice("notes", "tasks", "files", "clipboard", "favorites")
+phone_text = choice("notes", "tasks", "clipboard", "favorites")
+phone_revision = {"name": TEXT, "version": TEXT}
+phone_item = {"kind": phone_kind, **phone_revision}
+phone_scopes = "devices files transfer"
+add("phoneShelf.list", phone_scopes, {"kind": phone_kind}, {"search": TEXT})
+add("phoneShelf.read", phone_scopes, {"kind": phone_text, **phone_revision})
+add("phoneShelf.save", phone_scopes, {"kind": phone_text, "body": TEXT},
+    {"title": TEXT, **phone_revision}, write=True)
+add("phoneShelf.favorite", phone_scopes, {"kind": choice("clipboard", "favorites"),
+    **phone_revision, "enabled": BOOL}, write=True)
+add("phoneShelf.import", phone_scopes, {"kind": phone_kind, "path": PATH}, write=True)
+add("phoneShelf.export", phone_scopes, {**phone_item, "path": PATH}, write=True)
+add("phoneShelf.copy", phone_scopes, {"kind": phone_text, **phone_revision}, write=True)
+add("phoneShelf.share", phone_scopes, phone_item, write=True)
+add("phoneShelf.delete", phone_scopes, {**phone_item, "confirm": BOOL}, write=True)
+
 add("devices.list", "devices", optional={"id": TEXT})
 add("devices.start", "devices", write=True)
 device_options = fields({"dpi": INT, "report-rate": INT, "wheel": choice("free", "fixed", "auto"),

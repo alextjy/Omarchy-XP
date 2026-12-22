@@ -100,6 +100,25 @@ class ControlTests(unittest.TestCase):
             with self.subTest(operation=name):
                 self.assertEqual(result["error"]["code"], "invalid")
 
+    def test_phone_shelf_scopes_revisions_and_explicit_delete(self):
+        scopes = ["devices", "files", "transfer"]
+        target = {"kind": "notes", "name": "note.md", "version": "1"}
+        denied, = self.mcp(["devices", "files"], [
+            ("run_action", {"action": "phoneShelf.list", "arguments": {"kind": "clipboard"}})])
+        self.assertEqual(denied["error"]["code"], -32602)
+        for action, args, code in [
+            ("save", {"kind": "notes", "body": "no title"}, "invalid"),
+            ("save", {"kind": "clipboard", "name": "missing version", "body": "one"}, "invalid"),
+            ("import", {"kind": "files", "path": "../private"}, "invalid"),
+            ("copy", dict(target, kind="files"), "invalid"),
+            ("favorite", dict(target, enabled=True), "invalid"),
+            ("delete", dict(target, confirm=False), "permission"),
+        ]:
+            result = self.cli("phoneShelf", action, json.dumps(args), code=1)
+            peer, = self.mcp(scopes, [("run_action", {"action": "phoneShelf." + action, "arguments": args})])
+            self.assertEqual(result["error"]["code"], code)
+            self.assertEqual(peer, result)
+
     def test_nearby_requires_unlocked_session_and_explicit_trust(self):
         trust = {"fingerprint": "ab" * 32, "confirm": True}
         self.assertEqual(self.cli("nearby", "status", code=1)["error"]["code"], "session")

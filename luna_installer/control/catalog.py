@@ -200,6 +200,7 @@ add("selection.dismiss", "desktop rules", {"revision": TEXT}, live=True, write=T
 add("selection.invoke", "desktop rules files", {"id": TEXT, "revision": TEXT, "confirm": BOOL},
     live=True, write=True)
 add("clipboard.list", "desktop files", live=True)
+add("clipboard.sources", "desktop files", live=True)
 add("clipboard.copyText", "desktop files", {"text": TEXT}, live=True, write=True)
 for verb in ("copy", "cut", "copyShortcuts", "copyPaths"):
     add("clipboard." + verb, "desktop files", {"items": LIST}, live=True, write=True)

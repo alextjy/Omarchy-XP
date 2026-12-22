@@ -123,7 +123,9 @@ class ShelfTests(unittest.TestCase):
     def test_clips_are_only_written_on_request(self):
         self.assertEqual(self.request("load", "clipboard")["items"], [])
         clip = "  <b>text</b>\nsecond line\n"
-        item, = self.request("pin", "clipboard", text=clip)["items"]
+        result = self.request("pin", "clipboard", text=clip)
+        item, = result["items"]
+        self.assertEqual(result["pinnedVersion"], item["version"])
         self.assertEqual(item["text"], clip)
         self.assertEqual((self.root / "Clipboard" / item["name"]).read_text(), clip)
         with self.assertRaises(ValueError):

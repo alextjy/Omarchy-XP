@@ -91,6 +91,8 @@ BarWidget {
                     return JSON.stringify(selection.item?.control(data) ?? {error: "unavailable"})
                 if (data.notifications)
                     return JSON.stringify(root.controlNotifications(data))
+                if (data.clipboard === "sources")
+                    return JSON.stringify(shelfClipboard.item?.sources() ?? {error: "unavailable"})
                 if (typeof data.pauseViewer === "boolean") {
                     if (!viewer.item?.setPaused(data.pauseViewer)) return JSON.stringify({error: "unavailable"})
                     return JSON.stringify({paused: viewer.item.paused})
@@ -429,7 +431,8 @@ BarWidget {
         if (desktop.item) desktop.item.openPage("clipTab")
     }
     readonly property string selectionConfig: [selection.active && preferences.selection.automatic,
-        preferences.selection.hold && preferences.selection.items.includes("paste")].join(",")
+        preferences.selection.hold && preferences.selection.items.includes("paste"),
+        !!shelfClipboard.item?.manager].join(",")
     onSelectionConfigChanged: Qt.callLater(syncSelection)
     function syncSelection() {
         if (windowsReady)
@@ -481,6 +484,14 @@ BarWidget {
                 return
             }
             if (event.name !== "custom" || root.bar?.sessionLocked) return
+            if (event.data.startsWith("luna-shelf,")) {
+                const [, address, text, image] = event.data.split(",")
+                const client = address && Hyprland.toplevels.values.find(item => TaskModel.addressOf(item) === address)
+                const appId = client?.wayland?.appId || client?.lastIpcObject?.class || ""
+                const name = tasks.item?.entryFor({appId})?.name
+                shelfClipboard.item?.offered({appId, name}, text === "true", image === "true")
+                return
+            }
             if (event.data.startsWith("luna-expose,")) {
                 const [, action, monitor] = event.data.split(",")
                 overview.item?.handle(action, monitor || Hyprland.focusedMonitor?.name)
@@ -845,6 +856,16 @@ BarWidget {
 
     readonly property bool overviewOpen: !!overview.item?.activeSession
     readonly property alias edgeShelf: shelfWindow.item
+    readonly property alias localClipboard: shelfClipboard.item
+    Loader {
+        id: shelfClipboard
+        active: root.primary && preferences.ready && root.bar?.sessionLocked === false
+            && preferences.shelf.enabled && preferences.shelf.items.includes("clipboard")
+        sourceComponent: ShelfClipboard {
+            manager: root.shellRoot?.panelLoaders?.["omarchy.clipboard"]?.item ?? null
+            selection: preferences.selection
+        }
+    }
     Loader {
         id: shelfWindow
         active: root.fullBar && !!root.barWindow
@@ -853,7 +874,7 @@ BarWidget {
             options: root.options.shelf
             strings: translations
             locations: root.places
-            clipboard: root.shellRoot?.panelLoaders?.["omarchy.clipboard"]?.item ?? null
+            clipboard: root.firstBar?.localClipboard ?? null
             blocked: !root.options.ready || !!root.bar?.sessionLocked || !!root.firstBar?.overviewOpen || !!root.bar?.activePopout
                 || !!desktop.item?.mode || !!frameControls.item?.visible
             onSettings: if (desktop.item) desktop.item.openPage("shelfTab")

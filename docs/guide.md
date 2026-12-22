@@ -157,8 +157,10 @@ bash install.sh --version 1.6.0-rc.2 --desktop-only
 | --- | --- | --- |
 | 笔记本 | 点新建按钮创建笔记本，用放大镜按标题查找和切换。拖入文字会追加到当前笔记末尾。 | `Notes/`，每本一个 Markdown 文件，文件名以标题开头，末尾的标识区分同名笔记。 |
 | 待办事项 | 输入一项后按回车继续添加，勾选完成。拖入多行文字可以批量添加。 | `Tasks/`，每份清单一个 Markdown 文件，使用 `- [ ]` 和 `- [x]`。 |
-| 剪贴板 | 单击复制，点星标收藏，顶部的星标切换到收藏视图。历史取自 Omarchy，停用历史服务时可读取当前文本。 | `Clipboard/`，保存手动收藏的片段和拖入的文字。 |
+| 剪贴板 | 单击复制，点星标收藏，顶部的星标切换到收藏视图。文本和图片下方显示推测的来源应用。历史取自 Omarchy，停用历史服务时可读取当前文本。 | `Clipboard/`，保存手动收藏的片段和拖入的文字。 |
 | 临时文件 | 拖入本地文件或目录保存副本，重名自动编号。可以拖回应用，或点文件夹图标打开存放目录。 | `Files/`，拖入文字会生成文本文件，保留到手动移除。 |
+
+「可能来自」依据复制时的窗口和 Omarchy 收录的记录推测。旧记录、划词工具栏排除的应用和无法匹配的复制显示「来源未知」。来源只保留在内存中，锁屏、重启 Shell、关闭剪贴板模块或移除对应历史时清除。收藏文件只保存内容。
 
 笔记和清单会自动保存，收起或切换前立即提交。编辑期间如果其他程序也改了文件，随手栏会将本次编辑另存为新文件。保存失败时，草稿会在当前桌面会话中保留，修复目录后点重试。
 
@@ -522,6 +524,7 @@ omarchy-xp snapshot delete before-layout
 | 桌面 | 从 `desktop.icons` 取 key 交给 `desktop.open`。用 `desktop.refresh` 刷新桌面，用 `desktop.action` 调节音量、亮度或控制媒体。用 `apps.list` 搜索应用，`shortcuts.edit` 按原 ids 增删快捷方式，`shortcuts.undo` 用最新 ids 和 removed 撤销移除。用 `tray.drawer` 展开托盘，`tray.set` 调整图标。 |
 | 窗口与工作区 | 从 `windows.list` 获取 id 和 pid，交给 `windows.action`。网格可选 `2x2`、`3x2`、`3x3`，中间格 `middle` 需要三列。用 `workspaces.action` 批量最小化、还原或切换工作区，用 `workspaces.reorder` 调整顺序。 |
 | 通知与剪贴板 | `notifications.list` 读取当前通知，传 `{"history":true}` 读取历史。按当前 id、revision 关闭或确认激活。用 `clipboard.copyText` 复制文本，`clipboard.copyPaths` 复制路径。粘贴前读取 `clipboard.list`，将 items 和 mode 作为 expected 和 mode 提交。 |
+| 随手栏剪贴板来源 | 在已解锁的 XP 会话中启用随手栏的剪贴板和 Omarchy 历史。运行 `omarchy-xp clipboard sources` 或用 MCP 的 `run_action` 调用 `clipboard.sources`，需要 desktop 和 files。按 Omarchy 历史从新到旧返回 index（从 0 起）、type、source（inferred 或 unknown）、appId 和 app。结果只含来源信息和条目类型、顺序。 |
 | 开始菜单 | `menu.list` 列出当前可见项。用返回的 submenu 作为下一次的 parent。`menu.activate` 需要 parent、id、revision 和 `confirm: true`，执行前会重新检查菜单项。 |
 | 设备与资源 | `system.about`、`input.list`、`devices.list`、`cables.list`。罗技设备先读当前值，再提交 before 和 draft。`resources.snapshot` 用 `{"mode":"viewer"}` 读取详细采样。`resources.processes` 支持搜索、分组和排序。`resources.history` 可读最近 1、5、15 分钟已有采样。`resources.pause` 冻结或恢复已打开的查看器。 |
 | 文件 | `files.settings`、`files.configure`、`files.search`、`files.usage`、`files.properties`、`files.help`。使用绝对路径。目录视图按 path 或 location（`computer`、`trash`、`search`）设置。关闭 rememberViews 后统一读写全局视图。用 `files.open` 选择应用打开文件，`files.terminal` 在指定目录打开终端。 |

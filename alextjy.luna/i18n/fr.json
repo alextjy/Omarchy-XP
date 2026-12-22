@@ -29,6 +29,8 @@
   "shelf.favorites": "Afficher les favoris uniquement",
   "shelf.pin": "Ajouter aux favoris",
   "shelf.image": "Image",
+  "shelf.inferredSource": "Probablement de %1",
+  "shelf.unknownSource": "Source inconnue",
   "shelf.copied": "Copié",
   "shelf.dropFiles": "Déposez des fichiers ici pour en garder une copie.",
   "shelf.dropClip": "Déposez du texte ici pour le conserver.",

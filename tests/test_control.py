@@ -171,6 +171,20 @@ class ControlTests(unittest.TestCase):
             self.assertEqual(result["error"]["code"], code)
             self.assertEqual(peer, result)
 
+    def test_clipboard_sources_require_files_and_desktop_in_live_session(self):
+        name = "clipboard.sources"
+        action = ("run_action", {"action": name})
+        for scopes in (["desktop"], ["files"]):
+            denied, = self.mcp(scopes, [action])
+            self.assertEqual(denied["error"]["code"], -32602)
+        offline, = self.mcp(["desktop", "files"], [action])
+        self.assertEqual(offline["error"]["code"], "session")
+        self.assertEqual(self.cli("clipboard", "sources", code=1), offline)
+        with patch("luna_installer.control.common.Context.session", return_value={}), \
+                patch("luna_installer.control.common.Context.shell", return_value={"items": []}) as shell:
+            self.assertEqual(call(self.desktop, ["desktop", "files"], name, {}), {"items": []})
+            shell.assert_called_once_with(clipboard="sources")
+
     def test_nearby_requires_unlocked_session_and_explicit_trust(self):
         trust = {"fingerprint": "ab" * 32, "confirm": True}
         self.assertEqual(self.cli("nearby", "status", code=1)["error"]["code"], "session")

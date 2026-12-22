@@ -29,6 +29,8 @@
   "shelf.favorites": "Mostrar solo favoritos",
   "shelf.pin": "Guardar fragmento",
   "shelf.image": "Imagen",
+  "shelf.inferredSource": "Posiblemente de %1",
+  "shelf.unknownSource": "Origen desconocido",
   "shelf.copied": "Copiado",
   "shelf.dropFiles": "Suelta archivos aquí para guardar una copia.",
   "shelf.dropClip": "Suelta texto aquí para guardarlo.",

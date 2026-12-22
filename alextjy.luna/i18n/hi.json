@@ -29,6 +29,8 @@
   "shelf.favorites": "केवल पसंदीदा दिखाएँ",
   "shelf.pin": "क्लिप सहेजें",
   "shelf.image": "चित्र",
+  "shelf.inferredSource": "संभवतः %1 से",
+  "shelf.unknownSource": "स्रोत अज्ञात",
   "shelf.copied": "कॉपी किया गया",
   "shelf.dropFiles": "कॉपी रखने के लिए फ़ाइलें यहाँ छोड़ें।",
   "shelf.dropClip": "सहेजने के लिए टेक्स्ट यहाँ छोड़ें।",

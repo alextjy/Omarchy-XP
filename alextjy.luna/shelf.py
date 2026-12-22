@@ -162,12 +162,11 @@ def clip(folder, request):
             raise ValueError
         if not (mimetypes.guess_type(source)[0] or "").startswith("image/"):
             raise ValueError
-        publish(folder, uuid.uuid4().hex + source.suffix, source)
-    else:
-        text = request["text"]
-        if not text.strip():
-            raise ValueError
-        publish(folder, prefix(text.splitlines()[0]) + " -- " + uuid.uuid4().hex[:12] + ".txt", text)
+        return publish(folder, uuid.uuid4().hex + source.suffix, source)
+    text = request["text"]
+    if not text.strip():
+        raise ValueError
+    return publish(folder, prefix(text.splitlines()[0]) + " -- " + uuid.uuid4().hex[:12] + ".txt", text)
 
 
 def listing(folder, kind, index_only=False):
@@ -213,17 +212,20 @@ def handle(request):
         fcntl.flock(fd, fcntl.LOCK_EX)
         if action == "save" and kind in ("notes", "tasks"):
             return save(folder, request)
+        result = {"folder": str(folder)}
         if action == "trash":
             path = member(folder, request["name"])
             if version(path) != request["version"]:
                 raise ValueError
             subprocess.run(["gio", "trash", "--", path], check=True, timeout=8)
         elif (action == "pin" and kind == "clipboard") or (action == "text" and kind == "files"):
-            clip(folder, request)
+            created = clip(folder, request)
+            if action == "pin":
+                result["pinnedVersion"] = version(created)
         elif action != "load":
             raise ValueError
         rows = listing(folder, kind, request.get("indexOnly"))
-        result = {"items": rows, "folder": str(folder)}
+        result["items"] = rows
         if kind in ("notes", "tasks") and rows and not request.get("indexOnly"):
             name = request.get("name") if action == "load" else ""
             result["document"] = document(folder, name or rows[0]["name"])

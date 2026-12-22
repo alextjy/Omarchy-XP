@@ -55,7 +55,7 @@ Open **Omarchy XP Theme Settings → About and diagnostics** to see the version 
 | --- | --- |
 | `omarchy-xp doctor` | Check the installed components and session. |
 | `omarchy-xp doctor --json` | Read the results from a script. |
-| `omarchy-xp update --check` | Print the available upgrade or the installed version when up to date. |
+| `omarchy-xp update --check` | Print the available upgrade or the installed version when up to date. If another check or installation holds the update lock, retry when it finishes. |
 | `omarchy-xp update` | Install a newer release if available. Otherwise print the current version. Stable installations stay on the stable channel. |
 | `omarchy-xp update --version 1.6.0-rc.2` | Choose a specific release, including a reinstall or downgrade. |
 | `omarchy-xp rollback` | Return to the previous version when available. |
@@ -99,6 +99,8 @@ omarchy-xp widget install desk-load
 omarchy-xp widget place local.desk-load --screen primary --anchor top-right
 omarchy-xp widget list
 ```
+
+Reinstalling a damaged widget preserves its previous revision. Use `omarchy-xp widget rollback local.desk-load` to restore that revision. Local edits to the damaged copy stay on disk.
 
 Install from a local directory in Settings, reinstall the same ID to update, or roll back to the previous version. Package removal deletes its instances. Custom QML defaults to periodically refreshed sandboxed images. Use `install DIR --trust` for reviewed interactive code that may run with the desktop shell’s privileges. Python providers run in an offline sandbox. The host handles online feeds. Switching themes stops the host. Uninstalling XP removes the managed, unmodified skill and keeps the layout and notes in `~/.config/omarchy/luna-widgets.json` and packages in `~/.local/share/omarchy-xp/widgets/`.
 
@@ -254,6 +256,8 @@ omarchy-xp config set windows.gap 8 --expected 0 --dry-run
 omarchy-xp config set windows.gap 8 --expected 0
 omarchy-xp config get windows.gap
 ```
+
+Keep the original JSON types in `expected`. Booleans are distinct from numbers. The capability list shows extra permissions by argument under `conditionalScopes`. For example, `mole.run` requires `files` and its `uninstall` command also requires `packages`.
 
 Replace 0 with the value you read. A stale expectation returns `conflict`. To change several options together, use `config apply '{"windows":{"gap":8},"resources.interval":2000}' --dry-run`, review the changes and repeat without `--dry-run`. Arrays replace the entire list. The window management reset (`config reset windows`) preserves the hold time and turn angle on the touch page. Use `config reset all` for all known theme preferences. Pipe `config export` into `config apply -` to import a saved set. Save a named snapshot with `snapshot create before-layout`, preview recovery with `snapshot diff before-layout`, then use `snapshot restore before-layout` or `snapshot delete before-layout`. Snapshots cover keys in `config list`.
 

@@ -91,7 +91,7 @@ curl -fsSL https://raw.githubusercontent.com/alextjy/Omarchy-XP/main/install.sh 
 
 ### 在多個目錄間整理檔案
 
-按兩下「我的電腦」，點選工具列上的 **版面配置**，選擇並排或上下排列兩到四個窗格，也可選四格。按 **F6** 切換窗格，跨窗格拖曳檔案即可移動，按住 **Ctrl** 拖曳可複製。按 **空白鍵** 預覽圖片、文件、音訊或影片。[檔案管理與快速鍵](docs/guide.md#xp-资源管理器) · [圖片瀏覽](alextjy.luna/files/preview.png)
+按兩下「我的電腦」，點選工具列上的 **版面配置**，選擇並排或上下排列兩到四個窗格，也可選四格。按 **F6** 切換窗格，跨窗格拖曳檔案即可移動，按住 **Ctrl** 拖曳可複製。按 **空白鍵** 預覽圖片、文件、音訊或影片。[檔案管理與快速鍵](docs/guide.md#xp-文件管理器) · [圖片瀏覽](alextjy.luna/files/preview.png)
 
 ![我的電腦同時開啟四個資料夾，左側列出我的最愛、裝置和網路磁碟機](docs/media/panes-zh-TW.png)
 
@@ -111,7 +111,7 @@ curl -fsSL https://raw.githubusercontent.com/alextjy/Omarchy-XP/main/install.sh 
 
 ![資源檢視器的六類指標、歷史曲線和處理程序排行](docs/media/resource-viewer-zh-TW.png)
 
-| [檢視硬體負載](docs/guide.md#资源查看器) | [追蹤程序](docs/guide.md#跟踪进程) |
+| [檢視硬體負載](docs/guide.md#资源管理器) | [追蹤程序](docs/guide.md#跟踪进程) |
 | --- | --- |
 | ![各 CPU 核心的負載、溫度、均值和峰值](docs/media/resource-cpu-zh-TW.png) | ![瀏覽器處理程序的父子關係和讀寫統計](docs/media/resource-process-zh-TW.png) |
 | 點 CPU 卡片看各核心的負載。可切換最近 1、5 或 15 分鐘，將指標停在曲線上查看當時的讀數。 | 選取處理程序檢視父子關係、記憶體和磁碟讀寫，可複製指令列或確認結束處理程序。 |

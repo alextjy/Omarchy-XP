@@ -9,10 +9,8 @@
 | 入口与状态持有者 | 事件和恢复条件 |
 | --- | --- |
 | `install.sh`、`luna update` | 查询 GitHub 最新稳定版，首次稳定版前按数字选最高候选版。默认更新与检查共用版本比较，以安装记录为准，旧记录缺版本时读取源码 VERSION。仅下载更高版本，稳定版保持稳定渠道。获取安装锁后复核起始版本。显式 `--version` 可重装或降级。下载、校验 SHA-256 和解包在临时目录完成。 |
-| `ThemeUpdates.qml`、`luna_installer/releases.py` | 主任务栏解锁后按报告调度。`starting` 等待新报告 12 秒，`checking` 最长 90 秒，`installing` 最长 1 小时。只接收本次启动之后的有效报告。按版本、时间和状态显示 `available`、`current` 或 `failed`，停用回到 `idle`。检查和安装共用锁并原子更新报告。手动安装重查版本，定时安装复核开关。加锁及构建后复核版本、主题和用户设置。 |
+| `ThemeUpdates.qml`、`luna_installer/releases.py` | 主任务栏解锁后按报告调度。`starting` 等待新报告 12 秒，`checking` 最长 90 秒，`installing` 最长 1 小时。只接收本次启动之后的有效报告。按版本、时间和状态显示 `available`、`current` 或 `failed`，停用回到 `idle`。检查和安装共用锁并原子更新报告。锁被占用时跳过定时任务，手动请求返回忙。旧记录用 VERSION 比较发行版，复核时保留原记录的空版本。手动安装重查版本，定时安装复核开关。加锁及构建后复核版本、主题和用户设置。 |
 | `diagnostics.py`、`AboutSettings.qml` | 依赖检查与安装预检共用探测逻辑。诊断只输出已知标签、状态、数字和版本。设置页按可见性和语言取消旧请求，读取 JSON 结果，允许复制脱敏文本。 |
-| `luna`、`luna_installer/lifecycle.py` | 会话锁串行执行安装、卸载和可选组件操作。无记录 → 准备文件 → 应用 → 已安装 → 撤销 → 无记录。构建结束再查锁屏。准备阶段失败只清理暂存区。应用阶段失败按写入前的清单恢复。旧记录按 `ready` 读取。 |
-| `Journal.begin/commit_upgrade` | 首次实际写入前备份原件，保留到卸载。记录 shell.json 的备份摘要或原本缺失的状态。升级在 `luna-install/upgrade` 记录本次起点和被替换的回滚记录。核验本次备份、合并新增目标后原子写主清单。中断后两个事务 ID 相同则清理旧回滚记录，若不同则清理本次新建的记录并撤销升级。 |
 | `luna`、`luna_installer/lifecycle.py`、`journal.Phase` | 会话锁串行化写入。无记录 → `preparing` → `applying` → `installed` → `removing` → 无记录。旧记录从 `ready` 推导阶段。准备失败清理暂存区，应用失败按写入前的清单恢复。构建后复核锁屏，恢复 `rolling_back` 时只执行一次回滚。 |
 | `Journal.begin/commit_upgrade`、`upgrade_state` | 首次覆盖前备份原件，记录 shell.json 的摘要或缺失状态。升级在 `luna-install/upgrade` 保存起点和被替换的回滚记录。核验备份、合并新增目标后原子发布主清单。`ABSENT` 表示无升级，主清单事务 ID 相同为 `COMMITTED`，清理旧回滚记录。不同为 `INTERRUPTED`，清理新建记录并撤销升级。 |
 | `lifecycle.rollback` | 跨版本升级保留上一版的逆向写入计划和原清单。同版本重装把新写入的文件和启动项合入计划，沿用首次备份并更新预期内容。回滚前核对清单覆盖范围、桌面与启动文件备份及当前内容。旧重装记录漏项时停止。写入 `rolling_back` 后还原并切回旧清单，中断时下次启动接续。可选组件独立记录所有权。 |
@@ -29,7 +27,7 @@
 | `abcm.py`、`abcm_group.py`、`abcm/` | 安装器记录新增的 Rime 和 PyYAML 软件包。主题钩子与设置页共用文件锁和 `luna-abcm.json` 激活记录。首次保存原状 → 临时目录编译 → 发布独立的方案、索引和脚本 → 通过 Fcitx5 D-Bus 更新当前分组，离线时编辑 profile。停用时按记录撤销仍属 Luna 的设置，保留学习数据。回滚和卸载先恢复输入法再撤销新增的软件包。 |
 | `AbcmSettings.qml`、`abcm.py` | 首次访问读取默认方案和用户偏好 → 常用控件与各分区 JSON 共用草稿 → 应用时核对版本摘要并验证方案 → 编译、重载并保存差异。失败时保留草稿并恢复上次配置。输入法测试见 `tests/abcm_tests.py`，包所有权与回滚见仓库根目录的 `tests/test_installation.py`。 |
 | `luna-lock`、`lock/Luna*.qml` | 原生锁屏 → 校验并准备本机版本的克隆 → 等待服务可用。热升级重启失败回换前一个目录。输入、验证、指纹、失败和唤醒由原生服务推进，视图同步提示与焦点。 |
-| `luna_installer/boot.py`、`boot/` | 检查支持和冲突 → 记录待写文件 → 最后启用启动钩子 → 重建镜像。升级为每项记录原件摘要或缺失状态。中断恢复和回滚先检查备份，再逆序撤销。旧版文件名列表按上一版清单核验。配色匹配且处于启动或进度阶段才显示 Luna，解锁和错误信息交给原生界面。桌面启动遮罩等待 Shell 揭幕或超时。 |
+| `luna_installer/boot.py`、`boot/` | 检查支持和冲突 → 桌面构建完成后复核路径和文件归属 → 记录待写文件 → 逐项核对目标摘要，最后启用启动钩子 → 重建镜像。升级为每项记录原件摘要或缺失状态。中断恢复和回滚先检查备份，再逆序撤销。旧版文件名列表按上一版清单核验。配色匹配且处于启动或进度阶段才显示 Luna，解锁和错误信息交给原生界面。桌面启动遮罩等待 Shell 揭幕或超时。 |
 | `luna_installer/components.py`、`files/src/components.cpp` | 可用或缺失 → 确认 → 安装 → 验证。Mole 校验后发布到专用目录。age 与 VeraCrypt 等系统包记录新增项与安装标记，卸载时逐层检查依赖、重装和配置变化。 |
 | `luna_installer/cryptomator.py` | 独立探测 CLI 与桌面程序。按架构下载 → 核对 SHA-256、运行时和版本 → 记录文件身份、权限和摘要 → 同文件系统独占发布。卸载时保留已有程序与用户改动。 |
 
@@ -37,7 +35,7 @@
 
 XP 的每个内置功能和设置都需要对应的 CLI 与 MCP 调用。新增、删除、改名或修改参数时，同步维护三端、下表中的状态持有者、内置 [Agent Skill](skills/omarchy-xp/SKILL.md)、[使用指南](docs/guide.md#无头配置与内置操作)和回归测试。以操作目标、状态变化、默认值、可选范围和失败行为核对 1:1 对应。例如在文件选择器中选中的路径是无头操作的参数，确认对话框对应目标快照和确认字段。焦点、悬停、选区、翻页和窗口内的导航历史由当前视图持有。需要观察这些画面状态时，Agent 通过 Cua 或 computer-use-linux 的独立连接访问。
 
-`luna_installer/control/catalog.py` 定义操作 ID、嵌套参数、所需权限、会话和后台执行能力。`cli.py` 的 `run`、`server.py` 的 `run_action` 及专用 MCP 工具都调用 `control.execute()`。CLI 的 `capabilities 操作名` 与 MCP 的 `list_capabilities` 返回同一份参数定义。MCP 的授权范围由启动参数决定，执行前再校验字段和权限。主题写入按直接变更和联动变更逐键检查，后台任务按原操作检查。系统服务、窗口和设备的调用沿用当前账户、Omarchy 和 Wayland 的授权。
+`luna_installer/control/catalog.py` 定义操作 ID、嵌套参数、所需权限、会话和后台执行能力。`cli.py` 的 `run`、`server.py` 的 `run_action` 及专用 MCP 工具都调用 `control.execute()`。CLI 的 `capabilities 操作名` 与 MCP 的 `list_capabilities` 返回同一份参数定义。MCP 的授权范围由启动参数决定，执行前再校验字段和权限。`conditionalScopes` 按参数追加权限，Mole 卸载需要 `files` 和 `packages`。主题写入按直接变更和联动变更逐键检查，后台任务按原操作检查。系统服务、窗口和设备的调用沿用当前账户、Omarchy 和 Wayland 的授权。
 
 | 入口与状态持有者 | 事件和恢复条件 |
 | --- | --- |
@@ -46,7 +44,7 @@ XP 的每个内置功能和设置都需要对应的 CLI 与 MCP 调用。新增�
 | `StartMenu.qml`、`BarWidget.qml`、`Desktop.qml` | 从同一菜单模型刷新可见条件和动态内容 → 按父菜单、条目标识和版本核对 → 仅在启用且已确认时激活。实际命令来自现有菜单。快捷方式增删核对列表，撤销核对移除记录并恢复原位置。通知正文和历史需 notifications 授权，激活通知或菜单另需 menu 授权，版本变化后重新读取。 |
 | `ResourceStats.js`、`ResourceSampler.qml`、`ResourceViewer.qml` | 进程筛选、分组和排序复用 processRows。独立采样用 `resources.snapshot` 或 `resources.processes`。查看器暂停时冻结读数和时间线，恢复后读取当前采样，历史按可用时段截取。 |
 | `frame/frame.cpp`、`workspaces.lua`、`TouchOptions.js` | 窗口操作复核地址和 PID 后交给 Luna 窗口插件。网格由目标动作和行列数决定。工作区动作作用于当前显示器，重排复用任务栏拖放逻辑。触控规则中音量、亮度和媒体等系统动作通过 Omarchy 已注册的全局绑定执行。 |
-| `preferences.py` | 校验整个补丁和预期值，预览只返回差异。快照记录已知主题键，恢复重新经过现行规则和权限检查。快照及任务记录由用户通过各自的 delete 操作移除。 |
+| `preferences.py` | 校验整个补丁和预期值，区分布尔值和数字，预览只返回差异。快照记录已知主题键，恢复重新经过现行规则和权限检查。快照及任务记录由用户通过各自的 delete 操作移除。 |
 | `files/src/control.cpp`、`catalog.cpp`、`commands.cpp` | 文件程序在创建 QApplication 前选择 QCoreApplication。原生协议带版本。两端共用目录视图键、工具栏顺序、Catalog 排序筛选、硬链接占用统计及 DiskTree 排名。关闭 rememberViews 后读写全局视图。剪贴板粘贴核对原选择，清空回收站逐项核对未筛选清单的路径和文件身份。撤销沿用 Files::apply。 |
 | `preview.cpp`、`pictures.cpp`、`archives.cpp` | 文件和压缩包成员共用预览读取。图片按查看器顺序切换、缩放和旋转，PDF 按页读取，音视频按偏移量分块。压缩包成员提取至私有临时目录并核对实际路径。批量图片压缩沿用原生编码和同名处理。 |
 | `control/jobs.py`、`receive.cpp` | 持有任务锁时为 running。进度和结果分别原子写入。压缩任务请求暂停后为 pausing，原生工作线程挂起后为 paused，继续时移除暂停标记。取消只结束本任务进程组，进程意外消失标记 interrupted。LocalSend 每次邀请均有独立 offer，允许拒绝或确认时更换目标目录。 |
@@ -72,7 +70,7 @@ XP 的每个内置功能和设置都需要对应的 CLI 与 MCP 调用。新增�
 | `BarWidget.qml`、`TrayButton.qml`、`CalendarStyle.qml`、`NotificationStyle.qml` | 通过 Qt 的 Accessible 接口复用当前按钮、菜单项、日期和通知动作。按键展开托盘后留出读取时间，子菜单变动时重建条目。锁屏、遮挡和通知脱敏状态约束可用动作。 |
 | `SettingsNavigation.qml`、`ThemeSettings.qml`、`SettingsSlider.qml` | 页签支持 Press 和 Show on Screen。隐藏页收起占位，滑块的 Increase、Decrease 和数值写入回到同一偏好。CLI 与内置 MCP 复用配置校验及保存入口。 |
 | `BarWidget.qml`、`Desktop.qml` | 同一任务栏左侧和托盘实例共享主实例。主实例负责设置、IPC 和采样，输出变化重新选主。桌面在普通、上下文菜单、设置、选择器之间切换。锁屏隐藏表面并保护未完成的编辑。 |
-| `luna widget`、`luna_installer/widgets.py`、`widget_packages.py` | 设置、桌面和 Agent 共用实例命令。取得用户锁 → 读版本化布局 → 校验与暂存包 → 隔离渲染 → 原子写入新布局 → 清理旧版本。失败时保留现有版本，回滚交换当前与上一版。技能安装写所有权记录，显式移除与主题卸载按摘要保护用户改动。 |
+| `luna widget`、`luna_installer/widgets.py`、`widget_packages.py` | 设置、桌面和 Agent 共用实例命令。取得用户锁 → 读版本化布局 → 校验与暂存包 → 隔离渲染 → 原子写入新布局 → 清理旧版本。失败时保留现有版本。回滚交换两个可用版本。修复损坏包时保留上一版，直接回滚时移除损坏版本的引用，保留本地改动。技能安装写所有权记录，显式移除与主题卸载按摘要保护用户改动。 |
 | `WidgetService.qml`、`DesktopWidgets.qml`、`WidgetLayout.js`、`WidgetSettings.qml` | 主实例串行提交并监听外部变更，各输出按稳定实例键显示。先放手动位置，再查找空闲矩形。拖动松手提交，取消保留原值。断屏只临时回主屏。倒计时按绝对时间到期，通知前复核实例和截止时间。 |
 | `WidgetSources.js`、`DesktopWidgets.qml`、`WidgetRequest.qml` | 按全局与实例偏好订阅共享采样、UPower、MPRIS 和更新报告。仅提取声明的标量，通过标准输入传给宿主。实时 QML 绑定本机读数，隔离视图和 Python 按周期读快照。参数变化取消旧请求，锁屏和遮挡暂停刷新。 |
 | `widgets/WidgetCard.qml`、`widget_data.py`、`widget_render.py` | 宿主合并命名 HTTPS 数据源、本机组件及专用目录的 JSON，按 URL 加锁、缓存和回退。各源独立报告离线、禁用、缺失和失败。QML 从 `api.sources` 读取，脚本选择 `providerInput: sources` 后接收同一快照。验证和预览使用样例。自定义组件按信任方式载入或隔离出图。 |
@@ -80,10 +78,10 @@ XP 的每个内置功能和设置都需要对应的 CLI 与 MCP 调用。新增�
 | `TaskModel.js`、`Tasks.qml` | 刷新按窗口标识保序，最小化窗口记住原工作区。任务栏和总览激活被最大化窗口遮住的平铺窗口时，原生窗框先将目标转为浮动，再由任务栏请求焦点，保留原窗口的最大化状态。按下冻结顺序 → 越过阈值拖动 → 验证并提交或取消。悬停延迟预览，按下、离开、窗口消失时取消。 |
 | `Expose.qml`、`WindowPreview.qml`、`WorkspacePreview.qml` | 按住快捷键 → 等待显示 → 工作区和窗口选择 → 接受或取消。短按直接切换，已经映射的总览等表面关闭后激活目标。目标消失时重算选择。 |
 | `WindowFeed.qml`、`PreviewWindows.js`、`capture/Feed.qml`、`capture/capture.cpp` | 按稳定标识发现窗口 → 协商会话 → 请求缓冲区 → 收帧 → 定时刷新。同一事件循环内合并多屏预览请求。尺寸变化换缓冲，无法捕获时回退图标，最后一个消费者退出时释放会话和挂起豁免。 |
-| `DesktopIcons.qml`、`DesktopLayout.js` | 空闲 → 按住图标、背景或右键 → 框选、拖动、放下或撤销。Esc 恢复选择和焦点。手动布局先保留已有格位，再安放新增项。小屏临时位移保留原位置。导入等候所有标识到齐或超时。 |
+| `DesktopIcons.qml`、`DesktopLayout.js` | 空闲 → 按住图标、背景或右键 → 框选、拖动、放下或撤销。Esc 恢复选择和焦点。手动布局先保留已有格位，再按屏幕边界修正导入起点。切回自动排列时按旧版格位索引恢复顺序。小屏临时位移保留原位置。导入等候所有标识到齐或超时。 |
 | `DesktopFiles.qml`、`DesktopLocations.qml`、`desktop-files` | 监听收藏、桌面、回收站和剪贴板 → 合并刷新 → 发布。文件操作串行，缩略图按批次丢弃旧结果。区分复制、剪切、链接和虚拟快捷方式。 |
 | `ShelfSettings.qml`、`ShelfOptions.js`、`EdgeShelf.qml`、`ShelfPanel.qml` | 每屏边缘命中 → 等待或拖入即开 → 编辑、保持展开或移出收回。提前离开取消等待，主动关闭须移出后再触发。AT-SPI 打开时自动收回延长到 15 秒，指针进入后恢复常规收回间隔。`frame.cpp` 按输入区域补发指针离开事件。桌面图标抓取和外部拖放共用投递入口。锁屏、总览和设置隐藏面板，收回完成且无待处理请求时释放内容。 |
-| `ShelfDocument.qml`、`ShelfTasks.qml`、`ShelfEntries.qml`、`ShelfRequest.qml`、`shelf.py` | 每次展开按存放目录和模块顺序恢复待处理的编辑与复制。连续输入合并写入，收起或切换文档时立即提交，回执只更新文件身份。目录锁串行化多屏写入，版本冲突保留两个副本，失败保留草稿。剪贴板复用 Omarchy 历史，收藏独立保存，文件交给 `desktop.cpp` 的 `shelf-copy`。 |
+| `ShelfDocument.qml`、`ShelfTasks.qml`、`ShelfEntries.qml`、`ShelfRequest.qml`、`shelf.py` | 每次展开按存放目录和模块顺序恢复待处理的编辑与复制。连续输入合并写入，收起或切换文档时立即提交，回执只更新文件身份。勾选任务时保留原标记格式和间距，收藏的文本保留原换行符。目录锁串行化多屏写入，版本冲突保留两个副本，失败保留草稿。剪贴板复用 Omarchy 历史，收藏独立保存，文件交给 `desktop.cpp` 的 `shelf-copy`。 |
 | `ShortcutPicker.qml`、`AvatarPicker.qml`、`Avatar.qml` | 搜索、翻页、多选 → 计算增删 → 写入或保留草稿。移除快捷方式可撤销。头像在内置、浏览和预览间切换，解码、保存失败时保留原头像。 |
 | `StartMenu.qml`、`Cascade.qml`、`StartNavigation.js` | 打开根菜单后由 `searching` 和分支栈 `levels` 决定搜索、展开和返回。Esc 逐层收起、清空搜索或退出。提供者更新保留根行。键盘选择保持到指针实际移动。 |
 | `OverviewSession.qml`、`Expose.qml`、`WindowPreview.qml`、`WorkspacePreview.qml` | `Closed` → `Waiting` → 70 毫秒后 `Cycling`，直接浏览进入 `Browsing`。短按可直接激活。已映射时进入 `Closing`，等表面解除映射后激活一次。取消或重开清除待激活目标，窗口消失时重算选择。 |
@@ -97,7 +95,7 @@ XP 的每个内置功能和设置都需要对应的 CLI 与 MCP 调用。新增�
 | `LunaDialog.qml`、`LunaScrollBar.qml`、`LunaButton.qml` | 对话框按下标题栏记住起点，拖动时限制偏移。滚动条区分点击翻页、拖动和按住箭头连发，松开或到边界停止。按钮区分默认操作和当前键盘焦点。 |
 | `PanelStyle.qml`、`SelectorStyle.qml`、`CalendarStyle.qml`、`NotificationStyle.qml` | 面板出现时发现原生控件，跟随悬停、按下、焦点、展开和选择。列表重建后同步高亮，长通知滚动并在删除后重定位。日历随可用高度收紧。 |
 | `CalendarSettings.qml`、`CalendarStyle.qml`、`LunarCalendar.js`、`CalendarSubscription.qml` | 离线计算农历。地区代码与私有 URL 分开持久化。保存经标准输入传输。idle → saving → idle 或 failed，5 秒到期进入 stopping，等进程结束才能重试。切换订阅时 `retiring` 只记录旧缓存文件名。中断后再次读日历或保存时根据已发布的地址决定保留或清理旧缓存。 |
-| `CalendarRequest.qml`、`luna_calendar.py`、`holiday_feeds.py` | idle → waiting → running → settled。查询变更替换工作进程，关闭或锁屏取消。先返回缓存，每次 loading 后重置 18 秒期限。`feed_status` 根据保存和检查时间区分刷新、失败、过期、空和有效。写入前在锁内重查订阅和新旧缓存。年度重复按月份、月日和星期筛选，按有效日期计数，合并可见范围内的跨日事件。 |
+| `CalendarRequest.qml`、`luna_calendar.py`、`holiday_feeds.py` | idle → waiting → running → settled。查询变更替换工作进程，关闭或锁屏取消。先返回缓存，每次 loading 后重置 18 秒期限。`feed_status` 根据保存和检查时间区分刷新、失败、过期、空和有效。写入前在锁内重查订阅和新旧缓存。分批返回时剔除已取消的私人订阅。年度重复按月份、月日和星期筛选，按有效日期计数，合并可见范围内的跨日事件。 |
 | `TrayButton.qml`、`TipWindow.qml`、`SelectionFade.qml`、`SystemSounds.qml` | 托盘展开、延迟提示、淡出随移入移出及锁屏取消。窗口、通知和电池事件触发声音，受主实例、静音和事件开关约束。 |
 
 ## 运行中的服务与设备
@@ -109,11 +107,11 @@ XP 的每个内置功能和设置都需要对应的 CLI 与 MCP 调用。新增�
 | `OpenLogi.qml`、`openlogi.py` | `worker.request` 在启动前占用操作，携带草稿即写入。读取 → 可用、扫描或离线 → 编辑 → 身份和原值校验 → 写入 → 回读。编辑期间暂停刷新。扫描中断保存后只重读同一设备，启动失败释放请求。 |
 | `OpenLogiDesktop.qml`、`capture/Logitech.qml`、`capture/logitech.cpp` | 进入罗技设备页 → `openlogi.py` 检查宿主服务和依赖 → 私有 Xvfb → 内嵌 `openlogi-desktop`。客户端管理设备、外观资源、子窗口和保存，原服务负责硬件。按 XDamage 更新画面，焦点内转发输入。切页、锁屏或重载时关闭客户端和显示，等旧进程退出后再启动。启动超时、单实例冲突或缺少依赖时可重试或切到快捷设置。 |
 | `CablePeek.qml`、`CableInfo.js`、`cablepeek.py` | `popup` 同时持有模式 empty、devices 或 edge 及端口标识。热插拔、充电协商、悬停和常驻偏好决定显隐。`eject.mount` 防止重复弹出，执行前复核挂载，关闭后丢弃迟到提示。 |
-| `ResourceSampler.qml`、`resource_monitor.py`、`ResourceStats.js` | 按需启动 → 基础、GPU 或详细采样 → 发布。一次只等待一个响应。计数器回绕或设备更换重建基线，采样间隔改变清空历史。Intel 引擎按设备和 DRM 客户端去重，退出详细或 GPU 模式后释放采样状态。 |
+| `ResourceSampler.qml`、`resource_monitor.py`、`ResourceStats.js` | 按需启动 → 基础、GPU 或详细采样 → 发布。一次只等待一个响应。计数器回绕或设备更换重建基线，采样间隔改变清空历史。Intel 引擎按设备和 DRM 客户端去重，主描述符关闭后使用同客户端的备用描述符，退出详细或 GPU 模式后释放采样状态。 |
 | `ResourceMonitor.qml`、`ResourcePreview.qml` | 悬停半秒显示只读分区预览。任一屏幕显示预览时向主任务栏请求 GPU 读数，移出、按下或锁屏时关闭。单击执行已保存的应用动作，连续双击只执行一次。 |
 | `ResourceViewer.qml`、`ResourceSnapshot.qml`、`ResourceProcesses.qml`、`ResourceInspector.qml` | live → paused → resuming，等下一份详情或采样中断再解除冻结。暂停期间任务栏保持基础采样。排序后按进程身份匹配行和详情，失效目标解除选择。 |
 | `ResourceProcessActions.qml`、`resource_monitor.py` | 选中后延迟读取命令行。提示框和请求携带 PID 与启动时刻，切换目标或冻结使旧确认失效。3.5 秒超时后等进程退出再释放请求。采样脚本通过固定进程句柄核对身份和权限。 |
-| `updates.cpp`、`terminal.cpp`、`control/actions.py` | 软件包命令独占 PTY。键盘、输入法、粘贴与已确认的 `packages.input` 共用写入队列，可写时续写。仅子进程输出进入历史。`packages.terminal` 经会话总线读取末尾 8192 个 UTF-16 单元及版本。命令更换、输入或输出使旧版本失效，进程结束后关闭输入并丢弃待写数据。 |
+| `updates.cpp`、`terminal.cpp`、`control/actions.py` | 软件包命令独占 PTY。方向键和 Home、End 跟随终端光标模式，CAN 或 SUB 取消未完成的历史输出转义序列。键盘、输入法、粘贴与已确认的 `packages.input` 共用写入队列，可写时续写。仅子进程输出进入历史。`packages.terminal` 经会话总线读取末尾 8192 个 UTF-16 单元及版本。命令更换、输入或输出使旧版本失效，进程结束后关闭输入并丢弃待写数据。 |
 | `UpdateStatus.qml`、`updates.py`、`packages.py` | 读取本次会话的报告 → 校验来源和版本行 → 计算下轮时间。间隔为零停用定时检查，损坏报告清空计数。各渠道和 Flatpak 各安装范围独立报告错误，保留成功结果。 |
 | `Desktop.qml`、`Wallpaper.qml`、`wallpaper/identify`、`wallpaper/Scene.qml` | 切换进行中只排队最新选择。`probe.phase` 从 idle 经 queued、identifying 到 settling。同路径换图也让旧结果失效。恢复可见后再显示匹配的场景。电源、图形能力、减少动画、遮挡、全屏及输出休眠控制时钟。离线生成见 `tools/wallpaper/`。 |
 | `luna cua --print-config`、`luna_installer/cua.py` | 匹配唯一 Hyprland 会话并核对主题、锁屏、驱动清单 → 输出官方程序路径、`mcp --direct` 参数与进程级 Wayland 开关后退出。保留 mise 的 `latest/bin` 或 `global/bin` 入口。默认在支持时附加 `--legacy-mcp` 以列出独立工具。清单同时声明 `--legacy-mcp` 和 `--pid` 时，XP 的 `--live` 选项使用原生分组工具。客户端继承登录环境并直接持有 MCP 连接。 |

@@ -97,7 +97,7 @@ curl -fsSL https://raw.githubusercontent.com/alextjy/Omarchy-XP/main/install.sh 
 
 ### 在多个目录间整理文件
 
-双击「我的电脑」，点工具栏的 **布局**，选择两到四列、两到四排或四格。按 **F6** 切换窗格，跨窗格拖动文件即可移动，按住 **Ctrl** 拖动可复制。按 **空格** 预览图片、文档、音频或视频。[文件管理与快捷键](docs/guide.md#xp-资源管理器) · [图片浏览](alextjy.luna/files/preview.png)
+双击「我的电脑」，点工具栏的 **布局**，选择两到四列、两到四排或四格。按 **F6** 切换窗格，跨窗格拖动文件即可移动，按住 **Ctrl** 拖动可复制。按 **空格** 预览图片、文档、音频或视频。[文件管理与快捷键](docs/guide.md#xp-文件管理器) · [图片浏览](alextjy.luna/files/preview.png)
 
 ![我的电脑同时打开四个文件夹，左侧列出收藏夹、设备和网络驱动器](docs/media/panes-zh-CN.png)
 
@@ -119,7 +119,7 @@ curl -fsSL https://raw.githubusercontent.com/alextjy/Omarchy-XP/main/install.sh 
 
 ![资源查看器的六类指标、历史曲线和进程排行](alextjy.luna/resource-viewer.png)
 
-| [查看硬件负载](docs/guide.md#资源查看器) | [跟踪进程](docs/guide.md#跟踪进程) |
+| [查看硬件负载](docs/guide.md#资源管理器) | [跟踪进程](docs/guide.md#跟踪进程) |
 | --- | --- |
 | ![各 CPU 核心的负载、温度、均值和峰值](docs/media/resource-cpu-zh-CN.png) | ![浏览器进程的父子关系和读写统计](docs/media/resource-process-zh-CN.png) |
 | 点 CPU 卡片看各核心的负载。可切换最近 1、5 或 15 分钟，悬停曲线查看具体时刻。 | 选中进程查看父子关系、内存和磁盘读写，可复制命令行或确认结束进程。 |

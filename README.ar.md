@@ -35,7 +35,7 @@ curl -fsSL https://raw.githubusercontent.com/alextjy/Omarchy-XP/main/install.sh 
 
 يتحقق المثبّت من بصمة **SHA-256** للأرشيف ثم يبني المكوّنات محليًا. إذا كانت بعض الحزم مفقودة، فراجع أمر `pacman` المقترح ونفّذه، ثم أعد تشغيل أمر التثبيت.
 
-يستخدم التثبيت الكامل `sudo` لإعادة بناء صورة الإقلاع على الأنظمة المدعومة. لتثبيت سطح المكتب وحده، اتبع [خطوات التثبيت بخيار `--desktop-only`](docs/guide.en.md#install-options). إذا كانت الشيفرة المصدرية و[الاعتماديات](docs/guide.en.md#requirements) متوفرة محليًا، فشغّل `./luna install` أو `./luna install --desktop-only` من المجلد الرئيسي للمشروع.
+إذا كانت الشيفرة المصدرية و[الاعتماديات](docs/guide.en.md#requirements) متوفرة محليًا، فشغّل `./luna install` من المجلد الرئيسي للمشروع. [خيارات التثبيت](docs/guide.en.md#install-options)
 
 بعد التثبيت، اضغط على **Super** للتأكد من فتح قائمة ابدأ، ثم شغّل `omarchy-xp doctor` في الطرفية لفحص المكوّنات والجلسة.
 

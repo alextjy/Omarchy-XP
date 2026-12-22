@@ -22,7 +22,7 @@ curl -fsSL https://raw.githubusercontent.com/alextjy/Omarchy-XP/main/install.sh 
 
 O instalador baixa o código-fonte, verifica a soma SHA-256 e compila os componentes no computador. Se faltarem dependências, confira e execute o comando `pacman` sugerido e tente instalar novamente.
 
-Em sistemas compatíveis, a instalação completa usa `sudo` para recriar a imagem de inicialização. Para instalar apenas a área de trabalho, use `--desktop-only`. Se já tiver o código-fonte e as dependências, execute `./luna install` ou `./luna install --desktop-only` na raiz do projeto. [Requisitos](docs/guide.en.md#requirements) · [Opções de instalação](docs/guide.en.md#install-options)
+Se já tiver o código-fonte e as dependências, execute `./luna install` na raiz do projeto. [Requisitos](docs/guide.en.md#requirements) · [Opções de instalação](docs/guide.en.md#install-options)
 
 Pressione **Super** para confirmar que o menu Iniciar abre. No terminal, execute `omarchy-xp doctor` para verificar a instalação e a sessão.
 

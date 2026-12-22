@@ -16,7 +16,7 @@ Use an unlocked Omarchy 4.x session with Omarchy Shell. The [desktop preview](me
 - **My Computer** uses Qt 6.8 or later with Widgets, Concurrent, D-Bus, Network, Multimedia Widgets and PDF Widgets, plus llhttp, libtsm 4.1 or later and OpenSSL 3 or later. Archive codecs build from bundled sources.
 - **Live previews** use Qt Quick, Wayland client libraries, wayland-scanner and wayland-protocols. The native module also links libxcb for the embedded Logitech page. The Arch packages include `qt6-declarative`, `wayland`, `wayland-protocols` and `libxcb`. A window that cannot supply an image shows its app icon.
 - **Desktop tools** include Python 3.11 or later, GNU coreutils, util-linux for `lsblk`, wl-clipboard and Pillow. WebP uses qt6-imageformats, video thumbnails use ffmpegthumbnailer and media playback uses a Qt Multimedia backend.
-- **Chinese input** uses Omarchy's Fcitx5 and Python GObject bindings. Both install modes use sudo and Pacman to add any missing packages among `fcitx5-rime`, `rime-luna-pinyin` and `python-yaml`. Install these in advance for offline use. Removal checks package ownership, changes and dependencies.
+- **Chinese input** uses Omarchy's Fcitx5 and Python GObject bindings. The installer uses sudo and Pacman to add any missing packages among `fcitx5-rime`, `rime-luna-pinyin` and `python-yaml`. Install these in advance for offline use. Removal checks package ownership, changes and dependencies.
 
 ## Install options
 
@@ -26,7 +26,7 @@ The download script needs curl and Python 3.11 or later. To use a published rele
 curl -fsSLo install.sh https://raw.githubusercontent.com/alextjy/Omarchy-XP/main/install.sh
 ```
 
-Review the file, then run it from that directory. This example installs the desktop and skips the boot image rebuild.
+Review the file, then run it from that directory. This example selects an older release and skips the boot image rebuild.
 
 ```bash
 bash install.sh --version 1.6.0-rc.2 --desktop-only
@@ -35,16 +35,18 @@ bash install.sh --version 1.6.0-rc.2 --desktop-only
 | Option | Effect |
 | --- | --- |
 | `--version 1.6.0-rc.2` | Select a release by version, omitting the leading v. By default the installer selects the latest stable release, or the highest published RC until the first stable release. |
-| `--desktop-only` | Install the desktop components without updating the boot image. |
-| `--non-interactive` | Run sudo without prompting for input packages and boot changes. The command fails if authorization is required and unavailable. |
+| `--desktop-only` | Defer cleanup of a previous XP boot screen. The old image uses the native interface once Omarchy publishes the new colors. |
+| `--non-interactive` | Run sudo without prompting for input packages or legacy boot cleanup. The command fails if authorization is required and unavailable. |
 
-The installer verifies the downloaded archive against SHA-256 checksums. A full install on systems using Quickshell's `omarchy-splash` calls `omarchy-update-boot-splash` through sudo. Changing themes later switches the splash colors. Disk unlock and system messages use Omarchy's own prompts.
+The installer verifies the downloaded archive against SHA-256 checksums. Fresh installations deploy desktop components only. After sign-in, XP opens directly to the desktop. Omarchy handles disk unlock, login, system messages and screen locking.
+
+If the installation journal lists an older XP boot screen, an upgrade backs up and removes the managed hooks and assets, preserves local edits and runs `omarchy-update-boot-splash` with sudo to rebuild the boot image.
 
 ### Offline installation
 
 1. Prepare the [dependencies](#requirements) and a local checkout. Alternatively, download `omarchy-xp-1.6.0-rc.2.tar.gz` and `SHA256SUMS` from the same [GitHub release](https://github.com/alextjy/Omarchy-XP/releases).
 2. For a release archive, place both files in one directory. Run `sha256sum -c SHA256SUMS --ignore-missing` there and check for an OK result for that archive before extracting it. If verification fails, download both files again.
-3. From the extracted source directory or checkout, run `./luna install` for a full installation or `./luna install --desktop-only` for the desktop alone. Use the same command to rebuild after upgrading Hyprland.
+3. From the extracted source directory or checkout, run `./luna install`. Use the same command to rebuild after upgrading Hyprland.
 4. Press Super to open Start. Run `omarchy-xp doctor` to check your installation.
 
 ## Diagnostics and recovery
@@ -61,7 +63,7 @@ Open **Omarchy XP Theme Settings → About and diagnostics** to see the version 
 | `omarchy-xp rollback` | Return to the previous version when available. |
 | `omarchy-xp uninstall` | Remove XP and restore the settings it managed. |
 
-Use `omarchy-xp update --desktop-only` to skip boot changes on an update. If the installer reports interrupted boot changes, run the full `./luna install` from the source directory to recover.
+If diagnostics report a legacy XP boot screen or interrupted boot changes, run `./luna install` from the source directory. Rolling back to a release that had a managed XP boot screen restores its saved files and rebuilds the boot image.
 
 Rollback checks the previous version’s file list and backups before making changes. If an older rebuild left an incomplete record or a backup is damaged, run `omarchy-xp doctor` to check the installation journal and the first backup. Keep `~/.local/state/omarchy/luna-install/` and restore any missing originals from a trusted backup before retrying.
 
@@ -316,7 +318,7 @@ Use `run OPERATION 'JSON'` or `run OPERATION -` for input over stdin. MCP accept
 | Services | Use filter with `tailscale.status` to find devices or users. Set state to all, online, offline or exit. Read preferences with `tailscale.settings`. Use filter with `mihomo.groups`, `mihomo.connections`, `mihomo.rules` or `mihomo.providers`. Pass the original index from the result when editing a rule. Mihomo reads MIHOMO_HOST, MIHOMO_PORT and MIHOMO_SECRET from the environment. Use `syncthing.folders` to list local sync folders and `localsend.discover` to find receivers. |
 | ClamAV | Use `clamav.reset` to restore default scan settings. Pass pending, quarantine or handled as view to `clamav.history`. Omit view for all records. |
 | Package terminal | With the `packages` scope and an unlocked XP session, call `packages.terminal` during a package operation to read recent output and its `revision`. Pass that revision, `confirm: true` and `text` (up to 4096 UTF-8 bytes) to `packages.input`. The JSON string `"y\r"` sends y and Enter. Read again after any input or output. Enter passwords in the GUI. |
-| Maintenance | Filter `packages.list` by source, installation reason and keywords. Pass `confirm: true` to `packages.change`, `packages.batch` or `packages.upgrade`. Each batch target has a source, name and optional version. Inspect `packages.updates`, `mole.settings`, `clamav.settings`, `clamd.settings`, `freshclam.settings` and `lifecycle.doctor`. Pass the clamd or freshclam revision as expected when editing. System commands require the usual account permissions. |
+| Maintenance | Filter `packages.list` by source, installation reason and keywords. Pass `confirm: true` to `packages.change`, `packages.batch` or `packages.upgrade`. Each batch target has a source, name and optional version. Inspect `packages.updates`, `mole.settings`, `clamav.settings`, `clamd.settings`, `freshclam.settings` and `lifecycle.doctor`. For `lifecycle.install` and `lifecycle.update`, use the lifecycle scope in an unlocked session and pass `confirm: true`. Set `desktopOnly: true` to defer cleanup of an older XP boot screen. Pass the clamd or freshclam revision as expected when editing. System commands require the usual account permissions. |
 | Sample analysis | `virustotal.hash` computes a local SHA-256. Confirm hash lookup and file upload separately. Upload verifies the approved digest. Supply VT_API_KEY in the process environment, then query `virustotal.report` by id. |
 
 For operations marked background, pass `{"action":"files.usage","arguments":{"path":"/absolute/folder"}}` to `jobs.start`. Use the returned id with `jobs.get`, `jobs.cancel` and `jobs.delete`. Archive jobs support `jobs.pause` and `jobs.resume`. The transition from `pausing` to `paused` confirms the worker has stopped processing. Check completed items after cancellation.

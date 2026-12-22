@@ -144,6 +144,11 @@ class Desktop:
                              background=str(self.wallpaper.resolve()), lock=self.lock_enabled(),
                              desktop=(self.home / "Desktop").exists(), upgrade=bool(previous),
                              chooser_active=self.chooser_record.exists())
+        if previous:
+            # Both copies are merged with the old tree on upgrade. Retire
+            # only files written by Luna, including the old PATH wrapper.
+            for root in (self.plugin / "boot", self.theme / "alextjy.luna/boot"):
+                self.retire_cover(journal, info, previous, root)
         # Omarchy records the outgoing theme's background just before staging.
         if self.wallpaper.is_file():
             name = journal.relative(last_background)
@@ -161,6 +166,22 @@ class Desktop:
                 directory = directory.parent
         journal.save(info)
         return info
+
+    def retire_cover(self, journal, info, previous, root):
+        if not root.is_dir() or root.resolve() != root:
+            return
+        for path in [*sorted(root.rglob("*"), reverse=True), root]:
+            name = journal.relative(path)
+            expected = previous["changes"].get(name)
+            if not expected or digest(path) != expected or journal.staged(path).exists():
+                continue
+            if expected == "dir":
+                if any(journal.relative(child) not in info["changes"] for child in path.iterdir()):
+                    continue
+            else:
+                copy_file(path, journal.backup / name)
+            info["original"][name] = expected
+            info["changes"][name] = None
 
     def check_integrations(self, info):
         # Omarchy follows an existing dotfiles link for shell.json. Remember
@@ -246,13 +267,21 @@ class Desktop:
         if info["theme"] != self.theme.name or not info["lock"]:
             return False
         prefix = str(self.plugin.relative_to(self.home)) + "/"
-        return any(name.startswith(prefix) and not name.startswith(prefix + "tests/")
+        return any(name.startswith(prefix) and not name.startswith((prefix + "tests/", prefix + "boot/"))
                    and name.endswith((".qml", ".js", ".so"))
                    for name in info["changes"])
 
     def activate(self, journal, info):
         for name, applied in info["changes"].items():
             target = self.home / name
+            if applied is None:
+                if target.resolve() != target or digest(target) != info["original"][name]:
+                    raise RuntimeError(tr("Local edits at {0}. Kept the previous installation.", target))
+                if target.is_dir():
+                    target.rmdir()
+                else:
+                    target.unlink()
+                continue
             if not any(target.is_relative_to(root) for root in (
                     self.launcher, self.theme, *self.skills, *self.cua_hooks.values(),
                     self.state / "luna-frame", self.state / "luna-files")):

@@ -22,7 +22,7 @@ curl -fsSL https://raw.githubusercontent.com/alextjy/Omarchy-XP/main/install.sh 
 
 El instalador verifica la suma SHA-256 del archivo descargado y compila los componentes en tu equipo. Si faltan dependencias, revisa y ejecuta el comando de `pacman` que aparece en la terminal y vuelve a intentar la instalación.
 
-En los equipos compatibles, la instalación completa usa `sudo` para reconstruir la imagen de arranque. Si ya tienes el código fuente y las dependencias, ejecuta `./luna install` desde la raíz del proyecto o `./luna install --desktop-only` para instalar solo el escritorio. [Requisitos y opciones de instalación](docs/guide.en.md#install-options)
+Si ya tienes el código fuente y las dependencias, ejecuta `./luna install` desde la raíz del proyecto. [Requisitos y opciones de instalación](docs/guide.en.md#install-options)
 
 Presiona **Super** para comprobar que se abre el menú Inicio. Verifica los componentes instalados y los servicios de la sesión con este comando.
 

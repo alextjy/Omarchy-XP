@@ -172,6 +172,21 @@ class ControlTests(unittest.TestCase):
             self.assertEqual(result["error"]["code"], code)
             self.assertEqual(peer, result)
 
+    def test_phone_clipboard_requires_live_session_and_network_scope(self):
+        scopes = ["desktop", "devices", "network", "files", "transfer"]
+        for action, args in (("clipboardStatus", {}), ("syncClipboard", {"enabled": True})):
+            name = "phoneShelf." + action
+            spec = self.cli("capabilities", name)["operations"][name]
+            self.assertEqual(set(spec["scopes"]), set(scopes))
+            self.assertEqual(spec["android"]["transport"], "tailscale")
+            self.assertNotIn("adb", spec["android"])
+            request = ("run_action", {"action": name, "arguments": args})
+            denied, = self.mcp([s for s in scopes if s != "network"], [request])
+            self.assertEqual(denied["error"]["code"], -32602)
+            offline, = self.mcp(scopes, [request])
+            self.assertEqual(offline["error"]["code"], "session")
+            self.assertEqual(offline, self.cli("phoneShelf", action, json.dumps(args), code=1))
+
     def test_clipboard_sources_require_files_and_desktop_in_live_session(self):
         name = "clipboard.sources"
         action = ("run_action", {"action": name})

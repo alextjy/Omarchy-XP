@@ -8,6 +8,7 @@ QtObject {
     id: clips
     required property var manager
     required property var selection
+    property var phone: null
     property var history: null
     property var offers: ({})
     property var capture: null
@@ -36,10 +37,11 @@ QtObject {
 
     // Text and PNG can arrive independently from the same Wayland selection.
     // When two applications race a watcher, neither result is attributable.
-    function offered(window, text, image) {
+    function offered(window, text, image, plain = !image) {
         const appId = window?.appId ?? ""
+        const excluded = !!appId && Selection.blocked(selection, appId)
         const allowed = /^[a-zA-Z0-9][a-zA-Z0-9_.+\-]{0,159}$/.test(appId)
-            && appId !== "org.quickshell" && !Selection.blocked(selection, appId)
+            && appId !== "org.quickshell" && !excluded
         const now = Date.now()
         for (const kind of ["text", "image"]) {
             if (!(kind === "text" ? text : image)) continue
@@ -48,7 +50,8 @@ QtObject {
             const conflict = pending && (pending.conflict || pending.origin?.appId !== origin?.appId)
             const remaining = (pending?.remaining ?? 0) + 1
             const reuse = !appId && replay?.until >= now ? replay.token : null
-            offers[kind] = {until: now + captureTimeout, origin, reuse, conflict, remaining}
+            const blocked = !!pending?.blocked || !plain || excluded
+            offers[kind] = {until: now + captureTimeout, origin, reuse, conflict, remaining, blocked}
         }
         replay = null
     }
@@ -115,9 +118,12 @@ QtObject {
             const entry = clips.manager.persistableEntry
             clips.capture = null
             if (!entry || !clips.manager.historyLoaded) return
-            const pending = clips.offers[entry.type]
+            const offer = clips.offers[entry.type]
+            const pending = offer?.until >= Date.now() ? offer : null
             if (pending && --pending.remaining === 0) delete clips.offers[entry.type]
-            const valid = pending?.until >= Date.now() && !pending.conflict
+            const valid = pending && !pending.conflict
+            if (entry.type === "text" && !pending?.blocked && !pending?.conflict)
+                clips.phone?.copied(entry.text)
             clips.capture = {entry, origin: valid ? pending.origin : null, reuse: valid ? pending.reuse : null}
             Qt.callLater(clips.discardCapture)
         }

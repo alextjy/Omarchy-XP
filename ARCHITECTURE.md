@@ -45,6 +45,7 @@ XP 的每个内置功能和设置都需要对应的 CLI 与 MCP 调用。新增�
 | `common.py`、`cua.session_environment` | 识别会话 → 校验 Hyprland 与 Shell 锁状态 → 复核主题和实例。会话不明确、锁状态未知或协议失配时返回错误。仅在缺少桌面会话或 XP 未激活时允许离线偏好读写。 |
 | `Settings.js`、`LunaPreferences.qml`、`Headless.qml` | 统一默认值、规则、修饰键互换、排序和布局。开启自动排列按当前桌面坐标排序。离线时按已设行数换算旧索引，缺少几何信息时在各坐标类型原有的槽位内排序。窗口页重置保留触控页的 holdTime、turnAngle，完整重置恢复所有已知项。在线经主任务栏的 `ShellIpc.control` 读取本次私有请求，串行调用 FileView 保存。离线用匿名内存文件作为 Qt Core 的标准输入，确保大布局和进程列表能完整读取。保存时持锁复核源文件，原子替换并读回。保留未知配置，损坏时停止写入。 |
 | `NearbyControl.qml`、`control/actions.py` | 主任务栏持有唯一配对窗口，页面和 `nearby.*` 共用读数及写入入口。CLI/MCP 要求已解锁的 XP 会话和 devices、security。trust 复核完整候选指纹、三次读数和最近五秒内的有效信号。绑定、模式切换、解绑要求确认。主题导出和快照排除手机授权。 |
+| `PhoneClipboard.qml`、`control/phone_clipboard.py`、Android `ShelfClipboard` | 主任务栏共享开关。开启后启动一次 Python 进程，在 Tailscale IPv4 或用户态转发的回环地址监听 TCP 47652。两分钟内核对一次性八位码、Tailscale whois 身份和在线 Android 节点，最多尝试五次。成功即关闭监听，用 UTF-8 JSON Lines 双向传递新文本，最多 128 KiB。复用 Omarchy 新复制事件，手机用前台监听器，双方过滤回声。关闭、失去手机前台、锁屏、断开后销毁连接。CLI/MCP 的 `phoneShelf.syncClipboard` 与 `phoneShelf.clipboardStatus` 需要已解锁的实时会话和 desktop、network、devices、files、transfer。 |
 | `ShelfActivity`、`ShelfEditor`、`ShelfStore`、`ShelfProvider`、`control/phone_shelf.py` | Android 随手栏在私有目录中保存 Markdown、文件、手动片段和收藏。界面与 `phoneShelf.*` 共用存储、版本复核和原子写入。输出分享仅授予指定版本的读取权。CLI/MCP 需要 devices、files、transfer，经已授权 ADB 的 shell UID 发送一次性请求，在手机解锁且随手栏位于前台时执行。内容经标准流传输。 |
 | `StartMenu.qml`、`BarWidget.qml`、`Desktop.qml` | 从同一菜单模型刷新可见条件和动态内容 → 按父菜单、条目标识和版本核对 → 仅在启用且已确认时激活。实际命令来自现有菜单。快捷方式增删核对列表，撤销核对移除记录并恢复原位置。通知正文和历史需 notifications 授权，激活通知或菜单另需 menu 授权，版本变化后重新读取。 |
 | `ResourceStats.js`、`ResourceSampler.qml`、`ResourceViewer.qml` | 进程筛选、分组和排序复用 processRows。独立查询在子进程内用两轮读数计算速率，只返回第二轮。`resources.snapshot` 按模式采样，`resources.processes` 只读 CPU 计数和进程。查看器暂停期间，`resources.history` 从冻结的时间线截取已有读数。 |
@@ -213,7 +214,7 @@ XP 的每个内置功能和设置都需要对应的 CLI 与 MCP 调用。新增�
 
 随行锁的 `tst_nearby.qml` 覆盖信号和计时，`lock/proximity/test.py` 在私有 D-Bus 模拟 BlueZ 和 logind，覆盖绑定、签名、过期会话、睡眠和重放。设置 `JAVA_HOME` 后直接运行该测试可用 `android/tests/Phone.java` 调用手机端编码器。编译 APK 后，在已启动、无配对设备的独立英文 Android 15 模拟器上运行 `python3 android/tests/bluetooth.py emulator-5554`，核对前台蓝牙开关状态。手机界面使用 `android/res/values*`，按 Android 系统语言选择简中、繁中或英文。实体测试需覆盖口袋、桌下主机、灭屏、失联和重连。
 
-`bash android/build.sh` 同时运行 `ShelfStoreTest`，覆盖清单格式、重名、过期版本、无效文本与导入失败。使用同一独立模拟器运行 `python3 android/tests/shelf.py emulator-5554`，交叉验证手机界面、CLI、stdio MCP 和桌面 `shelf.py` 的 Markdown、文件、收藏、分享和权限行为。
+`bash android/build.sh` 同时运行 `ShelfStoreTest` 和 `ShelfClipboardTest`，覆盖清单格式、重名、过期版本、无效文本、导入失败、地址和帧边界。使用同一独立模拟器运行 `python3 android/tests/shelf.py emulator-5554`，交叉验证手机界面、CLI、stdio MCP 和桌面 `shelf.py` 的 Markdown、文件、收藏、分享和权限行为。`tests/test_phone_clipboard.py` 用本地套接字验证配对、身份核对、双向数据和回声过滤。真机联调还需检查 Tailscale 路由、失去前台、锁屏和断连。
 
 调整 Shell 接入时另用隔离桌面验证真实主题切换和卸载。用安装前快照比较文件、链接、主题、壁纸和服务状态。共享清单、翻译或构建列表发生并行修改时，由集成人逐项合并后重跑对应检查。
 

@@ -251,6 +251,8 @@ add("phoneShelf.export", phone_scopes, {**phone_item, "path": PATH}, write=True)
 add("phoneShelf.copy", phone_scopes, {"kind": phone_text, **phone_revision}, write=True)
 add("phoneShelf.share", phone_scopes, phone_item, write=True)
 add("phoneShelf.delete", phone_scopes, {**phone_item, "confirm": BOOL}, write=True)
+add("phoneShelf.clipboardStatus", "desktop network " + phone_scopes, live=True)
+add("phoneShelf.syncClipboard", "desktop network " + phone_scopes, {"enabled": BOOL}, live=True, write=True)
 
 add("devices.list", "devices", optional={"id": TEXT})
 add("devices.start", "devices", write=True)

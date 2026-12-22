@@ -94,6 +94,8 @@ BarWidget {
                     return JSON.stringify(root.controlNotifications(data))
                 if (data.clipboard === "sources")
                     return JSON.stringify(shelfClipboard.item?.sources() ?? {error: "unavailable"})
+                if (data.phoneShelf)
+                    return JSON.stringify(shelfClipboard.item?.phone.run(data.phoneShelf, data.enabled, data.pairing) ?? {error: "unavailable"})
                 if (typeof data.pauseViewer === "boolean") {
                     if (!viewer.item?.setPaused(data.pauseViewer)) return JSON.stringify({error: "unavailable"})
                     return JSON.stringify({paused: viewer.item.paused})
@@ -494,11 +496,11 @@ BarWidget {
             }
             if (event.name !== "custom" || root.bar?.sessionLocked) return
             if (event.data.startsWith("luna-shelf,")) {
-                const [, address, text, image] = event.data.split(",")
+                const [, address, text, image, plain] = event.data.split(",")
                 const client = address && Hyprland.toplevels.values.find(item => TaskModel.addressOf(item) === address)
                 const appId = client?.wayland?.appId || client?.lastIpcObject?.class || ""
                 const name = tasks.item?.entryFor({appId})?.name
-                shelfClipboard.item?.offered({appId, name}, text === "true", image === "true")
+                shelfClipboard.item?.offered({appId, name}, text === "true", image === "true", plain === "true")
                 return
             }
             if (event.data.startsWith("luna-expose,")) {
@@ -871,8 +873,12 @@ BarWidget {
         active: root.primary && preferences.ready && root.bar?.sessionLocked === false
             && preferences.shelf.enabled && preferences.shelf.items.includes("clipboard")
         sourceComponent: ShelfClipboard {
+            id: clips
             manager: root.shellRoot?.panelLoaders?.["omarchy.clipboard"]?.item ?? null
             selection: preferences.selection
+            phone: PhoneClipboard {
+                available: shelfClipboard.active && !!clips.manager?.historyLoaded
+            }
         }
     }
     Loader {

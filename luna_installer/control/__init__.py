@@ -35,7 +35,12 @@ def capabilities(context, name=None):
         if key in CONDITIONAL_SCOPES:
             entries[key]["conditionalScopes"] = CONDITIONAL_SCOPES[key]
         if key.startswith("phoneShelf."):
-            entries[key]["android"] = {"adb": "authorized", "unlocked": True, "foreground": "ShelfActivity"}
+            entries[key]["android"] = {"unlocked": True, "foreground": "ShelfActivity"}
+            if key in ("phoneShelf.syncClipboard", "phoneShelf.clipboardStatus"):
+                entries[key]["android"].update(transport="tailscale", clipboardOptIn=True, textLimitBytes=131072)
+                entries[key]["requires"] = ["shelf.clipboard", "omarchy.clipboard", "tailscale"]
+            else:
+                entries[key]["android"]["adb"] = "authorized"
         if name:
             entries[key]["inputSchema"] = spec.schema()
     return {"schema": 1, "operations": entries, "granted": sorted(scopes)}

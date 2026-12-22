@@ -14,6 +14,12 @@ ShelfPane {
     property var queue: []
     property bool dragging: false
     property bool favorites: false
+    readonly property var phone: files ? null : host.clipboard?.phone
+    onPhonePhaseChanged: {
+        if (phonePhase === "failed") message = "shelf.syncFailed"
+        else if (message === "shelf.syncFailed") message = ""
+    }
+    readonly property string phonePhase: phone?.phase ?? "off"
     readonly property string filter: search.text.trim().toLowerCase()
     readonly property var entries: {
         if (files || favorites || !view.opened || !host.clipboard) return saved
@@ -124,6 +130,15 @@ ShelfPane {
 
     tools: [
         ShelfButton {
+            visible: !!shelf.phone
+            glyph: ["starting", "pairing"].includes(shelf.phonePhase) ? "…" : "⇄"
+            text: shelf.strings.t(shelf.phone?.active ? "shelf.stopSync" : "shelf.syncPhone")
+            selected: !!shelf.phone?.active
+            Accessible.checkable: true
+            Accessible.checked: selected
+            onClicked: shelf.phone.run("syncClipboard", !selected)
+        },
+        ShelfButton {
             visible: !shelf.files
             image: "files/art/favorite-sm.png"
             text: shelf.strings.t("shelf.favorites")
@@ -142,9 +157,24 @@ ShelfPane {
 
     Item {
         anchors.fill: shelf.area
+        Text {
+            id: pairing
+            anchors { left: parent.left; right: parent.right; top: parent.top; margins: Style.space(6) }
+            visible: shelf.phonePhase === "pairing" || shelf.phonePhase === "connected"
+            font.family: Style.font.family
+            font.pixelSize: Style.font.body
+            textFormat: Text.PlainText
+            color: "#12468d"
+            wrapMode: Text.Wrap
+            text: shelf.phone?.pairing ? shelf.strings.t("shelf.pairPhone")
+                .arg(shelf.phone.pairing.address).arg(shelf.phone.pairing.code)
+                : shelf.phonePhase === "connected" ? shelf.strings.t("shelf.syncConnected") : ""
+            Accessible.role: Accessible.StaticText
+            Accessible.name: text
+        }
         LunaSearchField {
             id: search
-            anchors { left: parent.left; right: parent.right; top: parent.top; margins: Style.space(6) }
+            anchors { left: parent.left; right: parent.right; top: pairing.visible ? pairing.bottom : parent.top; margins: Style.space(6) }
             strings: shelf.strings
             placeholderText: shelf.strings.t("touchFind")
             onClearRequested: clear()

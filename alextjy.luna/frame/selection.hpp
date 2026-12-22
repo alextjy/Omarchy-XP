@@ -69,15 +69,23 @@ static PHLWINDOW selectionOwner(bool restoring) {
     return window;
 }
 
+static bool plainTextMime(std::string_view mime) {
+    return mime.starts_with("text/plain") || mime == "UTF8_STRING" || mime == "STRING" || mime == "TEXT";
+}
+
+static bool fileMime(std::string_view mime) {
+    return mime == "text/uri-list" || mime == "x-special/gnome-copied-files";
+}
+
 static bool hasText(const WP<IDataSource>& source, bool primary) {
     const auto data = source.lock();
     if (!data)
         return false;
     bool text = false;
     for (const auto& mime : data->mimes()) {
-        if (primary && (mime == "x-kde-passwordManagerHint" || mime == "text/uri-list" || mime == "x-special/gnome-copied-files"))
+        if (primary && (mime == "x-kde-passwordManagerHint" || fileMime(mime)))
             return false;
-        if (mime.starts_with("text/plain") || mime == "UTF8_STRING" || mime == "STRING" || mime == "TEXT")
+        if (plainTextMime(mime))
             text = true;
     }
     return text;
@@ -111,12 +119,14 @@ static void clipboardChanged() {
     const auto source = g_pSeatManager->m_selection.currentSelection.lock();
     if (!source)
         return;
-    bool text = false, image = false;
+    bool text = false, image = false, plain = false, attachment = false;
     for (const auto& mime : source->mimes()) {
         if (mime == "x-kde-passwordManagerHint")
             return;
-        text |= mime.starts_with("text/") || mime == "UTF8_STRING" || mime == "STRING" || mime == "TEXT";
+        plain |= plainTextMime(mime);
+        text |= mime.starts_with("text/") || plain;
         image |= mime == "image/png";
+        attachment |= fileMime(mime) || mime.starts_with("image/");
     }
     if (!text && !image)
         return;
@@ -127,8 +137,8 @@ static void clipboardChanged() {
     const bool ownerMatches = surface && (wayland ? ownsClipboard(surface->client(), wayland)
         : source->type() == DATA_SOURCE_TYPE_X11 && window->backend().isX11()
             && g_pSeatManager->m_state.keyboardFocus == surface);
-    (void)Config::Actions::event(std::format("luna-shelf,{},{},{}", ownerMatches ? std::format("{:x}", window) : "",
-        text, image));
+    (void)Config::Actions::event(std::format("luna-shelf,{},{},{},{}", ownerMatches ? std::format("{:x}", window) : "",
+        text, image, plain && !attachment));
 }
 
 static void offer(bool selection) {

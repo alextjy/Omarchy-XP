@@ -911,6 +911,16 @@ XP 启用时，「我的电脑」会注册 Cryptomator 保险库、VeraCrypt、T
 - 从其他应用分享一段文字或单个文件到随手栏，选择目标分区。也可以在「剪贴板」点「新建」后粘贴。清单只显示主动保存的片段。点条目旁的 ⋮ 可复制、加入收藏、移回剪贴板列表、分享、导出或删除，具体操作随分区变化。
 - 先切换到目标分区，点「导入」选择一个文件。「文件」保存原始副本，重名时自动编号。文字分区接收最多 2 MiB 的 UTF-8 文本。与桌面交换时，笔记、待办的 Markdown 放在 `Notes/`、`Tasks/`，标题用 `# 标题`，待办用 `- [ ]`、`- [x]`。收藏用 `Clipboard/*.txt`，普通文件放在 `Files/`。复制到系统剪贴板的文字上限为 128 KiB。
 
+**通过 Tailscale 同步剪贴板**
+
+1. 在手机和电脑上连接 Tailscale，允许手机通过 Tailscale 访问电脑的 TCP 47652 端口。电脑需开启随手栏的「剪贴板」和 Omarchy 剪贴板历史。两端保持解锁。
+2. 点电脑随手栏「剪贴板」顶部的 ⇄。在手机「随手栏 → 剪贴板」打开「通过 Tailscale 同步剪贴板」，在两分钟内输入电脑显示的 Tailscale IPv4 地址和八位配对码，点「连接」。
+3. 连接后双方只同步新复制的纯文本，每次最多 128 KiB。系统标记为敏感的内容会跳过。收到的文字会替换当前剪贴板，电脑按 Omarchy 的设置保存历史。离开手机随手栏、锁屏、断开或在任一端关闭同步后，再次使用需重新配对。
+
+CLI 运行 `omarchy-xp phoneShelf syncClipboard '{"enabled":true}'`，配对时返回 `pairing.address` 和 `pairing.code`。用 `omarchy-xp phoneShelf clipboardStatus` 查看 `phase`（`off`、`starting`、`pairing`、`connected`、`failed`）。传 `{"enabled":false}` 可停止或取消配对。MCP 用 `run_action` 调用 `phoneShelf.syncClipboard`、`phoneShelf.clipboardStatus`，授权 `desktop`、`network`、`devices`、`files` 和 `transfer`。
+
+**用 ADB 管理手机随手栏条目**
+
 电脑端需要已授权的 `adb`，多台设备时设置 `ANDROID_SERIAL`。解锁手机并让随手栏保持前台。CLI 使用 `omarchy-xp phoneShelf list '{"kind":"notes"}'`，MCP 使用 `omarchy-xp mcp --allow devices --allow files --allow transfer` 和 `run_action`，例如 `{"action":"phoneShelf.list","arguments":{"kind":"notes"}}`。本机有桌面会话时也检查锁定状态。
 
 | 操作 | 参数和结果 |

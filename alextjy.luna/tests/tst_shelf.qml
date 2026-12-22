@@ -81,6 +81,24 @@ TestCase {
         compare(clips.history[0].origin, null)
     }
 
+    function test_phoneOnlyReceivesNewEligibleText() {
+        const clips = createTemporaryObject(tracking, tests)
+        const sent = []
+        clips.phone = {copied: text => sent.push(text)}
+        clips.manager.history = ["restored"]
+        clips.offered({appId: "private-client"}, true, false)
+        clips.manager.add({type: "text", text: "private"})
+        clips.offered({appId: "photo"}, true, true)
+        clips.manager.add({type: "image", path: "photo"})
+        clips.manager.add({type: "text", text: "caption"})
+        clips.offered({appId: "explorer"}, true, false, false)
+        clips.manager.add({type: "text", text: "file:///private/file"})
+        clips.offered({appId: "private-client"}, true, false)
+        clips.offers.text.until = 0
+        clips.manager.add({type: "text", text: "new"})
+        compare(sent, ["new"])
+    }
+
     function test_clipboardIndependentWatchersAndReplacedImages() {
         const clips = createTemporaryObject(tracking, tests)
         const service = clips.manager

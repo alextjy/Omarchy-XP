@@ -6,6 +6,7 @@ import secrets
 import shutil
 import subprocess
 import tempfile
+import time
 
 from .common import MESSAGES, ControlError, decode, require, run
 
@@ -21,6 +22,17 @@ def transfer(command, uri, mode, stream, env):
 
 
 def execute(context, action, args):
+    if action == "clipboardStatus":
+        return context.shell(phoneShelf=action)
+    if action == "syncClipboard":
+        deadline = time.monotonic() + 7
+        result = context.shell(phoneShelf=action, **args)
+        while result.get("phase") == "starting":
+            require(time.monotonic() < deadline, "timeout")
+            time.sleep(0.15)
+            result = context.shell(phoneShelf="clipboardStatus", pairing=True)
+        require(result.get("enabled") is args["enabled"], "unavailable")
+        return result
     args = args.copy()
     path = Path(args.pop("path")) if "path" in args else None
     size = 0

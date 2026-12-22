@@ -219,6 +219,16 @@ Install the phone app using step 1 under Android lock. Open **Luna Shelf** on th
 - Share text or a single file from another app and choose a section. To keep a clip, choose **Clipboard → New** and paste. The list contains only entries you save. Use ⋮ for copying, favorites, sharing, export and deletion. Removing a favorite returns it to Clipboard.
 - Choose a section and use **Import**. Files keeps a copy and numbers duplicate names. Text entries use UTF-8 up to 2 MiB. To exchange entries with the desktop, put Markdown in `Notes/` or `Tasks/` with a `# Title` heading and `- [ ]` or `- [x]` for tasks. Store favorites in `Clipboard/*.txt` and file copies in `Files/`. Copying text to the system clipboard supports up to 128 KiB.
 
+**Sync the clipboard over Tailscale**
+
+1. Connect both devices to Tailscale and allow the phone to reach TCP port 47652 on the computer over Tailscale. Enable the desktop shelf’s Clipboard panel and Omarchy clipboard history. Keep both devices unlocked.
+2. Click ⇄ in the desktop Clipboard panel. On the phone, open the shelf’s Clipboard tab and turn on sync over Tailscale. Enter the computer’s Tailscale IPv4 address and eight-digit code within two minutes and tap **Connect**.
+3. Both devices now send newly copied plain text up to 128 KiB, skipping clips marked sensitive. Incoming text replaces the current clipboard and follows Omarchy history settings on the computer. Leaving the phone shelf, locking either device, disconnecting or stopping sync ends the session. Pair again to resume.
+
+Run `omarchy-xp phoneShelf syncClipboard '{"enabled":true}'` to obtain `pairing.address` and `pairing.code`. Read `phase` with `omarchy-xp phoneShelf clipboardStatus` (`off`, `starting`, `pairing`, `connected`, or `failed`). Pass `{"enabled":false}` to stop or cancel pairing. In MCP, grant `desktop`, `network`, `devices`, `files` and `transfer` and use `run_action` with `phoneShelf.syncClipboard` or `phoneShelf.clipboardStatus`.
+
+**Manage phone shelf entries over ADB**
+
 Authorize the computer for `adb`, select the device with `ANDROID_SERIAL` if needed, unlock the phone and keep the shelf in the foreground. Run `omarchy-xp phoneShelf list '{"kind":"notes"}'` or start `omarchy-xp mcp --allow devices --allow files --allow transfer` and call `run_action` with `{"action":"phoneShelf.list","arguments":{"kind":"notes"}}`. An active desktop must also be unlocked.
 
 | Operation | Arguments and result |

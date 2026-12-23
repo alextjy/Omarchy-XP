@@ -50,7 +50,7 @@ function taskbar() {
     const app=state.base
     return `<div class="taskbar">
         ${btn('app:start',icon('omarchy',27)+t('开始'),'green','',state.app==='start')}
-        ${!state.closed&&(!panel(state.app)||state.overlay)?btn('task',icon(app,19)+`<span>${appTitle(app)}</span>`,'task','',!state.minimized&&!panel(state.app)):''}
+        ${!state.closed&&(!panel(state.app)||state.overlay)?btn('task',icon(app,19)+`<span>${appTitle(app)}</span>`,'task','',!state.minimized&&!panel(state.app),`data-app="${app}"`):''}
         <div class="tray">${quick('app:shelf','shelf','随手栏')}${quick('app:network','network','网上邻居')}
             ${quick('page:theme:sounds','speaker','开始菜单和声音')}<time>10:24</time></div>
         </div>`

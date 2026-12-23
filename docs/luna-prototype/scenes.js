@@ -1,7 +1,8 @@
 // A step runs after its preceding rest in milliseconds. Named commands use the interactive demo.
 const scenes=[
     ['tour','快速体验','files',[
-        [360,'min'],[620,'task'],[620,'app:start'],[690,'dismiss'],
+        ...(refining?[[280,'close'],[490,'app:files']]:[]),
+        [refining?750:360,'min'],[620,'task'],[620,'app:start'],[690,'dismiss'],
         [530,'app:shelf'],[750,'dismiss'],[540,'display:tiles'],
         [600,'display:list'],[600,'max'],[650,'max']
     ]],

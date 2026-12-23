@@ -613,5 +613,17 @@ const words = {
     "锁屏与返回桌面": ["鎖定與返回桌面", "Lock and unlock"],
     "设备已连接": ["裝置已連線", "Device connected"],
     "蓝牙": ["藍牙", "Bluetooth"],
-    "音量": ["音量", "Volume"]
+    "音量": ["音量", "Volume"],
+    "轻触": ["輕觸", "Touch"],
+    "均衡": ["均衡", "Balance"],
+    "轻弹": ["輕彈", "Spring"],
+    "弧线": ["弧線", "Arc"],
+    "柔落": ["柔落", "Glide"],
+    "五套连播": ["五套連播", "Play all 5"],
+    "回弹": ["回彈", "Rebound"],
+    "从点击处短距离展开，标题栏迅速归位，适合连续切换窗口。": ["從點選處短距離展開，標題列迅速歸位，適合連續切換視窗。", "Short travel and a quick return suit frequent window switches."],
+    "保留跟随的行程和回稳的力度，标题栏按经典节奏往返。": ["保留跟隨的行程和回穩的力度，標題列按經典節奏往返。", "Origin’s reach, Settle’s spring and Classic’s title bar timing."],
+    "快速抵达，越过落点再回收一次。窗口贴靠和还原时触感最清晰。": ["快速抵達，越過落點再回收一次。視窗貼齊和還原時觸感最清晰。", "One crisp rebound gives snapping and restoring a distinct finish."],
+    "图标到窗口、标题栏到任务栏都走浅弧线，视线更容易跟上长距离移动。": ["圖示到視窗、標題列到工作列都走淺弧線，視線更容易跟上長距離移動。", "A shallow arc guides your eyes between distant icons and windows."],
+    "位置先到，宽度随后舒展。标题栏引出正文，收尾更柔和。": ["位置先到，寬度隨後舒展。標題列引出正文，收尾更柔和。", "The title bar leads, then the window eases out to its full width."]
 }

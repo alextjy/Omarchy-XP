@@ -3,6 +3,7 @@ const review=motion?createReview():null
 function createReview() {
     document.documentElement.classList.add('motion-review')
     const footer=document.querySelector('#variants')
+    footer.classList.toggle('follow-review',refining)
     const sceneIds=scenes.map(([id])=>id)
     let scene=[...sceneIds,'all'].includes(params.get('scene'))?params.get('scene'):'tour'
     const rates=[1,.5,.25]
@@ -42,13 +43,15 @@ function createReview() {
             current.scrollIntoView({block:'nearest',inline:'nearest'})
         }
         footer.querySelector('.motion-note span').textContent=t(preset.note)
-        const spec=`${t('展开')} ${preset.open} ms　${t('收起')} ${preset.close} ms　${t('局部')} ${preset.small} ms`
+        const spec=refining?
+            `${t('展开')} ${preset.open} ms　${t('回弹')} ${preset.rebound} px　${t('最小化')} ${preset.minimize} ms　${t('还原')} ${preset.restore} ms`:
+            `${t('展开')} ${preset.open} ms　${t('收起')} ${preset.close} ms　${t('局部')} ${preset.small} ms`
         const timing=motion.reduced?t('减少动画'):spec
         footer.querySelector('.motion-note small').textContent=stepTitle?`${t(stepTitle)}　·　${timing}`:timing
         const replay=footer.querySelector('[data-play=one]')
         const all=footer.querySelector('[data-play=all]')
         replay.innerHTML=busy()&&!playingAll?'■ '+t('停止'):'▶ '+t('播放')
-        all.textContent=playingAll?'■ '+t('停止连播'):t('十套连播')
+        all.textContent=playingAll?'■ '+t('停止连播'):t(refining?'五套连播':'十套连播')
         footer.querySelector('[data-scene]').value=scene
         footer.querySelector('[data-rate]').value=motion.rate
     }
@@ -154,8 +157,9 @@ function createReview() {
         }
         if(event.target.matches('input,select,textarea,[contenteditable]')||event.altKey||event.ctrlKey||event.metaKey) return false
         if(!busy()&&dialog.open) return false
-        if(/^[0-9]$/.test(key)) {
-            if(!event.repeat) select(motionStyles[(Number(key)+9)%10])
+        const index='1234567890'.indexOf(key)
+        if(index>=0&&index<motionStyles.length) {
+            if(!event.repeat) select(motionStyles[index])
             return true
         }
         if(['ArrowLeft','ArrowRight'].includes(key)&&!event.target.closest('.directory')) {

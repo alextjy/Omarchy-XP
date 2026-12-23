@@ -192,3 +192,17 @@
     .replay-controls :is(button,select) { min-height:28px; font-size:12px }
     .motion-review dialog:not(:modal) { max-height:calc(100dvh - 160px) }
 }
+
+.follow-review .motion-styles { grid-template-columns:repeat(5,minmax(0,1fr)) }
+.follow-review .motion-styles button { flex-direction:row; gap:9px }
+.follow-review .motion-styles small { display:inline }
+@media (max-width:800px) and (min-height:551px) {
+    .follow-review .motion-note small { display:block; font-size:11px }
+}
+@media (max-width:490px) {
+    .follow-review .motion-styles button { flex-direction:column; gap:0; min-height:40px }
+    .follow-review .motion-note small { font-size:10px }
+}
+@media (max-width:700px) {
+    .follow-review .motion-styles:lang(en) button { flex-direction:column; gap:0 }
+}

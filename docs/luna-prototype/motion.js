@@ -1,5 +1,5 @@
-// All ten studies share B3A1. Durations are in ms at normal speed.
-const motionStyles=[
+// The original set stays available through its M01–M10 links.
+const originalMotionStyles=[
     {id:'M01',name:'轻启',open:135,close:100,small:85,curve:'cubic-bezier(.18,.72,.22,1)',
         note:'原位淡入，只有几像素的位移。频繁操作时视线留在原处。'},
     {id:'M02',name:'贴边',open:205,close:150,small:125,curve:'cubic-bezier(.14,.78,.22,1)',
@@ -21,6 +21,27 @@ const motionStyles=[
     {id:'M10',name:'经典',open:255,close:195,small:135,curve:'cubic-bezier(.25,.58,.22,1)',
         note:'蓝色标题栏先到位，窗口随即展开。最小化时标题栏落到任务栏。'}
 ]
+// Durations are in milliseconds at 1×. Rebound is the peak travel in CSS pixels.
+// The M04B reference keeps M04 travel, M07 settling and M10 caption timing.
+const followStyles=[
+    {id:'M04A',name:'轻触',open:195,close:135,small:110,minimize:145,restore:190,
+        scale:.84,peak:.70,rebound:.70,drive:2.6,curve:'cubic-bezier(.16,.8,.24,1)',
+        note:'从点击处短距离展开，标题栏迅速归位，适合连续切换窗口。'},
+    {id:'M04B',name:'均衡',open:245,close:185,small:150,minimize:195,restore:255,
+        scale:.72,peak:.69,rebound:1.35,drive:2.35,curve:'cubic-bezier(.16,.76,.24,1)',
+        note:'保留跟随的行程和回稳的力度，标题栏按经典节奏往返。'},
+    {id:'M04C',name:'轻弹',open:285,close:170,small:155,minimize:175,restore:280,
+        scale:.69,peak:.57,rebound:3.20,drive:2.85,curve:'cubic-bezier(.14,.84,.26,1)',
+        note:'快速抵达，越过落点再回收一次。窗口贴靠和还原时触感最清晰。'},
+    {id:'M04D',name:'弧线',open:275,close:185,small:160,minimize:210,restore:280,
+        scale:.72,peak:.72,rebound:1.65,drive:2.15,curve:'cubic-bezier(.24,.7,.25,1)',
+        arc:true,note:'图标到窗口、标题栏到任务栏都走浅弧线，视线更容易跟上长距离移动。'},
+    {id:'M04E',name:'柔落',open:325,close:210,small:180,minimize:225,restore:335,
+        scale:.76,peak:.76,rebound:1.05,drive:1.95,curve:'cubic-bezier(.23,.63,.25,1)',
+        trailing:true,note:'位置先到，宽度随后舒展。标题栏引出正文，收尾更柔和。'}
+]
+const refining=!originalMotionStyles.some(item=>item.id===params.get('motion'))
+const motionStyles=refining?followStyles:originalMotionStyles
 const motion=motionDemo?createMotion():null
 
 function createMotion() {
@@ -31,6 +52,7 @@ function createMotion() {
     let style=motionStyles.find(item=>item.id===params.get('motion'))||motionStyles[0]
     let rate=1
     let origin=null
+    let dialogOrigin=null
 
     // Every animation is disposable. The active DOM always represents the new state.
     function surfaceKey(el) {
@@ -59,6 +81,13 @@ function createMotion() {
             const el=animation.effect.target
             if(continueMotion&&el.id==='feedback') continue
             const key=surfaceKey(el)
+            if(continueMotion&&refining&&el.matches('.travelling-caption')&&el.isConnected) {
+                interrupted.set('caption',{
+                    box:el.getBoundingClientRect(),
+                    opacity:Number(getComputedStyle(el).opacity),
+                    controls:Number(getComputedStyle(el.querySelector('button')).opacity)
+                })
+            }
             if(continueMotion&&key&&el.isConnected&&animation.playState!=='finished') {
                 const css=getComputedStyle(el)
                 const frame={opacity:css.opacity,transform:css.transform}
@@ -106,12 +135,71 @@ function createMotion() {
         if(y===-1) return 'inset(0 0 100% 0)'
         return x===1?'inset(0 100% 0 0)':'inset(0 0 0 100%)'
     }
+    // Sample the approach once. The compositor interpolates between poses and
+    // runs the final, single return from rest to rest without a per-frame timer.
+    function approach(draw,settle=true) {
+        const frames=[]
+        const peak=settle?style.peak:1
+        const samples=24
+        for(let i=0;i<=samples;i++) {
+            const time=i/samples
+            const progress=settle?1-(1-time)**style.drive:time*time*(3-2*time)
+            const beyond=settle?progress*style.rebound:0
+            frames.push({...draw(progress,beyond),offset:time*peak})
+        }
+        if(settle) {
+            frames.at(-1).easing='cubic-bezier(.32,0,.3,1)'
+            frames.push(draw(1,0))
+        }
+        return frames
+    }
+    function widthProgress(progress) {
+        return style.trailing?progress-.72*progress*(1-progress):progress
+    }
+    function lift(progress,distance) {
+        return style.arc?Math.min(32,distance*.09)*4*progress*(1-progress):0
+    }
+    function followSurface(el,kind,enter,source,direction,local,duration,move) {
+        const shelf=kind==='shelf'
+        const windowLike=kind==='window'||kind==='dialog'
+        const depth=(1-style.scale)*(local ? .21 : windowLike ? 1 : .5)
+        const from=offset(el,source,depth)
+        if(kind==='workspace') {
+            from.x=direction*(enter?1:-1)*el.offsetWidth*depth
+            from.y=0
+        }
+        const width=el.offsetWidth, height=el.offsetHeight
+        const span=Math.max(width,height,1)
+        const distance=Math.hypot(from.x,from.y)
+        const frames=approach((value,beyond)=>{
+            const progress=enter?value:1-value
+            const opacity=Math.min(1,progress*1.55)
+            const rebound=beyond*(local ? .42 : 1)
+            if(shelf) {
+                // Anchor the top edge and both sides even at maximum extension.
+                const y=-(1-progress)*height*depth*1.85+rebound/2
+                return {opacity,transform:move(0,y,1,1+rebound/height)}
+            }
+            const arc=lift(progress,distance)
+            const travel=1-progress-rebound/Math.max(16,distance)
+            const scale=1-depth*(1-widthProgress(progress))+rebound/span
+            return {opacity,transform:move(from.x*travel,from.y*travel-arc,scale)}
+        },enter)
+        return play(el,frames,duration,{easing:'linear'})
+    }
     // Windows, panels and local navigation use the same vocabulary at different distances.
     function surface(el,kind,enter=true,direction=1,source=origin) {
         if(!el||reduced||document.hidden) return
         const local=['content','selection','task','notice'].includes(kind)
         const duration=local?style.small:enter?style.open:style.close
         const move=pose(el)
+        if(refining) {
+            if(kind==='dialog') {
+                if(enter) dialogOrigin=source
+                else source=dialogOrigin
+            }
+            return followSurface(el,kind,enter,source,direction,local,duration,move)
+        }
         const [dx,dy]=edgeFor(kind,direction)
         const shelf=kind==='shelf'
         const distance=local?13:kind==='workspace'?60:28
@@ -188,12 +276,73 @@ function createMotion() {
         const easing=middle?'linear':enter||paired?style.curve:'cubic-bezier(.4,0,.76,.42)'
         return play(el,enter?frames:frames.reverse(),duration,{easing})
     }
+    function followCaption(el,task,restore) {
+        const title=el.querySelector('.caption')
+        const bounds=title.getBoundingClientRect()
+        const previous=interrupted.get('caption')
+        const frame=interrupted.get('frame')
+        interrupted.delete('frame')
+        interrupted.delete('caption')
+        const begin=previous?.box||(restore?task:bounds)
+        const end=restore?bounds:task
+        const dx=end.left-begin.left
+        const dy=end.top+end.height/2-begin.top-begin.height/2
+        const distance=Math.hypot(dx,dy)
+        const range=Math.hypot(task.left-bounds.left,task.top-bounds.top)
+        const fraction=previous?Math.min(1,distance/Math.max(1,range)):1
+        const duration=(restore?style.restore:style.minimize)*Math.max(.32,fraction)
+        const bar=title.cloneNode(true)
+        bar.classList.add('travelling-caption')
+        const y=begin.top+(begin.height-bounds.height)/2
+        Object.assign(bar.style,{left:begin.left+'px',top:y+'px',width:begin.width+'px'})
+        document.body.append(bar)
+        const initialOpacity=previous?.opacity??(restore ? .82 : 1)
+        const targetOpacity=restore?1:.82
+        const path=approach((progress,beyond)=>{
+            const bounce=beyond*fraction*(restore?1:.4)
+            const travel=progress+bounce/Math.max(1,distance)
+            const width=begin.width+(end.width-begin.width)*widthProgress(progress)
+            const x=dx*travel
+            const y=dy*travel-lift(progress,distance)
+            return {
+                transform:`translate3d(${x}px,${y}px,0)`,width:width+'px',
+                opacity:initialOpacity+(targetOpacity-initialOpacity)*progress
+            }
+        })
+        const controls=previous?.controls??Number(!restore)
+        for(const button of bar.querySelectorAll('button')) {
+            play(button,[{opacity:controls},{opacity:Number(restore)}],duration)
+        }
+        removeAfter(bar,play(bar,path,duration,{easing:'linear'}))
+        // Keep the client at native size while the caption travels. During a
+        // reversal continue from the visible opacity instead of flashing a window.
+        const opacity=Number(frame?.frame.opacity??!restore)
+        const reveal=style.trailing?style.peak:style.peak*.81
+        const client=`inset(${bounds.height}px 0 0 0)`
+        const fromClient={opacity,clipPath:client}
+        const toClient={opacity:Number(restore),clipPath:client}
+        const fade=restore?[fromClient,{...fromClient,offset:reveal},toClient]:
+            [fromClient,{...toClient,offset:.27},toClient]
+        return play(el,fade,duration,{easing:'linear'})
+    }
     function resize(el,from,to,enter=true,minimize=false) {
         const move=pose(el)
         const x=from.x+from.width/2-to.x-to.width/2
         const y=from.y+from.height/2-to.y-to.height/2
         const sx=from.width/to.width, sy=from.height/to.height
         const duration=enter?style.open:style.close
+        if(refining) {
+            if(minimize) return followCaption(el,from,enter)
+            const distance=Math.hypot(x,y)
+            const span=Math.max(1,to.width,to.height)
+            const path=approach((progress,beyond)=>{
+                const travel=1-progress-beyond/Math.max(1,distance)
+                const scale=1-widthProgress(progress)-beyond/span
+                return {transform:move(x*travel,y*travel-lift(progress,distance),
+                    1+(sx-1)*scale,1+(sy-1)*scale)}
+            })
+            return play(el,path,duration,{easing:'linear'})
+        }
         if(minimize&&style.id==='M10') {
             const title=el.querySelector('.caption').getBoundingClientRect()
             const bar=el.querySelector('.caption').cloneNode(true)
@@ -276,6 +425,7 @@ function captureDesktop(cmd) {
         shelf:root.querySelector('.shelf'),
         content:frame?.querySelector('.content'),
         task:root.querySelector('.task')?.getBoundingClientRect(),
+        taskApp:root.querySelector('.task')?.dataset.app,
         scroll:[...root.querySelectorAll('.scroll')].map(el=>[el,el.scrollLeft,el.scrollTop])
     }
 }
@@ -297,8 +447,13 @@ function transitionDesktop(old) {
         el.classList.add('departing')
         stage.append(root)
         for(const [node,x,y] of old.scroll) { node.scrollLeft=x; node.scrollTop=y }
+        let anchor=kind==='start'?source:undefined
+        if(refining&&kind==='window'&&action==='close') {
+            const icon=find(`.shortcut[data-cmd="app:${state.base}"]`)
+            anchor=motion.center(icon)||motion.center($(`#apps [data-cmd="app:${state.base}"]`))
+        }
         const animation=target?motion.resize(el,target,rect,false,true):
-            motion.surface(el,kind,false,sign,kind==='start'?source:undefined)
+            motion.surface(el,kind,false,sign,anchor)
         motion.removeAfter(root,animation)
     }
     if(root.style.backgroundImage!==current.style.backgroundImage) {
@@ -315,7 +470,8 @@ function transitionDesktop(old) {
     else if(old.shelf&&!shelf&&!old.menu) leave(old.shelf,'shelf')
     if(action==='pin') motion.highlight(find('.shelf-pin'))
     if(!frame&&next) {
-        if(action==='task'&&old.task) motion.resize(next,old.task,next.getBoundingClientRect(),true,true)
+        const restore=action==='task'||refining&&old.taskApp===state.base
+        if(restore&&old.task) motion.resize(next,old.task,next.getBoundingClientRect(),true,true)
         else motion.surface(next,'window')
         return
     }

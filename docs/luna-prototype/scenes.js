@@ -114,12 +114,18 @@ function showFlyout(kind,point) {
         item.firstElementChild.removeAttribute('style')
         item.style.setProperty('--mini-scale',item.clientWidth/904)
     }
-    motion.surface(el,el.dataset.surface,true,1,kind==='overview'||kind==='lock'?null:source)
+    if(zoomStudy) {
+        let origin=anchor?.getBoundingClientRect()
+        if(kind==='context') origin=new DOMRect(source.x,source.y,2,2)
+        if(kind==='overview') origin=$('.task')?.getBoundingClientRect()
+        motion.surface(el,el.dataset.surface,true,1,origin)
+    } else motion.surface(el,el.dataset.surface,true,1,kind==='overview'||kind==='lock'?null:source)
     return el
 }
 function dismissFlyout() {
     const el=$('.motion-flyout:not([data-leaving])')
     if(!el) return
+    if(zoomStudy) motion.settle(true,el)
     motion.removeAfter(el,motion.surface(el,el.dataset.surface,false))
 }
 function bindFlyouts() {

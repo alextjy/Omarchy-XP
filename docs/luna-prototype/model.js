@@ -75,7 +75,7 @@ const state = {
     selected:{network:'studio'},
     browser:{view:'list',active:0,count:1,across:1,panes:[newFilePane('pictures',['pictures-6'])]},
     query:{}, maximized:false, minimized:false, closed:false,
-    positions:{}, fileNames:{}, trash:['documents-4'], stopped:[],
+    positions:{}, launchers:{}, minimizedScroll:[], fileNames:{}, trash:['documents-4'], stopped:[],
     overlay:false, favorite:['desktop','audio','documents','pictures','download'],
     wallpaper:0, settings:{}, draft:{}, connected:true, node:'tokyo', measured:false, statusFilter:'all',
     clipboard:'', copied:[], starred:[1], notes:[null], note:0, tasks:[null,null,null], done:[2], files:[],

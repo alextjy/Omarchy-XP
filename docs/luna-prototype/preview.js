@@ -241,12 +241,15 @@ function popup(title,body,buttons=command('hide','关闭')) {
 function dismissDialog() {
     if(!dialog.open) return
     if(motion&&!motion.reduced) {
+        if(zoomStudy) motion.settle(true,dialog)
         const box=dialog.getBoundingClientRect()
         const departing=dialog.cloneNode(true)
         departing.removeAttribute('id')
         departing.querySelectorAll('[id]').forEach(node=>node.removeAttribute('id'))
         Object.assign(departing.style,{position:'fixed',margin:'0',left:box.x+'px',top:box.y+'px',width:box.width+'px'})
+        if(zoomStudy) Object.assign(departing.style,{height:box.height+'px',maxHeight:'none'})
         document.body.append(departing)
+        departing.querySelector('.dialog-body').scrollTop=dialog.querySelector('.dialog-body').scrollTop
         motion.removeAfter(departing,motion.surface(departing,'dialog',false))
     }
     dialog.close()
@@ -278,6 +281,7 @@ function navigate(app,id,record=true) {
     if(app!==state.app||!panel(app)&&(state.minimized||state.closed)) activate(app)
 }
 function openFile(id) {
+    if(zoomStudy) motion.remember('open:'+id)
     const [,name,img,size]=fileItem(id)
     const index=photoIndex(id)
     const content=index!=null?`<img class="full-photo" src="${wall(index)}" alt="">${command('wall:'+index,'设为桌面壁纸')}`:
@@ -298,6 +302,7 @@ function pickFile(id,extend,range) {
     filePane().anchor=id
 }
 function renameFile() {
+    if(zoomStudy) motion.remember('rename')
     const name=fileItem(filePane().selected[0])[1]
     popup('重命名',`<form id="rename"><label>${t('名称')}
         <input type="text" name="filename" required maxlength="255" value="${escapeText(name)}"></label>
@@ -391,7 +396,7 @@ function run(cmd,event={}) {
             if(!menu.hidden) return hideSplitPicker()
             menu.style.setProperty('--picker-top',$('.file-tools').offsetHeight+'px')
             menu.hidden=false
-            motion?.surface(menu,'picker',true,1,motion.center(trigger))
+            motion?.surface(menu,'picker',true,1,zoomStudy?sourceBounds(trigger):motion.center(trigger))
             trigger.setAttribute('aria-expanded','true')
             if(event.detail===0) menu.querySelector('button').focus()
             return

@@ -42,12 +42,12 @@
 .motion-note { display:grid; gap:2px; margin-left:6px; color:#1a3971; font-size:14px }
 .motion-note small { font-size:12px; color:#496287 }
 .replay-controls { margin-left:auto; display:flex; align-items:stretch; gap:8px; flex:none }
-.replay-controls :is(button,select) {
+:is(.replay-controls,.frame-tools) :is(button,select) {
     font-size:14px; min-height:34px; border-radius:4px; border:1px solid #90acd4; background:white; color:#163c70;
 }
 .replay-controls select { padding-inline:8px; cursor:pointer }
 .replay-controls button { min-width:96px; font-weight:600; padding:4px 12px }
-.replay-controls button:hover { border-color:#e59a17; box-shadow:inset 0 0 0 1px #ffe194 }
+:is(.replay-controls,.frame-tools) button:hover { border-color:#e59a17; box-shadow:inset 0 0 0 1px #ffe194 }
 .replay-controls [data-scene] { width:194px }
 .replay-controls [data-rate] { font-family:var(--mono) }
 .motion-review .desktop.departure {
@@ -125,7 +125,7 @@
     .replay-controls { gap:5px }
     .replay-controls [data-scene] { width:168px }
     .replay-controls button { min-width:80px; padding-inline:6px }
-    .replay-controls :is(button,select) { font-size:13px }
+    :is(.replay-controls,.frame-tools) :is(button,select) { font-size:13px }
     .motion-review #variants { padding:6px 10px; gap:5px }
 }
 @media (max-width:940px) {
@@ -136,7 +136,7 @@
     .motion-note { margin-left:0 }
     .replay-tools { gap:7px }
     .replay-controls [data-scene] { width:138px }
-    .replay-controls :is(button,select) { padding-inline:4px }
+    :is(.replay-controls,.frame-tools) :is(button,select) { padding-inline:4px }
     .motion-review .views { gap:4px }
 }
 @media (max-width:800px) {
@@ -156,7 +156,7 @@
     .motion-styles button,.motion-styles:lang(en) button { min-height:31px; flex-direction:row; gap:4px }
     .motion-styles:lang(en) small { display:none }
     .replay-controls { gap:4px }
-    .replay-controls :is(button,select) { font-size:12px; min-height:32px; padding-inline:3px }
+    :is(.replay-controls,.frame-tools) :is(button,select) { font-size:12px; min-height:32px; padding-inline:3px }
     .replay-controls button { min-width:60px }
     .motion-review .reduce { font-size:12px; gap:4px }
     .fly-overview { flex-direction:column; gap:4px }
@@ -178,7 +178,7 @@
 }
 @media (max-width:375px) {
     .motion-review .brand :is(b,em) { display:none }
-    .replay-controls :is(button,select) { font-size:11px }
+    :is(.replay-controls,.frame-tools) :is(button,select) { font-size:11px }
     .motion-styles button { font-size:11px }
 }
 @media (max-height:550px) and (orientation:landscape) {
@@ -189,7 +189,7 @@
     .motion-styles small { display:none }
     .motion-review .replay-tools { border:0; padding:0; display:flex; justify-content:center }
     .replay-controls { margin:0; width:min(100%,540px) }
-    .replay-controls :is(button,select) { min-height:28px; font-size:12px }
+    :is(.replay-controls,.frame-tools) :is(button,select) { min-height:28px; font-size:12px }
     .motion-review dialog:not(:modal) { max-height:calc(100dvh - 160px) }
 }
 
@@ -205,4 +205,41 @@
 }
 @media (max-width:700px) {
     .follow-review .motion-styles:lang(en) button { flex-direction:column; gap:0 }
+}
+
+/* A launcher can be in the review header or below the work area. */
+.motion-review #stage:has(.workarea > .frame[data-zoom]) { overflow:visible; z-index:4 }
+.motion-review .workarea:has(> [data-zoom]) { overflow:visible }
+.motion-review [data-zoom] { z-index:5 }
+.motion-review .frame[data-zoom] { overflow:hidden }
+.motion-review .workarea:has(> .frame[data-zoom]) :is(.shortcuts,.trash) { visibility:visible }
+.motion-review .desktop.departure .workarea :is(.shortcuts,.trash) { visibility:hidden }
+/* Keep the launcher clickable through the arriving window during a reversal. */
+.motion-review .desktop:has([data-zoom]) .taskbar :is(.green,.task) { position:relative }
+.motion-review .desktop:has([data-zoom]) .taskbar :is(.green,.task)::after {
+    content:''; position:absolute; inset:0; z-index:6;
+}
+
+.replay-controls[hidden] { display:none }
+.replay-controls:has([data-inspect]) { grid-template-columns:minmax(0,1fr) repeat(4,auto) }
+.replay-controls [data-inspect] { min-width:0 }
+.frame-tools:not([hidden]) {
+    margin-left:auto; width:min(100%,554px); display:grid; gap:7px;
+    grid-template-columns:minmax(112px,1.15fr) 34px minmax(65px,1.5fr) 34px 62px auto;
+    align-items:center;
+}
+.frame-tools output { text-align:center; color:#1a3971; font-size:13px; white-space:nowrap }
+.frame-tools [data-frame] { font-size:22px; line-height:1 }
+.frame-tools [data-exit] { padding-inline:12px }
+.frame-tools input { cursor:ew-resize; margin:0 }
+@media (max-width:800px) {
+    .frame-tools:not([hidden]) { margin:0; width:100%; gap:4px }
+}
+@media (max-width:490px) {
+    .replay-controls:has([data-inspect]) button { min-width:0; padding-inline:4px }
+    .frame-tools:not([hidden]) {
+        gap:3px; grid-template-columns:minmax(76px,1.15fr) 28px minmax(46px,1fr) 28px 48px auto;
+    }
+    .frame-tools [data-exit] { padding-inline:6px }
+    .frame-tools output { font-size:11px }
 }

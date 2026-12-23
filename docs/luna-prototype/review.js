@@ -11,6 +11,13 @@ function createReview() {
     let snapshot=null
     let timer
     let playingAll=false
+    let inspecting=false
+    let frozen
+    let fraction=.22
+    const samples=[
+        ['task','从任务栏还原'],['min','最小化'],['app:files','从桌面图标打开'],
+        ['close','收回桌面图标'],['app:start','开始菜单'],['app:shelf','随手栏'],['open:pictures-6','图片预览']
+    ]
     let stepTitle=''
     let language
     const busy=()=>!!snapshot
@@ -26,13 +33,27 @@ function createReview() {
                     <select data-rate aria-label="${t('播放速度')}">${options(rates.map(rate=>[rate,rate+'×']),motion.rate)}</select>
                     <button class="play-one" type="button" data-play="one"></button>
                     <button type="button" data-play="all"></button>
+                    ${zoomStudy?`<button type="button" data-inspect>${t('逐帧')}</button>`:''}
                 </div>
+                ${zoomStudy?`<div class="frame-tools" hidden>
+                    <select data-sample aria-label="${t('动画场景')}">${options(samples,'task')}</select>
+                    <button type="button" data-frame="-1" aria-label="${t('上一帧')}">‹</button>
+                    <input type="range" data-position min="0" max="1000" aria-label="${t('动画进度')}">
+                    <button type="button" data-frame="1" aria-label="${t('下一帧')}">›</button>
+                    <output></output>
+                    <button type="button" data-exit>${t('退出')}</button>
+                </div>`:''}
             </div>`
     }
     function update() {
         if(language!==state.lang) {
             footer.innerHTML=controls()
             language=state.lang
+        }
+        if(zoomStudy) {
+            footer.querySelector('.replay-controls').hidden=inspecting
+            footer.querySelector('.frame-tools').hidden=!inspecting
+            footer.querySelector('[data-inspect]').disabled=motion.reduced
         }
         const preset=motion.style
         const current=footer.querySelector(`[data-motion="${preset.id}"]`)
@@ -67,6 +88,7 @@ function createReview() {
         return {motion:motion.style.id,scene,app,lang:state.lang,speed:motion.rate}
     }
     function cancel() {
+        frozen=null
         clearTimeout(timer)
         motion.settle()
         if(dialog.open) dialog.close()
@@ -77,18 +99,51 @@ function createReview() {
         cancel()
         Object.assign(state,snapshot)
         snapshot=null
+        inspecting=false
         stepTitle=''
         playingAll=false
         stage.inert=false
         dialog.inert=false
         render('',true)
     }
-    // Timed playback uses a temporary desktop. Restore the reviewer's own files and drafts on exit.
-    function play(all=false) {
+    function beginPreview() {
         if(!busy()) snapshot=structuredClone(state)
         cancel()
         stage.inert=true
         dialog.inert=true
+    }
+    function seek(value) {
+        if(!frozen) return
+        fraction=Math.max(0,Math.min(1,value))
+        const duration=frozen.effect.getTiming().duration
+        // Stay just inside the last frame so the outgoing node can be scrubbed back.
+        frozen.currentTime=Math.min(duration-.01,fraction*duration)
+        const slider=footer.querySelector('[data-position]')
+        slider.value=Math.round(fraction*1000)
+        const label=`${Math.round(fraction*duration*motion.rate)} ms`
+        slider.setAttribute('aria-valuetext',label)
+        footer.querySelector('.frame-tools output').value=label
+    }
+    function inspect() {
+        if(motion.reduced) return
+        beginPreview()
+        inspecting=true
+        playingAll=false
+        stepTitle=''
+        const cmd=footer.querySelector('[data-sample]').value
+        Object.assign(state,structuredClone(initial),{
+            app:'files',base:'files',lang:state.lang,closed:cmd==='app:files',minimized:cmd==='task'
+        })
+        render('',true)
+        sceneAction(cmd)
+        frozen=document.getAnimations().find(animation=>animation.effect.target.matches('[data-zoom],.shelf'))
+        if(!frozen) return stop()
+        frozen.pause()
+        seek(fraction)
+    }
+    function play(all=false) {
+        beginPreview()
+        inspecting=false
         playingAll=all
         const chosen=scene==='all'?scenes.slice(1):scenes.filter(([id])=>id===scene)
         let remaining=all?motionStyles.length:1
@@ -133,7 +188,8 @@ function createReview() {
     }
     function select(preset) {
         motion.style=preset
-        play()
+        if(inspecting) inspect()
+        else play()
     }
     function toggle(all) {
         if(busy()&&all===playingAll) stop()
@@ -158,6 +214,11 @@ function createReview() {
             }
             if(key==='Tab') dismissFlyout()
         }
+        if(inspecting&&!event.altKey&&!event.ctrlKey&&!event.metaKey&&/^[1-5]$/.test(key)) {
+            event.preventDefault()
+            if(!event.repeat) select(motionStyles[Number(key)-1])
+            return true
+        }
         if(event.target.matches('input,select,textarea,[contenteditable]')||event.altKey||event.ctrlKey||event.metaKey) return false
         if(!busy()&&dialog.open) return false
         const index='1234567890'.indexOf(key)
@@ -168,7 +229,8 @@ function createReview() {
         if(['ArrowLeft','ArrowRight'].includes(key)&&!event.target.closest('.directory')) {
             event.preventDefault()
             cycle(key==='ArrowLeft'?-1:1)
-            play()
+            if(inspecting) inspect()
+            else play()
             return true
         }
         if(key===' '&&event.target===document.body) {
@@ -180,6 +242,7 @@ function createReview() {
         return busy()
     }
     function setReduced(value) {
+        if(inspecting) stop()
         motion.reduced=value
         clearMessage(true)
         const input=document.querySelector('[data-reduce]')
@@ -189,12 +252,22 @@ function createReview() {
     function init() {
         bindFlyouts()
         footer.addEventListener('click',event=>{
+            if(event.target.hasAttribute('data-inspect')) return inspect()
+            if(event.target.hasAttribute('data-exit')) return stop()
+            if(frozen&&event.target.hasAttribute('data-frame')) {
+                const duration=frozen.effect.getTiming().duration*motion.rate
+                return seek(fraction+Number(event.target.dataset.frame)*1000/60/duration)
+            }
             const item=event.target.closest('[data-motion],[data-play]')
             if(!item) return
             if(item.dataset.motion) select(motionStyles.find(p=>p.id===item.dataset.motion))
             else toggle(item.dataset.play==='all')
         })
+        footer.addEventListener('input',event=>{
+            if(event.target.hasAttribute('data-position')) seek(Number(event.target.value)/1000)
+        })
         footer.addEventListener('change',event=>{
+            if(event.target.hasAttribute('data-sample')) return inspect()
             const el=event.target
             if(el.hasAttribute('data-scene')) scene=el.value
             else if(el.hasAttribute('data-rate')) motion.rate=Number(el.value)
@@ -210,6 +283,9 @@ function createReview() {
             if(busy()&&event.target.closest('[data-cmd]')) stop()
         })
         motion.preference.addEventListener('change',event=>setReduced(event.matches))
+        if(zoomStudy) window.addEventListener('resize',()=>{
+            if(inspecting) inspect()
+        })
         document.addEventListener('visibilitychange',()=>{
             if(document.hidden) {
                 stop()

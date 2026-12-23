@@ -61,9 +61,10 @@ const directStyles=[
         travel:.75,curve:'cubic-bezier(.15,.62,.26,1)',exitCurve:'cubic-bezier(.22,.06,.64,.5)',
         note:'缩短四分之一行程，窗口和菜单迅速就位，适合高频键鼠操作。'}
 ]
-const motionStyles=[originalMotionStyles,followStyles].find(group=>
+const motionStyles=[originalMotionStyles,followStyles,directStyles].find(group=>
     group.some(item=>item.id===params.get('motion'))
-)||directStyles
+)||zoomStyles
+const zoomStudy=motionDemo&&motionStyles===zoomStyles
 const refining=motionStyles!==originalMotionStyles
 const springStudy=motionStyles===followStyles
 const motion=motionDemo?createMotion():null
@@ -77,16 +78,20 @@ function createMotion() {
     let rate=1
     let origin=null
     let dialogOrigin=null
+    const flyoutOrigins=new WeakMap()
 
     // Every animation is disposable. The active DOM always represents the new state.
     function surfaceKey(el) {
+        if(zoomStudy&&el.matches('.frame')) return 'frame:'+el.classList[1]
+        if(zoomStudy&&el.matches('dialog')) return 'dialog'
+        if(zoomStudy&&el.matches('.motion-flyout')) return el.classList[1]
         if(el.matches('.shelf,.start-menu,.frame')) return el.classList[0]
     }
     function play(el,frames,duration,options={}) {
         if(!el||reduced||document.hidden) return
         const key=surfaceKey(el)
         const previous=interrupted.get(key)
-        if(previous&&previous.width===el.offsetWidth&&previous.height===el.offsetHeight) {
+        if(previous&&!previous.zoom&&previous.width===el.offsetWidth&&previous.height===el.offsetHeight) {
             // A quick reversal starts from the last painted pose, even after the DOM was replaced.
             frames=[previous.frame,frames.at(-1)]
             duration*=Math.max(.32,previous.progress)
@@ -99,10 +104,11 @@ function createMotion() {
         animation.oncancel=forget
         return animation
     }
-    function settle(continueMotion=false) {
+    function settle(continueMotion=false,only=null) {
         interrupted.clear()
         for(const animation of active) {
             const el=animation.effect.target
+            if(only&&el!==only) continue
             if(continueMotion&&el.id==='feedback') continue
             const key=surfaceKey(el)
             if(continueMotion&&refining&&el.matches('.travelling-caption')&&el.isConnected) {
@@ -117,12 +123,13 @@ function createMotion() {
                 const frame={opacity:css.opacity,transform:css.transform}
                 if(css.clipPath!=='none') frame.clipPath=css.clipPath
                 const progress=animation.effect.getComputedTiming().progress||0
-                interrupted.set(key,{frame,progress,width:el.offsetWidth,height:el.offsetHeight})
+                const zoom=el.hasAttribute('data-zoom')&&css.transform!=='none'&&currentZoom(el,css)
+                interrupted.set(key,{frame,progress,zoom,width:el.offsetWidth,height:el.offsetHeight})
             }
             animation.cancel()
             active.delete(animation)
         }
-        document.querySelectorAll('[data-leaving]').forEach(el=>el.remove())
+        if(!only) document.querySelectorAll('[data-leaving]').forEach(el=>el.remove())
     }
     function removeAfter(el,animation) {
         if(!animation) return el.remove()
@@ -211,15 +218,64 @@ function createMotion() {
         },enter)
         return play(el,frames,duration,{easing:'linear'})
     }
+    // The frame itself crosses the taskbar, with its layout fixed at the final size.
+    function zoom(el,small,enter,duration,profile=style) {
+        if(reduced||document.hidden||!small?.width||!small.height) return
+        const key=surfaceKey(el)
+        const previous=interrupted.get(key)?.zoom
+        interrupted.delete(key)
+        const large=el.getBoundingClientRect()
+        if(!large.width||!large.height) return
+        if(previous) {
+            const end=enter?large:small
+            const distance=Math.max(...['top','bottom'].map(side=>{
+                const edge=previous[side]
+                return Math.max(Math.abs(end.left-edge.x),Math.abs(end[side]-edge.y),Math.abs(end.width-edge.width))
+            }))
+            duration*=Math.min(1,Math.max(.24,Math.sqrt(distance/Math.max(large.width,large.height))))
+        }
+        const path=zoomFrames(el,small,large,profile,enter,previous)
+        el.dataset.zoom=''
+        const easing=enter?style.curve:'cubic-bezier(.31,.08,.43,.98)'
+        const animation=play(el,path,duration,{easing,fill:'backwards'})
+        const cleanup=()=>{
+            if(!el.getAnimations().length) delete el.dataset.zoom
+        }
+        animation.finished.then(cleanup,cleanup)
+        return animation
+    }
     // Windows, panels and local navigation use the same vocabulary at different distances.
     function surface(el,kind,enter=true,direction=1,source=origin) {
         if(!el||reduced||document.hidden) return
         const local=['content','selection','task','notice'].includes(kind)
         const duration=local?style.small:enter?style.open:style.close
         const move=pose(el)
-        if(refining&&kind==='dialog') {
+        if(zoomStudy&&el.matches('.motion-flyout,#feedback')) {
+            if(enter) flyoutOrigins.set(el,source)
+            else source=flyoutOrigins.get(el)
+        } else if(refining&&kind==='dialog') {
             if(enter) dialogOrigin=source
             else source=dialogOrigin
+        }
+        if(zoomStudy) {
+            if(kind==='shelf'||kind==='lock') {
+                const poses=[{transform:move(0,-el.offsetHeight)},{transform:move()}]
+                return play(el,enter?poses:poses.reverse(),duration)
+            }
+            if(kind==='workspace') {
+                const delta=direction*(enter?1:-1)*el.offsetWidth
+                return play(el,enter?[{transform:move(delta)},{transform:move()}]:
+                    [{transform:move()},{transform:move(delta)}],style.open)
+            }
+            if(kind==='content'||kind==='selection') {
+                const offset=kind==='selection'?move(0,5):move(8*direction,0)
+                return play(el,[{transform:offset},{transform:move()}],duration)
+            }
+            if(!source?.width) {
+                const anchor=kind==='window'?$('.task'):$('.tray')
+                source=anchor?.getBoundingClientRect()
+            }
+            return zoom(el,source,enter,duration)
         }
         if(springStudy) return followSurface(el,kind,enter,source,direction,local,duration,move)
         const [dx,dy]=edgeFor(kind,direction)
@@ -363,6 +419,10 @@ function createMotion() {
         const y=from.y+from.height/2-to.y-to.height/2
         const sx=from.width/to.width, sy=from.height/to.height
         const duration=enter?style.open:style.close
+        if(zoomStudy) {
+            if(minimize) return zoom(el,from,enter,enter?style.restore:style.minimize)
+            return zoom(el,from,enter,duration,{axis:0})
+        }
         if(refining&&minimize) return followCaption(el,from,enter)
         if(springStudy) {
             const distance=Math.hypot(x,y)
@@ -431,8 +491,20 @@ function createMotion() {
                  {boxShadow:getComputedStyle(el).boxShadow,backgroundColor:getComputedStyle(el).backgroundColor}],style.small)
     }
     function remember(cmd,source) {
-        const target=source?.closest('button')||document.querySelector(`#stage [data-cmd="${CSS.escape(cmd)}"]`)
-        origin=center(target)||center(document.querySelector('.file-tile[aria-pressed=true]'))
+        const target=source?.closest('button')||stage.firstElementChild?.querySelector(`[data-cmd="${CSS.escape(cmd)}"]`)
+        if(zoomStudy) {
+            // The same app can be opened from different desktop and tray icons.
+            const [action,app]=cmd.split(':')
+            if((action==='app'||action==='page')&&!panel(app)&&(state.closed||state.minimized||app!==state.base)) {
+                const button=`[data-cmd="${CSS.escape(cmd)}"]`
+                const area=target?.matches('.shortcut')?'.shortcut':target?.closest('.tray')?'.tray ':''
+                state.launchers[app]=area?area+button:''
+            }
+            const file=cmd.startsWith('open:')&&fileTarget(`.file-tile[data-cmd="select:files:${CSS.escape(cmd.slice(5))}"]`)
+            if(file&&review.busy()) file.scrollIntoView({block:'nearest',inline:'nearest'})
+            origin=sourceBounds(file||target)||sourceBounds(fileTarget('.file-tile[aria-pressed=true]'))||
+                sourceBounds($('#apps .app[aria-pressed=true]'))
+        } else origin=center(target)||center($('.file-tile[aria-pressed=true]'))
     }
     return {
         play,surface,resize,highlight,center,settle,removeAfter,remember,preference,
@@ -448,6 +520,9 @@ function captureDesktop(cmd) {
     const rect=frame?.getBoundingClientRect()
     motion.settle(true)
     if(!root||!cmd||motion.reduced||document.hidden) return
+    if(zoomStudy&&frame&&state.minimized) {
+        state.minimizedScroll=Array.from(frame.querySelectorAll('.scroll'),node=>[node.scrollLeft,node.scrollTop])
+    }
     const panel=root.querySelector('.start-menu,.shelf')
     const overview=root.querySelector('.fly-overview')
     const preview=overview?.querySelector(`[data-app="${CSS.escape(cmd.split(':')[1])}"] .mini-window`)
@@ -471,7 +546,7 @@ function transitionDesktop(old) {
     const menu=find('.start-menu')
     const shelf=find('.shelf')
     const action=cmd.split(':')[0]
-    const source=motion.center(find('.green'))
+    const source=zoomStudy?find('.green').getBoundingClientRect():motion.center(find('.green'))
     const direction=action==='back'||cmd==='page:start:root'?-1:1
     // Keep one inert outgoing subtree only for its exit. Reuse its original layout and scroll.
     function leave(el,kind,target,sign=direction) {
@@ -481,8 +556,10 @@ function transitionDesktop(old) {
         for(const [node,x,y] of old.scroll) { node.scrollLeft=x; node.scrollTop=y }
         let anchor=kind==='start'?source:undefined
         if(refining&&kind==='window'&&action==='close') {
-            const icon=find(`.shortcut[data-cmd="app:${state.base}"]`)
-            anchor=motion.center(icon)||motion.center($(`#apps [data-cmd="app:${state.base}"]`))
+            const launcher=state.launchers[state.base]
+            const icon=(launcher&&find(launcher))||find(`.shortcut[data-cmd="app:${state.base}"]`)
+            const tab=$(`#apps [data-cmd="app:${state.base}"]`)
+            anchor=zoomStudy?sourceBounds(icon||tab):motion.center(icon)||motion.center(tab)
         }
         const animation=target?motion.resize(el,target,rect,false,true):
             motion.surface(el,kind,false,sign,anchor)
@@ -502,7 +579,13 @@ function transitionDesktop(old) {
     else if(old.shelf&&!shelf&&!old.menu) leave(old.shelf,'shelf')
     if(action==='pin') motion.highlight(find('.shelf-pin'))
     if(!frame&&next) {
-        const restore=action==='task'||refining&&old.taskApp===state.base
+        if(zoomStudy&&old.taskApp===state.base&&(action==='task'||action==='app')) {
+            next.querySelectorAll('.scroll').forEach((node,i)=>{
+                const point=state.minimizedScroll[i]
+                if(point) [node.scrollLeft,node.scrollTop]=point
+            })
+        }
+        const restore=action==='task'||refining&&!zoomStudy&&old.taskApp===state.base
         if(restore&&old.task) motion.resize(next,old.task,next.getBoundingClientRect(),true,true)
         else motion.surface(next,'window')
         return
@@ -515,8 +598,9 @@ function transitionDesktop(old) {
     if(!next||!frame) return
     const content=find('.content')
     if(action==='pick'&&old.preview) {
-        leave(old.overview,'window')
+        if(!zoomStudy) leave(old.overview,'window')
         if(['M01','M05','M09','M10'].includes(motion.style.id)) motion.surface(next,'window')
+        else if(zoomStudy) motion.surface(next,'window',true,1,old.preview)
         else motion.resize(next,old.preview,next.getBoundingClientRect())
     } else if(action==='workspace') {
         leave(frame,'workspace')

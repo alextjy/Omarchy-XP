@@ -10,29 +10,22 @@ function noteValue(index=state.note) {
 function taskValue(i) {
     return state.tasks[i]??t(taskLines[i])
 }
-function shelfSummary(id) {
-    if(id==='notes') return noteValue().split('\n')[0]||t('未命名')
-    if(id==='tasks') return state.tasks.map((_,i)=>taskValue(i)).find((_,i)=>!state.done.includes(i))||t('已完成')
-    if(id==='temp') return state.files[0]||'azul.webp'
-    return clipboardItems().at(-1)
-}
-function shelfResults() {
-    const list={
-        notes:state.notes.map((_,i)=>noteValue(i)),tasks:state.tasks.map((_,i)=>taskValue(i)),
-        clipboard:clipboardItems(),temp:tempFiles()
-    }
-    return Object.entries(list).flatMap(([id,values])=>{
-        const [,title,img]=section('shelf',id)
-        return values.map((value,i)=>{
-            if(!matches('find-shelf',title,value)) return ''
-            return btn('locate:'+id+':'+i,icon(img,20)+`<span>${escapeText(value)}</span><small>${t(title)}</small>`,'result')
-        })
-    }).join('')||empty()
-}
 function tempFiles() {
     return [...state.files,'azul.webp','Luna.pdf']
 }
+function shelfResults(id) {
+    const entries={
+        notes:state.notes.map((_,i)=>noteValue(i)),tasks:state.tasks.map((_,i)=>taskValue(i)),
+        clipboard:clipboardItems(),temp:tempFiles()
+    }
+    return entries[id].map((value,i)=>{
+        if(!matches('find-shelf',section('shelf',id)[1],value)) return ''
+        if(id==='clipboard'&&state.starredOnly&&!state.starred.includes(i)) return ''
+        return btn('locate:'+id+':'+i,escapeText(value),'result')
+    }).join('')||empty()
+}
 function shelfBody(id) {
+    if(state.query['find-shelf']?.trim()) return shelfResults(id)
     if(id==='notes') {
         const choices=state.notes.map((n,i)=>{
             const label=escapeText(noteValue(i).split('\n')[0])||t('未命名')
@@ -44,16 +37,15 @@ function shelfBody(id) {
     if(id==='tasks') {
         const tasks=state.tasks.map((x,i)=>`<label class="task-entry"><input type="checkbox" data-task="${i}" ${state.done.includes(i)?'checked':''}>
             <span>${escapeText(taskValue(i))}</span></label>`).join('')
-        return `<form data-add><input name="task" aria-label="${t('添加待办事项')}" placeholder="${t('添加待办事项')}" autocomplete="off"><button aria-label="${t('添加')}" class="cmd">+</button></form>${tasks}`
+        return `<form data-add><input name="task" value="${escapeText(state.taskDraft)}" aria-label="${t('添加待办事项')}" placeholder="${t('添加待办事项')}" autocomplete="off"><button aria-label="${t('添加')}" class="cmd">+</button></form>${tasks}`
     }
     if(id==='clipboard') {
-        const list=clipboardItems().map((text,i)=>{
+        return clipboardItems().map((text,i)=>{
             if(state.starredOnly&&!state.starred.includes(i)) return ''
-            return `<div class="clip">${btn('clip:'+i,escapeText(text)+`<small>${t('可能来自')} ${['Ghostty','Omarchy XP','Brave'][i]||'Tailscale'}</small>`,'clip-text')}
+            const source=['Ghostty','Omarchy XP','Brave'][i]||'Omarchy XP'
+            return `<div class="clip">${btn('clip:'+i,escapeText(text)+`<small>${t('可能来自')} ${source}</small>`,'clip-text')}
                 ${quick('star:'+i,'star','收藏片段',state.starred.includes(i))}</div>`
-        }).join('')
-        return `<div class="actions">${btn('stars',icon('star',16)+t('仅显示收藏'),'small','',state.starredOnly)}
-            ${quick('sync','phone','与手机同步新复制的文本')}</div>${list||empty()}`
+        }).reverse().join('')||empty()
     }
     const files=tempFiles().map((file,i)=>{
         if(i>=state.files.length) {
@@ -62,12 +54,20 @@ function shelfBody(id) {
         }
         return `<div class="info" data-temp="${i}" tabindex="-1">${icon('sheet')}<span>${escapeText(file)}</span>${quick('remove:'+i,'close','移除')}</div>`
     }).join('')
-    return `<div class="drop" data-drop>${icon('folder',32)}${t('拖入文件，在这里暂存一份副本。')}</div>${files}`
+    return `<div class="drop" data-drop>${icon('folder',26)}${t('拖入文件，在这里暂存一份副本。')}</div>${files}`
 }
 function shelf() {
+    const actions={
+        notes:quick('add-note','edit','新建笔记本'),
+        clipboard:quick('stars','star','仅显示收藏',state.starredOnly)+quick('sync','phone','与手机同步新复制的文本')
+    }
+    const columns=sections.shelf.map(([id,title,img])=>`<section class="module" aria-label="${t(title)}">
+        <header>${icon(img,19)}<h3>${t(title)}</h3>${actions[id]||''}</header>
+        <div class="module-body scroll" data-section="${id}">${shelfBody(id)}</div></section>`)
     return `<div class="shelf"><div class="shelf-bar">${icon('shelf',20)}<b>${t('随手栏')}</b>
-        ${quick('pin','pin','保持展开',state.pinned)}${quick('page:theme:edge','gear','主题设置')}
-        ${btn('dismiss','','win-btn close','关闭')}</div>${layout('shelf')}</div>`
+        ${search('find-shelf',searchLabels.shelf)}${quick('pin','pin','保持展开',state.pinned)}
+        ${quick('page:theme:edge','gear','主题设置')}${btn('dismiss','','win-btn close','关闭')}</div>
+        <div class="shelf-columns">${columns.join('')}</div></div>`
 }
 const startTargets = {
     files:['我的电脑','files','app:files'],network:['网上邻居','network','app:network'],
@@ -79,7 +79,7 @@ const startTargets = {
     themeUpdate:['更新和线材','box','page:theme:updates'],logi:['罗技设备','mouse','page:theme:logi'],
     about:['关于与诊断','help','page:theme:about'],input:['输入法','keys','page:theme:input'],
     terminal:['Ghostty','window','sample:Ghostty'],browser:['Brave','globe','sample:Brave'],
-    packages:['软件包管理器','box','sample:packages'],security:['ClamAV','lock','sample:ClamAV'],
+    packages:['软件包管理器','box','sample:packages'],security:['ClamAV','shield','sample:ClamAV'],
     lock:['锁定','lock','sample:lock'],power:['关闭计算机','power','sample:power']
 }
 const startGroups = {
@@ -89,39 +89,43 @@ const startGroups = {
     remove:['packages','plugins'],update:['themeUpdate','packages'],learn:['about','layout'],
     system:['security','lock','power']
 }
-function startEntries(id) {
-    if(id==='places') return state.favorite.map(key=>{
-        const [,title,img]=section('files',key)
-        return ['place-'+key,title,img,'page:files:'+key]
-    })
-    return startGroups[id].map(k=>[k,...startTargets[k]])
+const paths = {
+    desktop:'~/Desktop', audio:'~/Music', documents:'~/Documents', pictures:'~/Pictures',
+    download:'~/Downloads', video:'~/Videos', system:'/', backup:'/media/Archive', nas:'smb://studio/'
 }
-function startItem([id,title,img,action],selected) {
-    const size={A:32,B:23,C:46,D:27,E:27}[state.variant]
-    const preview=state.variant==='E'
-    return btn(preview?'select:start:'+id:action,icon(img,size)+`<span>${t(title)}</span>`,'entry','',
-        preview?selected===id:null,preview?`data-launch="${action}"`:'')
+function startItem(title,img,action,path='') {
+    const caption=path&&state.variant==='B3'?`<small>${path}</small>`:''
+    const arrow=action.startsWith('page:start:')?'<i class="chevron"></i>':''
+    const size={B1:24,B2:20,B3:28,B4:23,B5:24}[state.variant]
+    const current=path&&state.variant==='B5'&&action==='page:files:'+page('files')
+    return btn(action,icon(img,size)+`<span>${t(title)}${caption}</span>`+arrow,'entry',path?t(title)+' · '+path:'',null,current?'aria-current="page"':'')
 }
-function startBody(id,query) {
-    let entries=startEntries(id)
-    if(query) {
-        entries=Object.entries(startTargets).map(([key,values])=>[key,...values]).concat(startEntries('places'))
-            .filter(([key,label])=>matches('find-start',key,label))
+function omarchyMenu() {
+    if(state.query['find-start']?.trim()) {
+        const matchesQuery=Object.entries(startTargets).filter(([key,[label]])=>matches('find-start',key,label))
+        const files=state.favorite.filter(key=>matches('find-start',paths[key],section('files',key)[1]))
+        return matchesQuery.map(([,target])=>startItem(...target)).join('')+files.map(placeItem).join('')||empty()
     }
-    if(!entries.length) return empty()
-    const current=entries.find(r=>r[0]===state.selected.start)||entries[0]
-    const list=rows=>`<div class="entries">${rows.map(row=>startItem(row,current[0])).join('')}</div>`
-    if(state.variant==='E') {
-        const [,label,img,action]=current
-        return `<div class="launch">${icon(img,52)}<h2>${t(label)}</h2>${command(action,'打开','',true)}</div>`+list(entries)
-    }
-    if(state.variant==='D'&&id==='apps'&&!query) {
-        return groupBox('Omarchy XP',list(entries.slice(0,5)))+groupBox('应用程序',list(entries.slice(5)))
-    }
-    return list(entries)
+    const id=page('start')
+    if(id==='root') return sections.start.map(([key,title,img])=>startItem(title,img,'page:start:'+key)).join('')
+    const back=btn('page:start:root',icon('back',19)+t(section('start',id)[1]),'entry return',t('返回')+' · Omarchy')
+    return back+startGroups[id].map(key=>startItem(...startTargets[key])).join('')
+}
+function placeItem(key) {
+    const [,title,img]=section('files',key)
+    return startItem(title,img,'page:files:'+key,paths[key])
 }
 function startMenu() {
+    const favorites=state.favorite.map(placeItem).join('')||empty('暂无收藏')
     return `<div class="start-menu"><div class="start-bar">${btn('page:theme:sounds',avatar(),'','开始菜单和声音')}
-        <b>Guest</b>${textAction('sample:lock','锁定','lock')}${textAction('sample:power','关闭计算机','power')}</div>
-        ${layout('start')}</div>`
+        <b>Guest</b>${search('find-start',searchLabels.start)}</div>
+        <div class="menu-columns">
+            <nav class="omarchy-menu scroll" aria-label="Omarchy" data-level="${state.query['find-start']?'search':page('start')}">${omarchyMenu()}</nav>
+            <nav class="places" aria-label="${t('收藏夹')}">
+                <div class="scroll">${favorites}</div>${startItem(...startTargets.theme)}
+            </nav>
+        </div>
+        <div class="start-footer">${btn('sample:ClamAV',icon('shield',22)+'<span>ClamAV</span>','small','ClamAV')}
+            ${btn('sample:packages',icon('box',22)+`<span>${t('更新')}</span>`,'small','软件包管理器')}
+            ${textAction('sample:lock','锁定','lock')}${textAction('sample:power','关闭计算机','power')}</div></div>`
 }

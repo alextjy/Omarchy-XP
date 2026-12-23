@@ -67,7 +67,7 @@ input[type=range] { accent-color:#377fd3; width:100% }
 .views select { font-size:13px; padding-inline:3px }
 #variants { min-height:74px; gap:22px; justify-content:center; background:#fbfcff; border-top:1px solid #c6d9f8 }
 .letters { flex:none; gap:3px }
-.choice,.arrow { width:34px; height:36px; font:bold 16px Tahoma,Arial,sans-serif }
+.choice,.arrow { width:40px; height:36px; font:bold 16px Tahoma,Arial,sans-serif }
 .arrow { font:26px/1 Arial; color:#31568d; padding-bottom:6px }
 .choice[aria-pressed=true] { color:white; border:1px solid #0f429b; background:linear-gradient(#4793eb,#1656bd 55%,#1953b4); box-shadow:inset 0 1px 2px #a4dcff; text-shadow:0 1px #123179 }
 .rationale { flex:0 1 662px; display:grid; align-content:center; gap:2px; padding-left:22px; border-left:1px solid #bfd0ed; font-size:13px; color:#415579 }
@@ -112,10 +112,6 @@ input[type=range] { accent-color:#377fd3; width:100% }
 .info { padding:5px; justify-content:space-between; overflow-wrap:anywhere }
 .empty,.disconnected { padding:34px 16px; text-align:center; color:#42577b }
 .disconnected { display:grid; justify-items:center; gap:10px }
-.mini-desk { position:relative; background:center/cover; aspect-ratio:16/9; border:1px solid #8da9cd; overflow:hidden }
-.mini-icons { position:absolute; top:3%; left:2%; display:grid; gap:3px }
-.mini-task { position:absolute; bottom:0; left:0; width:100%; height:5%; display:flex; background:url(../../alextjy.luna/art/bar.png) 0 0/auto 100% }
-.mini-task i { background:url(../../alextjy.luna/art/start-normal.png) center/100% 100%; width:13% }
 .film { display:grid; grid-template-columns:repeat(7,1fr); gap:6px; margin:11px 0 2px }
 .wall { border:1px solid #9bacc1; background:#fff; padding:2px }
 .wall img { display:block; width:100%; aspect-ratio:16/9; object-fit:cover }
@@ -146,6 +142,13 @@ dialog::backdrop { background:#10295842 }
 .sample-title[aria-pressed=true] { background:#235ebe; color:white }
 .scaled { aspect-ratio:1200/735; overflow:hidden; position:relative; cursor:zoom-in }
 .mock { width:1200px; height:735px; transform-origin:0 0; transform:scale(var(--zoom)); position:absolute; top:0; left:0 }
+.mock :is(.shortcuts,.trash) { display:none }
+.compare-start .scaled { aspect-ratio:580/625 }
+.compare-start .mock { width:580px; height:625px }
+.compare-start .samples { max-width:1180px }
+.compare-shelf .scaled { aspect-ratio:1200/360 }
+.compare-shelf .mock { height:400px }
+.compare-shelf .samples { grid-template-columns:1fr; max-width:1200px }
 .sample p { padding:10px 14px; color:#2b466d; font-size:14px }
 .icon-list { background:white; border:1px solid #91abcf; max-width:1260px; margin:auto }
 .sizes { display:flex; gap:7px; justify-content:center; padding:10px; background:var(--tools) }
@@ -167,7 +170,7 @@ dialog::backdrop { background:#10295842 }
     .brand b,.brand em { display:none }
     #variants { padding:6px 10px; gap:12px }
     .rationale { padding-left:14px }
-    .choice,.arrow { width:30px }
+    .choice,.arrow { width:34px }
     .app { font-size:13px; padding:0 6px }
     .app .icon { width:21px; height:21px }
 }

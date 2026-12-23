@@ -98,10 +98,6 @@ const iconLibrary = (() => {
     object.plug = line('M19 58Q29 48 32 40','#303559',10)+line('M19 56L32 39','#8bbcfd',4)+
         path('M10 17H19V6H45V17H54V44H10Z','aqua')+box(15,23,34,12,1,'pearl')+
         line('M23 9V16M29 9V16M35 9V16M41 9V16','#cb8007',3)
-    object.disc = oval(32,32,28,28,'rim',edge) +
-        path('M13 12L32 32 48 55 57 44 32 32 24 6Z','#ebffff','none') +
-        path('M5 34L32 32 57 22 53 14 32 32 6 44Z','#64daec','none') +
-        oval(32,32,10,10,'pearl','#647aaa')+oval(32,32,5,5,'steel',edge)
     object.sheet = path('M10 3H40L55 18V61H10Z','paper') +
         path('M40 3V18H55Z','pearl') + line('M18 26H46M18 33H46M18 40H46M18 47H37','#5487bc',2.4)
     object.folder = path('M3 52V11Q3 7 7 7H22L28 14H54Q58 14 58 19V52Z','tan','#a95507') +
@@ -164,27 +160,39 @@ const iconLibrary = (() => {
     object.calendar = box(5,8,54,51,3,'paper')+box(5,8,54,14,2,'red','#bc4127')+line('M16 4V13M48 4V13','#475e89',4) +
         [27,37,47].map(y=>[12,23,34,45].map(x=>box(x,y,7,6,0,x===12?'red':'steel','none')).join('')).join('')
     object.toolbox = box(18,6,28,17,6,'steel')+box(3,16,58,40,5,'red','#862111')+line('M4 32H60','#903312',3)+box(24,25,16,15,2,'pearl')
-    object.cabinet = box(7,5,50,54,4,'steel')+[8,32].map(y=>box(9,y,46,23,2,'pearl')+box(23,y+4,18,6,0,'paper')+line(`M26 ${y+16}H38`,'#31446c',3)).join('')
     object.card = box(3,9,58,46,4,'gold','#a05f10')+box(8,15,48,34,2,'paper')+line('M13 23H49M13 32H49M13 40H40','#5e7fae',2.5)
     object.ball = oval(32,32,29,29,'ocean',edge)+glass
     object.button = oval(32,32,30,30,'rim',edge)+oval(32,32,26,26,'green',edge)+glass
-    object.ring = group('rotate(-25 32 32)',oval(32,32,33,12,'none','#a95c00',5)+oval(32,31,33,12,'none','#ffdc43',3))
     object.box = path('M4 14L29 4 60 13 59 48 35 61 5 50Z','tan','#90531e')+path('M4 14L35 24V61L5 50Z','gold','#9b5818')+path('M4 14L29 4 60 13 35 24Z','paper','#9b5818')+path('M14 11L45 20V33L52 30V17L23 8Z','#d0882f','#9b5818',.8)
-    object.violetBall = oval(32,32,29,29,'violet',edge)+glass
+    object.shield = path('M32 2Q44 10 58 10V27Q56 49 32 62Q8 49 6 27V10Q20 10 32 2Z','pearl',edge,2)+
+        path('M32 8Q41 14 52 14V26Q51 44 32 55Q13 44 12 26V14Q23 14 32 8Z','green','#21652b')+
+        line('M20 28L29 37L44 21','#ffffff',5)
     function compose(...layers) {
         return layers.map(layer => Array.isArray(layer) ? use(...layer) : use(layer)).join('')
     }
+    // A common file tab and a different foreground object for each destination.
+    const bookmarks = ['red','blue','leaf','aqua','gold','green']
+    const tools = ['palette','lcd','globe','plug','pen','star']
+    function tabbedFolder(color) {
+        return path('M3 49V14Q3 10 7 10H22L28 15H54Q58 15 58 19V49Z','tan','#9a590d')+
+            box(7,16,48,29,2,'paper')+box(35,8,17,12,2,color,edge,1)+
+            path('M3 22H59L55 53H7Z','gold','#99540d')+line('M6 24H56')+line('M10 29H22','#c68318',3)
+    }
+    function foldedPage(color) {
+        return path('M6 4H36L51 19V57H6Z','paper')+path('M36 4V19H51Z','pearl')+
+            path('M11 5H22V25L16 20 11 25Z',color,edge,1)+line('M9 30H27M9 36H21M9 42H17','#7099ce',2)
+    }
+    function binder(color) {
+        return box(4,4,47,54,4,'steel')+box(8,5,42,49,3,'paper')+
+            box(4,4,14,54,3,color)+line('M7 8V50','#ffffffab',2)+
+            box(7,14,8,14,1,'paper')+line('M22 12H43M22 17H39','#7195c0',2)
+    }
+    const crystal=path('M2 49V11Q2 6 7 6H22L29 13H51Q55 13 55 18V49Z','blue')+
+        path('M7 46L10 14 48 9 52 39Z','paper')+
+        path('M3 53L9 23Q10 20 14 20H58L51 53Z','ocean')+
+        path('M6 40L11 22H55Q38 37 6 40Z','shine','none')+line('M10 47L14 24H51','#c3fbff',1.7)
     const families = {
-        // Six columns always follow the app switcher.
-        A: [
-            compose(['palette',0,0,56],['brush',12,12,52,-7]),
-            compose(['tower',25,0,45],['pc',0,10,54]),
-            compose(['globe',0,0,46],['lcd',20,23,44]),
-            compose(['globe',18,0,44],['router',0,13,55]),
-            compose(['pad',-2,0,62,-6],['pen',19,15,46,-7]),
-            compose(['menu',0,0,56],['play',27,25,38])
-        ],
-        B: [
+        B1: [
             compose(['folder',1,0,59],['palette',15,16,47]),
             compose(['folder',0,0,58],['lcd',11,16,52]),
             compose(['folder',0,1,56],['globe',20,18,44]),
@@ -192,30 +200,10 @@ const iconLibrary = (() => {
             compose(['sheet',4,0,48,12],['folder',-1,10,53],['pen',25,12,40]),
             compose(['folder',0,1,62],['star',21,20,41])
         ],
-        C: [
-            compose(['ball',0,0,57],['brush',14,10,52]),
-            compose(['lcd',0,0,59,-5],['disc',29,29,35]),
-            compose(['globe',2,2,58],['ring',1,7,60]),
-            compose(['ball',0,1,56],['bolt',15,6,48,7]),
-            compose(['violetBall',0,0,54],['sheet',17,15,46,7]),
-            compose('button',['play',12,12,40])
-        ],
-        D: [
-            compose(['book',0,0,60,-9],['palette',23,22,40]),
-            compose(['cabinet',0,0,57],['drive',18,23,46]),
-            compose(['cabinet',0,0,57],['globe',24,21,40]),
-            compose(['cabinet',0,0,54],['signal',21,19,42]),
-            compose(['book',-1,0,61,-7],['pen',22,11,43]),
-            compose(['cabinet',1,0,58],['play',25,21,39])
-        ],
-        E: [
-            compose(['window',0,0,60],['gear',26,24,38]),
-            compose(['pc',0,0,60],['lens',23,22,42]),
-            compose(['globe',0,0,54],['lens',23,23,42]),
-            compose(['router',0,0,53],['lens',21,19,43]),
-            compose(['pad',0,0,58],['lens',22,22,42]),
-            compose(['menu',0,0,58],['lens',22,22,42])
-        ]
+        B2: tools.map((tool,i)=>tabbedFolder(bookmarks[i])+use(tool,23,20,40,i===3?30:0)),
+        B3: tools.map((tool,i)=>foldedPage(bookmarks[i])+use(tool,15,15,48,i===3?30:0)),
+        B4: tools.map((tool,i)=>binder(bookmarks[i])+use(tool,19,19,45)),
+        B5: ['brush','pc','globe','bolt','pad','play'].map(tool=>crystal+use(tool,17,14,47))
     }
     const apps = ['theme','files','network','proxy','shelf','start']
     for (const [key, family] of Object.entries(families)) {

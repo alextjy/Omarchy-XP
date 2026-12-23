@@ -60,10 +60,39 @@ function latency(item) {
     return item[state.measured?6:5]+' ms'
 }
 function fileView(id) {
-    if(state.view[state.variant+id]) return state.view[state.variant+id]
-    if(state.variant==='B') return 'list'
-    if(id==='pictures'&&state.variant==='E') return 'preview'
-    return 'grid'
+    return state.view[id]||'list'
+}
+// The same sample timestamps drive the date column, captions and date groups.
+const dates=['今天','昨天','更早']
+function modified(id) {
+    const [folder,index]=id.split('-')
+    const rank=folder==='pictures'?photoOrder.indexOf(+index):+index
+    return [0,0,1,1,1,2,2][rank]??2
+}
+function modifiedLabel(id) {
+    const rank=Number(id.split('-')[1])
+    const day=modified(id)
+    return day===2?'12/16':t(dates[day])+' '+(17-rank)+':24'
+}
+function sortFiles(rows) {
+    const sort=state.sort[page('files')]
+    if(state.variant!=='B2'||!sort||fileView(page('files'))!=='list') return rows
+    const {key,order}=sort
+    return rows.sort((a,b)=>{
+        if(key==='name') return a[1].localeCompare(b[1],state.lang,{numeric:true})*order
+        if(key==='size') return (parseFloat(a[3])-parseFloat(b[3]))*order
+        return (modified(b[0])-modified(a[0])||b[0].split('-')[1]-a[0].split('-')[1])*order
+    })
+}
+function sortHead() {
+    const sort=state.sort[page('files')]
+    const columns=[['name','名称'],['date','修改日期'],['size','大小']]
+    const buttons=columns.map(([key,label])=>{
+        const active=sort?.key===key
+        const arrow=active?(sort.order===1?' ↑':' ↓'):''
+        return btn('sort:'+key,t(label)+arrow,'sort-'+key,'',active)
+    })
+    return `<div class="sort-head">${buttons.join('')}</div>`
 }
 function fileTile(item,view) {
     const [id,name,img,detail]=item
@@ -71,10 +100,16 @@ function fileTile(item,view) {
     const list=view==='list'
     const label=folder?t(name):escapeText(name)
     const art=thumb(item,list?29:44)
-    const data=drives[id]?meter(id)+`<small>${detail}</small>`:list?`<small>${detail||t('文件夹')}</small>`:''
+    const selected=folder?null:state.selected.files.includes(id)
+    const extra=list&&!folder&&state.variant==='B3'?`<small>${modifiedLabel(id)}</small>`:''
+    const date=list&&!folder&&state.variant==='B2'&&page('files')!=='home'?`<small class="modified">${modifiedLabel(id)}</small>`:''
+    const size=folder?t('文件夹'):detail
+    let data=list?`<small class="file-size">${size}</small>`:''
+    if(drives[id]) data=meter(id)+`<small>${detail}</small>`
     const kind=img==='photo'?' picture':drives[id]?' disk':''
+    const hint=list&&state.variant==='B5'&&!folder?name+' · '+detail:''
     return btn((folder?'page:files:':'select:files:')+id,
-        `${art}<span>${label}</span>${data}`,'file-tile'+kind,view==='preview'?name:'',folder?null:state.selected.files.includes(id))
+        `${art}<span>${label}${extra}</span>${date}${data}`,'file-tile'+kind,hint,selected)
 }
 function fileActions() {
     const files=state.selected.files
@@ -85,38 +120,37 @@ function fileActions() {
     const preview=single?textAction('open:'+files[0],'预览','photo'):''
     const edit=textAction('copy-files','复制','copy')+(single?textAction('rename','重命名','edit'):'')
     const remove=bin?textAction('restore-files','还原','back'):textAction('trash','移到回收站','bin')
-    return `<div class="selection-bar"><span>${count}</span>${preview}${bin?'':edit}${remove}
+    const info=state.variant==='B5'&&single?count+' · '+fileItem(files[0])[3]:count
+    return `<div class="selection-bar"><span>${info}</span>${preview}${bin?'':edit}${remove}
         ${btn('clear','×','clear','取消选择')}</div>`
 }
 function fileContents(entries,view) {
     if(!entries.length) return empty()
     const disk=entries.filter(([id])=>drives[id])
     const tiles=entries.filter(([id])=>!drives[id])
-    const pictures=view==='preview'
-    const selected=tiles.find(([id])=>state.selected.files.includes(id))||tiles[0]
-    const large=pictures&&selected?btn('open:'+selected[0],
-        `<img src="${wall(+selected[0].split('-')[1])}" alt=""><span>${escapeText(selected[1])}</span>`,'large-photo'):''
-    const rows=tiles.map(r=>{
-        const tools=state.variant==='B'&&view==='list'&&state.selected.files.at(-1)===r[0]?fileActions():''
-        return fileTile(r,view)+tools
-    }).join('')
+    const rows=items=>`<div class="files-view ${view}">${items.map(r=>fileTile(r,view)).join('')}</div>`
     const drivesView=disk.length?groupBox('设备和驱动器',disk.map(r=>fileTile(r,'list')).join('')):''
-    const contents=`<div class="files-view ${view}">${rows}</div>`
-    return large+contents+drivesView
+    if(view==='list'&&page('files')!=='home') {
+        if(state.variant==='B4') return groupedList(dates,tiles,r=>modified(r[0]),rows)
+        if(state.variant==='B2') return sortHead()+rows(tiles)
+    }
+    return rows(tiles)+drivesView
 }
-function selectionTools(app,item) {
-    const id=item[0]
-    if(app==='network') return command('copy:'+id,'复制 IP','copy',true)+
-        (id==='local'?'':command('ping:'+id,'测试连接','',false,!state.connected))
-    return command('switch:'+id,id===state.node?'使用中':'切换节点','',true,id===state.node)
+function deviceActions() {
+    const device=filterItems('network').find(row=>row[0]===state.selected.network)
+    if(!state.connected||!device) return ''
+    const [id,label,,,os]=device
+    const info=state.variant==='B5'?label+' · '+os:label
+    return `<div class="selection-bar"><span>${info}</span>
+        ${textAction('info:network:'+id,'详细信息','sheet')}
+        ${textAction('copy:'+id,'复制 IP','copy')}
+        ${id==='local'?'':textAction('ping:'+id,'测试连接','signal')}
+        ${btn('unselect','×','clear','取消选择')}</div>`
 }
-function objectDetails(app,item,tools=true) {
-    const [id,name,,value,os,status,time]=item
-    const detail=app==='network'?
-        `<p>${os} · ${t(status)}</p><p>${value}</p><p>${id}.example.ts.net</p><p>${time?t('直连')+' · '+time:''}</p>`:
-        `<p>${os} · ${value}</p><strong>${latency(item)}</strong>`
-    const actions=tools?`<div class="actions">${selectionTools(app,item)}</div>`:''
-    return `<div class="inspector">${thumb(item,76)}<div>${tools?`<h2>${t(name)}</h2>`:''}${detail}${actions}</div></div>`
+function deviceDetails([id,,img,ip,os,status,time]) {
+    return `<div class="inspector">${icon(img,64)}<div>
+        <p>${os} · ${t(status)}</p><p>${ip}</p><p>${id}.example.ts.net</p>
+        ${time?`<p>${t('直连')} · ${time}</p>`:''}</div></div>`
 }
 function networkToggle() {
     return btn('connect','<span class="light"></span>'+t(state.connected?'已连接':'连接'),

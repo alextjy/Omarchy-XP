@@ -25,12 +25,12 @@ function appBar() {
         ${languageSelect()}</div>`
 }
 function switcher() {
-    const [name,desc,family,why]=variants[state.variant]
+    const [name,,family,why]=variants[state.variant]
     const buttons=letters.map(key=>btn('variant:'+key,key,'choice',variants[key][0],state.variant===key)).join('')
     const arrows=`<nav class="letters">${btn('cycle:-1','‹','arrow','上一套')}${buttons}${btn('cycle:1','›','arrow','下一套')}</nav>`
     const isIcons=state.mode==='icons'
     return arrows+`<div class="rationale"><strong>${state.variant} · ${t(isIcons?family:name)}</strong>
-        <span>${t(isIcons?why:desc)}</span></div>`+
+        <span>${isIcons?t(why):designNote(state.variant)}</span></div>`+
         btn('reset-demo',icon('back',19),'small reset','重置预览')
 }
 function frame(app,inactive) {
@@ -71,14 +71,14 @@ function compare() {
         return `<section class="sample">${btn('choose:'+key,`<strong>${key} · ${t(variants[key][0])}</strong>
             ${icon('next',20)}`,'sample-title','',key===saved)}
             <div class="scaled" data-preview="${key}"><div class="mock" inert>${desktop()}</div></div>
-            <p>${t(variants[key][1])}</p></section>`
+            <p>${designNote(key)}</p></section>`
     })
     state.variant=saved
     const app=state.app
-    const pages=sections[app]
-    return `<div class="comparison"><div class="compare-tools">
-        <label>${t(apps[app])} <select data-compare>${options(pages,state.pages[app]||'')}</select></label>
-        </div><div class="gallery scroll"><div class="samples">${rows.join('')}</div></div></div>`
+    const selector=panel(app)?'':`<div class="compare-tools">
+        <label>${t(apps[app])} <select data-compare>${options(sections[app],page(app))}</select></label></div>`
+    return `<div class="comparison compare-${app}">${selector}
+        <div class="gallery scroll"><div class="samples">${rows.join('')}</div></div></div>`
 }
 function iconsView() {
     const sizes=[16,24,32,48,64]
@@ -90,7 +90,7 @@ function iconsView() {
 }
 function scaleSamples() {
     if(state.mode!=='compare') return
-    document.querySelectorAll('.scaled').forEach(el=>el.style.setProperty('--zoom',el.clientWidth/1200))
+    document.querySelectorAll('.scaled').forEach(el=>el.style.setProperty('--zoom',el.clientWidth/el.firstElementChild.offsetWidth))
 }
 const initial=structuredClone(state)
 function render(focus='',move=false) {
@@ -168,6 +168,8 @@ function previewNotice(name) {
 function activate(app,overlay=false) {
     state.app=app
     state.overlay=overlay
+    if(app==='start') state.pages.start='root'
+    if(app==='files'&&page('files')==='home') state.selected.files=[]
     state.query['find-'+app]=''
     if(!panel(app)) {
         state.base=app
@@ -175,6 +177,7 @@ function activate(app,overlay=false) {
     }
 }
 function navigate(app,id,record=true) {
+    if(app==='files'&&id==='home') state.selected.files=[]
     if(app==='files'&&state.pages.files!==id) {
         if(record) {
             state.future=[]
@@ -184,11 +187,12 @@ function navigate(app,id,record=true) {
         state.anchor=''
     }
     state.query['find-'+app]=''
-    state.pages[app]=id
-    const group=railGroups[app].findIndex(([,ids])=>ids.includes(id))
-    state.expanded[app+'-'+group]=true
-    if(app==='files'&&group>0) state.expanded.places=true
     if(app!==state.app||!panel(app)&&(state.minimized||state.closed)) activate(app)
+    if(railGroups[app]) {
+        const group=railGroups[app].findIndex(([,ids])=>ids.includes(id))
+        state.expanded[app+'-'+group]=true
+    }
+    if(app!=='shelf') state.pages[app]=id
 }
 function openFile(id) {
     const [,name,img,size]=fileItem(id)
@@ -198,7 +202,7 @@ function openFile(id) {
     popup(name,content+command('stash:'+id,'加入随手栏','shelf'))
 }
 function pickFile(id,extend,range) {
-    const order=filteredFiles().map(row=>row[0])
+    const order=filteredFiles().map(row=>row[0]).filter(key=>key.includes('-'))
     const start=order.indexOf(state.anchor)
     const end=order.indexOf(id)
     if(range&&start>=0) {
@@ -280,21 +284,26 @@ function run(cmd,event={}) {
         case 'app':
             activate(a)
             if(state.mode==='icons') state.mode='demo'
-            if(a==='start') focus='[data-find="find-start"]'
+            if(a==='start'&&state.mode==='demo') focus='[data-find="find-start"]'
             break
         case 'page': {
             navigate(a,b)
-            if(searchText) {
+            if(a==='start'&&event.detail===0) focus='.omarchy-menu .entry'
+            if(searchText&&railGroups[a]) {
                 const label=fieldsOf(a,b).find(key=>t(key).toLowerCase().includes(searchText))
                 if(label) focus=`[data-field="${CSS.escape(fieldKey(a,b,label))}"]`
                 if(label==='显示语言') focus='.content [data-language]'
             }
             break
         }
-        case 'expand': {
-            const [app,index]=a.split('-')
-            const active=app==='places'?false:railGroups[app][index][1].includes(page(app))
-            state.expanded[a]=!(state.expanded[a]??active)
+        case 'expand':
+            state.expanded[a]=!(state.expanded[a]??true)
+            move=false
+            break
+        case 'sort': {
+            const id=page('files')
+            const current=state.sort[id]
+            state.sort[id]={key:a,order:current?.key===a?-current.order:1}
             move=false
             break
         }
@@ -329,15 +338,16 @@ function run(cmd,event={}) {
             if(a==='files') pickFile(b,event.ctrlKey||event.metaKey,event.shiftKey)
             else state.selected[a]=b
             move=false
-            if(event.detail===0) focus=`[data-cmd="${cmd}"]`
+            focus=`[data-cmd="${cmd}"]`
             break
+        case 'unselect': state.selected.network=''; move=false; break
         case 'clear': state.selected.files=[]; move=false; break
         case 'rename': return renameFile()
         case 'trash': case 'restore-files': recycle(action==='restore-files'); move=false; break
         case 'copy-files': return copyValue(state.selected.files.map(id=>fileItem(id)[1]).join('\n'))
         case 'list': {
             const id=page('files')
-            state.view[state.variant+id]=fileView(id)==='list'?'grid':'list'
+            state.view[id]=fileView(id)==='list'?'grid':'list'
             break
         }
         case 'favorite': toggle(state.favorite,a); move=false; notify('收藏夹已更新'); break
@@ -357,12 +367,12 @@ function run(cmd,event={}) {
         case 'connect': state.connected=!state.connected; break
         case 'ping': return notify(peers.find(r=>r[0]===a)[5]==='离线'?'设备已离线':'连接正常')
         case 'info': {
-            const r=(a==='network'?peers:nodes).find(row=>row[0]===b)
-            return popup(r[1],objectDetails(a,r,false)+`<div class="actions">${selectionTools(a,r)}</div>`)
+            const device=peers.find(row=>row[0]===b)
+            return popup(device[1],deviceDetails(device),command('copy:'+b,'复制 IP','copy',true)+command('hide','关闭'))
         }
         case 'copy': return copyValue(peers.find(r=>r[0]===a)[3])
         case 'latency': state.measured=!state.measured; notify('测速完成'); move=false; break
-        case 'switch': state.node=a; state.selected.proxy=a; notify('已切换节点'); move=false; break
+        case 'switch': state.node=a; notify('已切换节点'); move=false; break
         case 'refresh': return notify('已刷新预览')
         case 'stop': state.stopped.push(+a); move=false; break
         case 'tool': return popup('Tailscale',peers.map(r=>`<p>${r[3]}　${r[1]}　${t(r[5])}</p>`).join(''))
@@ -425,19 +435,15 @@ function updateQuery(el) {
         state.selected.files=state.selected.files.filter(id=>visible.has(id))
     }
     render()
-    const body=$('.split-'+state.app+' .content')
-    if(body) body.scrollTop=0
+    stage.querySelectorAll('.split-'+state.app+' .content,.module-body,.omarchy-menu').forEach(body=>body.scrollTop=0)
 }
 document.addEventListener('compositionend',event=>{
     if(event.target.dataset.find) updateQuery(event.target)
 })
 document.addEventListener('input',event=>{
     const el=event.target
-    if(el.hasAttribute('data-notepad')) {
-        state.notes[state.note]=el.value
-        const summary=$('.split-shelf [data-cmd="page:shelf:notes"] small')
-        if(summary) summary.textContent=shelfSummary('notes')
-    }
+    if(el.hasAttribute('data-notepad')) state.notes[state.note]=el.value
+    if(el.name==='task') state.taskDraft=el.value
     if(el.dataset.find&&!event.isComposing) updateQuery(el)
     if(el.dataset.field) {
         const key=el.dataset.field
@@ -481,6 +487,7 @@ document.addEventListener('submit',event=>{
     const value=event.target.elements.task.value.trim()
     if(value) {
         state.tasks.push(value)
+        state.taskDraft=''
     }
     render('[data-add] input')
 })
@@ -497,7 +504,6 @@ function moveInList(event,rows) {
     event.preventDefault()
     if(event.key==='Enter') {
         const row=rows[Math.max(0,first)]
-        if(row.dataset.launch) return run(row.dataset.launch)
         return row.click()
     }
     const down=event.key==='ArrowDown'
@@ -511,14 +517,16 @@ document.addEventListener('keydown',event=>{
     const el=event.target
     const key=event.key
     const demo=state.mode==='demo'
-    const input=demo&&$(`.split-${state.app} [data-find]`)
+    const input=demo&&$(`[data-find="find-${state.app}"]`)
     const editing=el.matches('input,textarea,select,[contenteditable]')
     if(key==='Escape') {
         if(!demo) run('view:'+state.mode)
         else if(input?.value) {
             input.value=''
             updateQuery(input)
-        } else if(panel(state.app)) run('dismiss')
+        } else if(state.app==='start'&&page('start')!=='root') run('page:start:root',event)
+        else if(panel(state.app)) run('dismiss')
+        else if(state.app==='network'&&page('network')==='devices') run('unselect')
         else if(state.app==='files'&&state.selected.files.length) run('clear')
         else if(state.maximized) run('max')
         return
@@ -542,13 +550,16 @@ document.addEventListener('keydown',event=>{
     }
     if(modifier||event.altKey) return
     if(el.dataset.find&&['ArrowDown','ArrowUp','Enter'].includes(key)) {
-        const results=el.closest('.pane').querySelectorAll('.content :is(.result,.device-name,.node,.entry,.file-tile)')
+        const container=el.closest('.pane,.start-menu,.shelf')
+        const results=container.querySelectorAll('.result,.device,.node,.omarchy-menu .entry,.file-tile')
         return moveInList(event,Array.from(results))
     }
     if(editing) return
-    if(el.dataset.launch&&key==='Enter') {
-        event.preventDefault()
-        return run(el.dataset.launch)
+    if(demo&&el.closest('.menu-columns')&&['ArrowDown','ArrowUp'].includes(key)) {
+        return moveInList(event,Array.from(el.closest('nav').querySelectorAll('.entry')))
+    }
+    if(demo&&el.closest('.connections,.files-view')&&['ArrowDown','ArrowUp'].includes(key)) {
+        return moveInList(event,Array.from(el.closest('.content').querySelectorAll('.file-tile,.device,.node')))
     }
     if(demo&&el.closest('.rail')&&['ArrowDown','ArrowUp'].includes(key)) {
         return moveInList(event,Array.from(el.closest('.rail').querySelectorAll('button')))

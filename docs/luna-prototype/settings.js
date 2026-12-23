@@ -56,7 +56,7 @@ const sections = {
         ['notes','笔记本','edit'], ['tasks','待办事项','tasks'], ['clipboard','剪贴板','pad'], ['temp','临时文件','folder']
     ],
     start:[
-        ['apps','应用程序','apps'],['places','收藏夹','star'],['appearance','外观','theme'],
+        ['apps','应用程序','apps'],['appearance','外观','theme'],
         ['trigger','触发','play'],['setup','设置','gear'],['install','安装','box'],['remove','移除','bin'],
         ['update','更新','arrow'],['learn','学习','book'],['system','系统','power']
     ]
@@ -155,8 +155,8 @@ function settingsForm(app,id) {
     if (id==='controller') after=command('yaml','载入 YAML','folder')
     const content=groups.map(([title,...fields],i)=>{
         const rows=fields.map(f=>field(app,id,f)).join('')
-        if(state.variant==='D'&&title!==section(app,id)[1]) return groupBox(title,rows)
-        if(i===0||state.variant==='B') return rows
+        if(state.variant==='B4'&&title!==section(app,id)[1]) return groupBox(title,rows)
+        if(i===0||state.variant!=='B5') return rows
         return `<details><summary>${t(title)}</summary>${rows}</details>`
     }).join('')
     return content+after
@@ -164,16 +164,10 @@ function settingsForm(app,id) {
 function avatar() {
     return '<img src="../../alextjy.luna/avatars/guest.png" alt="" class="avatar">'
 }
-function miniDesktop() {
-    const entries=state.settings[fieldKey('theme','desktop','显示桌面图标')]===false ? '' :
-        ['files','pictures','theme'].map(a=>icon(a,state.settings[fieldKey('theme','desktop','使用大图标')]?21:16)).join('')
-    return `<div class="mini-desk" style="background-image:url(${wall()})">
-        <span class="mini-icons">${entries}</span><div class="mini-task"><i></i></div></div>`
-}
 function wallpaperStrip() {
     const walls=photoOrder.map(i=>{
         const label=t(wallNames[i])
-        const caption=state.variant==='C'?`<span>${label}</span>`:''
+        const caption=state.variant==='B3'?`<span>${label}</span>`:''
         return btn('wall:'+i,`<img src="${wall(i)}" alt="">${caption}`,'wall',wallNames[i],i===state.wallpaper)
     })
     return `<div class="film">${walls.join('')}</div>`
@@ -186,18 +180,12 @@ function desktopSettings() {
     const control=f=>field('theme','desktop',f)
     const playback=control(['启用动态壁纸',true])+control(['电池供电时',['电量高于 30% 时播放','始终播放','静态壁纸']])
     const language=`<label class="field">${t('显示语言')}${languageSelect()}</label>`
-    const current=`<h3>${t(wallNames[state.wallpaper])}</h3>`
     const grid=wallpaperStrip()
     const icons=desktopFields.map(control)
-    const more=rows=>`<details><summary>${t('桌面图标')}</summary>${rows.join('')}</details>`
-    switch(state.variant) {
-        case 'A': return `<div class="desktop-preview">${miniDesktop()}<div>${current}${playback}</div></div>`+
-            grid+icons[0]+more(icons.slice(1))+language
-        case 'B': return grid+playback+icons.join('')+language
-        case 'C': return grid+playback+more(icons)+language
-        case 'D': return groupBox('桌面壁纸',grid+playback)+groupBox('桌面图标',icons.join(''))+language
-        case 'E': return miniDesktop()+grid+playback+more(icons)+language
-    }
+    if(state.variant==='B4') return groupBox('桌面壁纸',grid+playback)+groupBox('桌面图标',icons.join(''))+language
+    if(state.variant==='B5') return grid+playback+icons[0]+language+
+        `<details><summary>${t('图标排列')}</summary>${icons.slice(1).join('')}</details>`
+    return grid+playback+icons.join('')+language
 }
 function deferred(app,id) {
     if(app==='proxy'&&id==='activity') return false

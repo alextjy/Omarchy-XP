@@ -62,7 +62,10 @@ const sections = {
     ]
 }
 const themeGroups = [
-    ['桌面和系统',sections.theme.slice(0,15)], ['窗口管理',sections.theme.slice(15,19)], ['触控和输入',sections.theme.slice(19)]
+    ['外观',['desktop','widgets','sounds','monitor','edge','calendar']],
+    ['窗口管理',['snap','title','bar','layout','corners']],
+    ['触控和输入',['track','touch','sensitivity','clip','input','abc','rules','keys']],
+    ['设备和系统',['phone','logi','omarchy','plugins','updates','mcp','about']]
 ]
 const edges = ['上边缘','下边缘','左边缘','右边缘']
 const gestures = ['窗口总览','最小化','最大化','切换工作区','开始菜单','随手栏','无']
@@ -152,7 +155,8 @@ function settingsForm(app,id) {
     if (id==='controller') after=command('yaml','载入 YAML','folder')
     const content=groups.map(([title,...fields],i)=>{
         const rows=fields.map(f=>field(app,id,f)).join('')
-        if(i===0) return rows
+        if(state.variant==='D'&&title!==section(app,id)[1]) return groupBox(title,rows)
+        if(i===0||state.variant==='B') return rows
         return `<details><summary>${t(title)}</summary>${rows}</details>`
     }).join('')
     return content+after
@@ -160,33 +164,40 @@ function settingsForm(app,id) {
 function avatar() {
     return '<img src="../../alextjy.luna/avatars/guest.png" alt="" class="avatar">'
 }
-function windowMap() {
-    const title=btn('page:theme:title',icon('window',16)+t('标题栏手势'),'mini-title')
-    const snap=btn('page:theme:snap',icon('touch',30)+t('拖动与吸附'),'mini-region')
-    const split=btn('page:theme:layout',icon('keys',30)+t('分屏与快捷键'),'mini-region')
-    return `<div class="mini-window">${title}${snap}${split}</div>`
-}
-function miniDesktop(interactive=false) {
+function miniDesktop() {
     const entries=state.settings[fieldKey('theme','desktop','显示桌面图标')]===false ? '' :
-        ['files','network','proxy'].map(a=>icon(a,state.settings[fieldKey('theme','desktop','使用大图标')]?21:16)).join('')
-    const left=btn('page:theme:desktop',entries,'mini-icons','桌面')
-    const start=btn('page:theme:sounds',icon('omarchy',15),'mini-start','开始菜单和声音')
+        ['files','pictures','theme'].map(a=>icon(a,state.settings[fieldKey('theme','desktop','使用大图标')]?21:16)).join('')
     return `<div class="mini-desk" style="background-image:url(${wall()})">
-        ${interactive?left:`<span class="mini-icons">${entries}</span>`}
-        ${interactive?windowMap():''}
-        <div class="mini-task">${interactive?start+btn('page:theme:bar',t('任务栏手势'),'mini-bar'):'<i></i>'}</div></div>`
+        <span class="mini-icons">${entries}</span><div class="mini-task"><i></i></div></div>`
 }
 function wallpaperStrip() {
-    return `<div class="film">${pictures.map((p,i)=>btn('wall:'+i,`<img src="${wall(i)}" alt="${t(wallNames[i])}">`,'wall',wallNames[i],i===state.wallpaper)).join('')}</div>`
+    const walls=photoOrder.map(i=>{
+        const label=t(wallNames[i])
+        const caption=state.variant==='C'?`<span>${label}</span>`:''
+        return btn('wall:'+i,`<img src="${wall(i)}" alt="">${caption}`,'wall',wallNames[i],i===state.wallpaper)
+    })
+    return `<div class="film">${walls.join('')}</div>`
 }
+const desktopFields = [
+    ['显示桌面图标',true],['使用大图标',false],['自动排列',false],['对齐到网格',true],
+    ['排序方式',['手动排列','名称','大小','类型']],['图标列数',['自动','6','8','10','12']],['行数',['自动','5','6','8']]
+]
 function desktopSettings() {
-    const control = f=>field('theme','desktop',f)
-    const flags=[['显示桌面图标',true],['使用大图标',false],['自动排列',false],['对齐到网格',true]]
-    return `<div class="desktop-preview">${miniDesktop()}<div><h2>${t(wallNames[state.wallpaper])}</h2>
-        ${control(['启用动态壁纸',true])}${control(['电池供电时',['电量高于 30% 时播放','始终播放','静态壁纸']])}</div></div>`+
-        wallpaperStrip()+`<details><summary>${t('桌面图标')}</summary>${flags.map(control).join('')}
-        ${control(['排序方式',['手动排列','名称','大小','类型']])}${control(['图标列数',['自动','6','8','10','12']])}
-        ${control(['行数',['自动','5','6','8']])}</details><label class="field">${t('显示语言')}${languageSelect()}</label>`
+    const control=f=>field('theme','desktop',f)
+    const playback=control(['启用动态壁纸',true])+control(['电池供电时',['电量高于 30% 时播放','始终播放','静态壁纸']])
+    const language=`<label class="field">${t('显示语言')}${languageSelect()}</label>`
+    const current=`<h3>${t(wallNames[state.wallpaper])}</h3>`
+    const grid=wallpaperStrip()
+    const icons=desktopFields.map(control)
+    const more=rows=>`<details><summary>${t('桌面图标')}</summary>${rows.join('')}</details>`
+    switch(state.variant) {
+        case 'A': return `<div class="desktop-preview">${miniDesktop()}<div>${current}${playback}</div></div>`+
+            grid+icons[0]+more(icons.slice(1))+language
+        case 'B': return grid+playback+icons.join('')+language
+        case 'C': return grid+playback+more(icons)+language
+        case 'D': return groupBox('桌面壁纸',grid+playback)+groupBox('桌面图标',icons.join(''))+language
+        case 'E': return miniDesktop()+grid+playback+more(icons)+language
+    }
 }
 function deferred(app,id) {
     if(app==='proxy'&&id==='activity') return false

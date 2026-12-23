@@ -35,10 +35,12 @@ function switcher() {
 }
 function frame(app,inactive) {
     const a=appTitle(app)
+    const position=state.maximized?null:state.positions[app]
+    const style=position?`style="left:${position.x}%;top:${position.y}%;transform:translate(-${position.x}%,-${position.y}%)"`:''
     const title=`<div class="caption" data-drag>${icon(app,20)}<b>${a}</b>
         ${btn('min','','win-btn min','最小化')}${btn('max','',state.maximized?'win-btn restore':'win-btn max',state.maximized?'还原':'最大化')}
         ${btn('close','','win-btn close','关闭')}</div>`
-    return `<article ${inactive?'inert':''} class="frame ${app} ${inactive?'inactive':''} ${state.maximized?'maximized':''}" aria-label="${a}">
+    return `<article ${inactive?'inert':''} ${style} class="frame ${app} ${inactive?'inactive':''} ${state.maximized?'maximized':''}" aria-label="${a}">
         ${title}<div class="client">${layout(app)}</div></article>`
 }
 function taskbar() {
@@ -52,9 +54,9 @@ function taskbar() {
 }
 function desktop() {
     const show=state.settings[fieldKey('theme','desktop','显示桌面图标')]!==false
-    const size=state.settings[fieldKey('theme','desktop','使用大图标')]?51:41
-    const shortcuts=['files','network','proxy','shelf','theme'].map(app=>
-        btn('app:'+app,icon(app,size)+`<span>${t(apps[app])}</span>`,'shortcut')).join('')
+    const size=state.settings[fieldKey('theme','desktop','使用大图标')]?49:36
+    const shortcuts=[['files','我的电脑','app:files'],['pictures','图片','page:files:pictures'],['theme','主题设置','app:theme']]
+        .map(([img,title,cmd])=>btn(cmd,icon(img,size)+`<span>${t(title)}</span>`,'shortcut')).join('')
     return `<div class="desktop v${state.variant}" style="background-image:url(${wall()})">
         <div class="workarea ${panel(state.app)?'under-'+state.app:''}">
         ${show?`<div class="shortcuts">${shortcuts}</div>${btn('page:files:bin',icon('bin',size)+t('回收站'),'shortcut trash')}`:''}
@@ -73,7 +75,7 @@ function compare() {
     })
     state.variant=saved
     const app=state.app
-    const pages=[['','首页'],...sections[app]]
+    const pages=sections[app]
     return `<div class="comparison"><div class="compare-tools">
         <label>${t(apps[app])} <select data-compare>${options(pages,state.pages[app]||'')}</select></label>
         </div><div class="gallery scroll"><div class="samples">${rows.join('')}</div></div></div>`
@@ -98,6 +100,8 @@ function render(focus='',move=false) {
     const pos=previous?.selectionStart
     const origin=previous?.dataset.cmd
     const offsets=new Map()
+    const rail=stage.querySelector('.split-'+state.app+' .rail')
+    const scrollTop=rail?.scrollTop
     const disclosed=move?[]:Array.from(stage.querySelectorAll('details'),part=>part.open)
     if(!move) document.querySelectorAll('.scroll,.app-nav').forEach((part,i)=>{
         offsets.set(i,[part.scrollTop,part.scrollLeft])
@@ -112,7 +116,12 @@ function render(focus='',move=false) {
     document.querySelectorAll('.scroll,.app-nav').forEach((part,i)=>{
         if(offsets.has(i)) [part.scrollTop,part.scrollLeft]=offsets.get(i)
     })
-    if(find&&!move) {
+    if(move&&state.mode==='demo') {
+        const target=stage.querySelector('.split-'+state.app+' .rail')
+        if(target&&scrollTop) target.scrollTop=scrollTop
+        target?.querySelector('.rail-link[aria-pressed=true]')?.scrollIntoView({block:'nearest'})
+    }
+    if(find&&!move&&!focus) {
         const input=$(`[data-find="${find}"]`)
         input?.focus({preventScroll:true})
         if(input) input.setSelectionRange(pos,pos)
@@ -124,6 +133,7 @@ function render(focus='',move=false) {
             target.scrollIntoView({block:'nearest'})
         }
         target?.focus({preventScroll:true})
+        target?.scrollIntoView({block:'nearest'})
     } else if(origin&&keyboard) {
         $(`[data-cmd="${CSS.escape(origin)}"]`)?.focus({preventScroll:true})
     }
@@ -136,10 +146,7 @@ function render(focus='',move=false) {
             if(offset>gallery.clientHeight/2) gallery.scrollTop=offset-(state.mode==='icons'?76:12)
         }
     }
-    if(move&&state.mode==='demo') document.querySelectorAll('.app-nav,.picks').forEach(nav=>{
-        const el=nav.querySelector('[aria-pressed=true]')
-        if(el) el.scrollIntoView({block:'nearest',inline:'nearest'})
-    })
+    if(move) $('.app-nav [aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'nearest'})
     setLocation()
 }
 let feedbackTimer
@@ -149,9 +156,9 @@ function notify(message) {
     clearTimeout(feedbackTimer)
     feedbackTimer=setTimeout(()=>el.textContent='',2400)
 }
-function popup(title,body) {
+function popup(title,body,buttons=command('hide','关闭')) {
     dialog.innerHTML=`<div class="caption"><b>${escapeText(t(title))}</b>${btn('hide','','win-btn close','关闭')}</div>
-        <div class="dialog-body scroll">${body}</div>${foot(command('hide','关闭'))}`
+        <div class="dialog-body scroll">${body}</div>${foot(buttons)}`
     if(!dialog.open) dialog.showModal()
 }
 function previewNotice(name) {
@@ -159,54 +166,91 @@ function previewNotice(name) {
     popup(title,`<div class="sample-message">${icon(startTargets[name]?.[1]||'help',38)}${t('这是布局预览，系统操作仅作演示。')}</div>`)
 }
 function activate(app,overlay=false) {
-    state.browse=''
+    state.app=app
+    state.overlay=overlay
     state.query['find-'+app]=''
-    if(panel(app)) {
-        if(app==='start') state.pages.start=undefined
-        state.app=state.app===app?state.base:app
-        state.overlay=overlay
-    } else {
-        state.app=state.base=app
+    if(!panel(app)) {
+        state.base=app
         state.closed=state.minimized=false
     }
 }
-function navigate(app,id) {
+function navigate(app,id,record=true) {
     if(app==='files'&&state.pages.files!==id) {
-        state.future=[]
-        if(id) state.history.push(state.pages.files)
-        else state.history=[]
+        if(record) {
+            state.future=[]
+            state.history.push(state.pages.files)
+        }
+        state.selected.files=[]
+        state.anchor=''
     }
     state.query['find-'+app]=''
-    state.browse=''
     state.pages[app]=id
-    if(id&&app!=='start') remember(app,id)
-    if(app!==state.app) activate(app)
-}
-function choosePane(app,id,other) {
-    const current=other?state.second:state.first
-    const opposite=other?state.first:state.second
-    const initial=sections[app][0][0]
-    if((opposite[app]||initial)===id) opposite[app]=current[app]||initial
-    current[app]=id
-}
-function changeVariant(key,keepPage=false) {
-    if(!keepPage&&state.mode==='demo') navigate(state.app,undefined)
-    state.variant=key
-    state.fold={}
-    state.browse=''
-    state.query={}
+    const group=railGroups[app].findIndex(([,ids])=>ids.includes(id))
+    state.expanded[app+'-'+group]=true
+    if(app==='files'&&group>0) state.expanded.places=true
+    if(app!==state.app||!panel(app)&&(state.minimized||state.closed)) activate(app)
 }
 function openFile(id) {
-    if(section('files',id)) {
-        navigate('files',id)
+    const [,name,img,size]=fileItem(id)
+    const [folder,index]=id.split('-')
+    const content=folder==='pictures'?`<img class="full-photo" src="${wall(+index)}" alt="">${command('wall:'+index,'设为桌面壁纸')}`:
+        `<div class="inspector">${icon(img,56)}<h2>${escapeText(name)}</h2>${size}</div>`
+    popup(name,content+command('stash:'+id,'加入随手栏','shelf'))
+}
+function pickFile(id,extend,range) {
+    const order=filteredFiles().map(row=>row[0])
+    const start=order.indexOf(state.anchor)
+    const end=order.indexOf(id)
+    if(range&&start>=0) {
+        state.selected.files=order.slice(Math.min(start,end),Math.max(start,end)+1)
         return
     }
-    remember('files',id)
-    const [folder,index]=id.split('-')
-    const [,name,img,size]=filesIn(folder)[index]
-    const content=folder==='pictures'?`<img class="full-photo" src="${wall(+index)}" alt="">${command('wall:'+index,'设为桌面壁纸')}`:
-        `<div class="inspector">${icon(img,56)}<h2>${name}</h2>${size}</div>`
-    popup(name,content+command('stash:'+id,'加入随手栏','shelf'))
+    if(extend) toggle(state.selected.files,id)
+    else state.selected.files=[id]
+    state.anchor=id
+}
+function renameFile() {
+    const name=fileItem(state.selected.files[0])[1]
+    popup('重命名',`<form id="rename"><label>${t('名称')}
+        <input type="text" name="filename" required maxlength="255" value="${escapeText(name)}"></label>
+        <p role="alert"></p></form>`,command('hide','取消')+`<button form="rename" class="cmd primary">${t('重命名')}</button>`)
+    const input=$('#rename input')
+    input.focus()
+    input.setSelectionRange(0,name.lastIndexOf('.')>0?name.lastIndexOf('.'):name.length)
+}
+function storeName(form) {
+    const value=form.elements.filename.value.trim()
+    const id=state.selected.files[0]
+    const conflict=filesIn(id.split('-')[0]).some(([key,name])=>key!==id&&name===value)
+    if(conflict||!value||value.includes('/')||value==='.'||value==='..') {
+        form.querySelector('[role=alert]').textContent=t(conflict?'名称已存在':'请输入有效名称')
+        return
+    }
+    state.fileNames[id]=value
+    if(!matches('find-files',value)) state.query['find-files']=''
+    dialog.close()
+    render(`[data-cmd="select:files:${id}"]`)
+}
+function recycle(restore) {
+    for(const id of state.selected.files) {
+        if(restore) {
+            const folder=id.split('-')[0]
+            const existing=new Set(filesIn(folder).map(item=>item[1]))
+            const name=fileItem(id)[1]
+            let next=name
+            for(let n=2;existing.has(next);n++) next=`${name} (${n})`
+            if(next!==name) state.fileNames[id]=next
+            state.trash.splice(state.trash.indexOf(id),1)
+        } else state.trash.push(id)
+    }
+    state.selected.files=[]
+    state.anchor=''
+    notify(restore?'已还原':'已移到回收站')
+}
+function copyValue(value) {
+    state.clipboard=value
+    if(!state.copied.includes(value)) state.copied.push(value)
+    notify('已复制到预览剪贴板')
 }
 function commitFields(action,app,id) {
     const prefix=app+'.'+id+'.'
@@ -225,44 +269,46 @@ function toggle(list,key) {
     if(list.includes(key)) list.splice(list.indexOf(key),1)
     else list.push(key)
 }
-function run(cmd) {
+function run(cmd,event={}) {
     const [action,a,b]=cmd.split(':')
     let move=true, focus=''
     const searchText=state.query['find-'+state.app]?.trim().toLowerCase()
     if(dialog.open) dialog.close()
+    if(action!=='select') lastFile=''
     switch(action) {
         case 'hide': return
         case 'app':
-            if(state.mode==='demo'&&state.app===a&&!panel(a)&&!state.closed&&!state.minimized) navigate(a,undefined)
-            else if(state.mode==='demo') activate(a)
-            else {
-                if(state.app!==a) activate(a)
-                if(state.mode==='icons') state.mode='demo'
-            }
+            activate(a)
+            if(state.mode==='icons') state.mode='demo'
+            if(a==='start') focus='[data-find="find-start"]'
             break
         case 'page': {
             navigate(a,b)
             if(searchText) {
                 const label=fieldsOf(a,b).find(key=>t(key).toLowerCase().includes(searchText))
                 if(label) focus=`[data-field="${CSS.escape(fieldKey(a,b,label))}"]`
+                if(label==='显示语言') focus='.content [data-language]'
             }
             break
         }
-        case 'browse': case 'find':
-            state.query['find-'+a]=''
-            state.browse=a
-            if(action==='find') focus=`[data-find="find-${a}"]`
+        case 'expand': {
+            const [app,index]=a.split('-')
+            const active=app==='places'?false:railGroups[app][index][1].includes(page(app))
+            state.expanded[a]=!(state.expanded[a]??active)
+            move=false
             break
-        case 'leave-browse': state.query['find-'+state.app]=''; state.browse=''; break
-        case 'segment': state.segment[a]=b; break
-        case 'fold': state.fold[a]=state.fold[a]===b?'':b; move=false; break
-        case 'home': navigate(a,undefined); break
-        case 'variant': changeVariant(a); break
-        case 'cycle': changeVariant(letters[(letters.indexOf(state.variant)+Number(a)+10)%10]); break
-        case 'choose': changeVariant(a,true); state.mode='demo'; break
+        }
+        case 'variant': case 'choose':
+            state.variant=a
+            if(action==='choose') state.mode='demo'
+            break
+        case 'cycle': {
+            const index=letters.indexOf(state.variant)+Number(a)
+            state.variant=letters[(index+letters.length)%letters.length]
+            break
+        }
         case 'view':
             state.mode=state.mode===a?'demo':a
-            state.browse=''
             if(state.mode==='compare') {
                 state.closed=state.minimized=false
             }
@@ -271,73 +317,81 @@ function run(cmd) {
         case 'reset-demo': {
             const {lang,variant,app,base,mode}=state
             Object.assign(state,structuredClone(initial),{lang,variant,app,base,mode})
-            state.stopped=[]
             notify('已重置预览')
             break
         }
-        case 'dismiss': state.app=state.base; state.pinned=false; state.browse=''; break
+        case 'dismiss': state.app=state.base; state.pinned=false; break
         case 'close': state.closed=true; state.app=state.base; break
         case 'max': state.maximized=!state.maximized; move=false; break
         case 'min': state.minimized=true; break
         case 'task': state.minimized=state.app===state.base&&!state.minimized; state.app=state.base; break
-        case 'select': state.selected[a]=b; move=false; break
-        case 'list': state.showList=!state.showList; break
+        case 'select':
+            if(a==='files') pickFile(b,event.ctrlKey||event.metaKey,event.shiftKey)
+            else state.selected[a]=b
+            move=false
+            if(event.detail===0) focus=`[data-cmd="${cmd}"]`
+            break
+        case 'clear': state.selected.files=[]; move=false; break
+        case 'rename': return renameFile()
+        case 'trash': case 'restore-files': recycle(action==='restore-files'); move=false; break
+        case 'copy-files': return copyValue(state.selected.files.map(id=>fileItem(id)[1]).join('\n'))
+        case 'list': {
+            const id=page('files')
+            state.view[state.variant+id]=fileView(id)==='list'?'grid':'list'
+            break
+        }
         case 'favorite': toggle(state.favorite,a); move=false; notify('收藏夹已更新'); break
-        case 'open': openFile(a); if(dialog.open) return; break
+        case 'open': return openFile(a)
         case 'back': case 'forward': {
             const source=action==='back'?state.history:state.future
             const target=action==='back'?state.future:state.history
             if(!source.length) return
-            target.push(state.pages.files)
-            state.pages.files=source.pop()
-            state.browse=''
-            state.query['find-files']=''
+            target.push(page('files'))
+            navigate('files',source.pop(),false)
             break
         }
         case 'connect-drive':
             return popup('连接网络驱动器',groupBox('地址','<input aria-label="SMB" type="text" value="smb://studio/">')+command('page:files:nas','连接'))
-        case 'wall': state.wallpaper=+a; remember('theme','desktop'); move=false; break
+        case 'wall': state.wallpaper=+a; move=false; break
         case 'apply': case 'cancel': case 'reset': commitFields(action,a,b); move=false; break
-        case 'connect': state.connected=!state.connected; state.browse=''; break
+        case 'connect': state.connected=!state.connected; break
         case 'ping': return notify(peers.find(r=>r[0]===a)[5]==='离线'?'设备已离线':'连接正常')
         case 'info': {
-            remember(a,b)
-            const r=entry(a,b)
+            const r=(a==='network'?peers:nodes).find(row=>row[0]===b)
             return popup(r[1],objectDetails(a,r,false)+`<div class="actions">${selectionTools(a,r)}</div>`)
         }
-        case 'copy':
-            remember('network',a)
-            state.clipboard=peers.find(r=>r[0]===a)[3]
-            if(!state.copied.includes(state.clipboard)) state.copied.push(state.clipboard)
-            return notify(t('已复制到预览剪贴板')+' · '+state.clipboard)
+        case 'copy': return copyValue(peers.find(r=>r[0]===a)[3])
         case 'latency': state.measured=!state.measured; notify('测速完成'); move=false; break
-        case 'switch': remember('proxy',a); state.node=a; state.selected.proxy=a; notify('已切换节点'); move=false; break
+        case 'switch': state.node=a; state.selected.proxy=a; notify('已切换节点'); move=false; break
         case 'refresh': return notify('已刷新预览')
-        case 'stop': (state.stopped??=[]).push(+a); move=false; break
+        case 'stop': state.stopped.push(+a); move=false; break
         case 'tool': return popup('Tailscale',peers.map(r=>`<p>${r[3]}　${r[1]}　${t(r[5])}</p>`).join(''))
         case 'yaml': return popup('载入 YAML','<pre>mixed-port: 7890\nmode: rule\nipv6: true</pre>'+command('sample:Mihomo','替换运行配置'))
         case 'pin': state.pinned=!state.pinned; move=false; break
-        case 'add-note': remember('shelf','notes'); state.note=state.notes.push('')-1; focus='[data-notepad]'; break
+        case 'add-note': state.query['find-shelf']=''; state.note=state.notes.push('')-1; focus='[data-notepad]'; break
         case 'star': toggle(state.starred,+a); move=false; break
         case 'stars': state.starredOnly=!state.starredOnly; move=false; break
         case 'clip': state.clipboard=clipboardItems()[a]; return notify('已复制到预览剪贴板')
+        case 'locate':
+            navigate('shelf',a)
+            if(a==='notes') {state.note=+b; focus='[data-notepad]'}
+            if(a==='tasks') focus=`[data-task="${b}"]`
+            if(a==='clipboard') {state.starredOnly=false; focus=`[data-cmd="clip:${b}"]`}
+            if(a==='temp') focus=`[data-temp="${b}"]`
+            break
         case 'stash': {
-            const [folder,index]=a.split('-')
-            const name=filesIn(folder)[index][1]
-            if(!state.files.includes(name)) state.files.push(name)
-            state.pages.shelf='temp'
-            state.browse=''
-            state.app='shelf'
+            const name=fileItem(a)[1]
+            if(!tempFiles().includes(name)) state.files.push(name)
+            navigate('shelf','temp')
             break
         }
         case 'remove': state.files.splice(+a,1); move=false; break
         case 'sync': return previewNotice('Tailscale')
         case 'sample': return previewNotice(a)
     }
-    if(move&&!focus&&state.mode==='demo'&&!state.browse&&(state.variant==='F'||state.app==='start'))
-        focus=`[data-find="find-${state.app}"]`
     render(focus,move)
 }
+let lastFile='',lastClick=0
 document.addEventListener('click',event=>{
     const target=event.target
     const preview=target.closest('[data-preview]')
@@ -345,48 +399,49 @@ document.addEventListener('click',event=>{
     const command=target.closest('[data-cmd]')
     if(command) {
         const cmd=command.dataset.cmd
-        if(command.closest('.paired')&&state.app==='files'&&cmd.startsWith('open:')&&section('files',cmd.slice(5))) {
-            choosePane('files',cmd.slice(5),!!command.closest('.paired:nth-child(2)'))
-            return render('',true)
-        }
-        if(command.closest('.start-menu')) {
-            const launch=Object.keys(startTargets).find(key=>startTargets[key][2]===cmd)
-            if(launch) remember('start',launch)
-        }
+        if(cmd.startsWith('select:files:')) {
+            const now=performance.now()
+            const double=event.detail>0&&lastFile===cmd&&now-lastClick<450&&state.selected.files.includes(cmd.split(':')[2])
+            lastClick=now
+            lastFile=double?'':cmd
+            if(double&&!event.shiftKey&&!event.ctrlKey&&!event.metaKey) return openFile(cmd.split(':')[2])
+        } else lastFile=''
         if(command.closest('.taskbar,.shortcuts')&&cmd.startsWith('app:')&&panel(cmd.slice(4))) {
+            if(state.app===cmd.slice(4)) return run('dismiss')
             activate(cmd.slice(4),true)
             return render('[data-find="find-start"]',true)
         }
-        return run(cmd)
+        return run(cmd,event)
     }
     if(target.closest('.workarea')&&!target.closest('.start-menu,.shelf')&&panel(state.app)&&!(state.app==='shelf'&&state.pinned)) run('dismiss')
 })
 document.addEventListener('dblclick',event=>{
-    if(event.target.closest('[data-drag]')) return run('max')
-    const cmd=event.target.closest('[data-cmd]')?.dataset.cmd||''
-    if(cmd.startsWith('select:network:')) run(cmd.replace('select:','info:'))
-    if(cmd.startsWith('select:proxy:')) run(cmd.replace('select:proxy:','switch:'))
+    if(event.target.closest('[data-drag]')&&!event.target.closest('button')) run('max')
 })
-document.addEventListener('compositionend',event=>{
-    if(event.target.dataset.find) {
-        state.query[event.target.dataset.find]=event.target.value
-        render()
+function updateQuery(el) {
+    state.query[el.dataset.find]=el.value
+    if(el.dataset.find==='find-files') {
+        const visible=new Set(filteredFiles().map(row=>row[0]))
+        state.selected.files=state.selected.files.filter(id=>visible.has(id))
     }
+    render()
+    const body=$('.split-'+state.app+' .content')
+    if(body) body.scrollTop=0
+}
+document.addEventListener('compositionend',event=>{
+    if(event.target.dataset.find) updateQuery(event.target)
 })
 document.addEventListener('input',event=>{
     const el=event.target
     if(el.hasAttribute('data-notepad')) {
         state.notes[state.note]=el.value
-        remember('shelf','notes')
+        const summary=$('.split-shelf [data-cmd="page:shelf:notes"] small')
+        if(summary) summary.textContent=shelfSummary('notes')
     }
-    if(el.dataset.find) {
-        state.query[el.dataset.find]=el.value
-        if(!event.isComposing) render()
-    }
+    if(el.dataset.find&&!event.isComposing) updateQuery(el)
     if(el.dataset.field) {
         const key=el.dataset.field
         const [app,id]=key.split('.')
-        remember(app,id)
         const value=el.type==='checkbox'?el.checked:el.value
         if(deferred(app,id)) state.draft[key]=value
         else state.settings[key]=value
@@ -394,19 +449,14 @@ document.addEventListener('input',event=>{
             const out=el.nextElementSibling
             out.textContent=value+' '+out.textContent.split(' ')[1]
         }
-        const save=el.closest('.sheet,.paired,.touch-content')?.querySelector('.save-actions')
+        const save=el.closest('.client')?.querySelector('.save-actions')
         if(save) save.hidden=false
     }
 })
 document.addEventListener('change',event=>{
     const el=event.target
     if(el.hasAttribute('data-compare')) {
-        navigate(state.app,el.value||undefined)
-        render('',true)
-        return
-    }
-    if(el.dataset.page) {
-        choosePane(el.dataset.page,el.value,el.dataset.other==='1')
+        navigate(state.app,el.value)
         render('',true)
         return
     }
@@ -427,10 +477,10 @@ document.addEventListener('change',event=>{
 })
 document.addEventListener('submit',event=>{
     event.preventDefault()
+    if(event.target.id==='rename') return storeName(event.target)
     const value=event.target.elements.task.value.trim()
     if(value) {
         state.tasks.push(value)
-        remember('shelf','tasks')
     }
     render('[data-add] input')
 })
@@ -441,51 +491,78 @@ stage.addEventListener('drop',event=>{
     state.files.push(...Array.from(event.dataTransfer.files,file=>file.name))
     render()
 })
+function moveInList(event,rows) {
+    if(!rows.length) return
+    const first=rows.findIndex(row=>row.classList.contains('key-focus')||document.activeElement===row)
+    event.preventDefault()
+    if(event.key==='Enter') {
+        const row=rows[Math.max(0,first)]
+        if(row.dataset.launch) return run(row.dataset.launch)
+        return row.click()
+    }
+    const down=event.key==='ArrowDown'
+    const next=first===-1?(down?0:rows.length-1):(first+(down?1:-1)+rows.length)%rows.length
+    if(event.target.dataset.find) rows.forEach((row,i)=>row.classList.toggle('key-focus',i===next))
+    else rows[next].focus({preventScroll:true})
+    rows[next].scrollIntoView({block:'nearest'})
+}
 document.addEventListener('keydown',event=>{
     if(dialog.open||event.isComposing) return
     const el=event.target
     const key=event.key
+    const demo=state.mode==='demo'
+    const input=demo&&$(`.split-${state.app} [data-find]`)
+    const editing=el.matches('input,textarea,select,[contenteditable]')
     if(key==='Escape') {
-        if(el.dataset.find&&el.value) {
-            el.value=''
-            el.dispatchEvent(new Event('input',{bubbles:true}))
-        } else if(state.mode!=='demo') run('view:'+state.mode)
-        else if(state.browse) run('leave-browse')
-        else if(state.pages[state.app]) run('home:'+state.app)
-        else if(panel(state.app)) run('dismiss')
+        if(!demo) run('view:'+state.mode)
+        else if(input?.value) {
+            input.value=''
+            updateQuery(input)
+        } else if(panel(state.app)) run('dismiss')
+        else if(state.app==='files'&&state.selected.files.length) run('clear')
         else if(state.maximized) run('max')
         return
     }
-    if((event.ctrlKey||event.metaKey)&&['f','k'].includes(key)&&state.mode==='demo') {
-        const input=stage.querySelector(panel(state.app)?'.start-menu input,.shelf input[type=search]':'input[type=search]')
-        if(input) {event.preventDefault(); input.focus(); input.select()}
-        else if(!state.closed&&!state.minimized||panel(state.app)) {event.preventDefault(); run('find:'+state.app)}
+    const modifier=event.ctrlKey||event.metaKey
+    if(input&&((modifier&&['f','k'].includes(key))||(!editing&&key==='/'))) {
+        event.preventDefault()
+        input.focus()
+        input.select()
         return
     }
-    if(event.ctrlKey&&key==='s') {
-        const save=stage.querySelector('.save-actions:not([hidden]) [data-cmd^="apply:"]')
+    if(modifier&&key==='s'&&demo) {
+        const save=$('.frame:not([inert]) .save-actions:not([hidden]) [data-cmd^="apply:"]')
         if(save) {event.preventDefault(); save.click()}
         return
     }
-    if(event.altKey&&state.app==='files'&&state.mode==='demo'&&['ArrowLeft','ArrowRight'].includes(key)) {
+    if(event.altKey&&state.app==='files'&&demo&&['ArrowLeft','ArrowRight'].includes(key)) {
         event.preventDefault()
         run(key==='ArrowLeft'?'back':'forward')
         return
     }
-    if(event.ctrlKey||event.metaKey||event.altKey) return
+    if(modifier||event.altKey) return
     if(el.dataset.find&&['ArrowDown','ArrowUp','Enter'].includes(key)) {
-        const container=el.closest('.start-menu,.shelf,.frame')
-        const rows=Array.from(container.querySelectorAll('.results button,.record,.file-tile,.start-body .entry,.start-body .tile'))
-        if(!rows.length) return
-        event.preventDefault()
-        const i=Math.max(0,rows.findIndex(x=>x.classList.contains('key-focus')))
-        if(key==='Enter') return rows[i].click()
-        const next=(i+(key==='ArrowDown'?1:-1)+rows.length)%rows.length
-        rows.forEach((row,j)=>row.classList.toggle('key-focus',j===next))
-        rows[next].scrollIntoView({block:'nearest'})
-        return
+        const results=el.closest('.pane').querySelectorAll('.content :is(.result,.device-name,.node,.entry,.file-tile)')
+        return moveInList(event,Array.from(results))
     }
-    if(el.matches('input,textarea,select,[contenteditable]')) return
+    if(editing) return
+    if(el.dataset.launch&&key==='Enter') {
+        event.preventDefault()
+        return run(el.dataset.launch)
+    }
+    if(demo&&el.closest('.rail')&&['ArrowDown','ArrowUp'].includes(key)) {
+        return moveInList(event,Array.from(el.closest('.rail').querySelectorAll('button')))
+    }
+    if(demo&&state.app==='files'&&input) {
+        const file=el.dataset.cmd?.startsWith('select:files:')?el.dataset.cmd.split(':')[2]:''
+        const selected=state.selected.files
+        if(key==='Enter'&&(file||el===document.body&&selected.length===1)) {
+            event.preventDefault()
+            return openFile(file||selected[0])
+        }
+        if(key==='F2'&&selected.length===1&&page('files')!=='bin') return renameFile()
+        if(key==='Delete'&&selected.length&&page('files')!=='bin') return run('trash')
+    }
     if(key==='ArrowRight'||key==='ArrowLeft') {
         event.preventDefault()
         run(key==='ArrowRight'?'cycle:1':'cycle:-1')
@@ -501,11 +578,17 @@ stage.addEventListener('pointerdown',event=>{
     bar.setPointerCapture(event.pointerId)
     bar.onpointermove=e=>{
         const clamp=(v,max)=>Math.max(0,Math.min(v,max))
-        frame.style.left=clamp(e.clientX-dx-area.left,area.width-box.width)+'px'
-        frame.style.top=clamp(e.clientY-dy-area.top,area.height-box.height)+'px'
+        const left=clamp(e.clientX-dx-area.left,area.width-box.width)
+        const top=clamp(e.clientY-dy-area.top,area.height-box.height)
+        frame.style.left=left+'px'
+        frame.style.top=top+'px'
         frame.style.transform='none'
+        state.positions[state.base]={
+            x:100*left/Math.max(1,area.width-box.width),
+            y:100*top/Math.max(1,area.height-box.height)
+        }
     }
     bar.onlostpointercapture=()=>bar.onpointermove=null
 })
 window.addEventListener('resize',scaleSamples)
-render(state.variant==='F'||state.app==='start'?'[data-find^="find-"]':'',true)
+render(state.app==='start'?'[data-find="find-start"]':'',true)

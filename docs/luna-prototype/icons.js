@@ -159,6 +159,8 @@ const iconLibrary = (() => {
     object.pin = path('M20 6H48L43 14V30L54 40H12L22 30V14Z','red','#a82d14')+path('M30 40H36L32 62Z','steel')+line('M26 13V28','#ffe1bc',3)
     object.back = oval(32,32,29,29,'green','#326a15')+path('M29 14L10 32 29 50V39H53V25H29Z','#fff','none')+glass
     object.next = use('back',0,0,64,180)
+    object.refresh = line('M51 20A23 23 0 1 0 53 43','#204197',9)+line('M51 19A23 23 0 1 0 52 42','#46a6f8',5)+
+        path('M35 24L58 28 56 5Z','blue','#14398a',2)
     object.calendar = box(5,8,54,51,3,'paper')+box(5,8,54,14,2,'red','#bc4127')+line('M16 4V13M48 4V13','#475e89',4) +
         [27,37,47].map(y=>[12,23,34,45].map(x=>box(x,y,7,6,0,x===12?'red':'steel','none')).join('')).join('')
     object.toolbox = box(18,6,28,17,6,'steel')+box(3,16,58,40,5,'red','#862111')+line('M4 32H60','#903312',3)+box(24,25,16,15,2,'pearl')
@@ -213,46 +215,6 @@ const iconLibrary = (() => {
             compose(['router',0,0,53],['lens',21,19,43]),
             compose(['pad',0,0,58],['lens',22,22,42]),
             compose(['menu',0,0,58],['lens',22,22,42])
-        ],
-        F: [
-            compose(['gear',0,0,55],['bolt',18,10,48]),
-            compose(['laptop',0,1,60],['bolt',27,4,38]),
-            compose(['globe',0,0,56],['arrow',21,24,43,-28]),
-            compose(['plug',0,1,57,16],['bolt',21,15,45]),
-            compose(['sheet',0,0,58,-10],['arrow',18,22,46]),
-            compose(['button',0,0,57],['bolt',12,4,51])
-        ],
-        G: [
-            compose(['photo',0,0,46,-11],['window',19,14,45,7],['brush',27,25,38]),
-            compose(['lcd',0,0,44],['laptop',18,20,46]),
-            compose(['lcd',0,0,42],['lcd',23,19,41],['globe',1,30,30]),
-            compose(['plug',-3,0,44,-28],['plug',21,15,45,35]),
-            compose(['book',0,0,54,-12],['pad',17,12,47,9]),
-            compose(['menu',0,1,45,-7],['menu',17,15,47,8],['star',32,30,32])
-        ],
-        H: [
-            compose(['toolbox',0,6,59],['brush',20,0,46,-24]),
-            compose(['box',0,0,56],['lcd',20,20,44]),
-            compose(['box',0,1,56],['globe',22,19,42]),
-            compose(['box',0,2,53],['router',16,18,48]),
-            compose(['box',0,5,55],['pen',17,-1,48,-20]),
-            compose(['toolbox',0,0,60],['play',23,20,42])
-        ],
-        I: [
-            compose(['phone',-8,0,63,-10],['gear',25,23,39]),
-            compose(['laptop',0,3,62,-5],['star',33,30,31]),
-            compose(['globe',0,0,51],['phone',19,10,53,10]),
-            compose(['phone',-8,0,62,-9],['signal',22,20,41]),
-            compose(['card',-1,0,59,-10],['pin',23,9,43,27]),
-            compose(['phone',-7,0,61,-8],['play',19,16,45])
-        ],
-        J: [
-            compose(['photo',0,0,58,5],['brush',15,13,50]),
-            compose(['lcd',0,0,61],['photo',20,21,44,8]),
-            compose(['globe',7,2,49],['pc',-1,26,36],['phone',31,23,38,8]),
-            compose(['globe',1,1,50],['signal',18,15,45]),
-            compose(['photo',0,0,49,-8],['card',12,17,49,9],['pin',31,4,35,30]),
-            compose(['photo',0,0,59],['button',25,24,39],['play',33,32,23])
         ]
     }
     const apps = ['theme','files','network','proxy','shelf','start']

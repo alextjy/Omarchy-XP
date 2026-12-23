@@ -43,10 +43,13 @@ function createReview() {
             current.scrollIntoView({block:'nearest',inline:'nearest'})
         }
         footer.querySelector('.motion-note span').textContent=t(preset.note)
-        const spec=refining?
-            `${t('展开')} ${preset.open} ms　${t('回弹')} ${preset.rebound} px　${t('最小化')} ${preset.minimize} ms　${t('还原')} ${preset.restore} ms`:
-            `${t('展开')} ${preset.open} ms　${t('收起')} ${preset.close} ms　${t('局部')} ${preset.small} ms`
-        const timing=motion.reduced?t('减少动画'):spec
+        const timings=[
+            `${t('展开')} ${preset.open} ms`,
+            springStudy?`${t('回弹')} ${preset.rebound} px`:`${t('收起')} ${preset.close} ms`
+        ]
+        if(refining) timings.push(`${t('最小化')} ${preset.minimize} ms`,`${t('还原')} ${preset.restore} ms`)
+        else timings.push(`${t('局部')} ${preset.small} ms`)
+        const timing=motion.reduced?t('减少动画'):timings.join('　')
         footer.querySelector('.motion-note small').textContent=stepTitle?`${t(stepTitle)}　·　${timing}`:timing
         const replay=footer.querySelector('[data-play=one]')
         const all=footer.querySelector('[data-play=all]')

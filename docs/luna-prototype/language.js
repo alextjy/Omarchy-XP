@@ -625,5 +625,15 @@ const words = {
     "保留跟随的行程和回稳的力度，标题栏按经典节奏往返。": ["保留跟隨的行程和回穩的力度，標題列按經典節奏往返。", "Origin’s reach, Settle’s spring and Classic’s title bar timing."],
     "快速抵达，越过落点再回收一次。窗口贴靠和还原时触感最清晰。": ["快速抵達，越過落點再回收一次。視窗貼齊和還原時觸感最清晰。", "One crisp rebound gives snapping and restoring a distinct finish."],
     "图标到窗口、标题栏到任务栏都走浅弧线，视线更容易跟上长距离移动。": ["圖示到視窗、標題列到工作列都走淺弧線，視線更容易跟上長距離移動。", "A shallow arc guides your eyes between distant icons and windows."],
-    "位置先到，宽度随后舒展。标题栏引出正文，收尾更柔和。": ["位置先到，寬度隨後舒展。標題列引出正文，收尾更柔和。", "The title bar leads, then the window eases out to its full width."]
+    "位置先到，宽度随后舒展。标题栏引出正文，收尾更柔和。": ["位置先到，寬度隨後舒展。標題列引出正文，收尾更柔和。", "The title bar leads, then the window eases out to its full width."],
+    "原速": ["原速", "Original"],
+    "轻快": ["輕快", "Brisk"],
+    "短程": ["短程", "Short"],
+    "快收": ["快收", "Fast exit"],
+    "即达": ["即達", "Instant"],
+    "保留原版的行程和速度，方便看清窗口从哪里展开、收到哪里。": ["保留原版的移動距離和速度，方便看清視窗從哪裡展開、收到哪裡。", "Original travel and timing make it easy to follow each window back to its icon."],
+    "沿原路更快到位，切换窗口时仍能看清图标和窗口的对应关系。": ["沿原路更快到位，切換視窗時仍能看清圖示和視窗的對應關係。", "The same path takes less time while keeping each window tied to its icon."],
+    "展开行程减半，文字更早接近原尺寸，适合连续浏览文件。": ["展開距離減半，文字更早接近原尺寸，適合連續瀏覽檔案。", "Half the travel brings text close to full size early for easier browsing."],
+    "打开时留出定位时间，关闭和最小化更快，方便接着操作桌面。": ["開啟時留出定位時間，關閉和最小化更快，方便接著操作桌面。", "Windows take time to open and get out of the way quickly on close or minimize."],
+    "缩短四分之一行程，窗口和菜单迅速就位，适合高频键鼠操作。": ["縮短四分之一移動距離，視窗和選單迅速就位，適合頻繁使用鍵盤和滑鼠。", "A quarter less travel gets windows and menus in place quickly for repeated actions."]
 }

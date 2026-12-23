@@ -40,8 +40,32 @@ const followStyles=[
         scale:.76,peak:.76,rebound:1.05,drive:1.95,curve:'cubic-bezier(.23,.63,.25,1)',
         trailing:true,note:'位置先到，宽度随后舒展。标题栏引出正文，收尾更柔和。'}
 ]
-const refining=!originalMotionStyles.some(item=>item.id===params.get('motion'))
-const motionStyles=refining?followStyles:originalMotionStyles
+// Travel multiplies the original M04 distances for each surface. All five
+// profiles use M10's timing curve for the trip to and from the taskbar.
+const follow=originalMotionStyles.find(item=>item.id==='M04')
+const classic=originalMotionStyles.find(item=>item.id==='M10')
+const directStyles=[
+    {id:'M04F',name:'原速',open:follow.open,close:follow.close,small:follow.small,
+        minimize:classic.close,restore:classic.open,travel:1,curve:follow.curve,
+        note:'保留原版的行程和速度，方便看清窗口从哪里展开、收到哪里。'},
+    {id:'M04G',name:'轻快',open:185,close:130,small:105,minimize:155,restore:190,
+        travel:1,curve:follow.curve,
+        note:'沿原路更快到位，切换窗口时仍能看清图标和窗口的对应关系。'},
+    {id:'M04H',name:'短程',open:165,close:115,small:90,minimize:145,restore:175,
+        travel:.5,curve:'cubic-bezier(.2,.68,.28,1)',
+        note:'展开行程减半，文字更早接近原尺寸，适合连续浏览文件。'},
+    {id:'M04I',name:'快收',open:205,close:95,small:100,minimize:115,restore:200,
+        travel:1,curve:follow.curve,exitCurve:'cubic-bezier(.25,.08,.65,.48)',
+        note:'打开时留出定位时间，关闭和最小化更快，方便接着操作桌面。'},
+    {id:'M04J',name:'即达',open:130,close:90,small:75,minimize:125,restore:150,
+        travel:.75,curve:'cubic-bezier(.15,.62,.26,1)',exitCurve:'cubic-bezier(.22,.06,.64,.5)',
+        note:'缩短四分之一行程，窗口和菜单迅速就位，适合高频键鼠操作。'}
+]
+const motionStyles=[originalMotionStyles,followStyles].find(group=>
+    group.some(item=>item.id===params.get('motion'))
+)||directStyles
+const refining=motionStyles!==originalMotionStyles
+const springStudy=motionStyles===followStyles
 const motion=motionDemo?createMotion():null
 
 function createMotion() {
@@ -193,20 +217,18 @@ function createMotion() {
         const local=['content','selection','task','notice'].includes(kind)
         const duration=local?style.small:enter?style.open:style.close
         const move=pose(el)
-        if(refining) {
-            if(kind==='dialog') {
-                if(enter) dialogOrigin=source
-                else source=dialogOrigin
-            }
-            return followSurface(el,kind,enter,source,direction,local,duration,move)
+        if(refining&&kind==='dialog') {
+            if(enter) dialogOrigin=source
+            else source=dialogOrigin
         }
+        if(springStudy) return followSurface(el,kind,enter,source,direction,local,duration,move)
         const [dx,dy]=edgeFor(kind,direction)
         const shelf=kind==='shelf'
         const distance=local?13:kind==='workspace'?60:28
         const rest={opacity:1,transform:move()}
         let start={opacity:0,transform:move(dx*3,dy*3)}
         let middle
-        switch(style.id) {
+        switch(motionStyles===directStyles?'M04':style.id) {
             case 'M02': {
                 const full=['shelf','start','tray','notice'].includes(kind)
                 const amount=full?(dy?el.offsetHeight:el.offsetWidth):distance*1.7
@@ -220,9 +242,14 @@ function createMotion() {
                 } else start.transform=move(0,0,local ? .98 : .925)
                 break
             case 'M04': {
-                const scale=local ? .94 : ['window','dialog'].includes(kind) ? .72 : .86
-                const from=offset(el,source,1-scale)
-                start.transform=shelf?move(0,-el.offsetHeight*.26):move(from.x,from.y,scale)
+                const travel=style.travel??1
+                const depth=local ? .06 : ['window','dialog'].includes(kind) ? .28 : .14
+                const from=offset(el,source,depth*travel)
+                if(refining&&kind==='workspace') {
+                    from.x=direction*(enter?1:-1)*el.offsetWidth*depth*travel
+                    from.y=0
+                }
+                start.transform=shelf?move(0,-el.offsetHeight*.26*travel):move(from.x,from.y,1-depth*travel)
                 break
             }
             case 'M05':
@@ -273,7 +300,8 @@ function createMotion() {
         }
         const frames=middle?[start,middle,rest]:[start,rest]
         const paired=kind==='content'||kind==='workspace'
-        const easing=middle?'linear':enter||paired?style.curve:'cubic-bezier(.4,0,.76,.42)'
+        const exit=style.exitCurve||'cubic-bezier(.4,0,.76,.42)'
+        const easing=middle?'linear':enter||paired?style.curve:exit
         return play(el,enter?frames:frames.reverse(),duration,{easing})
     }
     function followCaption(el,task,restore) {
@@ -298,9 +326,8 @@ function createMotion() {
         document.body.append(bar)
         const initialOpacity=previous?.opacity??(restore ? .82 : 1)
         const targetOpacity=restore?1:.82
-        const path=approach((progress,beyond)=>{
-            const bounce=beyond*fraction*(restore?1:.4)
-            const travel=progress+bounce/Math.max(1,distance)
+        function captionPose(progress,beyond=0) {
+            const travel=progress+beyond*fraction*(restore?1:.4)/Math.max(1,distance)
             const width=begin.width+(end.width-begin.width)*widthProgress(progress)
             const x=dx*travel
             const y=dy*travel-lift(progress,distance)
@@ -308,22 +335,27 @@ function createMotion() {
                 transform:`translate3d(${x}px,${y}px,0)`,width:width+'px',
                 opacity:initialOpacity+(targetOpacity-initialOpacity)*progress
             }
-        })
+        }
+        const path=springStudy?approach(captionPose):[captionPose(0),captionPose(1)]
+        // Record the bar first so settle() can sample the controls before cancelling them.
+        const easing=springStudy?'linear':classic.curve
+        removeAfter(bar,play(bar,path,duration,{easing}))
         const controls=previous?.controls??Number(!restore)
         for(const button of bar.querySelectorAll('button')) {
-            play(button,[{opacity:controls},{opacity:Number(restore)}],duration)
+            play(button,[{opacity:controls},{opacity:Number(restore)}],duration,
+                {easing:springStudy?style.curve:classic.curve})
         }
-        removeAfter(bar,play(bar,path,duration,{easing:'linear'}))
         // Keep the client at native size while the caption travels. During a
         // reversal continue from the visible opacity instead of flashing a window.
         const opacity=Number(frame?.frame.opacity??!restore)
-        const reveal=style.trailing?style.peak:style.peak*.81
+        // With the same easing, the offsets track distance along the caption's path.
+        const reveal=springStudy?style.peak*(style.trailing?1:.81):.92
         const client=`inset(${bounds.height}px 0 0 0)`
         const fromClient={opacity,clipPath:client}
         const toClient={opacity:Number(restore),clipPath:client}
         const fade=restore?[fromClient,{...fromClient,offset:reveal},toClient]:
             [fromClient,{...toClient,offset:.27},toClient]
-        return play(el,fade,duration,{easing:'linear'})
+        return play(el,fade,duration,{easing})
     }
     function resize(el,from,to,enter=true,minimize=false) {
         const move=pose(el)
@@ -331,8 +363,8 @@ function createMotion() {
         const y=from.y+from.height/2-to.y-to.height/2
         const sx=from.width/to.width, sy=from.height/to.height
         const duration=enter?style.open:style.close
-        if(refining) {
-            if(minimize) return followCaption(el,from,enter)
+        if(refining&&minimize) return followCaption(el,from,enter)
+        if(springStudy) {
             const distance=Math.hypot(x,y)
             const span=Math.max(1,to.width,to.height)
             const path=approach((progress,beyond)=>{

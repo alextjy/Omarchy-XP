@@ -7,7 +7,8 @@ function appTitle(app) {
 }
 function setLocation() {
     const url=new URL(location.href)
-    url.search=new URLSearchParams({variant:state.variant,app:state.app,lang:state.lang,view:state.mode})
+    url.search=new URLSearchParams(review?review.locationParams():{variant:state.variant,app:state.app,lang:state.lang,view:state.mode})
+    if(url.href===location.href) return
     try { history.replaceState(null,'',url) } catch { /* A local file may have an opaque origin. */ }
 }
 function tabName(app) {
@@ -19,7 +20,9 @@ function tabName(app) {
 function appBar() {
     const logo=`<div class="brand">${icon('omarchy',28)}<b>Omarchy</b><em>xp</em></div>`
     const tabs=names.map(app=>btn('app:'+app,tabName(app),'app',apps[app],app===state.app)).join('')
-    return logo+`<nav class="app-nav">${tabs}</nav><div class="views">
+    const bar=logo+`<nav class="app-nav">${tabs}</nav><div class="views">`
+    if(review) return bar+review.topControls()+'</div>'
+    return bar+`
         ${btn('view:compare',icon('window',21)+`<span>${t('方案对照')}</span>`,'small','方案对照',state.mode==='compare')}
         ${btn('view:icons',icon('palette',21)+`<span>${t('图标图鉴')}</span>`,'small','图标图鉴',state.mode==='icons')}
         ${languageSelect()}</div>`
@@ -127,7 +130,8 @@ function scrollKey(part,index) {
     return index
 }
 const initial=structuredClone(state)
-function render(focus='',move=false) {
+function render(focus='',move=false,cmd='') {
+    const before=motion&&captureDesktop(cmd)
     const previous=document.activeElement
     const keyboard=previous?.matches(':focus-visible')
     const find=previous?.dataset.find
@@ -142,9 +146,11 @@ function render(focus='',move=false) {
     const scrollTop=rail?.scrollTop
     const disclosed=move?[]:Array.from(stage.querySelectorAll('details'),part=>part.open)
     document.documentElement.lang=state.lang
-    document.title='Omarchy XP · '+t('布局预览')+' '+state.variant+' · '+t(apps[state.app])
+    const study=review?t('动效方案')+' '+motion.style.id:t('布局预览')+' '+state.variant
+    document.title='Omarchy XP · '+study+' · '+t(apps[state.app])
     $('#apps').innerHTML=appBar()
-    $('#variants').innerHTML=switcher()
+    if(review) review.update()
+    else $('#variants').innerHTML=switcher()
     stage.innerHTML=state.mode==='icons'?iconsView():state.mode==='compare'?compare():desktop()
     scaleSamples()
     stage.querySelectorAll('details').forEach((part,i)=>part.open=!!disclosed[i])
@@ -198,20 +204,57 @@ function render(focus='',move=false) {
         }
     }
     if(move) $('.app-nav [aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'nearest'})
+    if(before) transitionDesktop(before)
     setLocation()
 }
 let feedbackTimer
+function clearMessage(immediate=false) {
+    clearTimeout(feedbackTimer)
+    const el=$('#feedback')
+    if(!el.textContent) return
+    if(immediate) {
+        for(const animation of el.getAnimations()) animation.cancel()
+        el.textContent=''
+        return
+    }
+    const text=el.textContent
+    const fade=motion?.surface(el,'notice',false)
+    if(fade) fade.finished.then(()=>{ if(el.textContent===text) el.textContent='' },()=>{})
+    else el.textContent=''
+}
 function notify(message) {
+    clearMessage(true)
     const el=$('#feedback')
     el.textContent=t(message)
-    clearTimeout(feedbackTimer)
-    feedbackTimer=setTimeout(()=>el.textContent='',2400)
+    motion?.surface(el,'notice')
+    feedbackTimer=setTimeout(clearMessage,2400/(motion?.rate||1))
 }
 function popup(title,body,buttons=command('hide','关闭')) {
     dialog.innerHTML=`<div class="caption"><b>${escapeText(t(title))}</b>${btn('hide','','win-btn close','关闭')}</div>
         <div class="dialog-body scroll">${body}</div>${foot(buttons)}`
-    if(!dialog.open) dialog.showModal()
+    if(!dialog.open) {
+        if(review?.busy()) dialog.show()
+        else dialog.showModal()
+    }
+    motion?.surface(dialog,'dialog')
 }
+function dismissDialog() {
+    if(!dialog.open) return
+    if(motion&&!motion.reduced) {
+        const box=dialog.getBoundingClientRect()
+        const departing=dialog.cloneNode(true)
+        departing.removeAttribute('id')
+        departing.querySelectorAll('[id]').forEach(node=>node.removeAttribute('id'))
+        Object.assign(departing.style,{position:'fixed',margin:'0',left:box.x+'px',top:box.y+'px',width:box.width+'px'})
+        document.body.append(departing)
+        motion.removeAfter(departing,motion.surface(departing,'dialog',false))
+    }
+    dialog.close()
+}
+dialog.addEventListener('cancel',event=>{
+    event.preventDefault()
+    dismissDialog()
+})
 function previewNotice(name) {
     const title=startTargets[name]?.[0]||name
     popup(title,`<div class="sample-message">${icon(startTargets[name]?.[1]||'help',38)}${t('这是布局预览，系统操作仅作演示。')}</div>`)
@@ -260,7 +303,7 @@ function renameFile() {
         <input type="text" name="filename" required maxlength="255" value="${escapeText(name)}"></label>
         <p role="alert"></p></form>`,command('hide','取消')+`<button form="rename" class="cmd primary">${t('重命名')}</button>`)
     const input=$('#rename input')
-    input.focus()
+    if(!review?.busy()) input.focus()
     input.setSelectionRange(0,name.lastIndexOf('.')>0?name.lastIndexOf('.'):name.length)
 }
 function storeName(form) {
@@ -319,12 +362,13 @@ function run(cmd,event={}) {
     let move=true, focus=''
     const switchStyle=action==='variant'||action==='cycle'
     const searchText=queryText('find-'+state.app).trim().toLowerCase()
-    if(dialog.open) dialog.close()
+    motion?.remember(cmd,event.target)
+    if(dialog.open) dismissDialog()
     if(action!=='select') lastFile=''
     switch(action) {
         case 'hide': return
         case 'app':
-            activate(a)
+            activate(a,!!motion&&panel(a))
             if(state.mode==='icons') state.mode='demo'
             if(a==='start'&&state.mode==='demo') focus='[data-find="find-start"]'
             break
@@ -347,6 +391,7 @@ function run(cmd,event={}) {
             if(!menu.hidden) return hideSplitPicker()
             menu.style.setProperty('--picker-top',$('.file-tools').offsetHeight+'px')
             menu.hidden=false
+            motion?.surface(menu,'picker',true,1,motion.center(trigger))
             trigger.setAttribute('aria-expanded','true')
             if(event.detail===0) menu.querySelector('button').focus()
             return
@@ -455,7 +500,7 @@ function run(cmd,event={}) {
         case 'sample': return previewNotice(a)
     }
     const keepPage=switchStyle&&state.mode==='demo'
-    render(focus,move&&!keepPage)
+    render(focus,move&&!keepPage,cmd)
     if(keepPage||action==='choose'||action==='display'||action==='split') {
         const selected=stage.querySelector('.file-pane.active .file-tile[aria-pressed=true],.content:not(.browser-split,.browser-columns) :is(.file-tile,.device,.node)[aria-pressed=true]')
         selected?.scrollIntoView({block:'nearest',inline:'nearest'})
@@ -470,7 +515,8 @@ document.addEventListener('click',event=>{
     if(state.pinned&&target.closest('.frame')&&state.app==='shelf') {
         state.app=state.base
         $('#apps').innerHTML=appBar()
-        $('#variants').innerHTML=switcher()
+        if(review) review.update()
+        else $('#variants').innerHTML=switcher()
         setLocation()
     }
     const pane=target.closest('[data-pane]')
@@ -502,7 +548,8 @@ document.addEventListener('click',event=>{
             }
             if(state.app===cmd.slice(4)) return run('dismiss')
             activate(cmd.slice(4),true)
-            return render('[data-find="find-start"]',true)
+            motion?.remember(cmd,command)
+            return render('[data-find="find-start"]',true,cmd)
         }
         return run(cmd,event)
     }
@@ -568,7 +615,10 @@ document.addEventListener('change',event=>{
     else if(el.hasAttribute('data-status')) state.statusFilter=el.value
     else if(el.hasAttribute('data-task')) toggle(state.done,+el.dataset.task)
     else if(el.hasAttribute('data-field')) {
-        if(!el.dataset.field.startsWith('theme.desktop.')) return
+        if(!el.dataset.field.startsWith('theme.desktop.')) {
+            motion?.highlight(el.closest('.check'))
+            return
+        }
     } else if(el.hasAttribute('data-notepad')) {
         const label=noteValue().split('\n')[0]||t('未命名')
         document.querySelectorAll('[data-note]').forEach(s=>s.selectedOptions[0].textContent=label)
@@ -578,6 +628,7 @@ document.addEventListener('change',event=>{
     if(el.hasAttribute('data-icon-group')) focus='[data-icon-group]'
     if(el.hasAttribute('data-sort')) focus='[data-sort]'
     render(focus)
+    if(el.dataset.field) motion?.highlight($(focus)?.closest('.check'))
 })
 document.addEventListener('submit',event=>{
     event.preventDefault()
@@ -615,7 +666,7 @@ function moveInList(event,rows) {
     rows[next].scrollIntoView({block:'nearest'})
 }
 document.addEventListener('keydown',event=>{
-    if(dialog.open||event.isComposing) return
+    if(event.isComposing||review?.keyboard(event)||dialog.open) return
     const el=event.target
     const key=event.key
     const demo=state.mode==='demo'
@@ -695,7 +746,7 @@ document.addEventListener('keydown',event=>{
         if(key==='F2'&&selected.length===1&&page('files')!=='bin') return renameFile()
         if(key==='Delete'&&selected.length&&page('files')!=='bin') return run('trash')
     }
-    if(key==='ArrowRight'||key==='ArrowLeft') {
+    if(!review&&(key==='ArrowRight'||key==='ArrowLeft')) {
         event.preventDefault()
         run(key==='ArrowRight'?'cycle:1':'cycle:-1')
     }
@@ -723,4 +774,5 @@ stage.addEventListener('pointerdown',event=>{
     bar.onlostpointercapture=()=>bar.onpointermove=null
 })
 window.addEventListener('resize',scaleSamples)
+review?.init()
 render(state.app==='start'?'[data-find="find-start"]':'',true)

@@ -58,6 +58,7 @@ const apps = {
 const names = iconLibrary.apps
 const letters = iconLibrary.keys
 const params = new URLSearchParams(location.search)
+const motionDemo=params.has('motion')||(!params.has('variant')&&!params.has('view'))
 const validApp = names.includes(params.get('app')) ? params.get('app') : 'files'
 function newFilePane(folder,selected=[]) {
     return {folder,selected,query:'',anchor:selected[0]||'',history:[],future:[],sort:{}}
@@ -66,10 +67,10 @@ function filePane() {
     return state.browser.panes[state.browser.active]
 }
 const state = {
-    variant: letters.includes(params.get('variant')) ? params.get('variant') : 'B3A1',
+    variant: !motionDemo&&letters.includes(params.get('variant')) ? params.get('variant') : 'B3A1',
     app:validApp, base:['shelf','start'].includes(validApp) ? 'files' : validApp,
     lang:['zh-TW','en'].includes(params.get('lang')) ? params.get('lang') : 'zh-CN',
-    mode:['icons','compare'].includes(params.get('view')) ? params.get('view') : 'demo',
+    mode:!motionDemo&&['icons','compare'].includes(params.get('view')) ? params.get('view') : 'demo',
     pages:{theme:'desktop',network:'devices',proxy:'groups',start:'root'},
     selected:{network:'studio'},
     browser:{view:'list',active:0,count:1,across:1,panes:[newFilePane('pictures',['pictures-6'])]},

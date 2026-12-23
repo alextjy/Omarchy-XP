@@ -67,7 +67,7 @@ input[type=range] { accent-color:#377fd3; width:100% }
 .views select { font-size:13px; padding-inline:3px }
 #variants { min-height:74px; gap:22px; justify-content:center; background:#fbfcff; border-top:1px solid #c6d9f8 }
 .letters { flex:none; gap:3px }
-.choice { width:56px }
+.choice { width:68px }
 .choice,.arrow { height:36px; font:bold 16px Tahoma,Arial,sans-serif }
 .arrow { font:26px/1 Arial; color:#31568d; padding-bottom:6px }
 .choice[aria-pressed=true] { color:white; border:1px solid #0f429b; background:linear-gradient(#4793eb,#1656bd 55%,#1953b4); box-shadow:inset 0 1px 2px #a4dcff; text-shadow:0 1px #123179 }
@@ -139,6 +139,9 @@ dialog::backdrop { background:#10295842 }
 /* Design comparison controls live outside the desktop. */
 .gallery { height:100%; background:#dce8fa; padding:16px clamp(10px,2vw,30px) 26px }
 .samples { margin:auto; max-width:1700px; display:grid; grid-template-columns:1fr 1fr; gap:16px }
+@media (min-width:1220px) {
+    .samples { grid-template-columns:repeat(3,1fr) }
+}
 .sample { display:flex; flex-direction:column; background:white; border:1px solid #91abcf }
 .sample-title { padding:8px 14px; gap:8px; justify-content:space-between; background:var(--tools); color:var(--ink); font-size:16px }
 .sample-title[aria-pressed=true] { background:#235ebe; color:white }
@@ -147,7 +150,7 @@ dialog::backdrop { background:#10295842 }
 .mock :is(.shortcuts,.trash) { display:none }
 .compare-start .scaled { aspect-ratio:580/625 }
 .compare-start .mock { width:580px; height:625px }
-.compare-start .samples { max-width:1180px }
+.compare-start .samples { max-width:1650px; grid-template-columns:repeat(3,1fr) }
 .compare-shelf .scaled { aspect-ratio:1200/360 }
 .compare-shelf .mock { height:400px }
 .compare-shelf .samples { grid-template-columns:1fr; max-width:1200px }
@@ -174,7 +177,7 @@ dialog::backdrop { background:#10295842 }
     .brand b,.brand em { display:none }
     #variants { padding:6px 10px; gap:12px }
     .rationale { padding-left:14px }
-    .choice { width:49px }
+    .choice { width:59px }
     .app { font-size:13px; padding:0 6px }
     .app .icon { width:21px; height:21px }
 }
@@ -190,7 +193,7 @@ dialog::backdrop { background:#10295842 }
     .rationale { padding:0 6px; font-size:12px; border:0; flex:1 0 100%; display:block; text-align:center }
     .rationale strong { font-size:14px; margin-right:9px }
     .choice { height:32px }
-    .samples { grid-template-columns:1fr }
+    .samples,.compare-start .samples { grid-template-columns:1fr }
     .icon-row { grid-template-columns:repeat(6,1fr); gap:6px }
     .icon-row>b:first-child { display:none }
     .icon-row>span { grid-column:1/-1; gap:3px }
@@ -233,7 +236,7 @@ dialog::backdrop { background:#10295842 }
     .rationale { flex:auto; padding:1px 8px }
     .rationale span,.reset { display:none }
     .letters { width:auto }
-    .letters button { min-width:39px }
+    .letters button { min-width:52px }
     .letters .arrow { min-width:22px }
 }
 .comparison { height:100%; display:flex; flex-direction:column }

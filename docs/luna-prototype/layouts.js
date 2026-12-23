@@ -10,24 +10,19 @@ const railGroups = {
 }
 function railLink(app,id) {
     const [,title,img]=section(app,id)
-    return btn('page:'+app+':'+id,icon(img,21)+`<span>${t(title)}</span>`,'rail-link','',page(app)===id)
+    const current=page(app)
+    const active=app==='files'?folderChain(current)[1]||'home':current
+    return btn('page:'+app+':'+id,icon(img,21)+`<span>${t(title)}</span>`,'rail-link','',active===id)
 }
 function fileOptions() {
     const id=page('files')
-    const list=fileView(id)==='list'
     const saved=state.favorite.includes(id)
     const star=id==='home'||id==='bin'?'':textAction('favorite:'+id,saved?'从收藏夹移除':'添加到收藏夹','star')
-    return `<div class="file-options">${textAction('list',list?'图标':'列表',list?'apps':'menu')}
-        ${star}${textAction('connect-drive','连接网络驱动器','remote')}</div>`
+    return `<div class="file-options">${star}${textAction('connect-drive','连接网络驱动器','remote')}</div>`
 }
 function navigation(app) {
     const content=railGroups[app].map(([title,ids],i)=>{
-        const key=app+'-'+i
         const rows=ids.map(id=>railLink(app,id)).join('')
-        if(state.variant==='B3D') {
-            const open=state.expanded[key]??true
-            return btn('expand:'+key,t(title)+'<i class="chevron"></i>','group-switch','',null,`aria-expanded="${open}"`)+(open?rows:'')
-        }
         const visible=i===0||app==='files'||app==='theme'
         return (visible?`<h3>${t(title)}</h3>`:'')+rows
     }).join('')
@@ -36,7 +31,7 @@ function navigation(app) {
 function deviceRow([id,label,img,ip,os,status,time]) {
     const detail=[os,time].filter(Boolean).join(' · ')
     const name=`<span class="device-name">${icon(img,36)}<span><b>${label}</b><small>${detail}</small></span></span>`
-    const signal=state.variant==='B3D'?'':`<span class="signal ${time?'live':''}">${t(status)}</span>`
+    const signal=`<span class="signal ${time?'live':''}">${t(status)}</span>`
     return btn('select:network:'+id,name+signal+`<span class="ip">${ip}</span>`,'device','',id===state.selected.network)
 }
 function nodeRow(item) {
@@ -48,28 +43,15 @@ function nodeRow(item) {
     return btn('switch:'+id,`${symbol}<span class="route"><b>${t(label)}</b>${extra}</span>
         <span class="delay">${latency(item)}</span>${active?icon('check',18):''}`,'node','',active)
 }
-function groupedList(titles,items,index,renderRows) {
-    return titles.map((title,i)=>{
-        const rows=items.filter(item=>index(item)===i)
-        return rows.length?groupBox(title,renderRows(rows)):''
-    }).join('')
-}
 function connections(app) {
     if(app==='network'&&!state.connected) return `<div class="disconnected">${icon('network',62)}<h2>${t('已断开')}</h2>${command('connect','连接','',true)}</div>`
     const entries=filterItems(app)
     if(!entries.length) return empty()
-    const device=app==='network'
-    const list=rows=>`<div class="connections">${rows.map(device?deviceRow:nodeRow).join('')}</div>`
-    if(state.variant!=='B3D') return list(entries)
-    if(device) {
-        const groups=['本机','在线','离线']
-        return groupedList(groups,entries,item=>groups.indexOf(item[5]),list)
-    }
-    return groupedList(['亚洲','北美洲','欧洲'],entries,item=>({sea:1,de:2}[item[0]]||0),list)
+    const row=app==='network'?deviceRow:nodeRow
+    return `<div class="connections">${entries.map(row).join('')}</div>`
 }
 function paneHead(app,id) {
-    const label=app==='files'&&id==='home'?'搜索文件或位置':searchLabels[app]
-    const lookup=search('find-'+app,collection(app,id)?label:'搜索设置')
+    const lookup=search('find-'+app,collection(app,id)?searchLabels[app]:'搜索设置')
     const title=section(app,id)[1]
     let actions=''
     if(app==='network'&&id==='devices'&&state.connected) {
@@ -81,14 +63,7 @@ function paneHead(app,id) {
     const hidden=app==='network'&&id==='devices'&&!state.connected
     return `<header class="pane-head"><h2>${t(title)}</h2>${actions}${hidden?'':lookup}</header>`
 }
-function filteredFiles() {
-    const id=page('files')
-    const entries=filesIn(id)
-    if(id==='home'&&state.query['find-files']?.trim()) entries.push(...Object.keys(folders).flatMap(filesIn))
-    return sortFiles(entries.filter(([,name])=>matches('find-files',name)))
-}
 function paneContents(app,id,query) {
-    if(app==='files') return fileContents(filteredFiles(),fileView(id))
     if(collection(app,id)) return connections(app)
     if(query) return findSections(app)
     if(id==='activity') return activity()
@@ -96,10 +71,10 @@ function paneContents(app,id,query) {
 }
 function layout(app) {
     const id=page(app)
+    if(app==='files') return `<div class="split split-files">${navigation(app)}<section class="pane">${explorerBody()}</section></div>`
     const query=state.query['find-'+app]?.trim()
     let footer=''
-    if(app==='files') footer=fileActions()
-    else if(app==='network'&&id==='devices') footer=deviceActions()
+    if(app==='network'&&id==='devices') footer=deviceActions()
     else if(app==='proxy'&&id==='groups') {
         const current=nodes.find(node=>node[0]===state.node)
         footer=`<div class="selection-bar"><span>${t('使用中')} · ${t(current[1])} · ${latency(current)}</span>

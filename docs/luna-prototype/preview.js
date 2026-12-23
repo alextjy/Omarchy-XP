@@ -57,11 +57,15 @@ function desktop() {
     const size=state.settings[fieldKey('theme','desktop','使用大图标')]?49:36
     const shortcuts=[['files','我的电脑','app:files'],['pictures','图片','page:files:pictures'],['theme','主题设置','app:theme']]
         .map(([img,title,cmd])=>btn(cmd,icon(img,size)+`<span>${t(title)}</span>`,'shortcut')).join('')
-    return `<div class="desktop v${state.variant}" style="background-image:url(${wall()})">
+    const dock=state.pinned
+    const showWindow=!state.closed&&!state.minimized&&(!panel(state.app)||state.overlay||dock)
+    const inactive=state.app==='start'||state.app==='shelf'&&!dock
+    return `<div class="desktop v${state.variant} ${dock?'docked':''}" style="background-image:url(${wall()})">
+        ${dock?shelf():''}
         <div class="workarea ${panel(state.app)?'under-'+state.app:''}">
         ${show?`<div class="shortcuts">${shortcuts}</div>${btn('page:files:bin',icon('bin',size)+t('回收站'),'shortcut trash')}`:''}
-        ${!state.minimized&&!state.closed&&(!panel(state.app)||state.overlay)?frame(state.base,panel(state.app)):''}
-        ${state.app==='start'?startMenu():state.app==='shelf'?shelf():''}</div>
+        ${showWindow?frame(state.base,inactive):''}
+        ${state.app==='start'?startMenu():state.app==='shelf'&&!dock?shelf():''}</div>
         ${taskbar()}</div>`
 }
 function compare() {
@@ -75,8 +79,10 @@ function compare() {
     })
     state.variant=saved
     const app=state.app
+    const sectionsForPage=app==='files'&&subfolders[page(app)]
+        ?[...sections.files,section('files',page(app))]:sections[app]
     const selector=panel(app)?'':`<div class="compare-tools">
-        <label>${t(apps[app])} <select data-compare>${options(sections[app],page(app))}</select></label></div>`
+        <label>${t(apps[app])} <select data-compare>${options(sectionsForPage,page(app))}</select></label></div>`
     return `<div class="comparison compare-${app}">${selector}
         <div class="gallery scroll"><div class="samples">${rows.join('')}</div></div></div>`
 }
@@ -102,6 +108,24 @@ function scaleSamples() {
     if(state.mode!=='compare') return
     document.querySelectorAll('.scaled').forEach(el=>el.style.setProperty('--zoom',el.clientWidth/el.firstElementChild.offsetWidth))
 }
+function hideSplitPicker() {
+    const menu=$('.split-picker:not([hidden])')
+    if(!menu) return
+    menu.hidden=true
+    const trigger=$('[data-cmd="split-menu"]')
+    trigger.setAttribute('aria-expanded','false')
+    if(menu.contains(document.activeElement)) trigger.focus()
+}
+function fileTarget(selector) {
+    return $('.file-pane.active '+selector)||$(selector)
+}
+function scrollKey(part,index) {
+    if(state.mode==='demo') {
+        if(part.classList.contains('mini')) return `pane:${part.closest('[data-pane]').dataset.pane}:${part.dataset.folder}`
+        if(part.classList.contains('column')) return 'dir:'+part.parentNode.dataset.folder
+    }
+    return index
+}
 const initial=structuredClone(state)
 function render(focus='',move=false) {
     const previous=document.activeElement
@@ -110,12 +134,13 @@ function render(focus='',move=false) {
     const pos=previous?.selectionStart
     const origin=previous?.dataset.cmd
     const offsets=new Map()
+    document.querySelectorAll('.scroll,.app-nav').forEach((part,index)=>{
+        const key=scrollKey(part,index)
+        if(!move||typeof key==='string') offsets.set(key,[part.scrollTop,part.scrollLeft])
+    })
     const rail=stage.querySelector('.split-'+state.app+' .rail')
     const scrollTop=rail?.scrollTop
     const disclosed=move?[]:Array.from(stage.querySelectorAll('details'),part=>part.open)
-    if(!move) document.querySelectorAll('.scroll,.app-nav').forEach((part,i)=>{
-        offsets.set(i,[part.scrollTop,part.scrollLeft])
-    })
     document.documentElement.lang=state.lang
     document.title='Omarchy XP · '+t('布局预览')+' '+state.variant+' · '+t(apps[state.app])
     $('#apps').innerHTML=appBar()
@@ -123,8 +148,9 @@ function render(focus='',move=false) {
     stage.innerHTML=state.mode==='icons'?iconsView():state.mode==='compare'?compare():desktop()
     scaleSamples()
     stage.querySelectorAll('details').forEach((part,i)=>part.open=!!disclosed[i])
-    document.querySelectorAll('.scroll,.app-nav').forEach((part,i)=>{
-        if(offsets.has(i)) [part.scrollTop,part.scrollLeft]=offsets.get(i)
+    document.querySelectorAll('.scroll,.app-nav').forEach((part,index)=>{
+        const saved=offsets.get(scrollKey(part,index))
+        if(saved) [part.scrollTop,part.scrollLeft]=saved
     })
     if(move&&state.mode==='demo') {
         const target=stage.querySelector('.split-'+state.app+' .rail')
@@ -136,7 +162,7 @@ function render(focus='',move=false) {
         input?.focus({preventScroll:true})
         if(input) input.setSelectionRange(pos,pos)
     } else if(focus) {
-        const target=$(focus)
+        const target=fileTarget(focus)
         if(target?.dataset.field) {
             const group=target.closest('details')
             if(group) group.open=true
@@ -145,7 +171,22 @@ function render(focus='',move=false) {
         target?.focus({preventScroll:true})
         target?.scrollIntoView({block:'nearest'})
     } else if(origin&&keyboard) {
-        $(`[data-cmd="${CSS.escape(origin)}"]`)?.focus({preventScroll:true})
+        fileTarget(`[data-cmd="${CSS.escape(origin)}"]`)?.focus({preventScroll:true})
+    }
+    if(state.browser.view==='columns') {
+        stage.querySelectorAll('.browser-columns').forEach(strip=>{
+            strip.scrollLeft=strip.scrollWidth
+            strip.querySelectorAll('[aria-current=page]').forEach(item=>{
+                const list=item.parentNode
+                if(item.offsetTop<list.scrollTop) list.scrollTop=item.offsetTop
+                else if(item.offsetTop+item.offsetHeight>list.scrollTop+list.clientHeight) {
+                    list.scrollTop=item.offsetTop+item.offsetHeight-list.clientHeight
+                }
+            })
+        })
+    }
+    if(move&&state.mode==='demo'&&state.browser.view==='split') {
+        $('.file-pane.active')?.scrollIntoView({block:'nearest',inline:'nearest'})
     }
     if(move&&state.mode!=='demo') {
         const target=state.mode==='compare'?$('.sample-title[aria-pressed=true]'):$('.icon-row[aria-pressed=true]')
@@ -179,52 +220,42 @@ function activate(app,overlay=false) {
     state.app=app
     state.overlay=overlay
     if(app==='start') state.pages.start='root'
-    if(app==='files'&&page('files')==='home') state.selected.files=[]
-    state.query['find-'+app]=''
+    if(app!=='files') state.query['find-'+app]=''
     if(!panel(app)) {
         state.base=app
         state.closed=state.minimized=false
     }
 }
 function navigate(app,id,record=true) {
-    if(app==='files'&&id==='home') state.selected.files=[]
-    if(app==='files'&&state.pages.files!==id) {
-        if(record) {
-            state.future=[]
-            state.history.push(state.pages.files)
-        }
-        state.selected.files=[]
-        state.anchor=''
+    if(app==='files') visitFolder(id,record)
+    else {
+        state.query['find-'+app]=''
+        if(app!=='shelf') state.pages[app]=id
     }
-    state.query['find-'+app]=''
     if(app!==state.app||!panel(app)&&(state.minimized||state.closed)) activate(app)
-    if(railGroups[app]) {
-        const group=railGroups[app].findIndex(([,ids])=>ids.includes(id))
-        state.expanded[app+'-'+group]=true
-    }
-    if(app!=='shelf') state.pages[app]=id
 }
 function openFile(id) {
     const [,name,img,size]=fileItem(id)
-    const [folder,index]=id.split('-')
-    const content=folder==='pictures'?`<img class="full-photo" src="${wall(+index)}" alt="">${command('wall:'+index,'设为桌面壁纸')}`:
+    const index=photoIndex(id)
+    const content=index!=null?`<img class="full-photo" src="${wall(index)}" alt="">${command('wall:'+index,'设为桌面壁纸')}`:
         `<div class="inspector">${icon(img,56)}<h2>${escapeText(name)}</h2>${size}</div>`
     popup(name,content+command('stash:'+id,'加入随手栏','shelf'))
 }
 function pickFile(id,extend,range) {
     const order=filteredFiles().map(row=>row[0]).filter(key=>key.includes('-'))
-    const start=order.indexOf(state.anchor)
+    const start=order.indexOf(filePane().anchor)
     const end=order.indexOf(id)
+    if(end<0) return
     if(range&&start>=0) {
-        state.selected.files=order.slice(Math.min(start,end),Math.max(start,end)+1)
+        filePane().selected=order.slice(Math.min(start,end),Math.max(start,end)+1)
         return
     }
-    if(extend) toggle(state.selected.files,id)
-    else state.selected.files=[id]
-    state.anchor=id
+    if(extend) toggle(filePane().selected,id)
+    else filePane().selected=[id]
+    filePane().anchor=id
 }
 function renameFile() {
-    const name=fileItem(state.selected.files[0])[1]
+    const name=fileItem(filePane().selected[0])[1]
     popup('重命名',`<form id="rename"><label>${t('名称')}
         <input type="text" name="filename" required maxlength="255" value="${escapeText(name)}"></label>
         <p role="alert"></p></form>`,command('hide','取消')+`<button form="rename" class="cmd primary">${t('重命名')}</button>`)
@@ -234,19 +265,20 @@ function renameFile() {
 }
 function storeName(form) {
     const value=form.elements.filename.value.trim()
-    const id=state.selected.files[0]
+    const id=filePane().selected[0]
     const conflict=filesIn(id.split('-')[0]).some(([key,name])=>key!==id&&name===value)
     if(conflict||!value||value.includes('/')||value==='.'||value==='..') {
         form.querySelector('[role=alert]').textContent=t(conflict?'名称已存在':'请输入有效名称')
         return
     }
     state.fileNames[id]=value
-    if(!matches('find-files',value)) state.query['find-files']=''
+    if(!matches('find-files',value)) filePane().query=''
+    state.browser.panes.forEach(pruneFileSelection)
     dialog.close()
     render(`[data-cmd="select:files:${id}"]`)
 }
 function recycle(restore) {
-    for(const id of state.selected.files) {
+    for(const id of filePane().selected) {
         if(restore) {
             const folder=id.split('-')[0]
             const existing=new Set(filesIn(folder).map(item=>item[1]))
@@ -257,8 +289,7 @@ function recycle(restore) {
             state.trash.splice(state.trash.indexOf(id),1)
         } else state.trash.push(id)
     }
-    state.selected.files=[]
-    state.anchor=''
+    state.browser.panes.forEach(pruneFileSelection)
     notify(restore?'已还原':'已移到回收站')
 }
 function copyValue(value) {
@@ -287,7 +318,7 @@ function run(cmd,event={}) {
     const [action,a,b]=cmd.split(':')
     let move=true, focus=''
     const switchStyle=action==='variant'||action==='cycle'
-    const searchText=state.query['find-'+state.app]?.trim().toLowerCase()
+    const searchText=queryText('find-'+state.app).trim().toLowerCase()
     if(dialog.open) dialog.close()
     if(action!=='select') lastFile=''
     switch(action) {
@@ -307,17 +338,27 @@ function run(cmd,event={}) {
             }
             break
         }
-        case 'expand':
-            state.expanded[a]=!(state.expanded[a]??true)
-            move=false
+        case 'display':
+            state.browser.view=a
             break
-        case 'sort': {
-            const id=page('files')
-            const current=state.sort[id]
-            state.sort[id]={key:a,order:current?.key===a?-current.order:1}
-            move=false
-            break
+        case 'split-menu': {
+            const menu=$('.split-picker')
+            const trigger=$('[data-cmd="split-menu"]')
+            if(!menu.hidden) return hideSplitPicker()
+            menu.style.setProperty('--picker-top',$('.file-tools').offsetHeight+'px')
+            menu.hidden=false
+            trigger.setAttribute('aria-expanded','true')
+            if(event.detail===0) menu.querySelector('button').focus()
+            return
         }
+        case 'split':
+            setSplit(+a,+b)
+            break
+        case 'pane':
+            state.browser.active=+a
+            focus=`[data-cmd="pane:${a}"]`
+            move=false
+            break
         case 'variant': case 'choose':
             state.variant=a
             if(action==='choose') state.mode='demo'
@@ -340,7 +381,10 @@ function run(cmd,event={}) {
             notify('已重置预览')
             break
         }
-        case 'dismiss': state.app=state.base; state.pinned=false; break
+        case 'dismiss':
+            if(state.app!=='start'||event.target?.closest('.shelf')) state.pinned=false
+            state.app=state.base
+            break
         case 'close': state.closed=true; state.app=state.base; break
         case 'max': state.maximized=!state.maximized; move=false; break
         case 'min': state.minimized=true; break
@@ -352,20 +396,15 @@ function run(cmd,event={}) {
             focus=`[data-cmd="${cmd}"]`
             break
         case 'unselect': state.selected.network=''; move=false; break
-        case 'clear': state.selected.files=[]; move=false; break
+        case 'clear': filePane().selected=[]; move=false; break
         case 'rename': return renameFile()
         case 'trash': case 'restore-files': recycle(action==='restore-files'); move=false; break
-        case 'copy-files': return copyValue(state.selected.files.map(id=>fileItem(id)[1]).join('\n'))
-        case 'list': {
-            const id=page('files')
-            state.view[id]=fileView(id)==='list'?'grid':'list'
-            break
-        }
+        case 'copy-files': return copyValue(filePane().selected.map(id=>fileItem(id)[1]).join('\n'))
         case 'favorite': toggle(state.favorite,a); move=false; notify('收藏夹已更新'); break
         case 'open': return openFile(a)
         case 'back': case 'forward': {
-            const source=action==='back'?state.history:state.future
-            const target=action==='back'?state.future:state.history
+            const source=action==='back'?filePane().history:filePane().future
+            const target=action==='back'?filePane().future:filePane().history
             if(!source.length) return
             target.push(page('files'))
             navigate('files',source.pop(),false)
@@ -388,7 +427,12 @@ function run(cmd,event={}) {
         case 'stop': state.stopped.push(+a); move=false; break
         case 'tool': return popup('Tailscale',peers.map(r=>`<p>${r[3]}　${r[1]}　${t(r[5])}</p>`).join(''))
         case 'yaml': return popup('载入 YAML','<pre>mixed-port: 7890\nmode: rule\nipv6: true</pre>'+command('sample:Mihomo','替换运行配置'))
-        case 'pin': state.pinned=!state.pinned; move=false; break
+        case 'pin':
+            state.pinned=!state.pinned
+            state.overlay=true
+            state.app='shelf'
+            move=false
+            break
         case 'add-note': state.query['find-shelf']=''; state.note=state.notes.push('')-1; focus='[data-notepad]'; break
         case 'star': toggle(state.starred,+a); move=false; break
         case 'stars': state.starredOnly=!state.starredOnly; move=false; break
@@ -412,9 +456,9 @@ function run(cmd,event={}) {
     }
     const keepPage=switchStyle&&state.mode==='demo'
     render(focus,move&&!keepPage)
-    if(keepPage||action==='choose') {
-        const selected=stage.querySelector('.content :is(.file-tile,.device,.node)[aria-pressed=true]')
-        selected?.scrollIntoView({block:'nearest'})
+    if(keepPage||action==='choose'||action==='display'||action==='split') {
+        const selected=stage.querySelector('.file-pane.active .file-tile[aria-pressed=true],.content:not(.browser-split,.browser-columns) :is(.file-tile,.device,.node)[aria-pressed=true]')
+        selected?.scrollIntoView({block:'nearest',inline:'nearest'})
     }
 }
 let lastFile='',lastClick=0
@@ -422,17 +466,40 @@ document.addEventListener('click',event=>{
     const target=event.target
     const preview=target.closest('[data-preview]')
     if(preview) return run('choose:'+preview.dataset.preview)
+    if(!target.closest('.split-picker,[data-cmd="split-menu"]')) hideSplitPicker()
+    if(state.pinned&&target.closest('.frame')&&state.app==='shelf') {
+        state.app=state.base
+        $('#apps').innerHTML=appBar()
+        $('#variants').innerHTML=switcher()
+        setLocation()
+    }
+    const pane=target.closest('[data-pane]')
     const command=target.closest('[data-cmd]')
+    if(pane) {
+        const index=+pane.dataset.pane
+        if(!command) {
+            if(index!==state.browser.active) run('pane:'+index)
+            return
+        }
+        if(state.browser.active!==index) lastFile=''
+        state.browser.active=index
+    }
     if(command) {
         const cmd=command.dataset.cmd
         if(cmd.startsWith('select:files:')) {
+            const directory=command.closest('.directory')?.dataset.folder
+            if(directory&&page('files')!==directory) visitFolder(directory,true)
             const now=performance.now()
-            const double=event.detail>0&&lastFile===cmd&&now-lastClick<450&&state.selected.files.includes(cmd.split(':')[2])
+            const double=event.detail>0&&lastFile===cmd&&now-lastClick<450&&filePane().selected.includes(cmd.split(':')[2])
             lastClick=now
             lastFile=double?'':cmd
             if(double&&!event.shiftKey&&!event.ctrlKey&&!event.metaKey) return openFile(cmd.split(':')[2])
         } else lastFile=''
         if(command.closest('.taskbar,.shortcuts')&&cmd.startsWith('app:')&&panel(cmd.slice(4))) {
+            if(cmd==='app:shelf'&&state.pinned) {
+                state.pinned=false
+                return run('dismiss')
+            }
             if(state.app===cmd.slice(4)) return run('dismiss')
             activate(cmd.slice(4),true)
             return render('[data-find="find-start"]',true)
@@ -445,19 +512,30 @@ document.addEventListener('dblclick',event=>{
     if(event.target.closest('[data-drag]')&&!event.target.closest('button')) run('max')
 })
 function updateQuery(el) {
-    state.query[el.dataset.find]=el.value
     if(el.dataset.find==='find-files') {
-        const visible=new Set(filteredFiles().map(row=>row[0]))
-        state.selected.files=state.selected.files.filter(id=>visible.has(id))
-    }
+        filePane().query=el.value
+        pruneFileSelection(filePane())
+    } else state.query[el.dataset.find]=el.value
     render()
-    stage.querySelectorAll('.split-'+state.app+' .content,.module-body,.omarchy-menu').forEach(body=>body.scrollTop=0)
+    if(el.dataset.find==='find-files') {
+        const active=$('.file-pane.active .mini')||$('.directory:last-of-type .column')||$('.split-files .content')
+        if(active) active.scrollTop=0
+    } else stage.querySelectorAll('.split-'+state.app+' .content,.module-body,.omarchy-menu').forEach(body=>body.scrollTop=0)
 }
 document.addEventListener('compositionend',event=>{
     if(event.target.dataset.find) updateQuery(event.target)
 })
 document.addEventListener('input',event=>{
     const el=event.target
+    if(el.name==='panes') {
+        const across=el.form.elements.across
+        const count=el.valueAsNumber
+        if(el.validity.valid) {
+            across.max=count
+            if(across.valueAsNumber>count) across.value=count
+        }
+        return
+    }
     if(el.hasAttribute('data-notepad')) state.notes[state.note]=el.value
     if(el.name==='task') state.taskDraft=el.value
     if(el.dataset.find&&!event.isComposing) updateQuery(el)
@@ -482,7 +560,8 @@ document.addEventListener('change',event=>{
         render('',true)
         return
     }
-    if(el.hasAttribute('data-icon-group')) state.iconGroup=el.value
+    if(el.hasAttribute('data-sort')) filePane().sort[page('files')]=el.value
+    else if(el.hasAttribute('data-icon-group')) state.iconGroup=el.value
     else if(el.hasAttribute('data-language')) state.lang=el.value
     else if(el.hasAttribute('data-proxy-mode')) state.settings[fieldKey('proxy','general','代理模式')]=el.value
     else if(el.hasAttribute('data-note')) state.note=+el.value
@@ -497,11 +576,16 @@ document.addEventListener('change',event=>{
     } else return
     let focus=el.dataset.field ? `[data-field="${el.dataset.field}"]` : ''
     if(el.hasAttribute('data-icon-group')) focus='[data-icon-group]'
+    if(el.hasAttribute('data-sort')) focus='[data-sort]'
     render(focus)
 })
 document.addEventListener('submit',event=>{
     event.preventDefault()
     if(event.target.id==='rename') return storeName(event.target)
+    if(event.target.hasAttribute('data-custom-split')) {
+        const {panes,across}=event.target.elements
+        return run(`split:${panes.valueAsNumber}:${across.valueAsNumber}`)
+    }
     const value=event.target.elements.task.value.trim()
     if(value) {
         state.tasks.push(value)
@@ -535,9 +619,11 @@ document.addEventListener('keydown',event=>{
     const el=event.target
     const key=event.key
     const demo=state.mode==='demo'
-    const input=demo&&$(`[data-find="find-${state.app}"]`)
+    const context=state.pinned&&el.closest('.shelf')?'shelf':state.app
+    const input=demo&&$(`[data-find="find-${context}"]`)
     const editing=el.matches('input,textarea,select,[contenteditable]')
     if(key==='Escape') {
+        if($('.split-picker:not([hidden])')) return hideSplitPicker()
         if(!demo) run('view:'+state.mode)
         else if(input?.value) {
             input.value=''
@@ -545,7 +631,7 @@ document.addEventListener('keydown',event=>{
         } else if(state.app==='start'&&page('start')!=='root') run('page:start:root',event)
         else if(panel(state.app)) run('dismiss')
         else if(state.app==='network'&&page('network')==='devices') run('unselect')
-        else if(state.app==='files'&&state.selected.files.length) run('clear')
+        else if(state.app==='files'&&filePane().selected.length) run('clear')
         else if(state.maximized) run('max')
         return
     }
@@ -569,7 +655,8 @@ document.addEventListener('keydown',event=>{
     if(modifier||event.altKey) return
     if(el.dataset.find&&['ArrowDown','ArrowUp','Enter'].includes(key)) {
         const container=el.closest('.pane,.start-menu,.shelf')
-        const results=container.querySelectorAll('.result,.device,.node,.omarchy-menu .entry,.file-tile')
+        const area=container.querySelector('.file-pane.active,.directory:last-of-type')||container
+        const results=area.querySelectorAll('.result,.device,.node,.omarchy-menu .entry,.file-tile')
         return moveInList(event,Array.from(results))
     }
     if(editing) return
@@ -577,14 +664,30 @@ document.addEventListener('keydown',event=>{
         return moveInList(event,Array.from(el.closest('nav').querySelectorAll('.entry')))
     }
     if(demo&&el.closest('.connections,.files-view')&&['ArrowDown','ArrowUp'].includes(key)) {
-        return moveInList(event,Array.from(el.closest('.content').querySelectorAll('.file-tile,.device,.node')))
+        return moveInList(event,Array.from(el.closest('.content,.files-view').querySelectorAll('.file-tile,.device,.node')))
     }
     if(demo&&el.closest('.rail')&&['ArrowDown','ArrowUp'].includes(key)) {
         return moveInList(event,Array.from(el.closest('.rail').querySelectorAll('button')))
     }
-    if(demo&&state.app==='files'&&input) {
+    if(demo&&el.closest('.directory')&&['ArrowLeft','ArrowRight'].includes(key)) {
+        event.preventDefault()
+        const directory=el.closest('.directory')
+        if(key==='ArrowLeft') {
+            const parent=directory.previousElementSibling
+            if(parent) {
+                const folder=directory.dataset.folder
+                run('page:files:'+parent.dataset.folder)
+                $(`.directory:last-of-type [data-cmd="page:files:${folder}"]`)?.focus()
+            }
+        } else if(el.dataset.cmd?.startsWith('page:files:')) {
+            el.click()
+            $('.directory:last-of-type .file-tile')?.focus()
+        }
+        return
+    }
+    if(demo&&context==='files'&&input) {
         const file=el.dataset.cmd?.startsWith('select:files:')?el.dataset.cmd.split(':')[2]:''
-        const selected=state.selected.files
+        const selected=filePane().selected
         if(key==='Enter'&&(file||el===document.body&&selected.length===1)) {
             event.preventDefault()
             return openFile(file||selected[0])

@@ -3,14 +3,56 @@ const drives = {
     backup:['Archive','thumb',642,931,'USB · exFAT'],
     nas:['Studio NAS','remote',1176,2048,'SMB · studio']
 }
+// Folder IDs are stable, while displayed names can change with the language.
+const subfolders = {
+    trips:['pictures','旅行','Travel'], wallpapers:['pictures','壁纸','Wallpapers'],
+    coast:['trips','海岸','Coast'], hills:['trips','山间','Hills'],
+    dusk:['coast','傍晚','Dusk'], morning:['coast','清晨','Morning'],
+    projects:['documents','项目','Projects'], journal:['projects','旅行手记','Travel journal'],
+    music:['audio','专辑','Albums'], clips:['video','短片','Short films'],
+    homeDir:['system','home','home'], configDir:['system','etc','etc'], programs:['system','usr','usr'],
+    userDir:['homeDir','Guest','Guest'], archive:['backup','照片归档','Photos'], shared:['nas','共享','Shared']
+}
+const paths = {
+    desktop:'~/Desktop', audio:'~/Music', documents:'~/Documents', pictures:'~/Pictures',
+    download:'~/Downloads', video:'~/Videos', system:'/', backup:'/media/Archive', nas:'smb://studio/'
+}
+function folderChain(id) {
+    const chain=[id]
+    while(subfolders[id]) {
+        id=subfolders[id][0]
+        chain.unshift(id)
+    }
+    if(id!=='home') chain.unshift('home')
+    return chain
+}
+function folderPath(id) {
+    if(!subfolders[id]) return paths[id]
+    const [parent,,name]=subfolders[id]
+    return folderPath(parent).replace(/\/$/,'')+'/'+name
+}
 const folders = {
     documents:['Field notes.md','Luna.pdf','Studio.txt','2026.ics','Draft.txt'],
     download:['omarchy.iso','luna-nearby.apk','Azul.webp'],
     pictures:pictures.map(p=>p.slice(3)+'.webp'),
     audio:['Prelude.flac','Sea breeze.ogg','Nocturne.flac'],
     video:['Taipei.mp4','Autumn.webm'], desktop:['Omarchy XP.desktop','Notes.md'],
-    system:['home','etc','usr','var'],backup:['2026-12.zip','Luna.tar.gz'],
-    nas:['Studio.png','Readme.md']
+    system:[],backup:['2026-12.zip','Luna.tar.gz'], nas:['Studio.png','Readme.md'],
+    trips:['route.pdf','postcard.webp'], wallpapers:['Meadow.webp','Autumn.webp','Desert.webp'],
+    coast:['Ferry.webp','Tide.webp','Boardwalk.webp'], hills:['North.webp','Grove.webp'],
+    dusk:['Blue hour.webp','Last light.webp'], morning:['Morning.webp','Reef.webp'],
+    projects:['Plan.md','Schedule.ics'], journal:['Draft.md','Coast.pdf'],
+    music:['Waves.flac','First light.flac'], clips:['Pier.mp4','Cliff.mp4'],
+    homeDir:[], configDir:['hostname','hosts'], programs:['README'], userDir:['notes.md'],
+    archive:['Spring.webp','Summer.webp'], shared:['Readme.md','Luna.pdf']
+}
+const photoIndexes = {
+    pictures:pictures.map((_,i)=>i),trips:[null,4],wallpapers:[0,2,6],
+    coast:[1,3,5],hills:[0,2],dusk:[6,4],morning:[1,3],archive:[2,0],download:[null,null,1]
+}
+function photoIndex(id) {
+    const [folder,index]=id.split('-')
+    return photoIndexes[folder]?.[index]
 }
 const peers = [
     ['local','luna-pc','pc','100.80.0.1','Linux','本机',''],
@@ -34,22 +76,25 @@ function driveItem(id) {
 function fileItem(id) {
     const [folder,index]=id.split('-')
     if(index===undefined) return drives[id]?driveItem(id):section('files',id)
-    const img={pictures:'photo',audio:'music',video:'play',system:'folder'}[folder]||'sheet'
     const name=state.fileNames[id]??folders[folder][index]
+    let img='sheet'
+    if(photoIndex(id)!=null) img='photo'
+    else if(['audio','music'].includes(folder)) img='music'
+    else if(['video','clips'].includes(folder)) img='play'
     return [id,name,img,((index*37+18)%83/10+1).toFixed(1)+' MB']
 }
 const photoOrder=[0,4,6,5,3,2,1]
 function filesIn(id) {
     if(id==='home') return sections.files.slice(1).map(([key])=>fileItem(key))
     if(id==='bin') return state.trash.map(fileItem)
+    const children=Object.keys(subfolders).filter(key=>subfolders[key][0]===id)
     const indices=id==='pictures'?photoOrder:folders[id].map((_,i)=>i)
-    return indices.map(i=>id+'-'+i).filter(key=>!state.trash.includes(key)).map(fileItem)
+    const items=indices.map(i=>id+'-'+i).filter(key=>!state.trash.includes(key))
+    return [...children,...items].map(fileItem)
 }
-function thumb(item,size=40) {
-    const [id,,img]=item
-    if (id.startsWith('pictures-')) {
-        return `<img alt="" class="thumbnail" width="${size*1.5}" src="${wall(+id.split('-')[1])}">`
-    }
+function thumb([id,,img],size=40) {
+    const photo=photoIndex(id)
+    if(photo!=null) return `<img alt="" class="thumbnail" width="${size*1.5}" src="${wall(photo)}">`
     return icon(img,size)
 }
 function meter(id) {
@@ -59,10 +104,6 @@ function meter(id) {
 function latency(item) {
     return item[state.measured?6:5]+' ms'
 }
-function fileView(id) {
-    return state.view[id]||'list'
-}
-// The same sample timestamps drive the date column, captions and date groups.
 const dates=['今天','昨天','更早']
 function modified(id) {
     const [folder,index]=id.split('-')
@@ -74,50 +115,65 @@ function modifiedLabel(id) {
     const day=modified(id)
     return day===2?'12/16':t(dates[day])+' '+(17-rank)+':24'
 }
-function sortFiles(rows) {
-    const sort=state.sort[page('files')]
-    if(state.variant!=='B3B'||!sort||fileView(page('files'))!=='list') return rows
-    const {key,order}=sort
+const orders=[['','默认顺序'],['name','名称'],['date','修改日期'],['size','大小']]
+function filteredFiles(pane=filePane()) {
+    const {folder,query,sort}=pane
+    const entries=filesIn(folder)
+    const q=query.trim().toLowerCase()
+    if(folder==='home'&&q) entries.push(...Object.keys(folders).flatMap(filesIn))
+    const rows=entries.filter(([id,name])=>!q||(id.includes('-')?name:t(name)).toLowerCase().includes(q))
+    const order=sort[folder]
+    if(!order) return rows
     return rows.sort((a,b)=>{
-        if(key==='name') return a[1].localeCompare(b[1],state.lang,{numeric:true})*order
-        if(key==='size') return (parseFloat(a[3])-parseFloat(b[3]))*order
-        return (modified(b[0])-modified(a[0])||b[0].split('-')[1]-a[0].split('-')[1])*order
+        const fileA=a[0].includes('-'), fileB=b[0].includes('-')
+        if(fileA!==fileB) return fileA?1:-1
+        if(!fileA||order==='name') return t(a[1]).localeCompare(t(b[1]),state.lang,{numeric:true})
+        if(order==='size') return parseFloat(b[3])-parseFloat(a[3])
+        return modified(a[0])-modified(b[0])||a[0].split('-')[1]-b[0].split('-')[1]
     })
 }
-function sortHead() {
-    const sort=state.sort[page('files')]
-    const columns=[['name','名称'],['date','修改日期'],['size','大小']]
-    const buttons=columns.map(([key,label])=>{
-        const active=sort?.key===key
-        const arrow=active?(sort.order===1?' ↑':' ↓'):''
-        return btn('sort:'+key,t(label)+arrow,'sort-'+key,'',active)
-    })
-    return `<div class="sort-head"><span>${t('排序方式')}</span>${buttons.join('')}</div>`
+function pruneFileSelection(pane) {
+    if(!pane.selected.length&&!pane.anchor) return
+    const visible=new Set(filteredFiles(pane).map(([id])=>id))
+    pane.selected=pane.selected.filter(id=>visible.has(id))
+    if(!visible.has(pane.anchor)) pane.anchor=''
 }
-function fileTile(item,view) {
+function fileTile(item,view,pane,child) {
     const [id,name,img,detail]=item
     const folder=!id.includes('-')
-    const list=view==='list'
+    const column=view==='column'
     const label=folder?t(name):escapeText(name)
-    const art=thumb(item,list?29:44)
-    const selected=folder?null:state.selected.files.includes(id)
-    const combined=list&&!folder&&state.variant==='B3E'
-    let subtitle=''
-    if(list&&!folder) {
+    const selected=folder?null:pane.selected.includes(id)
+    const art=thumb(item,{list:32,tiles:58,column:21,mini:24}[view])
+    const combined=state.variant==='B3A3'||view==='tiles'
+    let subtitle='',end=''
+    if(column||view==='mini') {
+        if(folder) end='<i class="chevron"></i>'
+        else if(!column) end=`<small class="file-size">${detail}</small>`
+    } else if(drives[id]) {
+        end=meter(id)+`<small>${detail}</small>`
+    } else if(folder) {
+        end='<i class="chevron"></i>'
+    } else {
         const time=modifiedLabel(id)
         subtitle=`<small>${combined?time+' · '+detail:time}</small>`
+        if(!combined) end=`<small class="file-size">${detail}</small>`
     }
-    let data=''
-    if(drives[id]) data=meter(id)+`<small>${detail}</small>`
-    else if(list&&!combined) data=`<small class="file-size">${folder?t('文件夹'):detail}</small>`
-    if(combined) data=icon('check',20)
     const kind=img==='photo'?' picture':drives[id]?' disk':''
+    const current=child===id?'aria-current="page"':''
+    const hint=column||view==='mini'?`title="${label}"`:''
     return btn((folder?'page:files:':'select:files:')+id,
-        `${art}<span>${label}${subtitle}</span>${data}`,'file-tile'+kind,'',selected)
+        `${art}<span>${label}${subtitle}</span>${end}`,'file-tile'+kind,'',selected,`${current} ${hint}`)
 }
 function fileActions() {
-    const files=state.selected.files
-    if(!files.length) return ''
+    const files=filePane().selected
+    if(!files.length) {
+        const count=filteredFiles().length
+        const unit=state.lang==='en'&&count===1?'item':t('项')
+        const folder=page('files')
+        const path=folderPath(folder)||t(section('files',folder)[1])
+        return `<div class="folder-status"><span title="${path}">${path}</span>${count} ${unit}</div>`
+    }
     const bin=page('files')==='bin'
     const single=files.length===1
     const count=state.lang==='en'?files.length+' selected':t('已选中')+' '+files.length+' '+t('项')
@@ -127,17 +183,16 @@ function fileActions() {
     return `<div class="selection-bar"><span>${count}</span>${preview}${bin?'':edit}${remove}
         ${btn('clear','×','clear','取消选择')}</div>`
 }
-function fileContents(entries,view) {
+function fileContents(entries,view,pane,child) {
     if(!entries.length) return empty()
+    if(view==='column'||view==='mini') {
+        return entries.map(item=>fileTile(item,view,pane,child)).join('')
+    }
     const disk=entries.filter(([id])=>drives[id])
     const tiles=entries.filter(([id])=>!drives[id])
-    const rows=items=>`<div class="files-view ${view}">${items.map(r=>fileTile(r,view)).join('')}</div>`
-    const drivesView=disk.length?groupBox('设备和驱动器',disk.map(r=>fileTile(r,'list')).join('')):''
-    if(view==='list'&&page('files')!=='home') {
-        if(state.variant==='B3D') return groupedList(dates,tiles,r=>modified(r[0]),rows)
-        if(state.variant==='B3B') return sortHead()+rows(tiles)
-    }
-    return rows(tiles)+drivesView
+    const rows=tiles.map(item=>fileTile(item,view,pane)).join('')
+    const drivesView=disk.length?groupBox('设备和驱动器',disk.map(item=>fileTile(item,'list',pane)).join('')):''
+    return `<div class="files-view ${view}">${rows}</div>`+drivesView
 }
 function deviceActions() {
     const device=filterItems('network').find(row=>row[0]===state.selected.network)

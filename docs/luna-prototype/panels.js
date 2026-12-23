@@ -62,11 +62,12 @@ function shelf() {
         clipboard:quick('stars','star','仅显示收藏',state.starredOnly)+quick('sync','phone','与手机同步新复制的文本')
     }
     const columns=sections.shelf.map(([id,title,img])=>`<section class="module" aria-label="${t(title)}">
-        <header>${icon(img,22)}<h3>${t(title)}</h3>${actions[id]||''}</header>
+        <header>${icon(img,state.variant==='B3A3'?26:22)}<h3>${t(title)}</h3>${actions[id]||''}</header>
         <div class="module-body scroll" data-section="${id}">${shelfBody(id)}</div></section>`)
     return `<div class="shelf"><div class="shelf-bar">${icon('shelf',20)}<b>${t('随手栏')}</b>
-        ${search('find-shelf',searchLabels.shelf)}${quick('pin','pin','保持展开',state.pinned)}
-        ${quick('page:theme:edge','gear','主题设置')}${btn('dismiss','','win-btn close','关闭')}</div>
+        ${search('find-shelf',searchLabels.shelf)}${quick('page:theme:edge','gear','主题设置')}
+        ${btn('pin',icon('pin',21)+`<span>${t(state.pinned?'已固定':'固定')}</span>`,'shelf-pin',state.pinned?'取消固定':'固定',state.pinned)}
+        ${quick('dismiss','close','关闭')}</div>
         <div class="shelf-columns">${columns.join('')}</div></div>`
 }
 const startTargets = {
@@ -89,21 +90,17 @@ const startGroups = {
     remove:['packages','plugins'],update:['themeUpdate','packages'],learn:['about','layout'],
     system:['security','lock','power']
 }
-const paths = {
-    desktop:'~/Desktop', audio:'~/Music', documents:'~/Documents', pictures:'~/Pictures',
-    download:'~/Downloads', video:'~/Videos', system:'/', backup:'/media/Archive', nas:'smb://studio/'
-}
 function startItem(title,img,action,path='') {
     const caption=path?`<small>${path}</small>`:''
     const arrow=action.startsWith('page:start:')?'<i class="chevron"></i>':''
-    const size={B3A:28,B3B:25,B3C:31,B3D:27,B3E:30}[state.variant]
-    const current=path&&state.variant==='B3D'&&action==='page:files:'+page('files')
+    const size={B3A1:28,B3A2:25,B3A3:32}[state.variant]
+    const current=path&&state.variant==='B3A2'&&action==='page:files:'+page('files')
     return btn(action,icon(img,size)+`<span>${t(title)}${caption}</span>`+arrow,'entry',path?t(title)+' · '+path:'',null,current?'aria-current="page"':'')
 }
 function omarchyMenu() {
     if(state.query['find-start']?.trim()) {
         const matchesQuery=Object.entries(startTargets).filter(([key,[label]])=>matches('find-start',key,label))
-        const files=state.favorite.filter(key=>matches('find-start',paths[key],section('files',key)[1]))
+        const files=state.favorite.filter(key=>matches('find-start',folderPath(key),section('files',key)[1]))
         return matchesQuery.map(([,target])=>startItem(...target)).join('')+files.map(placeItem).join('')||empty()
     }
     const id=page('start')
@@ -113,7 +110,7 @@ function omarchyMenu() {
 }
 function placeItem(key) {
     const [,title,img]=section('files',key)
-    return startItem(title,img,'page:files:'+key,paths[key])
+    return startItem(title,img,'page:files:'+key,folderPath(key))
 }
 function startMenu() {
     const favorites=state.favorite.map(placeItem).join('')||empty('暂无收藏')

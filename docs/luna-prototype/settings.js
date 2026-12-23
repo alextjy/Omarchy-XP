@@ -155,8 +155,8 @@ function settingsForm(app,id) {
     if (id==='controller') after=command('yaml','载入 YAML','folder')
     const content=groups.map(([title,...fields],i)=>{
         const rows=fields.map(f=>field(app,id,f)).join('')
-        if(state.variant==='B4'&&title!==section(app,id)[1]) return groupBox(title,rows)
-        if(i===0||state.variant!=='B5') return rows
+        if(state.variant==='B3D'&&title!==section(app,id)[1]) return groupBox(title,rows)
+        if(i===0||state.variant!=='B3E') return rows
         return `<details><summary>${t(title)}</summary>${rows}</details>`
     }).join('')
     return content+after
@@ -167,7 +167,7 @@ function avatar() {
 function wallpaperStrip() {
     const walls=photoOrder.map(i=>{
         const label=t(wallNames[i])
-        const caption=state.variant==='B3'?`<span>${label}</span>`:''
+        const caption=`<span>${label}</span>`
         return btn('wall:'+i,`<img src="${wall(i)}" alt="">${caption}`,'wall',wallNames[i],i===state.wallpaper)
     })
     return `<div class="film">${walls.join('')}</div>`
@@ -182,8 +182,8 @@ function desktopSettings() {
     const language=`<label class="field">${t('显示语言')}${languageSelect()}</label>`
     const grid=wallpaperStrip()
     const icons=desktopFields.map(control)
-    if(state.variant==='B4') return groupBox('桌面壁纸',grid+playback)+groupBox('桌面图标',icons.join(''))+language
-    if(state.variant==='B5') return grid+playback+icons[0]+language+
+    if(state.variant==='B3D') return groupBox('桌面壁纸',grid+playback)+groupBox('桌面图标',icons.join(''))+language
+    if(state.variant==='B3E') return grid+playback+icons[0]+language+
         `<details><summary>${t('图标排列')}</summary>${icons.slice(1).join('')}</details>`
     return grid+playback+icons.join('')+language
 }

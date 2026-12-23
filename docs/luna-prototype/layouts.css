@@ -1,6 +1,6 @@
 /* The desktop, frame and controls retain their Luna assets. */
 .desktop {
-    --rail-size:160px;
+    --rail-size:177px;
     --rail-fill:linear-gradient(to right,#f6f9ff,#edf4ff);
     --rail-border:#a2bfea;
     --rail-text:#17417d;
@@ -8,17 +8,17 @@
     --active-text:#103f98;
     --rule:#dae6f7;
     --link:#134bb6;
-    --pad:18px;
-    --row:39px;
-    --nav-height:34px;
-    --font:14px;
+    --pad:19px;
+    --row:42px;
+    --nav-height:37px;
+    --font:15px;
     --columns:3;
-    --thumb:60px;
-    --item:48px;
-    --menu-row:41px;
-    --menu-width:444px;
-    --menu-height:484px;
-    --shelf-height:292px;
+    --thumb:84px;
+    --item:62px;
+    --menu-row:47px;
+    --menu-width:508px;
+    --menu-height:545px;
+    --shelf-height:330px;
 }
 .split {
     flex:1; min-height:0; overflow:hidden; display:grid;
@@ -43,7 +43,7 @@
 [aria-expanded=true] .chevron { transform:rotate(45deg); margin-bottom:3px }
 .rail-link,.file-options .text-action {
     display:flex; justify-content:flex-start; text-align:left; padding:5px 14px; width:100%;
-    min-height:var(--nav-height); gap:9px; overflow-wrap:anywhere;
+    min-height:var(--nav-height); gap:10px; overflow-wrap:anywhere;
 }
 .rail-link[aria-pressed=true] { color:var(--active-text); background:var(--active-fill); box-shadow:inset 3px 0 #2a6ac6; font-weight:600 }
 .file-options { margin-top:8px; padding-top:4px; border-top:1px solid var(--rail-border) }
@@ -114,18 +114,15 @@
 .meter { width:30%; height:8px; margin-left:auto; background:#e2edfb; border:1px solid #b1c7e9 }
 .meter i { display:block; height:100%; background:linear-gradient(#6baff7,#2263c2) }
 .sort-head {
-    position:sticky; top:0; z-index:1; background:#f2f6fe; display:grid;
-    grid-template-columns:1fr 145px 85px; border-bottom:1px solid var(--rail-border);
+    position:sticky; top:0; z-index:1; background:white; display:flex; align-items:center;
+    border-bottom:1px solid var(--rail-border); color:#48607f; font-size:13px;
 }
-.sort-head button { min-height:29px; font-size:13px; color:#3c5680; padding:2px 10px; justify-content:flex-start }
-.sort-head .sort-size { justify-content:flex-end }
-.sort-head button:hover,.sort-head [aria-pressed=true] { background:#d6e8ff; color:var(--ink) }
-.modified { margin-left:auto; width:124px; flex:none }
-.list .modified+.file-size { margin:0; width:63px; text-align:right; flex:none }
+.sort-head span { margin-right:auto }
+.sort-head button { min-height:31px; padding:2px 10px }
+.sort-head button:hover,.sort-head [aria-pressed=true] { background:#e5f0ff; color:var(--ink) }
 .file-tile span small,.entry span small { display:block; margin-top:2px }
 .file-tile span { overflow-wrap:anywhere }
 .list .file-size { white-space:nowrap }
-.vB5 .list .file-size { display:none }
 
 /* Settings */
 .field-group { margin:0 0 20px }
@@ -166,8 +163,6 @@
 .delay,.ip { font-variant-numeric:tabular-nums }
 .node .delay { font-size:14px; color:#344c73 }
 .node:not([aria-pressed=true]) { padding-right:45px }
-.radio { flex:none; width:14px; height:14px; box-shadow:inset 0 1px 2px #7288ae44; border:1px solid #7f9db9; border-radius:50%; background:white }
-[aria-pressed=true] .radio { background:radial-gradient(circle,#47ae25 40%,white 47%) }
 .inspector { display:flex; align-items:center; justify-content:center; gap:24px; padding:15px 4px 22px; overflow-wrap:anywhere }
 .inspector p { color:#314b75; margin:5px 0; font-size:14px }
 .chart { display:flex; gap:3px; height:72px; align-items:end; margin-bottom:12px }
@@ -221,7 +216,7 @@
 }
 .shelf-bar { background:url(../../alextjy.luna/art/bar.png) center/auto 100%; margin-inline:-3px; padding:4px 9px }
 .shelf-bar .search { width:min(180px,34%); margin-right:5px }
-.shelf-columns { grid-template-columns:repeat(4,minmax(0,1fr)); --row:42px }
+.shelf-columns { grid-template-columns:repeat(4,minmax(0,1fr)); --row:49px }
 .module { display:flex; flex-direction:column; border-left:1px solid var(--rail-border) }
 .module:first-child { border-left:0 }
 .module>header {
@@ -230,7 +225,7 @@
 }
 .module h3 { flex:1; font-size:var(--font) }
 .module .small { min-width:23px; min-height:25px; padding:2px }
-.module-body { padding:10px 12px; flex:1 }
+.module-body { flex:1 }
 .module [data-section=notes] { display:flex; flex-direction:column; gap:5px }
 .module textarea {
     flex:1; min-height:70px; padding:2px; font-size:var(--font); line-height:1.9; resize:none;
@@ -251,73 +246,115 @@
 .clip small { font-size:12px }
 .drop { display:flex; align-items:center; gap:9px; justify-content:center; padding:12px 8px; border:1px dashed #89a7ce; color:#36517a }
 
-/* Variations on the B list. The footer always belongs to .pane. */
-.vB2 {
-    --rail-size:150px; --pad:14px; --row:32px; --item:36px; --nav-height:29px; --thumb:43px;
-    --menu-row:34px; --menu-width:408px; --menu-height:416px; --shelf-height:236px;
-}
-.vB2 .pane-head { padding-block:9px; margin-bottom:0 }
-.vB2 .pane-head h2 { font-size:17px }
-.vB2 .rail :is(.rail-link,h3,.text-action) { padding:3px 10px; gap:7px }
-.vB2 :is(.list .file-tile,.field,.check,.device,.node) { padding-block:3px }
-.vB2 .selection-bar { min-height:40px; padding-block:3px; gap:2px }
-.vB2 .selection-bar .text-action { font-size:13px }
-.vB2 :is(.device,.node,.list .file-tile):nth-child(even):not([aria-pressed=true]) { background:#f5f9ff }
-.vB2 .shelf-columns { --row:32px }
-.vB2 .clip small,.vB5 .clip small { display:none }
-.vB2 .entry { gap:8px; padding-block:3px }
-.vB2 .module-body { padding-block:7px }
-.vB2 .module>header { min-height:32px; padding-block:1px }
+/* B3 keeps a common second line and reserves a separate row for commands. */
+.list .file-tile { gap:15px }
+.list .file-tile span,.entry span { font-size:15px; line-height:1.4 }
+.device-name>span,.route { display:grid; gap:2px }
+.route b { width:auto }
+.wall { flex-direction:column; padding:2px 2px 4px; color:#15336a; font-size:12px }
+.wall[aria-pressed=true] { color:white }
+.module-body { padding:12px 14px }
+.module .result { gap:12px }
+.selection-bar .text-action { min-height:37px; gap:8px }
+.vB3A .list .file-tile[aria-pressed=true] { background:linear-gradient(#e5f2ff,#d8eaff) }
+.vB3A .selection-bar { background:linear-gradient(#f7fbff,#e8f1ff) }
+.vB3A .module>header { background:linear-gradient(#f9fcff,#e8f2ff) }
 
-.vB3 {
-    --rail-size:177px; --pad:19px; --row:44px; --font:15px; --nav-height:38px; --item:62px; --thumb:84px;
-    --menu-row:47px; --menu-width:508px; --menu-height:545px; --shelf-height:330px;
+/* B3B: closer rows, a small sort control and a ruled notebook. */
+.vB3B {
+    --rail-size:166px; --pad:16px; --row:37px; --item:53px; --nav-height:33px; --thumb:72px;
+    --menu-row:41px; --menu-width:474px; --menu-height:488px; --shelf-height:286px;
+    --rail-fill:#f4f7fc; --active-fill:#dceaff;
 }
-.vB3 .rail-link { gap:10px }
-.vB3 .list .file-tile { gap:15px }
-.vB3 .list .file-tile span,.vB3 .entry span { font-size:15px; line-height:1.4 }
-.vB3 .device-name>span,.vB3 .route { display:grid; gap:2px }
-.vB3 .route b { width:auto }
-.vB3 .wall { flex-direction:column; padding:2px 2px 4px; color:#15336a; font-size:12px }
-.vB3 .wall[aria-pressed=true] { color:white }
-.vB3 .shelf-columns { --row:49px }
-.vB3 .module-body { padding:12px 14px }
-.vB3 .module .result { gap:12px }
-.vB3 .selection-bar .text-action { min-height:37px; gap:8px }
+.vB3B .pane-head { padding-block:10px; margin-bottom:0 }
+.vB3B .pane-head h2 { font-size:18px }
+.vB3B .rail :is(.rail-link,h3,.text-action) { padding:4px 11px; gap:8px }
+.vB3B :is(.list .file-tile,.field,.check,.device,.node) { padding-block:4px }
+.vB3B .file-tile span small,.vB3B .entry span small { margin-top:0 }
+.vB3B .list .file-tile span,.vB3B .entry span { font-size:14px }
+.vB3B .device-name>span,.vB3B .route { gap:0 }
+.vB3B .selection-bar { min-height:43px; padding-block:3px; gap:4px }
+.vB3B .selection-bar .text-action { min-height:33px }
+.vB3B .shelf-columns { --row:40px }
+.vB3B .entry { gap:8px; padding-block:3px }
+.vB3B .module-body { padding-block:7px }
+.vB3B .module>header { min-height:34px; padding-block:1px }
+.vB3B .module textarea { background:repeating-linear-gradient(#fffef9,#fffef9 25px,#dae5f7 25px,#dae5f7 26px); line-height:26px }
+.vB3B .rail-link[aria-pressed=true] { box-shadow:inset 0 -2px #f3a726 }
+.vB3B .selection-bar { background:#f8faff }
+.vB3B .omarchy-menu[data-level=root]>.entry:nth-child(5),.vB3B .omarchy-menu[data-level=root]>.entry:nth-child(8) {
+    border-top:1px solid #bbceeb; margin-top:4px;
+}
 
-.vB4 {
-    --rail-size:168px; --item:44px; --nav-height:32px; --thumb:55px;
-    --menu-row:41px; --menu-height:502px; --shelf-height:300px;
+/* B3C: blue surfaces echo the translucent icon layers. */
+.vB3C {
+    --rail-size:178px; --thumb:98px; --item:69px; --nav-height:38px; --pad:17px;
+    --rail-fill:linear-gradient(107deg,#f0faff,#deeeff); --rail-border:#accbf1;
+    --active-fill:linear-gradient(#d6f1ff,#bedfff);
+    --menu-width:520px; --menu-height:558px; --menu-row:48px; --shelf-height:334px;
 }
-.vB4 .rail { padding-top:0 }
-.vB4 .group-switch,.vB4 .module>header {
-    color:#0d439c; background:linear-gradient(#f3f8ff,#d7e8ff);
-    border-bottom:1px solid #b4cced;
+.vB3C .rail { padding-inline:7px }
+.vB3C .rail-link,.vB3C .file-options .text-action,.vB3C .rail h3 { padding-inline:8px }
+.vB3C .rail-link[aria-pressed=true] { border-radius:5px; box-shadow:inset 0 0 0 1px #89b8ec }
+.vB3C .pane-head { background:linear-gradient(#fff,#f2f9ff) }
+.vB3C .pane-head .search { border-radius:5px }
+.vB3C .picture .thumbnail { border-radius:4px; padding:0; border:0 }
+.vB3C .picture[aria-pressed=true] .thumbnail { box-shadow:0 0 0 2px white }
+.vB3C :is(.list .file-tile,.device,.node) { border:0; border-radius:6px; padding-block:5px }
+.vB3C :is(.file-tile,.device,.node)[aria-pressed=true] {
+    background:linear-gradient(105deg,#e5f6ff,#d7ebff); box-shadow:inset 0 0 0 1px #87baeb;
 }
-.vB4 .rail .group-switch:not(:first-child) { margin-top:6px; border-top:1px solid #c5d9f5 }
-.vB4 .field-group { margin-bottom:11px }
-.vB4 .field-group h3 { color:#234e8c; border:0; padding:5px 10px; background:#edf4ff; margin:0 }
-.vB4 .omarchy-menu[data-level=root]>.entry:nth-child(5),.vB4 .omarchy-menu[data-level=root]>.entry:nth-child(8) {
-    border-top:1px solid #b6cce9; margin-top:5px; padding-top:9px;
-}
-.vB4 .module textarea { background:repeating-linear-gradient(white,white 27px,#dbe9fa 27px,#dbe9fa 28px); line-height:28px }
+.vB3C .module>header { background:linear-gradient(#f0fbff,#dceeff); min-height:41px }
+.vB3C .module>header>.icon { width:26px; height:26px }
+.vB3C .places { background:linear-gradient(98deg,#deeeff,#edf8ff) }
+.vB3C .places .entry { border-radius:5px }
+.vB3C .selection-bar { background:#edf8ff }
+.vB3C .selection-bar .text-action { border-radius:4px }
+.vB3C .selection-bar .text-action:first-of-type { background:#d2eaff; box-shadow:inset 0 0 0 1px #96bde9 }
 
-.vB5 {
-    --rail-size:158px; --row:43px; --nav-height:37px; --item:51px; --thumb:64px;
-    --rail-fill:#f1f6fe; --active-fill:#316ac5; --active-text:white;
-    --menu-row:42px; --menu-height:486px; --shelf-height:268px;
+/* B3D: sections and selected objects get the strongest contrast. */
+.vB3D {
+    --rail-size:174px; --item:57px; --nav-height:34px; --thumb:78px;
+    --menu-row:45px; --menu-height:526px; --shelf-height:310px;
+    --active-fill:#245ebc; --active-text:white; --rail-fill:#eff5ff;
 }
-.vB5 .rail h3 { font-size:0; padding:0; min-height:0; margin:0 }
-.vB5 .rail h3:not(:first-child) { border-top:1px solid #bfd1eb; margin:9px 14px }
-.vB5 .split :is(.file-tile,.device,.node,.field,.check),.vB5 :is(.task-entry,.clip) { border-color:transparent }
-.vB5 .split :is(.file-tile,.device,.node)[aria-pressed=true] { background:#316ac5; color:white; box-shadow:none }
-.vB5 [aria-pressed=true] :is(.ip,.delay,.signal,small) { color:white }
-.vB5 .selection-bar { background:#e5effe }
-.vB5 .selection-bar .text-action:first-of-type { font-weight:600 }
-.vB5 .module>header { background:white; border:0 }
-.vB5 .module-body { padding-top:3px }
-.vB5 .device-name small { display:none }
-.vB5 .places [aria-current=page],.vB5 .places .entry:hover,.vB5 .omarchy-menu .entry:hover { color:white; background:#316ac5 }
+.vB3D .rail { padding-top:0 }
+.vB3D .group-switch,.vB3D .module>header {
+    color:#103a76; background:#e2edff; border-bottom:1px solid #aec5e8;
+}
+.vB3D .module:focus-within>header { color:white; background:#245ebc }
+.vB3D .module:focus-within>header .small { background:white }
+.vB3D .rail .group-switch:not(:first-child) { margin-top:6px; border-top:1px solid #c5d9f5 }
+.vB3D .field-group { margin-bottom:8px }
+.vB3D .field-group h3 { color:#234e8c; padding:4px 9px; margin:0; background:#eef5ff; border:0 }
+.vB3D .omarchy-menu[data-level=root]>.entry:nth-child(5),.vB3D .omarchy-menu[data-level=root]>.entry:nth-child(8) {
+    border-top:1px solid #b6cce9; margin-top:5px; padding-top:8px;
+}
+.vB3D .split :is(.file-tile,.device,.node)[aria-pressed=true],.vB3D .places [aria-current=page] {
+    color:white; background:#245ebc; box-shadow:none;
+}
+.vB3D :is([aria-pressed=true],[aria-current=page]) :is(.ip,.delay,.signal,small) { color:white }
+.vB3D .selection-bar .text-action { font-weight:500 }
+.vB3D .selection-bar .text-action:first-of-type { font-weight:600 }
+
+/* B3E: aligned metadata and whitespace carry the list structure. */
+.vB3E {
+    --rail-size:173px; --row:44px; --nav-height:39px; --item:68px; --thumb:86px;
+    --rail-fill:#f5f8fe; --active-fill:#dcecff; --menu-row:49px; --menu-height:560px; --shelf-height:324px;
+}
+.vB3E .rail h3 { font-size:0; padding:0; min-height:0; margin:0 }
+.vB3E .rail h3:not(:first-child) { border-top:1px solid #bfd1eb; margin:9px 14px }
+.vB3E .split :is(.file-tile,.device,.node,.field,.check),.vB3E :is(.task-entry,.clip) { border-color:transparent }
+.vB3E .picture .thumbnail { border:0; padding:0 }
+.vB3E .file-tile span,.vB3E .device-name b,.vB3E .route b { font-weight:600 }
+.vB3E .file-tile small { font-weight:400 }
+.vB3E .list .file-tile>.icon:last-child { margin-left:auto }
+.vB3E .list .file-tile[aria-pressed=false]>.icon:last-child { visibility:hidden }
+.vB3E .selection-bar { background:#f6faff }
+.vB3E .module>header { background:white; border:0 }
+.vB3E .module-body { padding-top:3px }
+.vB3E .places { background:#edf5ff }
+.vB3E .places>.entry { border-color:#c1d5ef }
 
 @media (hover:hover) {
     .rail-link[aria-pressed=false]:hover,.group-switch:hover,.file-options button:hover { background:#c5defd; color:#083883 }
@@ -340,6 +377,9 @@
     .tray time { font-size:12px; margin-left:3px }
     .task { padding-inline:5px; min-width:0; flex-shrink:1; overflow:hidden }
     .task .icon { width:16px; height:16px }
+}
+@container frame (min-width:721px) {
+    :is(.vB3A,.vB3C) .split-files .rail { --nav-height:34px; padding-block:5px }
 }
 @container frame (max-height:600px) {
     .split { --pad:14px }
@@ -374,7 +414,7 @@
     .film { gap:4px }
     .device,.node { gap:9px }
     .device-name { width:38%; gap:6px }
-    .device-name small { display:none }
+    .device-name small { font-size:12px }
     .file-tile.disk { flex-wrap:wrap }
     .file-tile.disk small { flex-basis:100%; text-align:right }
     .check,.field { font-size:14px }
@@ -382,13 +422,9 @@
     .selection-bar { padding:4px 6px; gap:3px; min-height:44px }
     .selection-bar>span { display:none }
     .split-proxy .selection-bar>span { display:inline; font-size:12px }
-    .vB5 .list .file-size { display:block }
     .selection-bar .text-action { font-size:13px; padding-inline:4px; gap:4px }
     .selection-bar .clear { width:27px }
     .selection-bar:lang(en) .icon { display:none }
-    .sort-head { grid-template-columns:1fr 105px 71px }
-    .modified { width:84px }
-    .list .modified+.file-size { width:49px }
 }
 @container body (max-width:396px) {
     .film { grid-template-columns:repeat(4,1fr) }
@@ -398,17 +434,19 @@
     .list .file-tile .thumbnail { width:42px }
     .list .file-tile span { flex:1; min-width:62px }
     .list .file-size { font-size:12px }
-    .sort-head { grid-template-columns:1fr 1fr 1fr }
+    .sort-head { justify-content:space-between }
+    .sort-head span { display:none }
     .sort-head button { font-size:12px; padding-inline:3px; justify-content:center }
-    .modified { order:1; flex-basis:100%; text-align:right; font-size:12px }
     .device { display:grid; grid-template-columns:1fr auto; gap:4px 6px; padding-inline:4px }
     .device-name { width:100%; flex-wrap:wrap }
+    .device-name>span { display:block }
+    .device-name small { display:block }
     .ip { grid-column:1/-1; margin-left:0; justify-content:start }
     .node { flex-wrap:wrap; padding-inline:6px }
     .node .delay { font-size:13px }
     .route { flex:1 }
     .route b { width:auto }
-    .node small { display:none }
+    .node small { font-size:12px }
     .field { flex-direction:column; align-items:stretch; gap:4px; padding-block:9px }
     .field :is(select,input,.range) { width:100%; max-width:100% }
     .pane-head .search { flex-grow:1; max-width:100% }
@@ -422,9 +460,11 @@
 }
 @container body (max-width:308px) {
     .desktop .list .file-tile span { font-size:13px; line-height:1.35 }
+    .file-tile span small { font-size:12px }
     .picture span { font-size:12px; line-height:1.25 }
     .pane-head { font-size:13px }
     .pane-head h2 { flex-basis:60% }
+    .desktop .selection-bar .text-action { min-height:32px; gap:2px }
     .connection { padding-inline:0; font-size:13px }
     .device-name .icon { width:26px; height:26px }
     .pane-head .text-action { font-size:13px; gap:4px; padding-inline:2px }

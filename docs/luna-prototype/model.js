@@ -1,28 +1,51 @@
 const variants = {
-    B1: ['标准明细', '保留 B 的窄栏和单行明细。文件操作固定在右下方，换选文件时列表保持原位。', '金色彩签', '金色文件夹配大幅工具图形，靠轮廓识别入口。'],
-    B2: ['紧凑对齐', '缩短行距，文件可按名称、修改日期或大小排序。较小的窗口也能多看几行。', '短签索引', '小色签标记用途，横向夹口适合紧凑列表。'],
-    B3: ['双行阅读', '把时间、系统和路径放在名称下方，放大缩略图。相似的项目更容易辨认。', '折角纸页', '折角纸页衬托前景图形，让图标在放大时仍有层次。'],
-    B4: ['分组浏览', '文件按时间、设备按状态、节点按地区排列。先找到一组，再看其中几行。', '侧脊分册', '左侧彩色书脊标出类别，白色标签留给功能图形。'],
-    B5: ['突出当前项', '保留名称与关键状态，用深蓝标出当前项。选中后，底栏补充详情和操作。', '蓝晶夹', '半透明蓝色夹面配亮色工具，与深蓝选中条呼应。']
+    B3A:['柔光明细','保留 B3 的双行和右对齐数值。细线分隔条目，浅蓝底标出选择，便于横向核对。','柔光器物','保留屏幕、调色板和线圈本的轮廓，用一道高光表现材质。'],
+    B3B:['纸页索引','缩短双行之间的空隙，给小窗口多留几行。可按日期、大小或名称排序。','折纸色块','用折角、叠页和投影表示厚度，暖色纸面让文件和笔记更醒目。'],
+    B3C:['浅蓝透光','加宽缩略图，选中行使用浅蓝边框。切换设备或照片时，视线跟着色块移动。','透明叠色','用半透明形状的交叠表现玻璃厚度，亮边只留在受光面。'],
+    B3D:['清晰分组','左栏可折叠，右侧按日期、状态或地区分组。深蓝选中行便于在长列表中定位。','蓝墨描边','深蓝轮廓包住浅色物件，用琥珀色标出旋钮和接点，小图也清楚。'],
+    B3E:['留白阅读','把大小与时间合在第二行，主要信息靠左对齐。靠行距区分条目，减少来回扫视。','双色切面','用大色块画出主体，深一档的颜色代表折面和背光。']
 }
-const panelNotes = {
+const pageNotes = {
+    theme:{
+        B3A:'设置名称靠左，控件靠右。细线帮助你从名称找到同一行的开关。',
+        B3B:'缩短设置行和分区间距，小窗口里也能一次核对更多选项。',
+        B3C:'浅蓝色标出左栏的当前分区，调整选项时随时能看出自己在哪一页。',
+        B3D:'左栏可以折叠，右侧按功能分组。选项多时可以先找组名。',
+        B3E:'常用项放在前面。需要时展开下一组，继续调整细节。'
+    },
+    network:{
+        B3A:'设备名下方显示系统和延迟，IP 地址单独对齐，方便逐台核对。',
+        B3B:'缩短设备名与系统信息的间距，让更多设备同时可见。',
+        B3C:'浅蓝框把设备名和地址连在一起，点底部操作前可以再次确认设备。',
+        B3D:'按本机、在线和离线分组，深蓝底突出即将操作的设备。',
+        B3E:'加粗设备名，用行距分开设备。名称相近时可以直接看下一行的系统。'
+    },
+    proxy:{
+        B3A:'城市名下方显示英文地名和线路编号，右侧单独对齐延迟。',
+        B3B:'缩短两行之间的距离，方便在同一屏比较更多线路的延迟。',
+        B3C:'浅蓝框标出当前线路，底部保留节点和延迟，往下滚动也能看见。',
+        B3D:'按地区分组，先找到目的地，再比较同一区域的延迟。',
+        B3E:'地名和编号共用左边线，用留白分开线路，便于连续阅读。'
+    },
     start:{
-        B1:'左侧进入 Omarchy 子菜单，右侧收藏随时可以打开。主题设置固定在右下角。',
-        B2:'缩小图标和行高，九个分区能在较低的窗口里完整排开。',
-        B3:'收藏名称下面显示路径，同名文件夹也能分清。',
-        B4:'用两条细线隔开日常操作、软件管理和系统入口，保留原有顺序。',
-        B5:'收藏中高亮「我的电脑」当前打开的位置，便于确认所在目录。'
+        B3A:'左侧逐级打开 Omarchy 菜单，右侧每个收藏都显示名称和路径。',
+        B3B:'缩短两行之间的距离，给收藏路径多留几行空间。',
+        B3C:'浅蓝色衬托收藏，用半透明图标区分入口，便于按图形定位。',
+        B3D:'用细线分开菜单分区，深蓝底提示当前打开的收藏目录。',
+        B3E:'弱化分隔线，目录名和路径共用左边线，方便上下查找。'
     },
     shelf:{
-        B1:'四栏各自滚动。边看剪贴板边写笔记，待办和临时文件也一直可见。',
-        B2:'剪贴板只显示内容，缩短每一行，给下方的工作窗口多留空间。',
-        B3:'增大正文与行距，保留剪贴板来源，方便对照长笔记和摘录。',
-        B4:'浅蓝标题条分开四个模块，笔记加横线，方便逐行对照待办。',
-        B5:'淡化分隔线和来源文字，突出正在编辑的内容与星标。'
+        B3A:'四栏独立滚动。保留摘录来源，写笔记时也能核对剪贴板。',
+        B3B:'浅色横线对齐笔记，紧凑的待办行给下方工作窗口留出空间。',
+        B3C:'浅蓝栏头和较大的图标标出四个模块，方便在不同工具间移动视线。',
+        B3D:'四栏用细线区分，当前编辑栏的标题同步高亮，方便键盘操作。',
+        B3E:'保留四栏与摘录来源，减少行间分隔线，让长段文字更连贯。'
     }
 }
 function designNote(key) {
-    return t(panelNotes[state.app]?.[key]||variants[key][1])
+    const app=state.app
+    const settings=(app==='network'||app==='proxy')&&!collection(app,page(app))
+    return t(pageNotes[settings?'theme':app]?.[key]||variants[key][1])
 }
 const apps = {
     theme:'主题设置', files:'我的电脑', network:'网上邻居',
@@ -33,7 +56,7 @@ const letters = iconLibrary.keys
 const params = new URLSearchParams(location.search)
 const validApp = names.includes(params.get('app')) ? params.get('app') : 'files'
 const state = {
-    variant: letters.includes(params.get('variant')) ? params.get('variant') : 'B1',
+    variant: letters.includes(params.get('variant')) ? params.get('variant') : 'B3A',
     app:validApp, base:['shelf','start'].includes(validApp) ? 'files' : validApp,
     lang:['zh-TW','en'].includes(params.get('lang')) ? params.get('lang') : 'zh-CN',
     mode:['icons','compare'].includes(params.get('view')) ? params.get('view') : 'demo',
@@ -44,7 +67,7 @@ const state = {
     history:[], future:[], overlay:false, favorite:['desktop','audio','documents','pictures','download'],
     wallpaper:0, settings:{}, draft:{}, connected:true, node:'tokyo', measured:false, statusFilter:'all',
     clipboard:'', copied:[], starred:[1], notes:[null], note:0, tasks:[null,null,null], done:[2], files:[],
-    taskDraft:'', pinned:false, starredOnly:false, iconSize:48
+    taskDraft:'', pinned:false, starredOnly:false, iconSize:64, iconGroup:'apps'
 }
 const pictures = ['01-bliss','07-azul','06-autumn','05-follow','02-home','04-stonehenge','03-red-moon-desert']
 const wallNames = ['极乐草原','碧海蓝天','秋日','追随','家园','巨石阵','红月沙漠']

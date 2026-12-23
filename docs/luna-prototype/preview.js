@@ -80,13 +80,23 @@ function compare() {
     return `<div class="comparison compare-${app}">${selector}
         <div class="gallery scroll"><div class="samples">${rows.join('')}</div></div></div>`
 }
+const iconGroups={
+    apps:['系统入口',apps],
+    places:['常用位置',{documents:'文档',pictures:'图片',download:'下载',audio:'音乐',video:'视频',bin:'回收站'}],
+    devices:['设备',{lcd:'台式电脑',laptop:'笔记本电脑',phone:'手机',router:'路由器',drive:'驱动器',remote:'网络驱动器'}],
+    actions:['常用操作',{photo:'预览',copy:'复制',edit:'重命名',star:'收藏',lens:'搜索',gear:'设置'}]
+}
 function iconsView() {
     const sizes=[16,24,32,48,64]
+    const [category,items]=iconGroups[state.iconGroup]
+    const groups=Object.entries(iconGroups).map(([key,[label]])=>[key,label])
+    const headers=Object.entries(items).map(([key,label])=>state.iconGroup==='apps'?tabName(key):t(label))
     return `<div class="gallery scroll"><div class="icon-list"><div class="sizes">
+        <select data-icon-group aria-label="${t('图标类别')}">${options(groups,state.iconGroup)}</select>
         ${sizes.map(n=>btn('size:'+n,n+' px','cmd','',state.iconSize===n)).join('')}</div>
-        <div class="icon-row labels"><b>${t('图标图鉴')}</b>${names.map(app=>'<b>'+tabName(app)+'</b>').join('')}</div>
+        <div class="icon-row labels"><b>${t(category)}</b>${headers.map(header=>`<b>${header}</b>`).join('')}</div>
         ${letters.map(key=>btn('choose:'+key,`<span><b>${key} · ${t(variants[key][2])}</b><small>${t(variants[key][3])}</small></span>`+
-            names.map(name=>icon(name,state.iconSize,key)).join(''),'icon-row',variants[key][0],key===state.variant)).join('')}</div></div>`
+            Object.keys(items).map(name=>icon(name,state.iconSize,key)).join(''),'icon-row',variants[key][0],key===state.variant)).join('')}</div></div>`
 }
 function scaleSamples() {
     if(state.mode!=='compare') return
@@ -276,6 +286,7 @@ function toggle(list,key) {
 function run(cmd,event={}) {
     const [action,a,b]=cmd.split(':')
     let move=true, focus=''
+    const switchStyle=action==='variant'||action==='cycle'
     const searchText=state.query['find-'+state.app]?.trim().toLowerCase()
     if(dialog.open) dialog.close()
     if(action!=='select') lastFile=''
@@ -399,7 +410,12 @@ function run(cmd,event={}) {
         case 'sync': return previewNotice('Tailscale')
         case 'sample': return previewNotice(a)
     }
-    render(focus,move)
+    const keepPage=switchStyle&&state.mode==='demo'
+    render(focus,move&&!keepPage)
+    if(keepPage||action==='choose') {
+        const selected=stage.querySelector('.content :is(.file-tile,.device,.node)[aria-pressed=true]')
+        selected?.scrollIntoView({block:'nearest'})
+    }
 }
 let lastFile='',lastClick=0
 document.addEventListener('click',event=>{
@@ -466,7 +482,8 @@ document.addEventListener('change',event=>{
         render('',true)
         return
     }
-    if(el.hasAttribute('data-language')) state.lang=el.value
+    if(el.hasAttribute('data-icon-group')) state.iconGroup=el.value
+    else if(el.hasAttribute('data-language')) state.lang=el.value
     else if(el.hasAttribute('data-proxy-mode')) state.settings[fieldKey('proxy','general','代理模式')]=el.value
     else if(el.hasAttribute('data-note')) state.note=+el.value
     else if(el.hasAttribute('data-status')) state.statusFilter=el.value
@@ -478,7 +495,8 @@ document.addEventListener('change',event=>{
         document.querySelectorAll('[data-note]').forEach(s=>s.selectedOptions[0].textContent=label)
         return
     } else return
-    const focus=el.dataset.field ? `[data-field="${el.dataset.field}"]` : ''
+    let focus=el.dataset.field ? `[data-field="${el.dataset.field}"]` : ''
+    if(el.hasAttribute('data-icon-group')) focus='[data-icon-group]'
     render(focus)
 })
 document.addEventListener('submit',event=>{

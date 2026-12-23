@@ -76,7 +76,7 @@ function modifiedLabel(id) {
 }
 function sortFiles(rows) {
     const sort=state.sort[page('files')]
-    if(state.variant!=='B2'||!sort||fileView(page('files'))!=='list') return rows
+    if(state.variant!=='B3B'||!sort||fileView(page('files'))!=='list') return rows
     const {key,order}=sort
     return rows.sort((a,b)=>{
         if(key==='name') return a[1].localeCompare(b[1],state.lang,{numeric:true})*order
@@ -92,7 +92,7 @@ function sortHead() {
         const arrow=active?(sort.order===1?' ↑':' ↓'):''
         return btn('sort:'+key,t(label)+arrow,'sort-'+key,'',active)
     })
-    return `<div class="sort-head">${buttons.join('')}</div>`
+    return `<div class="sort-head"><span>${t('排序方式')}</span>${buttons.join('')}</div>`
 }
 function fileTile(item,view) {
     const [id,name,img,detail]=item
@@ -101,15 +101,19 @@ function fileTile(item,view) {
     const label=folder?t(name):escapeText(name)
     const art=thumb(item,list?29:44)
     const selected=folder?null:state.selected.files.includes(id)
-    const extra=list&&!folder&&state.variant==='B3'?`<small>${modifiedLabel(id)}</small>`:''
-    const date=list&&!folder&&state.variant==='B2'&&page('files')!=='home'?`<small class="modified">${modifiedLabel(id)}</small>`:''
-    const size=folder?t('文件夹'):detail
-    let data=list?`<small class="file-size">${size}</small>`:''
+    const combined=list&&!folder&&state.variant==='B3E'
+    let subtitle=''
+    if(list&&!folder) {
+        const time=modifiedLabel(id)
+        subtitle=`<small>${combined?time+' · '+detail:time}</small>`
+    }
+    let data=''
     if(drives[id]) data=meter(id)+`<small>${detail}</small>`
+    else if(list&&!combined) data=`<small class="file-size">${folder?t('文件夹'):detail}</small>`
+    if(combined) data=icon('check',20)
     const kind=img==='photo'?' picture':drives[id]?' disk':''
-    const hint=list&&state.variant==='B5'&&!folder?name+' · '+detail:''
     return btn((folder?'page:files:':'select:files:')+id,
-        `${art}<span>${label}${extra}</span>${date}${data}`,'file-tile'+kind,hint,selected)
+        `${art}<span>${label}${subtitle}</span>${data}`,'file-tile'+kind,'',selected)
 }
 function fileActions() {
     const files=state.selected.files
@@ -120,8 +124,7 @@ function fileActions() {
     const preview=single?textAction('open:'+files[0],'预览','photo'):''
     const edit=textAction('copy-files','复制','copy')+(single?textAction('rename','重命名','edit'):'')
     const remove=bin?textAction('restore-files','还原','back'):textAction('trash','移到回收站','bin')
-    const info=state.variant==='B5'&&single?count+' · '+fileItem(files[0])[3]:count
-    return `<div class="selection-bar"><span>${info}</span>${preview}${bin?'':edit}${remove}
+    return `<div class="selection-bar"><span>${count}</span>${preview}${bin?'':edit}${remove}
         ${btn('clear','×','clear','取消选择')}</div>`
 }
 function fileContents(entries,view) {
@@ -131,17 +134,16 @@ function fileContents(entries,view) {
     const rows=items=>`<div class="files-view ${view}">${items.map(r=>fileTile(r,view)).join('')}</div>`
     const drivesView=disk.length?groupBox('设备和驱动器',disk.map(r=>fileTile(r,'list')).join('')):''
     if(view==='list'&&page('files')!=='home') {
-        if(state.variant==='B4') return groupedList(dates,tiles,r=>modified(r[0]),rows)
-        if(state.variant==='B2') return sortHead()+rows(tiles)
+        if(state.variant==='B3D') return groupedList(dates,tiles,r=>modified(r[0]),rows)
+        if(state.variant==='B3B') return sortHead()+rows(tiles)
     }
     return rows(tiles)+drivesView
 }
 function deviceActions() {
     const device=filterItems('network').find(row=>row[0]===state.selected.network)
     if(!state.connected||!device) return ''
-    const [id,label,,,os]=device
-    const info=state.variant==='B5'?label+' · '+os:label
-    return `<div class="selection-bar"><span>${info}</span>
+    const [id,label]=device
+    return `<div class="selection-bar"><span>${label}</span>
         ${textAction('info:network:'+id,'详细信息','sheet')}
         ${textAction('copy:'+id,'复制 IP','copy')}
         ${id==='local'?'':textAction('ping:'+id,'测试连接','signal')}

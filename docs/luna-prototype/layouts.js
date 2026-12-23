@@ -10,7 +10,7 @@ const railGroups = {
 }
 function railLink(app,id) {
     const [,title,img]=section(app,id)
-    return btn('page:'+app+':'+id,icon(img,state.variant==='B3'?21:17)+`<span>${t(title)}</span>`,'rail-link','',page(app)===id)
+    return btn('page:'+app+':'+id,icon(img,21)+`<span>${t(title)}</span>`,'rail-link','',page(app)===id)
 }
 function fileOptions() {
     const id=page('files')
@@ -24,7 +24,7 @@ function navigation(app) {
     const content=railGroups[app].map(([title,ids],i)=>{
         const key=app+'-'+i
         const rows=ids.map(id=>railLink(app,id)).join('')
-        if(state.variant==='B4') {
+        if(state.variant==='B3D') {
             const open=state.expanded[key]??true
             return btn('expand:'+key,t(title)+'<i class="chevron"></i>','group-switch','',null,`aria-expanded="${open}"`)+(open?rows:'')
         }
@@ -34,16 +34,16 @@ function navigation(app) {
     return `<nav class="rail scroll" aria-label="${t(apps[app])}">${content}${app==='files'?fileOptions():''}</nav>`
 }
 function deviceRow([id,label,img,ip,os,status,time]) {
-    const detail=state.variant==='B3'?[os,time].filter(Boolean).join(' · '):time
-    const name=`<span class="device-name">${icon(img,state.variant==='B3'?36:26)}<span><b>${label}</b><small>${detail}</small></span></span>`
-    const signal=state.variant==='B4'?'':`<span class="signal ${time?'live':''}">${t(status)}</span>`
+    const detail=[os,time].filter(Boolean).join(' · ')
+    const name=`<span class="device-name">${icon(img,36)}<span><b>${label}</b><small>${detail}</small></span></span>`
+    const signal=state.variant==='B3D'?'':`<span class="signal ${time?'live':''}">${t(status)}</span>`
     return btn('select:network:'+id,name+signal+`<span class="ip">${ip}</span>`,'device','',id===state.selected.network)
 }
 function nodeRow(item) {
     const [id,label,img,code,city]=item
-    const symbol=state.variant==='B3'?icon(img,36):'<i class="radio"></i>'
-    const detail=state.variant==='B3'?city+' · '+code:code
-    const extra=state.variant==='B5'?'':`<small>${detail}</small>`
+    const symbol=icon(img,36)
+    const detail=city+' · '+code
+    const extra=`<small>${detail}</small>`
     const active=id===state.node
     return btn('switch:'+id,`${symbol}<span class="route"><b>${t(label)}</b>${extra}</span>
         <span class="delay">${latency(item)}</span>${active?icon('check',18):''}`,'node','',active)
@@ -60,7 +60,7 @@ function connections(app) {
     if(!entries.length) return empty()
     const device=app==='network'
     const list=rows=>`<div class="connections">${rows.map(device?deviceRow:nodeRow).join('')}</div>`
-    if(state.variant!=='B4') return list(entries)
+    if(state.variant!=='B3D') return list(entries)
     if(device) {
         const groups=['本机','在线','离线']
         return groupedList(groups,entries,item=>groups.indexOf(item[5]),list)

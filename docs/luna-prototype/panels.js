@@ -62,7 +62,7 @@ function shelf() {
         clipboard:quick('stars','star','仅显示收藏',state.starredOnly)+quick('sync','phone','与手机同步新复制的文本')
     }
     const columns=sections.shelf.map(([id,title,img])=>`<section class="module" aria-label="${t(title)}">
-        <header>${icon(img,19)}<h3>${t(title)}</h3>${actions[id]||''}</header>
+        <header>${icon(img,22)}<h3>${t(title)}</h3>${actions[id]||''}</header>
         <div class="module-body scroll" data-section="${id}">${shelfBody(id)}</div></section>`)
     return `<div class="shelf"><div class="shelf-bar">${icon('shelf',20)}<b>${t('随手栏')}</b>
         ${search('find-shelf',searchLabels.shelf)}${quick('pin','pin','保持展开',state.pinned)}
@@ -94,10 +94,10 @@ const paths = {
     download:'~/Downloads', video:'~/Videos', system:'/', backup:'/media/Archive', nas:'smb://studio/'
 }
 function startItem(title,img,action,path='') {
-    const caption=path&&state.variant==='B3'?`<small>${path}</small>`:''
+    const caption=path?`<small>${path}</small>`:''
     const arrow=action.startsWith('page:start:')?'<i class="chevron"></i>':''
-    const size={B1:24,B2:20,B3:28,B4:23,B5:24}[state.variant]
-    const current=path&&state.variant==='B5'&&action==='page:files:'+page('files')
+    const size={B3A:28,B3B:25,B3C:31,B3D:27,B3E:30}[state.variant]
+    const current=path&&state.variant==='B3D'&&action==='page:files:'+page('files')
     return btn(action,icon(img,size)+`<span>${t(title)}${caption}</span>`+arrow,'entry',path?t(title)+' · '+path:'',null,current?'aria-current="page"':'')
 }
 function omarchyMenu() {

@@ -59,6 +59,7 @@ const names = iconLibrary.apps
 const letters = iconLibrary.keys
 const params = new URLSearchParams(location.search)
 const motionDemo=params.has('motion')||(!params.has('variant')&&!params.has('view'))
+const wholeStudy=motionDemo&&!params.has('motion')
 const validApp = names.includes(params.get('app')) ? params.get('app') : 'files'
 function newFilePane(folder,selected=[]) {
     return {folder,selected,query:'',anchor:selected[0]||'',history:[],future:[],sort:{}}

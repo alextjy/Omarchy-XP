@@ -258,6 +258,12 @@ function createMotion() {
             else source=dialogOrigin
         }
         if(zoomStudy) {
+            if(wholeStudy&&(kind==='start'||kind==='shelf')) {
+                const y=kind==='start'?el.offsetHeight+$('.taskbar').offsetHeight:-el.offsetHeight
+                const poses=[{transform:move(0,y)},{transform:move()}]
+                const easing=enter?'cubic-bezier(.16,.72,.27,1)':'cubic-bezier(.33,.06,.61,.96)'
+                return play(el,enter?poses:poses.reverse(),enter?style.slideIn:style.slideOut,{easing,fill:'backwards'})
+            }
             if(kind==='shelf'||kind==='lock') {
                 const poses=[{transform:move(0,-el.offsetHeight)},{transform:move()}]
                 return play(el,enter?poses:poses.reverse(),duration)
@@ -421,6 +427,15 @@ function createMotion() {
         const duration=enter?style.open:style.close
         if(zoomStudy) {
             if(minimize) return zoom(el,from,enter,enter?style.restore:style.minimize)
+            if(wholeStudy) {
+                // Reflow the client when the aspect ratio changes. Its glyphs keep their shape.
+                const area=el.parentElement.getBoundingClientRect()
+                const bounds=box=>({
+                    transform:'none',right:'auto',left:(box.left-area.left)+'px',top:(box.top-area.top)+'px',
+                    width:box.width+'px',height:box.height+'px'
+                })
+                return play(el,[bounds(from),bounds(to)],style.open,{fill:'backwards'})
+            }
             return zoom(el,from,enter,duration,{axis:0})
         }
         if(refining&&minimize) return followCaption(el,from,enter)
@@ -560,6 +575,7 @@ function transitionDesktop(old) {
             const icon=(launcher&&find(launcher))||find(`.shortcut[data-cmd="app:${state.base}"]`)
             const tab=$(`#apps [data-cmd="app:${state.base}"]`)
             anchor=zoomStudy?sourceBounds(icon||tab):motion.center(icon)||motion.center(tab)
+            if(wholeStudy&&!anchor) anchor=sourceBounds(find('.green'))
         }
         const animation=target?motion.resize(el,target,rect,false,true):
             motion.surface(el,kind,false,sign,anchor)
@@ -607,7 +623,7 @@ function transitionDesktop(old) {
         motion.surface(next,'workspace')
     } else if(frame.getAttribute('aria-label')!==next.getAttribute('aria-label')) {
         motion.surface(next,'window')
-    } else if(action==='max'||root.classList.contains('docked')!==current.classList.contains('docked')) {
+    } else if(action==='max'||action==='align'||root.classList.contains('docked')!==current.classList.contains('docked')) {
         const to=next.getBoundingClientRect()
         motion.resize(next,rect,to)
     } else if(['display','split'].includes(action)) {

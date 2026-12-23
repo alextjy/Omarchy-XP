@@ -1,4 +1,4 @@
-const review=motion?createReview():null
+const review=wholeStudy?createStudyReview():motion?createReview():null
 
 function createReview() {
     document.documentElement.classList.add('motion-review')

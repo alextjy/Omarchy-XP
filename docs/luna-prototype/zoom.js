@@ -44,6 +44,20 @@ function zoomFrames(el,small,large,style,enter,previous) {
     const base=new DOMMatrix(transform==='none'?undefined:transform)
     const left=large.left-base.e, top=large.top-base.f
     const {width,height}=large
+    if(wholeStudy) {
+        // Fit a miniature at the measured source center. Every point shares
+        // one scale and one time curve, including when direction reverses.
+        const scale=Math.min(small.width/width,small.height/height)
+        const pose=(x,y,factor)=>({
+            transformOrigin:'0 0',
+            transform:`translate3d(${x-left}px,${y-top}px,0) scale(${factor})`
+        })
+        const miniature=pose(small.left+(small.width-width*scale)/2,
+            small.top+(small.height-height*scale)/2,scale)
+        const full=pose(large.left,large.top,1)
+        const last=previous&&pose(previous.top.x,previous.top.y,previous.top.width/width)
+        return [last||(enter?miniature:full),enter?full:miniature]
+    }
     const direction=enter?1:-1
     const up=small.top+small.height/2>large.top+height/2
     const taper=previous?0:(style.taper||0)*direction*(up?1:-1)

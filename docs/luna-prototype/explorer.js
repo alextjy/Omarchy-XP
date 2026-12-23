@@ -27,6 +27,7 @@ function folderChain(id) {
     return chain
 }
 function folderPath(id) {
+    if(id==='nas'&&state.driveUrl) return state.driveUrl
     if(!subfolders[id]) return paths[id]
     const [parent,,name]=subfolders[id]
     return folderPath(parent).replace(/\/$/,'')+'/'+name
@@ -88,8 +89,9 @@ function filesIn(id) {
     if(id==='home') return sections.files.slice(1).map(([key])=>fileItem(key))
     if(id==='bin') return state.trash.map(fileItem)
     const children=Object.keys(subfolders).filter(key=>subfolders[key][0]===id)
-    const indices=id==='pictures'?photoOrder:folders[id].map((_,i)=>i)
-    const items=indices.map(i=>id+'-'+i).filter(key=>!state.trash.includes(key))
+    const order=folders[id].map((_,i)=>i)
+    const indices=id==='pictures'?[...photoOrder,...order.slice(photoOrder.length)]:order
+    const items=indices.map(i=>id+'-'+i).filter(key=>!state.trash.includes(key)&&!state.hiddenFiles.includes(key))
     return [...children,...items].map(fileItem)
 }
 function thumb([id,,img],size=40) {
@@ -119,6 +121,10 @@ const orders=[['','默认顺序'],['name','名称'],['date','修改日期'],['si
 function filteredFiles(pane=filePane()) {
     const {folder,query,sort}=pane
     const entries=filesIn(folder)
+    if(wholeStudy&&!studyValue('explorer','options','显示隐藏文件',false)) {
+        const hidden=entries.findIndex(([id])=>id==='dotfiles')
+        if(hidden!==-1) entries.splice(hidden,1)
+    }
     const q=query.trim().toLowerCase()
     if(folder==='home'&&q) entries.push(...Object.keys(folders).flatMap(filesIn))
     const rows=entries.filter(([id,name])=>!q||(id.includes('-')?name:t(name)).toLowerCase().includes(q))
@@ -142,7 +148,8 @@ function fileTile(item,view,pane,child) {
     const [id,name,img,detail]=item
     const folder=!id.includes('-')
     const column=view==='column'
-    const label=folder?t(name):escapeText(name)
+    const compact=wholeStudy&&!studyValue('explorer','options','显示文件扩展名',true)
+    const label=folder?t(name):escapeText(compact?name.replace(/\.[^.]+$/,''):name)
     const selected=folder?null:pane.selected.includes(id)
     const art=thumb(item,{list:32,tiles:58,column:21,mini:24}[view])
     const combined=state.variant==='B3A3'||view==='tiles'
@@ -181,6 +188,7 @@ function fileActions() {
     const edit=textAction('copy-files','复制','copy')+(single?textAction('rename','重命名','edit'):'')
     const remove=bin?textAction('restore-files','还原','back'):textAction('trash','移到回收站','bin')
     return `<div class="selection-bar"><span>${count}</span>${preview}${bin?'':edit}${remove}
+        ${wholeStudy?textAction('file-menu','更多'):''}
         ${btn('clear','×','clear','取消选择')}</div>`
 }
 function fileContents(entries,view,pane,child) {

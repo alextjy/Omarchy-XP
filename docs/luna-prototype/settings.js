@@ -154,13 +154,17 @@ function settingsForm(app,id) {
     if (id==='tools') after=command('tool','运行预览','play')
     if (id==='controller') after=command('yaml','载入 YAML','folder')
     const content=groups.map(([title,...fields],i)=>{
+        if(wholeStudy&&id==='widgets'&&title==='已安装') return ''
         const rows=fields.map(f=>field(app,id,f)).join('')
         if(i===0||state.variant!=='B3A3') return rows
         return `<details><summary>${t(title)}</summary>${rows}</details>`
     }).join('')
-    return content+after
+    const account=wholeStudy&&app==='network'&&id==='account'?
+        detailRow('账户',state.account?'studio@example.org':'guest@example.org'):''
+    return account+content+after
 }
 function avatar() {
+    if(wholeStudy&&state.avatar) return `<img src="${avatars[state.avatar]}" alt="" class="avatar">`
     return '<img src="../../alextjy.luna/avatars/guest.png" alt="" class="avatar">'
 }
 function wallpaperStrip() {
@@ -186,6 +190,7 @@ function desktopSettings() {
     return grid+playback+icons.join('')+language
 }
 function deferred(app,id) {
+    if(wholeStudy&&!['theme','network','proxy'].includes(app)) return false
     if(app==='proxy'&&id==='activity') return false
     return app!=='theme' || ['keys','rules','touch','logi'].includes(id)
 }

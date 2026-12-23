@@ -72,7 +72,8 @@ function miniature(app) {
 }
 function flyoutBody(kind) {
     const heading=(title,img)=>`<div class="flyout-title">${icon(img,21)}<b>${t(title)}</b></div>`
-    if(kind==='task') return heading(appTitle(state.base),state.base)+miniature(state.base)
+    if(wholeStudy&&kind!=='task'&&kind!=='context') return studyFlyout(kind)
+    if(kind==='task') return heading(appTitle(state.base),appIcon(state.base))+miniature(state.base)
     if(kind==='overview') {
         const entries=['files','network','theme'].map(app=>`<div class="overview-item" data-app="${app}" aria-current="${state.base===app}">
             ${miniature(app)}<b>${icon(app,20)}${appTitle(app)}</b></div>`)
@@ -118,6 +119,7 @@ function showFlyout(kind,point) {
         let origin=anchor?.getBoundingClientRect()
         if(kind==='context') origin=new DOMRect(source.x,source.y,2,2)
         if(kind==='overview') origin=$('.task')?.getBoundingClientRect()
+        if(wholeStudy&&point?.width) origin=point
         motion.surface(el,el.dataset.surface,true,1,origin)
     } else motion.surface(el,el.dataset.surface,true,1,kind==='overview'||kind==='lock'?null:source)
     return el

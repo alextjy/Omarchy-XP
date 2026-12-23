@@ -18,7 +18,8 @@ function fileOptions() {
     const id=page('files')
     const saved=state.favorite.includes(id)
     const star=id==='home'||id==='bin'?'':textAction('favorite:'+id,saved?'从收藏夹移除':'添加到收藏夹','star')
-    return `<div class="file-options">${star}${textAction('connect-drive','连接网络驱动器','remote')}</div>`
+    const tools=id==='bin'?textAction('empty-bin','清空回收站','bin'):textAction('file-menu','文件工具','toolbox')
+    return `<div class="file-options">${wholeStudy?tools:''}${star}${textAction('connect-drive','连接网络驱动器','remote')}</div>`
 }
 function navigation(app) {
     const content=railGroups[app].map(([title,ids],i)=>{
@@ -67,10 +68,11 @@ function paneContents(app,id,query) {
     if(collection(app,id)) return connections(app)
     if(query) return findSections(app)
     if(id==='activity') return activity()
-    return settingsForm(app,id)
+    return settingsForm(app,id)+(wholeStudy?settingExtras(app,id):'')
 }
 function layout(app) {
     const id=page(app)
+    if(studyTools[app]) return toolWindow(app,id)
     if(app==='files') return `<div class="split split-files">${navigation(app)}<section class="pane">${explorerBody()}</section></div>`
     const query=state.query['find-'+app]?.trim()
     let footer=''

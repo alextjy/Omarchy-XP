@@ -114,7 +114,7 @@ function placeItem(key) {
 }
 function startMenu() {
     const favorites=state.favorite.map(placeItem).join('')||empty('暂无收藏')
-    return `<div class="start-menu"><div class="start-bar">${btn('page:theme:sounds',avatar(),'','开始菜单和声音')}
+    return `<div class="start-menu"><div class="start-bar">${btn(wholeStudy?'avatars':'page:theme:sounds',avatar(),'','开始菜单和声音')}
         <b>Guest</b>${search('find-start',searchLabels.start)}</div>
         <div class="menu-columns">
             <nav class="omarchy-menu scroll" aria-label="Omarchy" data-level="${state.query['find-start']?'search':page('start')}">${omarchyMenu()}</nav>
@@ -122,7 +122,7 @@ function startMenu() {
                 <div class="scroll">${favorites}</div>${startItem(...startTargets.theme)}
             </nav>
         </div>
-        <div class="start-footer">${btn('sample:ClamAV',icon('shield',22)+'<span>ClamAV</span>','small','ClamAV')}
-            ${btn('sample:packages',icon('box',22)+`<span>${t('更新')}</span>`,'small','软件包管理器')}
-            ${textAction('sample:lock','锁定','lock')}${textAction('sample:power','关闭计算机','power')}</div></div>`
+        <div class="start-footer">${btn(wholeStudy?'app:security':'sample:ClamAV',icon('shield',22)+'<span>ClamAV</span>','small','ClamAV')}
+            ${btn(wholeStudy?'page:packages:updates':'sample:packages',icon('box',22)+`<span>${t('更新')}</span>`,'small','软件包管理器')}
+            ${textAction(wholeStudy?'surface:lock':'sample:lock','锁定','lock')}${textAction(wholeStudy?'surface:power':'sample:power','关闭计算机','power')}</div></div>`
 }

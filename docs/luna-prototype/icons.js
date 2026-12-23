@@ -180,6 +180,15 @@ const iconLibrary = (() => {
         o.pc=o.lcd
         o.remote=inset(o.drive,0,0,56)+inset(o.globe,28,28,36)
         o.thumb=inset(o.drive,0,0,56)+inset(o.plug,28,24,36)
+        o.resources=rect(3,9,58,46,7,'steel',rim)+rect(7,13,50,37,4,'navy')+
+            line('M11 33H20L25 20L34 44L40 28L45 33H53','#9dfb7f',4)
+        o.vault=inset(o.drive,0,6,60)+inset(o.lock,18,-2,46)
+        o.sharing=inset(o.globe,0,0,53)+inset(o.arrow,19,24,46)
+        o.privacy=inset(o.folder,0,-2,56)+inset(o.lock,22,17,43)
+        o.archive=inset(o.box,0,1,59)+inset(o.gear,31,31,32)
+        o.bluetooth=dot(32,32,29,'blue',ink,2)+line('M18 19L44 43L30 54V10L44 21L18 45',white,4)
+        o.wifi=line('M5 21Q32 -1 59 21M13 31Q32 15 51 31M21 41Q32 32 43 41',fill('sapphire'),7)+dot(32,51,5,'blue')
+        o.storage=inset(o.drive,0,1,60)+inset(o.lens,26,16,40)
         makePlaces(o,edge)
         return o
     }

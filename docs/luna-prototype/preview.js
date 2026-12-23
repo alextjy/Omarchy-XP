@@ -38,27 +38,28 @@ function switcher() {
 }
 function frame(app,inactive) {
     const a=appTitle(app)
-    const position=state.maximized?null:state.positions[app]
+    const align=wholeStudy&&!state.maximized&&state.align?.[app]
+    const position=state.maximized||align?null:state.positions[app]
     const style=position?`style="left:${position.x}%;top:${position.y}%;transform:translate(-${position.x}%,-${position.y}%)"`:''
-    const title=`<div class="caption" data-drag>${icon(app,20)}<b>${a}</b>
+    const title=`<div class="caption" data-drag>${icon(appIcon(app),20)}<b>${a}</b>
         ${btn('min','','win-btn min','最小化')}${btn('max','',state.maximized?'win-btn restore':'win-btn max',state.maximized?'还原':'最大化')}
         ${btn('close','','win-btn close','关闭')}</div>`
-    return `<article ${inactive?'inert':''} ${style} class="frame ${app} ${inactive?'inactive':''} ${state.maximized?'maximized':''}" aria-label="${a}">
+    return `<article ${align?'data-align="'+align+'"':''} ${inactive?'inert':''} ${style} class="frame ${app} ${inactive?'inactive':''} ${state.maximized?'maximized':''}" aria-label="${a}">
         ${title}<div class="client">${layout(app)}</div></article>`
 }
 function taskbar() {
     const app=state.base
     return `<div class="taskbar">
         ${btn('app:start',icon('omarchy',27)+t('开始'),'green','',state.app==='start')}
-        ${!state.closed&&(!panel(state.app)||state.overlay)?btn('task',icon(app,19)+`<span>${appTitle(app)}</span>`,'task','',!state.minimized&&!panel(state.app),`data-app="${app}"`):''}
-        <div class="tray">${quick('app:shelf','shelf','随手栏')}${quick('app:network','network','网上邻居')}
-            ${quick('page:theme:sounds','speaker','开始菜单和声音')}<time>10:24</time></div>
+        ${!state.closed&&(!panel(state.app)||state.overlay)?btn('task',icon(appIcon(app),19)+`<span>${appTitle(app)}</span>`,'task','',!state.minimized&&!panel(state.app),`data-app="${app}"`):''}
+        <div class="tray">${wholeStudy?studyTray():quick('app:shelf','shelf','随手栏')+quick('app:network','network','网上邻居')+
+            quick('page:theme:sounds','speaker','开始菜单和声音')+'<time>10:24</time>'}</div>
         </div>`
 }
 function desktop() {
     const show=state.settings[fieldKey('theme','desktop','显示桌面图标')]!==false
     const size=state.settings[fieldKey('theme','desktop','使用大图标')]?49:36
-    const shortcuts=[['files','我的电脑','app:files'],['pictures','图片','page:files:pictures'],['theme','主题设置','app:theme']]
+    const shortcuts=(wholeStudy?desktopItems():[['files','我的电脑','app:files'],['pictures','图片','page:files:pictures'],['theme','主题设置','app:theme']])
         .map(([img,title,cmd])=>btn(cmd,icon(img,size)+`<span>${t(title)}</span>`,'shortcut')).join('')
     const dock=state.pinned
     const showWindow=!state.closed&&!state.minimized&&(!panel(state.app)||state.overlay||dock)
@@ -67,6 +68,7 @@ function desktop() {
         ${dock?shelf():''}
         <div class="workarea ${panel(state.app)?'under-'+state.app:''}">
         ${show?`<div class="shortcuts">${shortcuts}</div>${btn('page:files:bin',icon('bin',size)+t('回收站'),'shortcut trash')}`:''}
+        ${wholeStudy?desktopWidgets():''}
         ${showWindow?frame(state.base,inactive):''}
         ${state.app==='start'?startMenu():state.app==='shelf'&&!dock?shelf():''}</div>
         ${taskbar()}</div>`
@@ -146,13 +148,19 @@ function render(focus='',move=false,cmd='') {
     const scrollTop=rail?.scrollTop
     const disclosed=move?[]:Array.from(stage.querySelectorAll('details'),part=>part.open)
     document.documentElement.lang=state.lang
-    const study=review?t('动效方案')+' '+motion.style.id:t('布局预览')+' '+state.variant
-    document.title='Omarchy XP · '+study+' · '+t(apps[state.app])
+    if(!wholeStudy) {
+        const study=review?t('动效方案')+' '+motion.style.id:t('布局预览')+' '+state.variant
+        document.title='Omarchy XP · '+study+' · '+t(apps[state.app])
+    }
     $('#apps').innerHTML=appBar()
     if(review) review.update()
     else $('#variants').innerHTML=switcher()
     stage.innerHTML=state.mode==='icons'?iconsView():state.mode==='compare'?compare():desktop()
     scaleSamples()
+    for(const mini of stage.querySelectorAll('.remote-screen .mini-window')) {
+        mini.firstElementChild.removeAttribute('style')
+        mini.style.setProperty('--mini-scale',mini.clientWidth/904)
+    }
     stage.querySelectorAll('details').forEach((part,i)=>part.open=!!disclosed[i])
     document.querySelectorAll('.scroll,.app-nav').forEach((part,index)=>{
         const saved=offsets.get(scrollKey(part,index))
@@ -205,6 +213,7 @@ function render(focus='',move=false,cmd='') {
     }
     if(move) $('.app-nav [aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'nearest'})
     if(before) transitionDesktop(before)
+    if(wholeStudy) scheduleSlides()
     setLocation()
 }
 let feedbackTimer
@@ -232,10 +241,15 @@ function notify(message) {
 function popup(title,body,buttons=command('hide','关闭')) {
     dialog.innerHTML=`<div class="caption"><b>${escapeText(t(title))}</b>${btn('hide','','win-btn close','关闭')}</div>
         <div class="dialog-body scroll">${body}</div>${foot(buttons)}`
+    if(wholeStudy&&dialog.open) {
+        dialog.querySelector('.dialog-body').scrollTop=0
+        return
+    }
     if(!dialog.open) {
         if(review?.busy()) dialog.show()
         else dialog.showModal()
     }
+    if(wholeStudy) scheduleSlides()
     motion?.surface(dialog,'dialog')
 }
 function dismissDialog() {
@@ -253,6 +267,7 @@ function dismissDialog() {
         motion.removeAfter(departing,motion.surface(departing,'dialog',false))
     }
     dialog.close()
+    if(wholeStudy) scheduleSlides()
 }
 dialog.addEventListener('cancel',event=>{
     event.preventDefault()
@@ -266,6 +281,9 @@ function activate(app,overlay=false) {
     state.app=app
     state.overlay=overlay
     if(app==='start') state.pages.start='root'
+    if(wholeStudy&&['photos','images'].includes(app)&&state.base==='files'&&filePane().selected.length) {
+        setPhoto(photoIndex(filePane().selected[0])??state.photo)
+    }
     if(app!=='files') state.query['find-'+app]=''
     if(!panel(app)) {
         state.base=app
@@ -284,9 +302,21 @@ function openFile(id) {
     if(zoomStudy) motion.remember('open:'+id)
     const [,name,img,size]=fileItem(id)
     const index=photoIndex(id)
+    if(wholeStudy) {
+        if(img==='music'||img==='play') return mediaPreview(id,img==='play')
+        if(/\.(pdf|txt|md)$/i.test(name)) {
+            state.documentPage=0
+            return documentPreview(id)
+        }
+        if(/\.(zip|tar\.gz|7z)$/i.test(name)) {
+            state.archiveName=name
+            return run('page:archive:browse')
+        }
+    }
     const content=index!=null?`<img class="full-photo" src="${wall(index)}" alt="">${command('wall:'+index,'设为桌面壁纸')}`:
         `<div class="inspector">${icon(img,56)}<h2>${escapeText(name)}</h2>${size}</div>`
-    popup(name,content+command('stash:'+id,'加入随手栏','shelf'))
+    const viewer=wholeStudy&&index!=null?command('open-photo:'+index,'图片查看器','photo'):''
+    popup(name,content+viewer+command('stash:'+id,'加入随手栏','shelf'))
 }
 function pickFile(id,extend,range) {
     const order=filteredFiles().map(row=>row[0]).filter(key=>key.includes('-'))
@@ -368,11 +398,14 @@ function run(cmd,event={}) {
     const switchStyle=action==='variant'||action==='cycle'
     const searchText=queryText('find-'+state.app).trim().toLowerCase()
     motion?.remember(cmd,event.target)
-    if(dialog.open) dismissDialog()
+    const inDialog=wholeStudy&&['doc-page','shortcut-toggle','file-choose'].includes(action)
+    if(dialog.open&&!inDialog) dismissDialog()
+    if(wholeStudy&&runStudy(cmd,action,a,b,event)) return
     if(action!=='select') lastFile=''
     switch(action) {
         case 'hide': return
         case 'app':
+            if(wholeStudy&&panel(a)&&state.app===a) return run('dismiss')
             activate(a,!!motion&&panel(a))
             if(state.mode==='icons') state.mode='demo'
             if(a==='start'&&state.mode==='demo') focus='[data-find="find-start"]'
@@ -428,6 +461,7 @@ function run(cmd,event={}) {
         case 'reset-demo': {
             const {lang,variant,app,base,mode}=state
             Object.assign(state,structuredClone(initial),{lang,variant,app,base,mode})
+            if(wholeStudy) resetStudy()
             notify('已重置预览')
             break
         }
@@ -544,7 +578,8 @@ document.addEventListener('click',event=>{
             const double=event.detail>0&&lastFile===cmd&&now-lastClick<450&&filePane().selected.includes(cmd.split(':')[2])
             lastClick=now
             lastFile=double?'':cmd
-            if(double&&!event.shiftKey&&!event.ctrlKey&&!event.metaKey) return openFile(cmd.split(':')[2])
+            const single=wholeStudy&&studyValue('explorer','options','单击打开文件',false)
+            if((single||double)&&!event.shiftKey&&!event.ctrlKey&&!event.metaKey) return openFile(cmd.split(':')[2])
         } else lastFile=''
         if(command.closest('.taskbar,.shortcuts')&&cmd.startsWith('app:')&&panel(cmd.slice(4))) {
             if(cmd==='app:shelf'&&state.pinned) {
@@ -620,7 +655,8 @@ document.addEventListener('change',event=>{
     else if(el.hasAttribute('data-status')) state.statusFilter=el.value
     else if(el.hasAttribute('data-task')) toggle(state.done,+el.dataset.task)
     else if(el.hasAttribute('data-field')) {
-        if(!el.dataset.field.startsWith('theme.desktop.')) {
+        const liveValue=wholeStudy&&['theme.widgets.显示小组件','security.protect.实时防护'].includes(el.dataset.field)
+        if(!liveValue&&!el.dataset.field.startsWith('theme.desktop.')) {
             motion?.highlight(el.closest('.check'))
             return
         }
@@ -637,6 +673,7 @@ document.addEventListener('change',event=>{
 })
 document.addEventListener('submit',event=>{
     event.preventDefault()
+    if(event.target.matches('[data-study-form]')) return submitStudyForm(event.target)
     if(event.target.id==='rename') return storeName(event.target)
     if(event.target.hasAttribute('data-custom-split')) {
         const {panes,across}=event.target.elements
@@ -692,6 +729,10 @@ document.addEventListener('keydown',event=>{
         return
     }
     const modifier=event.ctrlKey||event.metaKey
+    if(wholeStudy&&modifier&&key==='c'&&!editing&&!window.getSelection().toString()) {
+        if(context==='network'&&state.selected.network) run('copy:'+state.selected.network)
+        if(context==='files'&&filePane().selected.length) run('copy-files')
+    }
     if(input&&((modifier&&['f','k'].includes(key))||(!editing&&key==='/'))) {
         event.preventDefault()
         input.focus()
@@ -712,7 +753,7 @@ document.addEventListener('keydown',event=>{
     if(el.dataset.find&&['ArrowDown','ArrowUp','Enter'].includes(key)) {
         const container=el.closest('.pane,.start-menu,.shelf')
         const area=container.querySelector('.file-pane.active,.directory:last-of-type')||container
-        const results=area.querySelectorAll('.result,.device,.node,.omarchy-menu .entry,.file-tile')
+        const results=area.querySelectorAll('.item-row,.result,.device,.node,.omarchy-menu .entry,.file-tile')
         return moveInList(event,Array.from(results))
     }
     if(editing) return
@@ -758,7 +799,7 @@ document.addEventListener('keydown',event=>{
 })
 stage.addEventListener('pointerdown',event=>{
     const bar=event.target.closest('[data-drag]')
-    if(!bar||event.target.closest('button')||state.maximized||state.mode!=='demo') return
+    if(!bar||bar.parentNode.dataset.align||event.target.closest('button')||state.maximized||state.mode!=='demo') return
     const frame=bar.parentNode
     const area=frame.parentNode.getBoundingClientRect()
     const box=frame.getBoundingClientRect()

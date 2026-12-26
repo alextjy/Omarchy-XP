@@ -1,0 +1,12 @@
+#!/bin/bash
+# Usage: bash stage <empty build directory>. Keep generated assets out of the source tree.
+set -euo pipefail
+out=${1:?Expected a build directory}
+out=$(realpath "$out")
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
+mkdir -p "$out/res/font" "$out/assets/fonts"
+cp -R res/. "$out/res/"
+cp ../fonts/*.ttf "$out/res/font/"
+cp ../fonts/*.txt "$out/assets/fonts/"
+javac --release 17 -encoding UTF-8 -d "$out/resources" GenerateControls.java
+java -Djava.awt.headless=true -cp "$out/resources" GenerateControls "$out/res" ../controls

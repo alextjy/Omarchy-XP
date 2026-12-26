@@ -1,0 +1,4 @@
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/k1_active" />
+    <item android:width="@dimen/k1_stripe" android:gravity="start" android:drawable="@color/k1_accent" />
+</layer-list>

@@ -1,0 +1,5 @@
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_enabled="false" android:color="@color/k1_disabled" />
+    <item android:state_selected="true" android:color="@color/k1_active_text" />
+    <item android:color="@color/k1_rail_text" />
+</selector>

@@ -1,0 +1,187 @@
+<resources>
+    <style name="K1Theme" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">@color/k1_blue</item>
+        <item name="android:windowBackground">@color/k1_paper</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowActivityTransitions">true</item>
+        <item name="android:fontFamily">@font/k1_sans</item>
+        <item name="android:colorControlActivated">@color/k1_blue</item>
+        <item name="android:textColorPrimary">@color/k1_text</item>
+        <item name="android:textColorSecondary">@color/k1_muted</item>
+        <item name="android:alertDialogTheme">@style/K1Dialog</item>
+        <item name="android:popupMenuStyle">@style/K1Menu</item>
+        <item name="android:listPreferredItemHeightSmall">@dimen/k1_touch</item>
+        <item name="android:textAppearanceLargePopupMenu">@style/K1MenuText</item>
+        <item name="android:textAppearanceSmallPopupMenu">@style/K1MenuText</item>
+    </style>
+    <style name="K1Menu" parent="android:style/Widget.Material.Light.PopupMenu">
+        <item name="android:popupBackground">@drawable/k1_dialog</item>
+        <item name="android:dropDownSelector">@drawable/k1_row</item>
+    </style>
+    <style name="K1MenuText" parent="android:style/TextAppearance.Material.Body1">
+        <item name="android:fontFamily">@font/k1_sans</item>
+        <item name="android:textSize">@dimen/k1_body</item>
+        <item name="android:textColor">@color/k1_text</item>
+    </style>
+    <style name="K1Dialog" parent="android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:fontFamily">@font/k1_sans</item>
+        <item name="android:windowBackground">@drawable/k1_dialog</item>
+        <item name="android:windowAnimationStyle">@style/K1DialogMotion</item>
+        <item name="android:colorAccent">@color/k1_blue</item>
+        <item name="android:textColorPrimary">@color/k1_text</item>
+        <item name="android:textColorSecondary">@color/k1_muted</item>
+        <item name="android:buttonBarPositiveButtonStyle">@style/K1DialogAction</item>
+        <item name="android:buttonBarNegativeButtonStyle">@style/K1DialogAction</item>
+        <item name="android:listPreferredItemHeightSmall">@dimen/k1_touch</item>
+    </style>
+    <style name="K1DialogMotion">
+        <item name="android:windowEnterAnimation">@anim/k1_dialog_open</item>
+        <item name="android:windowExitAnimation">@anim/k1_dialog_close</item>
+    </style>
+
+    <style name="K1Header">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">@dimen/k1_touch</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:paddingHorizontal">@dimen/k1_tight</item>
+        <item name="android:background">@drawable/k1_titlebar</item>
+        <item name="android:baselineAligned">false</item>
+    </style>
+    <style name="K1Body" parent="K1MenuText">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:lineSpacingExtra">3sp</item>
+    </style>
+    <style name="K1BarTitle" parent="K1Body">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:textColor">@color/k1_paper</item>
+        <item name="android:textSize">@dimen/k1_title</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:paddingVertical">@dimen/k1_gap</item>
+        <item name="android:accessibilityHeading">true</item>
+    </style>
+    <style name="K1Heading" parent="K1Body">
+        <item name="android:textColor">@color/k1_ink</item>
+        <item name="android:textSize">@dimen/k1_heading</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:gravity">center</item>
+        <item name="android:accessibilityHeading">true</item>
+        <item name="android:layout_marginTop">@dimen/k1_gap</item>
+    </style>
+    <style name="K1Caption" parent="K1Body">
+        <item name="android:textColor">@color/k1_muted</item>
+        <item name="android:textSize">@dimen/k1_caption</item>
+        <item name="android:layout_marginTop">@dimen/k1_tight</item>
+    </style>
+    <style name="K1Label" parent="K1Body">
+        <item name="android:layout_marginTop">@dimen/k1_group</item>
+        <item name="android:layout_marginBottom">@dimen/k1_tight</item>
+        <item name="android:textColor">@color/k1_rail_text</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+    <style name="K1Brand">
+        <item name="android:layout_width">@dimen/k1_touch</item>
+        <item name="android:layout_height">@dimen/k1_touch</item>
+        <item name="android:layout_gravity">center_horizontal</item>
+        <item name="android:importantForAccessibility">no</item>
+    </style>
+    <style name="K1Icon" parent="android:style/Widget.Material.Light.ImageButton">
+        <item name="android:layout_width">@dimen/k1_touch</item>
+        <item name="android:layout_height">@dimen/k1_touch</item>
+        <item name="android:padding">@dimen/k1_inset</item>
+        <item name="android:scaleType">fitCenter</item>
+        <item name="android:background">?android:attr/selectableItemBackground</item>
+        <item name="android:foreground">@drawable/k1_focus</item>
+    </style>
+    <style name="K1Action" parent="android:style/Widget.Material.Light.Button.Borderless">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minWidth">@dimen/k1_touch</item>
+        <item name="android:minHeight">@dimen/k1_touch</item>
+        <item name="android:paddingHorizontal">@dimen/k1_inset</item>
+        <item name="android:paddingVertical">@dimen/k1_gap</item>
+        <item name="android:drawablePadding">@dimen/k1_gap</item>
+        <item name="android:background">@drawable/k1_button</item>
+        <item name="android:foreground">@drawable/k1_focus</item>
+        <item name="android:stateListAnimator">@null</item>
+        <item name="android:fontFamily">@font/k1_sans</item>
+        <item name="android:textColor">@color/k1_control_text</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:singleLine">false</item>
+        <item name="android:textSize">@dimen/k1_body</item>
+    </style>
+    <style name="K1DialogAction" parent="K1Action">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_marginHorizontal">@dimen/k1_tight</item>
+        <item name="android:paddingHorizontal">@dimen/k1_inset</item>
+    </style>
+    <style name="K1Compact" parent="K1Action">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:paddingHorizontal">@dimen/k1_gap</item>
+        <item name="android:background">@drawable/k1_row</item>
+        <item name="android:textColor">@color/k1_link</item>
+    </style>
+    <style name="K1BarAction" parent="K1Compact">
+        <item name="android:background">?android:attr/selectableItemBackground</item>
+        <item name="android:textColor">@color/k1_paper</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+    <style name="K1Tab" parent="K1Compact">
+        <item name="android:textColor">@color/k1_control_text</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:paddingHorizontal">@dimen/k1_inset</item>
+    </style>
+    <style name="K1StackedTab" parent="K1Tab">
+        <item name="android:gravity">center</item>
+        <item name="android:drawablePadding">@dimen/k1_tight</item>
+        <item name="android:paddingHorizontal">@dimen/k1_tight</item>
+        <item name="android:paddingVertical">@dimen/k1_tight</item>
+        <item name="android:textSize">@dimen/k1_small</item>
+    </style>
+    <style name="K1Destination" parent="K1Compact">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:gravity">start|center_vertical</item>
+        <item name="android:minHeight">@dimen/k1_item</item>
+        <item name="android:textColor">@color/k1_ink</item>
+        <item name="android:textSize">@dimen/k1_title</item>
+        <item name="android:drawablePadding">@dimen/k1_group</item>
+        <item name="android:lineSpacingExtra">2sp</item>
+        <item name="android:paddingVertical">@dimen/k1_inset</item>
+    </style>
+    <style name="K1Field" parent="android:style/Widget.Material.Light.EditText">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">@dimen/k1_touch</item>
+        <item name="android:paddingHorizontal">@dimen/k1_inset</item>
+        <item name="android:paddingVertical">@dimen/k1_gap</item>
+        <item name="android:drawablePadding">@dimen/k1_gap</item>
+        <item name="android:background">@drawable/k1_field</item>
+        <item name="android:fontFamily">@font/k1_sans</item>
+        <item name="android:textColor">@color/k1_text</item>
+        <item name="android:textColorHint">@color/k1_muted</item>
+        <item name="android:textColorHighlight">@color/k1_active</item>
+        <item name="android:textSize">@dimen/k1_body</item>
+        <item name="android:saveEnabled">false</item>
+    </style>
+    <style name="K1Entries">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">0dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:background">@color/k1_paper</item>
+        <item name="android:divider">@color/k1_rule</item>
+        <item name="android:dividerHeight">1dp</item>
+        <item name="android:listSelector">@drawable/k1_row</item>
+    </style>
+    <style name="K1Empty" parent="K1Body">
+        <item name="android:padding">@dimen/k1_pad</item>
+        <item name="android:drawablePadding">@dimen/k1_inset</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textColor">@color/k1_muted</item>
+        <item name="android:accessibilityLiveRegion">polite</item>
+    </style>
+</resources>

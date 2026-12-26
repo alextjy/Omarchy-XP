@@ -1,0 +1,4 @@
+<scale xmlns:android="http://schemas.android.com/apk/res/android"
+    android:interpolator="@interpolator/k1_close" android:duration="@integer/k1_close"
+    android:fromXScale="1" android:fromYScale="1" android:toXScale="0.84" android:toYScale="0.84"
+    android:pivotX="50%" android:pivotY="50%" />

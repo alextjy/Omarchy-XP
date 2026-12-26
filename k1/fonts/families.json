@@ -1,0 +1,11 @@
+{
+  "default": ["Inter", "Inter Variable", "Noto Sans", "Liberation Sans", "Carlito", "Noto Color Emoji", "Noto Sans Symbols 2", "Noto Sans Symbols", "Noto Sans Math", "Symbols Nerd Font", "Symbols Nerd Font Mono"],
+  "zh-CN": ["Noto Sans CJK SC", "Noto Sans SC", "Source Han Sans SC", "Source Han Sans CN"],
+  "zh-TW": ["Noto Sans CJK TC", "Noto Sans TC", "Source Han Sans TC", "Source Han Sans TW"],
+  "ar": ["Noto Sans Arabic UI", "Noto Naskh Arabic UI", "Noto Sans Arabic", "Noto Naskh Arabic"],
+  "ur": ["Noto Sans Arabic UI", "Noto Naskh Arabic UI", "Noto Naskh Arabic", "Noto Sans Arabic"],
+  "bn": ["Noto Sans Bengali UI", "Noto Sans Bengali"],
+  "hi": ["Noto Sans Devanagari UI", "Noto Sans Devanagari"],
+  "code": ["JetBrains Mono", "JetBrainsMono Nerd Font", "Liberation Mono"],
+  "reading": ["Noto Serif", "Noto Serif CJK SC", "Noto Serif CJK TC", "Liberation Serif", "Caladea"]
+}

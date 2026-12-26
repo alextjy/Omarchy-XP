@@ -1,0 +1,9 @@
+Google Fonts, revision ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9
+https://github.com/google/fonts/tree/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl
+
+inter.ttf           inter/Inter[opsz,wght].ttf
+jetbrains_mono.ttf  jetbrainsmono/JetBrainsMono[wght].ttf
+noto_serif.ttf      notoserif/NotoSerif[wdth,wght].ttf
+
+Each font is distributed under the SIL Open Font License 1.1.
+The corresponding *-OFL.txt files include the copyright notices and licenses.

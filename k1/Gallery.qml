@@ -469,7 +469,7 @@ Window {
                 id: footer
                 page: pane
                 visible: studio.current <= 1 || studio.current === 4
-                height: visible ? implicitHeight : 0
+                height: visible ? Math.max(implicitHeight, buttons.height + 2 * gap) : 0
                 Label {
                     x: footer.margin
                     height: parent.height
@@ -488,11 +488,11 @@ Window {
                     text: studio.t("还原窗口", "還原視窗", "Restore window")
                     onClicked: studio.restore()
                 }
-                Row {
+                Kit.ActionRow {
                     id: buttons
                     visible: studio.current <= 1
                     anchors { right: parent.right; rightMargin: footer.margin; verticalCenter: parent.verticalCenter }
-                    spacing: footer.gap
+                    availableWidth: footer.available
                     Kit.ActionButton {
                         objectName: "preview"
                         visible: studio.current === 0

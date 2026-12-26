@@ -113,9 +113,10 @@ Item {
             }
             Component.onCompleted: Qt.callLater(reveal)
             onWaitingChanged: if (!waiting) Qt.callLater(reveal)
+            readonly property int separatorHeight: Style.space(K1.gap)
             readonly property int separators: rows.filter(row => row.separator).length
             readonly property int naturalHeight: (rows.length - separators) * tree.lineHeight
-                + separators * Style.space(7) + 6
+                + separators * separatorHeight + 6
             readonly property bool overflow: naturalHeight > tree.height
             readonly property int arrowHeight: overflow ? Math.min(Style.space(17), Math.floor(height / 4)) : 0
             readonly property int gutter: Style.space(tree.programs ? 36 : rows.some(row => row.art || row.snapIcon !== undefined) ? 26 : 20)
@@ -349,7 +350,7 @@ Item {
                     readonly property color ink: modelData.disabled ? K1.disabled : active ? K1.selectedText : K1.text
                     readonly property Item launchIcon: modelData.app ? appIcon : modelData.art ? artIcon : null
                     width: list.width
-                    height: modelData.separator ? Style.space(7) : tree.lineHeight
+                    height: modelData.separator ? panel.separatorHeight : tree.lineHeight
                     color: active ? tree.keyboard ? K1.mark : K1.hover : "transparent"
                     Rectangle {
                         visible: line.active && tree.keyboard

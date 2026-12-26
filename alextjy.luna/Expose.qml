@@ -256,7 +256,7 @@ PanelWindow {
         readonly property int thumbHeight: Math.round(Math.min(overview.height * 0.165, Style.space(170)))
         preferredWidth: Math.max(Style.space(114),
             Math.round(Math.min(overview.width * 0.36, thumbHeight * overview.width / Math.max(1, overview.height))) + Style.space(28))
-        height: thumbHeight + Style.space(46)
+        height: thumbHeight + Style.space(K1.touch)
         count: overview.spaces.length
         selection: overview.spaceIndex
         onStep: delta => overview.chooseSpace(selection + delta)
@@ -295,7 +295,7 @@ PanelWindow {
             WindowPreview {
                 id: card
                 anchors.centerIn: parent
-                limitWidth: program.width - Style.space(26)
+                limitWidth: program.width - 2 * Style.space(K1.inset)
                 limitHeight: Math.max(1, program.height - Style.space(52))
                 task: overview.visible ? program.task : null
                 entry: overview.taskbar.entryFor(window)
@@ -350,7 +350,7 @@ PanelWindow {
         anchors.bottom: parent.bottom
         anchors.horizontalCenter: parent.horizontalCenter
         width: parent.width - Style.space(24)
-        height: Math.max(Style.space(64), legend.implicitHeight + Style.space(18))
+        height: Math.max(Style.space(64), legend.implicitHeight + 2 * Style.space(K1.gap))
         Grid {
             id: legend
             anchors.centerIn: parent

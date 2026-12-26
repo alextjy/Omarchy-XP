@@ -131,7 +131,7 @@ Item {
         property string accept
         parent: Overlay.overlay
         anchors.centerIn: parent
-        width: Math.min(Style.space(406), Math.max(0, (parent?.width ?? 0) - Style.space(14)))
+        width: Math.min(Style.space(408), Math.max(0, (parent?.width ?? 0) - 2 * Style.space(K1.gap)))
         padding: Style.space(K1.group)
         modal: true
         focus: true

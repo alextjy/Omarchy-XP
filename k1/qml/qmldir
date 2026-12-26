@@ -1,5 +1,6 @@
 ActionBar 1.0 ActionBar.qml
 ActionButton 1.0 ActionButton.qml
+ActionRow 1.0 ActionRow.qml
 ButtonFace 1.0 ButtonFace.qml
 Check 1.0 Check.qml
 CheckMark 1.0 CheckMark.qml

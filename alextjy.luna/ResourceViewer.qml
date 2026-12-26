@@ -297,7 +297,7 @@ FloatingWindow {
                         }
                     }
                 }
-                Item { visible: !viewer.narrow; width: Style.space(6); height: 1 }
+                Item { visible: !viewer.narrow; width: Style.space(K1.gap); height: 1 }
                 LunaButton {
                     id: pause
                     enabled: viewer.paused || !!viewer.reading.details

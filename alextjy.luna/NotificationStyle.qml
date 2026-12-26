@@ -24,7 +24,7 @@ Item {
     readonly property var deck: clipper?.children.find(item => item instanceof Item && item !== viewport) ?? null
     readonly property int tailHeight: Style.space(20)
     readonly property int clearance: (barWindow?.height ?? 0) + Style.space(4)
-        + (cableHeight ? cableHeight + Style.space(6) : tailHeight)
+        + (cableHeight ? cableHeight + Style.space(K1.gap) : tailHeight)
     readonly property int availableHeight: Math.max(0, (surface?.height ?? 0) - clearance - Style.space(4))
     readonly property int overflow: Math.max(0, Math.ceil((deck?.height ?? 0) - availableHeight))
     readonly property bool scrolling: !!surface?.showingNotifications && overflow > 0

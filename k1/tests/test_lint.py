@@ -21,6 +21,7 @@ class DesignRules(unittest.TestCase):
     def test_accepted(self):
         result = self.check({
             "Settings.qml": "Kit.Page { AppCheck { anchors.margins: metrics.space(K1.gap) } }",
+            "options.js": "const defaults = { gap: 0, threshold: 36 }",
             "Row.qml": "RowLayout { AppButton { } }",
             "panel.cpp": '#include "panel.h"\nauto *title = new QLabel;',
             "mobile.xml": '<Button style="@style/K1Action" android:padding="@dimen/k1_gap"/>',
@@ -53,6 +54,8 @@ class DesignRules(unittest.TestCase):
             "Old.qml": ("// Kit.Page\nText { text: 'A' }", "compose the page"),
             "Raw.qml": ("Kit.Page { Button {} }", "K1 control"),
             "Insets.qml": ('AppPage { Binding { property: "spacing"; when: compact; value: 7 } }', "spacing scale"),
+            "Responsive.qml": ("Kit.Page { anchors.leftMargin: wide ? K1.pad : api.dp(6) }", "spacing scale"),
+            "Compact.qml": ("Kit.Page { padding: metrics.space(compact ? 5 : K1.gap) }", "spacing scale"),
             "Font.qml": ("Kit.Page { Text { font.pixelSize: 13 } }", "font role"),
             "Scale.qml": ("Kit.Page { Text { font.pixelSize: theme.px(small ? 15 : 18) } }", "font role"),
             "Move.qml": ("Kit.Page { NumberAnimation { duration: metrics.duration(185) } }", "transition"),

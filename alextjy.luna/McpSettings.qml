@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Controls as C
 import Quickshell
 import qs.Commons
 import "../k1/qml/Tokens.js" as K1
@@ -12,7 +13,26 @@ Column {
     readonly property string config: JSON.stringify({
         mcpServers: {"omarchy-xp": {command: Quickshell.env("HOME") + "/.local/bin/omarchy-xp", args: ["mcp", "--settings"]}}
     }, null, 2)
-    spacing: Style.space(K1.inset)
+    readonly property string feedback: copied.running ? panel.strings.t(copied.message) : ""
+    readonly property list<C.Action> actions: [
+        C.Action {
+            text: panel.strings.t("mcpCopyConfig")
+            onTriggered: panel.copy(panel.config, "mcpConfigCopied")
+        },
+        C.Action {
+            text: panel.strings.t("mcpCopyCommand")
+            onTriggered: panel.copy(panel.command, "mcpCommandCopied")
+        }
+    ]
+    spacing: Style.space(K1.group)
+
+    function copy(value, message) {
+        Quickshell.clipboardText = value
+        copied.message = message
+        copied.restart()
+    }
+
+    Timer { id: copied; property string message; interval: 2000 }
 
     component Note: Text {
         width: parent.width
@@ -82,33 +102,7 @@ Column {
                     border.color: K1.field
                 }
             }
-            Flow {
-                width: parent.width
-                spacing: Style.space(K1.gap)
-                LunaButton {
-                    width: Math.min(implicitWidth, parent.width)
-                    text: panel.strings.t("mcpCopyConfig")
-                    onClicked: {
-                        Quickshell.clipboardText = panel.config
-                        copied.message = "mcpConfigCopied"
-                        copied.restart()
-                    }
-                }
-                LunaButton {
-                    width: Math.min(implicitWidth, parent.width)
-                    text: panel.strings.t("mcpCopyCommand")
-                    onClicked: {
-                        Quickshell.clipboardText = panel.command
-                        copied.message = "mcpCommandCopied"
-                        copied.restart()
-                    }
-                }
-            }
-            Timer { id: copied; property string message; interval: 2000 }
-            Note {
-                color: K1.activeText
-                text: panel.strings.t(copied.running ? copied.message : "mcpReconnectHint")
-            }
+            Note { text: panel.strings.t("mcpReconnectHint") }
         }
     }
 }

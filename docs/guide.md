@@ -170,7 +170,7 @@ bash install.sh --version 1.6.0-rc.2 --desktop-only
 
 1. 右键桌面，打开「Omarchy XP 主题设置 → MCP 服务器」，勾选「启用本机 MCP 访问」。默认关闭，首次开启时只能读取设置。
 2. 按需勾选「允许修改 Luna 主题」或「允许修改 Omarchy 系统设置」。这两项权限适用于本机当前用户连接的所有 MCP 客户端。
-3. 点「复制 JSON 配置」，将其中的 `omarchy-xp` 条目合并到客户端的 `mcpServers` 中。也可以选择 stdio，命令填 `omarchy-xp`，参数填 `mcp` 和 `--settings`。客户端找不到命令时，用复制内容中的绝对路径。
+3. 点页面底部的「复制 JSON 配置」，将其中的 `omarchy-xp` 条目合并到客户端的 `mcpServers` 中。也可以选择 stdio，命令填 `omarchy-xp`，参数填 `mcp` 和 `--settings`。客户端找不到命令时，用复制内容中的绝对路径。
 
 客户端按需启动 `omarchy-xp mcp --settings`，通过标准输入输出通信。关闭访问、锁屏或切离 XP 后，已连接客户端的新调用也会被拒绝。解锁或切回 XP 后恢复原权限。若工具列表仍显示旧权限，重新连接客户端。
 

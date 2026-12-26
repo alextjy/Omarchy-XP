@@ -1,5 +1,6 @@
 import QtQuick
 import qs.Commons
+import "../k1/qml" as Kit
 import "../k1/qml/Tokens.js" as K1
 
 Item {
@@ -18,7 +19,7 @@ Item {
     signal restorePageFocus()
 
     visible: !!action
-    implicitHeight: stacked ? message.implicitHeight + Style.space(6) + buttons.height
+    implicitHeight: stacked ? message.implicitHeight + buttons.spacing + buttons.height
                             : Math.max(message.implicitHeight, buttons.height)
     onModifiedChanged: if (!modified && action && !resetting && !uninstalling) cancel()
 
@@ -64,7 +65,7 @@ Item {
         id: message
         Accessible.role: Accessible.AlertMessage
         Accessible.name: text
-        width: prompt.stacked ? parent.width : buttons.x - Style.space(8)
+        width: prompt.stacked ? parent.width : buttons.x - buttons.spacing
         height: prompt.stacked ? implicitHeight : parent.height
         verticalAlignment: Text.AlignVCenter
         wrapMode: Text.Wrap
@@ -79,13 +80,13 @@ Item {
             return prompt.strings.t("settingsDiscardPrompt")
         }
     }
-    Row {
+    Kit.ActionRow {
         id: buttons
+        metrics: Style
+        availableWidth: prompt.width
         anchors { right: parent.right; bottom: parent.bottom }
-        spacing: Style.space(K1.gap)
         LunaButton {
             id: confirmButton
-            width: Math.min(implicitWidth, prompt.width - buttons.spacing - cancelButton.width)
             enabled: prompt.resetting || !prompt.saving
             text: prompt.strings.t(prompt.resetting ? "settingsReset"
                 : prompt.uninstalling ? "settingsUninstallConfirm" : "discardChanges")
@@ -94,7 +95,6 @@ Item {
         }
         LunaButton {
             id: cancelButton
-            width: Math.min(implicitWidth, prompt.width * 0.4)
             text: prompt.strings.t("cancel")
             primary: true
             Accessible.description: message.text

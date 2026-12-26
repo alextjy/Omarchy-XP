@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Controls as C
 import Quickshell
 import Quickshell.Io
 import qs.Commons
@@ -12,7 +13,27 @@ Column {
     readonly property string language: strings.requestedLanguage
     property string report: ""
     property string status: "reportRunning"
-    spacing: Style.space(K1.inset)
+    readonly property string feedback: strings.t(copied.running ? "reportCopied" : status)
+    readonly property bool warning: !copied.running && status === "reportIssues"
+    readonly property list<C.Action> actions: [
+        C.Action {
+            readonly property string keyHint: "F5"
+            text: panel.strings.t("refreshReport")
+            enabled: !request.active
+            onTriggered: panel.refresh()
+        },
+        C.Action {
+            text: panel.strings.t("copyReport")
+            enabled: !!panel.report
+            onTriggered: {
+                Quickshell.clipboardText = panel.report
+                copied.restart()
+            }
+        }
+    ]
+    spacing: Style.space(K1.group)
+
+    Timer { id: copied; interval: 2000 }
 
     FileView {
         id: release
@@ -42,7 +63,8 @@ Column {
     }
 
     function refresh() {
-        if (request.active) return
+        // Search can replace this page before the deferred refresh runs.
+        if (!visible || request.active) return
         copied.stop()
         report = ""
         status = "reportRunning"
@@ -149,30 +171,10 @@ Column {
         title: panel.strings.t("diagnostics")
         contentItem: Column {
             spacing: Style.space(K1.gap)
-            Flow {
-                width: parent.width
-                spacing: Style.space(K1.gap)
-                LunaButton {
-                    width: Math.min(implicitWidth, parent.width)
-                    text: panel.strings.t("refreshReport")
-                    enabled: !request.active
-                    Accessible.description: "F5"
-                    onClicked: panel.refresh()
-                }
-                LunaButton {
-                    width: Math.min(implicitWidth, parent.width)
-                    text: panel.strings.t("copyReport")
-                    enabled: !!panel.report
-                    onClicked: {
-                        Quickshell.clipboardText = panel.report
-                        copied.restart()
-                    }
-                }
-            }
-            Timer { id: copied; interval: 2000 }
             Label {
-                text: panel.strings.t(copied.running ? "reportCopied" : panel.status)
-                color: copied.running || request.active || panel.status === "reportOk" ? K1.activeText : K1.danger
+                visible: !panel.report
+                text: panel.feedback
+                color: request.active ? K1.activeText : K1.danger
                 Accessible.role: Accessible.StaticText
                 Accessible.name: text
             }

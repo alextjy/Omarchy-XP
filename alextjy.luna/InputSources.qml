@@ -180,11 +180,11 @@ Item {
             const target = Quickshell.screens.find(item => item.name === output) ?? Quickshell.screens[0]
             if (!target || !inputs.source) return
             screen = target
-            const gap = Style.space(12)
+            const gap = Style.space(K1.inset)
             const horizontal = Number.isFinite(x) ? x + gap : (target.width - implicitWidth) / 2
             let vertical = (target.height - implicitHeight) / 2
             if (Number.isFinite(y)) vertical = y + implicitHeight + gap < target.height ? y + gap : y - gap - implicitHeight
-            else if (inputs.options.position === "bottom") vertical = target.height - implicitHeight - Style.space(66)
+            else if (inputs.options.position === "bottom") vertical = target.height - implicitHeight - Style.space(64)
             origin = Qt.point(Math.round(horizontal), Math.round(vertical))
             timeout.restart()
         }
@@ -192,8 +192,9 @@ Item {
         anchors { left: true; top: true }
         margins.left: Math.max(0, Math.min(origin.x, (screen?.width ?? 0) - implicitWidth))
         margins.top: Math.max(0, Math.min(origin.y, (screen?.height ?? 0) - implicitHeight))
-        implicitWidth: Math.min(screen?.width ?? 0, Style.space(320), badge.width + name.implicitWidth + Style.space(19))
-        implicitHeight: Math.max(Style.space(30), name.implicitHeight + Style.space(8))
+        implicitWidth: Math.min(screen?.width ?? 0, Style.space(320), badge.width + name.implicitWidth
+            + 2 * Style.space(K1.tight) + Style.space(K1.gap))
+        implicitHeight: Math.max(Style.space(K1.buttonHeight), name.implicitHeight + 2 * Style.space(K1.tight))
         exclusionMode: ExclusionMode.Ignore
         WlrLayershell.namespace: "luna-input"
         WlrLayershell.layer: WlrLayer.Overlay
@@ -207,10 +208,10 @@ Item {
             border.color: K1.text
             Rectangle {
                 id: badge
-                x: 3
-                y: 3
-                height: parent.height - 6
-                width: Math.max(height, code.implicitWidth + Style.space(8))
+                x: Style.space(K1.tight)
+                y: x
+                height: parent.height - 2 * y
+                width: Math.max(height, code.implicitWidth + 2 * Style.space(K1.tight))
                 color: K1.lockBlue
                 Text {
                     id: code

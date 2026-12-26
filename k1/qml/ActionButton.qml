@@ -9,6 +9,7 @@ AbstractButton {
     property bool acceptsReturn: true
     implicitWidth: Math.max(button.metrics.space(76), contentItem.implicitWidth + button.metrics.space(K1.pad))
     implicitHeight: button.metrics.space(K1.buttonHeight)
+    width: parent instanceof ActionRow && parent.stacked ? parent.availableWidth : implicitWidth
     hoverEnabled: true
     Accessible.name: text
     focusPolicy: Qt.StrongFocus
@@ -30,6 +31,11 @@ AbstractButton {
             y: button.down ? 1 : 0
         }
         elide: Text.ElideRight
+        Tip {
+            metrics: button.metrics
+            visible: button.hovered && !button.down && parent.truncated
+            text: button.text
+        }
     }
     background: ButtonFace {
         available: button.enabled

@@ -22,7 +22,7 @@ Column {
             WidgetText {
                 api: row.api
                 width: parent.width * .55
-                height: Math.min(api.dp(23), row.height)
+                height: Math.min(api.dp(K1.pad), row.height)
                 horizontalAlignment: Text.AlignLeft
                 text: api.t("resource." + row.metric)
                 font.bold: true
@@ -31,7 +31,7 @@ Column {
                 api: row.api
                 width: parent.width * .45
                 anchors.right: parent.right
-                height: Math.min(api.dp(23), row.height)
+                height: Math.min(api.dp(K1.pad), row.height)
                 horizontalAlignment: Text.AlignRight
                 font.family: api.monoFamily
                 text: Stats.format(row.metric, api.reading, {memory: "percent", unit: "byte"},
@@ -40,9 +40,9 @@ Column {
             }
             Rectangle {
                 visible: row.height >= row.api.dp(32) && row.modelData.display !== "value"
-                y: row.api.dp(23)
+                y: row.api.dp(K1.pad)
                 width: parent.width
-                height: Math.max(1, row.height - y - row.api.dp(5))
+                height: Math.max(1, row.height - y - row.api.dp(K1.tight))
                 border.color: K1.railBorder
                 color: K1.rule
                 radius: 2

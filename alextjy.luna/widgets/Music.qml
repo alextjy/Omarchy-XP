@@ -30,7 +30,7 @@ Item {
         }
     }
     Column {
-        x: cover.width + music.api.dp(10)
+        x: cover.width + music.api.dp(K1.gap)
         width: parent.width - x
         y: (cover.height - height) / 2
         WidgetText {
@@ -54,7 +54,7 @@ Item {
         anchors.bottom: parent.bottom
         component Control: WidgetButton {
             api: music.api
-            width: Math.min(api.dp(74), (music.width - api.dp(12)) / 3)
+            width: Math.min(api.dp(74), (music.width - 2 * api.dp(K1.gap)) / 3)
         }
         Control {
             text: api.t("previous")

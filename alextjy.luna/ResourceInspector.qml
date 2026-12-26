@@ -116,7 +116,7 @@ Rectangle {
         width: parent?.width ?? 0
         height: Style.space(24)
         ResourceLabel {
-            width: parent.width - field.width - Style.space(5)
+            width: Math.max(0, parent.width - field.width - Style.space(K1.gap))
             height: parent.height
             text: parent.caption
             color: K1.muted

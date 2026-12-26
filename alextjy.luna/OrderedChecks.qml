@@ -19,7 +19,7 @@ Column {
             required property int index
             readonly property string key: panel.order[index] ?? ""
             width: parent.width
-            height: Math.max(Style.space(K1.row), check.implicitHeight + Style.space(10))
+            height: Math.max(Style.space(K1.row), check.implicitHeight + 2 * Style.space(K1.tight))
             Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: K1.rule }
             function move(offset) {
                 const next = panel.items.slice()
@@ -31,9 +31,9 @@ Column {
             function focusCheck() { check.forceActiveFocus(Qt.TabFocusReason) }
             LunaCheck {
                 id: check
-                x: Style.space(3)
+                x: Style.space(K1.tight)
                 anchors.verticalCenter: parent.verticalCenter
-                width: (controls.visible ? controls.x - Style.space(5) : parent.width) - x
+                width: (controls.visible ? controls.x - Style.space(K1.gap) : parent.width) - x
                 wrapLabel: true
                 text: row.key ? panel.label(row.key) : ""
                 checked: panel.items.includes(row.key)
@@ -46,7 +46,7 @@ Column {
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.right: parent.right
                 visible: check.checked
-                spacing: Style.space(K1.tight)
+                spacing: Style.space(K1.gap)
                 LunaButton {
                     width: Math.min(implicitWidth, row.width * 0.24)
                     enabled: row.index > 0

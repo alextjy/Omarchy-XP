@@ -329,7 +329,7 @@ Click **Apply** or press Ctrl+S to save and deploy. Omarchy restarts its running
 
 1. Right-click the desktop and open **Omarchy XP Theme Settings → MCP server**. Turn on **Enable local MCP access**. Access starts off and is read-only when first enabled.
 2. Choose **Allow changes to Luna** or **Allow changes to Omarchy** as needed. Permissions apply to all local MCP clients running as your user.
-3. Choose **Copy JSON configuration** and merge the `omarchy-xp` entry into your client's `mcpServers` object. For a client with separate fields, choose stdio, enter `omarchy-xp` as the command and add `mcp` and `--settings` as arguments. Use the absolute path in the copied JSON if the client cannot find the launcher.
+3. Choose **Copy JSON** at the bottom of the page and merge the `omarchy-xp` entry into your client's `mcpServers` object. For a client with separate fields, choose stdio, enter `omarchy-xp` as the command and add `mcp` and `--settings` as arguments. Use the absolute path in the copied JSON if the client cannot find the launcher.
 
 The client starts `omarchy-xp mcp --settings` on demand and communicates over standard input and output. Turning access off, locking the desktop or switching away from XP blocks new calls on existing connections. Unlocking or returning to XP restores your preferences. Reconnect the client to refresh a cached tool list.
 

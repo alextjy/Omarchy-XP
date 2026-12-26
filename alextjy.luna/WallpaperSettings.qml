@@ -22,11 +22,12 @@ Column {
         id: photos
         readonly property int gap: Style.space(width < Style.space(396) ? K1.tight : K1.gap)
         readonly property int columns: Math.max(1, Math.min(7, Math.floor((width + gap) / Style.space(77))))
-        readonly property int photoHeight: Math.round((cellWidth - gap - Style.space(6)) * 9 / 16)
+        readonly property int inset: Math.floor(gap / 2) + Style.space(K1.tight)
+        readonly property int photoHeight: Math.round((cellWidth - 2 * inset) * 9 / 16)
         width: parent.width
-        height: Math.ceil(count / columns) * cellHeight + Style.space(10)
+        height: Math.ceil(count / columns) * cellHeight + Style.space(K1.gap)
         cellWidth: Math.floor(width / columns)
-        cellHeight: photoHeight + Style.space(30) + gap
+        cellHeight: photoHeight + Style.space(K1.pad) + 2 * inset
         visible: count > 0
         activeFocusOnTab: true
         interactive: false
@@ -56,7 +57,7 @@ Column {
             readonly property bool selected: page.preview.photo === fileName
             width: photos.cellWidth
             height: photos.cellHeight
-            padding: Math.floor(photos.gap / 2) + Style.space(K1.tight)
+            padding: photos.inset
             hoverEnabled: true
             focusPolicy: Qt.NoFocus
             text: page.nameFor(fileName)
@@ -83,7 +84,7 @@ Column {
                 }
                 Text {
                     width: parent.width
-                    height: Style.space(24)
+                    height: Style.space(K1.pad)
                     text: photo.text
                     textFormat: Text.PlainText
                     Accessible.ignored: true

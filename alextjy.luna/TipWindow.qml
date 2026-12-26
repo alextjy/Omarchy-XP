@@ -12,6 +12,7 @@ PanelWindow {
     property point origin: Qt.point(0, 0)
     property bool above: false
     property bool live: false
+    readonly property int inset: Style.space(K1.gap)
 
     function showAt(item, text, x, y, fromBar = false) {
         dismiss()
@@ -61,8 +62,8 @@ PanelWindow {
     margins.left: Math.max(0, Math.round(Math.min(origin.x - (above ? implicitWidth / 2 : 0),
                                                  (screen?.width ?? 0) - implicitWidth)))
     margins.top: Math.max(0, Math.min(origin.y - (above ? implicitHeight : 0), (screen?.height ?? 0) - implicitHeight))
-    implicitWidth: Math.min(screen?.width ?? 0, Style.space(520), Math.ceil(label.implicitWidth) + Style.space(8))
-    implicitHeight: Math.ceil(label.implicitHeight) + Style.space(6)
+    implicitWidth: Math.min(screen?.width ?? 0, Style.space(520), Math.ceil(label.implicitWidth) + 2 * inset)
+    implicitHeight: Math.ceil(label.implicitHeight) + 2 * inset
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.namespace: "luna-window-tip"
     WlrLayershell.layer: WlrLayer.Overlay
@@ -84,7 +85,7 @@ PanelWindow {
         Text {
             id: label
             anchors.centerIn: parent
-            width: Math.max(0, parent.width - Style.space(8))
+            width: Math.max(0, parent.width - 2 * tip.inset)
             textFormat: Text.PlainText
             elide: Text.ElideRight
             wrapMode: Text.Wrap

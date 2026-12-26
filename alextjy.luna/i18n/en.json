@@ -1327,7 +1327,7 @@
   "mcpSystemHint": "Includes switching themes, display settings, default apps and power profiles. Switching away from XP pauses access.",
   "mcpClient": "Connect an agent",
   "mcpClientHint": "Add a local stdio server using this command or the JSON configuration.",
-  "mcpCopyConfig": "Copy JSON configuration",
+  "mcpCopyConfig": "Copy JSON",
   "mcpCopyCommand": "Copy command",
   "mcpConfigCopied": "JSON configuration copied.",
   "mcpCommandCopied": "Command copied.",

@@ -796,7 +796,7 @@ BarWidget {
             strings: translations
             tooltip: taskbarTip
             availableWidth: Math.floor(root.trayEdge) - root.startWidth - Style.space(90)
-                - (language.requested ? language.width + Style.space(5) : 0)
+                - (language.requested ? language.width + Style.space(K1.tight) : 0)
             onActivated: {
                 root.close()
                 desktop.item?.launchResource()

@@ -97,19 +97,20 @@ Rectangle {
         height: parent.height - 2
         color: K1.field
         Rectangle {
+            readonly property int inset: Style.space(K1.tight)
             x: Math.max(-parent.x, Math.min(chart.width - width - parent.x,
-                parent.x + width + 6 > chart.width ? -width - 5 : 5))
-            y: Math.min(Style.space(4), chart.height - height - 2)
+                parent.x + width + inset > chart.width ? -width - inset : inset))
+            y: Math.min(inset, chart.height - height - 2)
             color: K1.tooltip
             border.color: K1.text
-            width: Math.min(chart.width, hint.implicitWidth + Style.space(12))
-            height: hint.implicitHeight + Style.space(6)
+            width: Math.min(chart.width, hint.implicitWidth + 2 * inset)
+            height: hint.implicitHeight + 2 * inset
             ResourceLabel {
                 id: hint
                 Accessible.role: Accessible.ToolTip
                 Accessible.name: text
                 anchors.centerIn: parent
-                width: parent.width - Style.space(10)
+                width: Math.max(0, parent.width - 2 * parent.inset)
                 font.pixelSize: Style.font.bodySmall
                 lineHeight: 1.15
                 text: {

@@ -85,7 +85,7 @@ Column {
             anchors.verticalCenter: slider.verticalCenter
             font.family: K1.mono
             font.pixelSize: Style.space(K1.small)
-            width: Math.max(Style.space(52), implicitWidth + Style.space(6))
+            width: Math.max(Style.space(52), implicitWidth + Style.space(K1.gap))
             horizontalAlignment: Text.AlignRight
             text: I18n.formatNumber(slider.liveValue) + "%"
         }

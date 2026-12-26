@@ -16,7 +16,8 @@ DEFINITIONS = {
 # layout spacing comes from named tokens. QSS only accepts resolved numbers.
 METRIC = r"(?:\w*[mM]argins?|\w*[pP]adding|\w*[sS]pacing|gap)"
 LAYOUT = re.compile(rf'(?:\b{METRIC}|property:\s*"(?:anchors\.)?{METRIC}";(?:\s*when:\s*[^;]+;)?\s*value)'
-                    r'\s*:\s*(?:[\w.]+\.space\()?(-?\d+)\b')
+                    r'\s*:\s*([^,;{}]+)')
+LAYOUT_VALUE = re.compile(r'(?:^|[?:])\s*(?:-?[\w.]+\.(?:space|dp)\(\s*)?-?(\d+(?:\.\d+)?)\b')
 CSS = re.compile(r"\b(?:padding|gap|margin)(?:-\w+)?:\s*([^;{}]*px)")
 QT = re.compile(r"\b(?:setContentsMargins|setSpacing|addSpacing|setHorizontalSpacing|setVerticalSpacing"
                 r"|setMargins|setPadding|setCompoundDrawablePadding)\(([^)]*)\)")
@@ -60,7 +61,10 @@ def invalid_spacing(line):
     for arguments in QT.findall(line):
         if any(abs(int(value)) > 3 for value in arguments.split(",") if re.fullmatch(r"\s*-?\d+\s*", value)):
             return True
-    return any(abs(int(n)) > 3 for n in ANDROID.findall(line) + LAYOUT.findall(line))
+    for expression in LAYOUT.findall(line):
+        if any(float(value) > 3 for value in LAYOUT_VALUE.findall(expression)):
+            return True
+    return any(abs(int(n)) > 3 for n in ANDROID.findall(line))
 
 
 def check_surface(path, in_kit, adapters):

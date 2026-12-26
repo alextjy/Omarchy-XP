@@ -263,6 +263,12 @@ def settings_window(labels):
 
 def settings_pages(labels):
     tabs = find(Atspi.Role.PAGE_TAB_LIST, labels["settingsAll"])
+    footers = {
+        labels["settingsStart"]: ("soundPreview",),
+        labels["inputTab"]: ("inputPreview",),
+        labels["settingsMcp"]: ("mcpCopyConfig", "mcpCopyCommand"),
+        labels["settingsAbout"]: ("refreshReport", "copyReport"),
+    }
 
     def pages():
         return {node.get_name(): node for node in descendants(tabs)
@@ -279,6 +285,18 @@ def settings_pages(labels):
             # The full device view can hide the sidebar on scaled screens.
             press(Atspi.Role.PUSH_BUTTON, labels["logi.quick"])
         find(Atspi.Role.PAGE_TAB, name, lambda tab: tab.get_state_set().contains(Atspi.StateType.SELECTED))
+        if name in footers:
+            # At the standard width page actions share the Close button's baseline.
+            row = [find(Atspi.Role.PUSH_BUTTON, labels[key]).get_component_iface()
+                   for key in (*footers[name], "close")]
+            boxes = [button.get_extents(Atspi.CoordType.WINDOW) for button in row]
+            for left, right in zip(boxes, boxes[1:]):
+                assert left.height == right.height > 0 and left.y == right.y, (name, boxes)
+                assert left.x + left.width < right.x, (name, boxes)
+        if name == labels["settingsMcp"]:
+            for key, feedback in (("mcpCopyConfig", "mcpConfigCopied"), ("mcpCopyCommand", "mcpCommandCopied")):
+                press(Atspi.Role.PUSH_BUTTON, labels[key])
+                find(Atspi.Role.LABEL, labels[feedback])
     print(f"{len(navigation)} settings pages", flush=True)
 
 

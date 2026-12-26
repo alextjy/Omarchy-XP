@@ -22,10 +22,17 @@ Item {
     Kit.ActionBar {
         id: footer
         page: page
-        Kit.ActionButton {
-            id: action
+        height: Math.max(implicitHeight, commands.height + 2 * gap)
+        Kit.ActionRow {
+            id: commands
+            availableWidth: footer.available
             anchors { right: parent.right; rightMargin: footer.margin; verticalCenter: parent.verticalCenter }
-            text: "Copy"
+            Kit.ActionButton {
+                id: secondary
+                visible: false
+                text: "Copy JSON configuration"
+            }
+            Kit.ActionButton { id: action; text: "Copy" }
         }
     }
     Kit.CheckRow {
@@ -133,6 +140,7 @@ Item {
             Kit.Theme.scale = 1
             field.clear()
             action.enabled = true
+            secondary.visible = false
             order.popup.close()
             choices.visible = false
             groupStrip.visible = false
@@ -151,10 +159,28 @@ Item {
                     compare(field.x + field.width, row.width - row.inset)
                     verify(field.y + field.height <= row.height)
                     verify(footer.margin === page.inset)
-                    verify(action.x + action.width <= footer.width - footer.margin)
+                    verify(commands.x + commands.width <= footer.width - footer.margin)
                     verify(row.stacked === (row.width < Kit.Theme.space(344)))
                 }
             }
+        }
+
+        function test_actionRow() {
+            secondary.visible = true
+            action.forceActiveFocus(Qt.TabFocusReason)
+            tryCompare(action, "x", secondary.width + footer.gap)
+            surface.width = rail.width + 288
+            tryVerify(() => commands.stacked && action.y === secondary.height + footer.gap)
+            compare(action.width, footer.available)
+            compare(secondary.width, action.width)
+            compare(secondary.x + secondary.width, action.x + action.width)
+            verify(commands.x >= footer.margin)
+            compare(footer.height, action.height + secondary.height + 3 * footer.gap)
+            verify(action.activeFocus)
+            secondary.visible = false
+            tryCompare(commands, "stacked", false)
+            tryCompare(footer, "height", footer.implicitHeight)
+            verify(action.activeFocus)
         }
 
         function test_optionsAndSlider() {

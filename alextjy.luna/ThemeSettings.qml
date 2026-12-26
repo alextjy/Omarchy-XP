@@ -600,7 +600,13 @@ FocusScope {
 
         function revealMatch(key, page = dialog.page) {
             if (!visible || page !== dialog.page || prompt.action) return
-            let target = findLabel(dialog.strings.t(key, key))
+            const label = dialog.strings.t(key, key)
+            const button = buttons.visibleButtons.find(item => item.text === label)
+            if (button) {
+                if (button.enabled) button.forceActiveFocus(Qt.TabFocusReason)
+                return
+            }
+            let target = findLabel(label)
             if (resources.item && key.startsWith("resource.")) {
                 target = resources.item.reveal(key.slice("resource.".length)) ?? target
             }
@@ -837,13 +843,7 @@ FocusScope {
                 visible: dialog.page === "settingsStart"
                 title: dialog.strings.t("sounds")
                 contentItem: Column {
-                    spacing: Style.space(K1.gap)
                     Option { key: "eventSounds" }
-                    LunaButton {
-                        text: dialog.strings.t("soundPreview")
-                        enabled: dialog.preferences.eventSounds
-                        onClicked: dialog.preferences.previewSound()
-                    }
                 }
             }
             Section {
@@ -1151,22 +1151,6 @@ FocusScope {
                             value: String(ms), label: dialog.strings.t("inputSeconds").arg(I18n.formatNumber(ms / 1000))
                         }))
                     }
-                    Row {
-                        topPadding: Style.space(K1.gap)
-                        spacing: Style.space(K1.gap)
-                        LunaButton {
-                            id: previewInput
-                            enabled: !!dialog.preferences.inputSource
-                            text: dialog.strings.t("inputPreview")
-                            onClicked: dialog.preferences.inputCommand("show")
-                        }
-                        LabelText {
-                            width: parent.parent.width - previewInput.width - parent.spacing
-                            height: previewInput.height
-                            elide: Text.ElideRight
-                            text: dialog.preferences.inputSource?.label ?? dialog.strings.t("inputEmpty")
-                        }
-                    }
                 }
             }
             LabelText {
@@ -1203,6 +1187,7 @@ FocusScope {
                 }
             }
             Loader {
+                id: mcp
                 width: sections.width
                 active: dialog.page === "settingsMcp"
                 visible: active
@@ -1369,7 +1354,6 @@ FocusScope {
         metrics: Style
         page: pane
         emphasized: prompt.visible || applying || editRule
-        readonly property int available: width - 2 * margin
         readonly property bool applying: (logi.active && logi.hasSettings) || abcm.visible
         readonly property bool editRule: !!dialog.ruleEditorItem?.pending
         readonly property bool stacked: leftControls.visible && available - buttons.width < Style.space(195)
@@ -1401,7 +1385,7 @@ FocusScope {
 
         Item {
             id: leftControls
-            visible: !prompt.visible && dialog.showingPage && !about.visible && !reset.visible
+            visible: !prompt.visible && dialog.showingPage && (!about.visible || !!about.item?.report) && !reset.visible
                 && !footer.applying && (logiDesktop.active || !dialog.logiTab)
             x: footer.margin
             y: footer.stacked ? footer.gap : Math.round((footer.height - height) / 2)
@@ -1411,8 +1395,15 @@ FocusScope {
                 id: hint
                 width: parent.width
                 visible: !logiDesktop.active
-                text: dialog.strings.t(dialog.ruleEditorItem ? "settingsSaveRules" : "settingsInstant")
-                color: K1.muted
+                text: {
+                    if (about.visible) return about.item?.feedback ?? ""
+                    if (mcp.item?.feedback) return mcp.item.feedback
+                    if (dialog.inputGeneral) return dialog.preferences.inputSource?.label ?? dialog.strings.t("inputEmpty")
+                    return dialog.strings.t(dialog.ruleEditorItem ? "settingsSaveRules" : "settingsInstant")
+                }
+                color: about.item?.warning ? K1.danger : about.visible || mcp.item?.feedback ? K1.activeText : K1.muted
+                Accessible.role: Accessible.StaticText
+                Accessible.name: text
                 font.pixelSize: Style.space(K1.caption)
                 wrapMode: Text.Wrap
             }
@@ -1446,18 +1437,37 @@ FocusScope {
                 }
             }
         }
-        Row {
+        Kit.ActionRow {
             id: buttons
+            metrics: Style
+            availableWidth: footer.available
             visible: !prompt.visible
             anchors.right: parent.right
             anchors.rightMargin: footer.margin
             y: footer.stacked ? footer.height - height - footer.gap : Math.round((footer.height - height) / 2)
-            spacing: footer.gap
-            readonly property int limit: Math.floor((footer.available - 2 * spacing) / 3)
+            Repeater {
+                model: dialog.showingPage ? mcp.item?.actions ?? about.item?.actions ?? null : null
+                LunaButton {
+                    required property var modelData
+                    action: modelData
+                    Accessible.description: modelData?.keyHint ?? ""
+                }
+            }
+            LunaButton {
+                visible: dialog.showingPage && dialog.page === "settingsStart"
+                enabled: dialog.preferences.eventSounds
+                text: dialog.strings.t("soundPreview")
+                onClicked: dialog.preferences.previewSound()
+            }
+            LunaButton {
+                visible: dialog.showingPage && dialog.inputGeneral
+                enabled: !!dialog.preferences.inputSource
+                text: dialog.strings.t("inputPreview")
+                onClicked: dialog.preferences.inputCommand("show")
+            }
             LunaButton {
                 id: reset
                 visible: dialog.showingPage && dialog.windowPage
-                width: Math.min(implicitWidth, footer.available - closeButton.width - footer.gap)
                 text: dialog.strings.t("resetWindows")
                 onClicked: prompt.request("reset")
             }
@@ -1465,8 +1475,7 @@ FocusScope {
                 visible: dialog.showingPage && (footer.applying || footer.editRule)
                 enabled: footer.editRule ? dialog.ruleEditorItem.canCancel
                     : abcm.visible ? !!abcm.item?.hasDrafts && !abcm.item.busy : logi.changed && !logi.busy
-                width: Math.min(implicitWidth, buttons.limit)
-                text: dialog.strings.t(footer.editRule ? "cancel" : buttons.limit < Style.space(110) ? "touchUndo" : "logi.undo")
+                text: dialog.strings.t(footer.editRule ? "cancel" : footer.available < Style.space(344) ? "touchUndo" : "logi.undo")
                 onClicked: {
                     if (footer.editRule) dialog.ruleEditorItem.cancel()
                     else if (abcm.visible) abcm.item.undo()
@@ -1478,7 +1487,6 @@ FocusScope {
                 visible: dialog.showingPage && (footer.applying || footer.editRule)
                 enabled: footer.editRule ? dialog.ruleEditorItem.canSave
                     : abcm.visible ? !!abcm.item?.hasDrafts && !abcm.item.busy : logi.changed && !logi.busy
-                width: Math.min(implicitWidth, buttons.limit)
                 text: dialog.strings.t(footer.editRule ? "saveTouch" : "logi.apply")
                 primary: enabled
                 onClicked: {
@@ -1488,8 +1496,6 @@ FocusScope {
                 }
             }
             LunaButton {
-                id: closeButton
-                width: Math.min(implicitWidth, buttons.limit)
                 primary: !apply.visible || !apply.enabled
                 text: dialog.strings.t(dialog.showingPage ? "close" : "back")
                 onClicked: {

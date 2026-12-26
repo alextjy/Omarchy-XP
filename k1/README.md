@@ -52,11 +52,16 @@ Window {
     Kit.ActionBar {
         id: actions
         page: page
-        Kit.ActionButton {
+        height: Math.max(implicitHeight, buttons.height + 2 * gap)
+        Kit.ActionRow {
+            id: buttons
             anchors { right: parent.right; rightMargin: actions.margin; verticalCenter: parent.verticalCenter }
-            text: qsTr("Preview")
-            enabled: !!grid.currentName
-            onClicked: grid.previewCurrent()
+            availableWidth: actions.available
+            Kit.ActionButton {
+                text: qsTr("Preview")
+                enabled: !!grid.currentName
+                onClicked: grid.previewCurrent()
+            }
         }
     }
     Kit.WindowZoom {
@@ -78,7 +83,7 @@ Window {
 
 | 任务 | 组件和契约 |
 | --- | --- |
-| 定位与布局 | 同一父项下放置 `Rail`、`Page`、`PageHeader`、`ActionBar`。后两者通过 `page` 对齐内容区。折叠时让 `Page.overlay` 为真。 |
+| 定位与布局 | 同一父项下放置 `Rail`、`Page`、`PageHeader`、`ActionBar`。后两者通过 `page` 对齐内容区。折叠时让 `Page.overlay` 为真。`ActionRow` 按可用宽度排列实际可见的 `ActionButton`。放不下一行时自动等宽纵排。 |
 | 选区与分组 | `NavigationItem` 暴露选中态与可访问名称。`Heading`、`Section`、`FormRow` 组织标题、分组和自适应表单。字段绑定 `fieldX`、`fieldY`、`fieldWidth`。 |
 | 面板与菜单 | `MenuColumn` 逐行停靠，`MenuEntry` 暴露图标的实际来源 `origin`。`PaneStrip` 将可用宽度按边界取整均分，配合 `PaneCell` 保留每栏内容与焦点状态。紧凑模式用 `picked(key)` 切换当前栏。 |
 | 录入与操作 | `Field`、`SearchField`、`Editor`、`Dropdown`、水平 `Slider`、`Check`、`CheckRow`、`ActionButton`、`ToolAction`。复选项绑定已接受值，处理 `picked(next)` 后更新状态。 |

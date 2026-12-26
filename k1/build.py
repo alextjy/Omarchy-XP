@@ -168,26 +168,33 @@ def bindings(tokens):
     yield "android/res/values/k1.xml", xml + ["</resources>"]
 
 
-def check_distribution():
-    host = re.compile(r"\b(?:alextjy|luna_installer|omarchy|quickshell|qs\.)|docs/luna-prototype", re.I)
+def check_distribution(host_prefixes):
+    host = None
+    if host_prefixes:
+        host = re.compile(r"\b(?:" + "|".join(map(re.escape, host_prefixes)) + ")", re.I)
     assets = re.compile(r'["\x27](?:\.\./|:/k1/)controls/([a-z0-9-]+\.png)["\x27]')
-    imports = re.compile(r'^\s*\.?import\s+"([^"]+)"|^\s*#include\s+"([^"]+)"', re.M)
+    imports = re.compile(r"""^\s*(?:\.?import\s+|#\s*include\s*)["']([^"']+)["']""", re.M)
+    modules = re.compile(r"^\s*\.?import\s+([\w.]+)", re.M)
     for path in ROOT.rglob("*"):
         if {"build", "CMakeFiles", ".gradle"}.intersection(path.relative_to(ROOT).parts):
             continue
-        if path.suffix not in {".cpp", ".h", ".hpp", ".qml", ".java", ".js", ".cjs", ".xml", ".txt", ".lua"}:
-            continue
-        if path.suffix == ".txt" and path.name != "CMakeLists.txt":
+        if (path.name not in {"CMakeLists.txt", "stage"}
+                and path.suffix not in {".cpp", ".h", ".hpp", ".qml", ".java", ".js", ".cjs", ".xml",
+                                        ".lua", ".py", ".json", ".qrc"}):
             continue
         content = path.read_text()
-        if host.search(content):
+        if host and host.search(content):
             raise ValueError(f"{path.relative_to(ROOT)} depends on the host")
-        for qml, header in imports.findall(content):
-            if header == path.with_suffix(".moc").name:
+        if path.suffix in {".qml", ".js"}:
+            for module in modules.findall(content):
+                if not module.startswith("Qt"):
+                    raise ValueError(f"External module in {path.relative_to(ROOT)}: {module}")
+        for reference in imports.findall(content):
+            if path.suffix == ".cpp" and reference == path.with_suffix(".moc").name:
                 continue
-            target = (path.parent / (qml or header)).resolve()
+            target = (path.parent / reference).resolve()
             if not target.is_relative_to(ROOT) or not target.exists():
-                raise ValueError(f"Unavailable import in {path.relative_to(ROOT)}: {qml or header}")
+                raise ValueError(f"Unavailable import in {path.relative_to(ROOT)}: {reference}")
         for asset in assets.findall(content):
             if not (ROOT / "controls" / asset).is_file():
                 raise ValueError(f"Missing control asset {asset}")
@@ -196,6 +203,7 @@ def check_distribution():
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="report stale bindings without writing")
+    parser.add_argument("--host-prefixes", nargs="+", help="application identifiers forbidden in kit sources")
     args = parser.parse_args()
     stale = False
     for name, lines in bindings(read_tokens()):
@@ -209,7 +217,7 @@ def main():
         else:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(content)
-    check_distribution()
+    check_distribution(args.host_prefixes)
     return int(stale)
 
 

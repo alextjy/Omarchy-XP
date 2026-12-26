@@ -1,5 +1,6 @@
 """Run the source checks against small, independent application pages."""
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -25,6 +26,27 @@ class DesignRules(unittest.TestCase):
             "mobile.xml": '<Button style="@style/K1Action" android:padding="@dimen/k1_gap"/>',
         })
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_distribution_rejects_reverse_dependencies(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "application").mkdir()
+            kit = shutil.copytree(Path(__file__).resolve().parents[1], root / "kit",
+                                  ignore=shutil.ignore_patterns("build", ".git", ".gradle"))
+            command = [sys.executable, "-B", kit / "build.py", "--check", "--host-prefixes", root.name]
+            for name, source, message in [
+                ("View.qml", "import Client.Controls", "External module"),
+                ("View.qml", "import '../application'", "Unavailable import"),
+                ("view.cpp", '#include "../application/view.h"', "Unavailable import"),
+                ("generate.py", f"import {root.name.upper()}.assets", "depends on the host"),
+            ]:
+                with self.subTest(source=source):
+                    probe = kit / name
+                    probe.write_text(source)
+                    result = subprocess.run(command, capture_output=True, text=True, timeout=15)
+                    probe.unlink()
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(message, result.stderr)
 
     def test_reports_all_sources_of_drift(self):
         cases = {

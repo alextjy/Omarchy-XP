@@ -115,7 +115,11 @@ target_link_libraries(myapp PRIVATE K1::Widgets)
 bash android/stage build/phone
 ```
 
-将 `build/phone/res` 作为资源目录、`build/phone/assets` 作为资产目录，把 `android/src/design/k1/*.java` 加入源文件。应用使用 `@style/K1Theme`。传入应用的资源 ID，例如 `K1Views.page(this, R.layout.detail, R.id.root, K1Views.Motion.WINDOW)`。根视图承接系统栏、刘海和键盘边距。调用方用 `K1Views.launch` 记录点击来源，顶边面板用 `Motion.TOP`，入口页用 `Motion.NONE`。使用 `icon`、`emptyIcon`、`select`、`reveal`、`dialog` 处理运行时创建的控件。较多入口使用 `K1Views.stackedTab` 和 `K1StackedTab` 上图下字，保留横向滚动来容纳长译文和大字号。布局使用 dp，文字使用 sp。
+脚本会创建构建目录。将 `build/phone/res` 作为资源目录，`build/phone/assets` 作为资产目录，把 `android/src/design/k1/*.java` 加入源文件。应用使用 `@style/K1Theme`。
+
+调用方用 `K1Views.launch(this, button, intent)` 记录按钮在屏幕上可见的部分。目标页调用 `K1Views.page(this, R.layout.detail, R.id.root, K1Views.Motion.WINDOW)`。根视图整体运动，承接系统栏、刘海和键盘边距。顶边面板用 `Motion.TOP`，入口页用 `Motion.NONE`。返回按钮调用 `finishAfterTransition()`，中途返回从当前帧收回。无有效来源的页面、确认框以及关闭系统动画时的页面直接显示。
+
+使用 `icon`、`emptyIcon`、`select`、`reveal`、`dialog` 处理运行时创建的控件。较多入口使用 `K1Views.stackedTab` 和 `K1StackedTab` 上图下字，保留横向滚动来容纳长译文和大字号。布局使用 dp，文字使用 sp。
 
 ## 修改与检查
 
@@ -144,6 +148,8 @@ ctest --test-dir build/qt --output-on-failure
 python3 -B k1/build.py --check
 python3 -B k1/lint.py src
 ```
+
+组件内部的本地导入必须位于库内。QML 使用 Qt 模块。应用可传入自己的命名空间前缀，例如 `python3 -B k1/build.py --check --host-prefixes MyProduct com.example.client`，阻止库内源码反向引用应用或构建脚本。
 
 若项目封装了自己的控件，可用 `--adapter App` 声明 `AppButton` 这样的 QML 前缀，或用 `--adapter panel.h` 声明 Qt 适配头文件。适配器内部也要遵守同一套颜色、字体、间距、控件和动效规则。把这两个命令加入持续集成，违反规则会列出文件与原因，并以非零状态退出。布局分组、实际可读性与动效起点仍需按[设计规范](DESIGN.md#09-开发约定)在运行时检查。
 

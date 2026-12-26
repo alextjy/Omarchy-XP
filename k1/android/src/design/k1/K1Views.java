@@ -6,6 +6,7 @@ import android.app.ActivityOptions;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Color;
 import android.graphics.Insets;
 import android.graphics.Rect;
 import android.graphics.drawable.ColorDrawable;
@@ -14,6 +15,7 @@ import android.graphics.drawable.LayerDrawable;
 import android.util.DisplayMetrics;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowInsets;
 import android.widget.Button;
@@ -27,14 +29,16 @@ public final class K1Views {
     public enum Motion { NONE, WINDOW, TOP }
 
     public static void launch(Activity owner, View source, Intent destination) {
-        if (!ValueAnimator.areAnimatorsEnabled() || source.getWidth() == 0 || source.getHeight() == 0) {
+        Rect bounds = new Rect();
+        if (!ValueAnimator.areAnimatorsEnabled() || !source.isAttachedToWindow() || !source.getLocalVisibleRect(bounds)) {
+            destination.setSourceBounds(null);
             owner.startActivity(destination.addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION));
             return;
         }
         int[] location = new int[2];
         source.getLocationOnScreen(location);
-        destination.setSourceBounds(new Rect(location[0], location[1],
-                location[0] + source.getWidth(), location[1] + source.getHeight()));
+        bounds.offset(location[0], location[1]);
+        destination.setSourceBounds(bounds);
         owner.startActivity(destination, ActivityOptions.makeSceneTransitionAnimation(owner).toBundle());
     }
 
@@ -45,16 +49,27 @@ public final class K1Views {
     public static void page(Activity activity, int layout, int rootId, Motion motion) {
         Window window = activity.getWindow();
         window.setDecorFitsSystemWindows(false);
+        // Install the decor first so its default transitions cannot replace
+        // the explicit no-motion cases below.
+        activity.setContentView(layout);
+        View root = activity.findViewById(rootId);
+        if (root instanceof ViewGroup group) group.setTransitionGroup(true);
         window.setExitTransition(null);
         window.setReenterTransition(null);
         Rect source = activity.getIntent().getSourceBounds();
         if (motion != Motion.NONE && source != null && !source.isEmpty() && ValueAnimator.areAnimatorsEnabled()) {
             boolean top = motion == Motion.TOP;
-            window.setEnterTransition(new K1Transition(source, rootId, top, true));
+            K1Transition enter = new K1Transition(source, rootId, top, true);
+            // Keep the launching page visible around the moving surface. Only
+            // the root view paints the paper and the system bar background.
+            window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            window.setTransitionBackgroundFadeDuration(enter.getDuration());
+            window.setEnterTransition(enter);
             window.setReturnTransition(new K1Transition(source, rootId, top, false));
+        } else {
+            window.setEnterTransition(null);
+            window.setReturnTransition(null);
         }
-        activity.setContentView(layout);
-        View root = activity.findViewById(rootId);
         LayerDrawable paper = new LayerDrawable(new Drawable[]{
                 new ColorDrawable(K1Tokens.paper), new ColorDrawable(K1Tokens.phoneSky)
         });

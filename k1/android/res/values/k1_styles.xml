@@ -29,17 +29,13 @@
     <style name="K1Dialog" parent="android:style/Theme.Material.Light.Dialog.Alert">
         <item name="android:fontFamily">@font/k1_sans</item>
         <item name="android:windowBackground">@drawable/k1_dialog</item>
-        <item name="android:windowAnimationStyle">@style/K1DialogMotion</item>
+        <item name="android:windowAnimationStyle">@null</item>
         <item name="android:colorAccent">@color/k1_blue</item>
         <item name="android:textColorPrimary">@color/k1_text</item>
         <item name="android:textColorSecondary">@color/k1_muted</item>
         <item name="android:buttonBarPositiveButtonStyle">@style/K1DialogAction</item>
         <item name="android:buttonBarNegativeButtonStyle">@style/K1DialogAction</item>
         <item name="android:listPreferredItemHeightSmall">@dimen/k1_touch</item>
-    </style>
-    <style name="K1DialogMotion">
-        <item name="android:windowEnterAnimation">@anim/k1_dialog_open</item>
-        <item name="android:windowExitAnimation">@anim/k1_dialog_close</item>
     </style>
 
     <style name="K1Header">

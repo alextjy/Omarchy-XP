@@ -2,7 +2,8 @@
 # Usage: bash stage <empty build directory>. Keep generated assets out of the source tree.
 set -euo pipefail
 out=${1:?Expected a build directory}
-out=$(realpath "$out")
+mkdir -p -- "$out"
+out=$(realpath -- "$out")
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 mkdir -p "$out/res/font" "$out/assets/fonts"
 cp -R res/. "$out/res/"

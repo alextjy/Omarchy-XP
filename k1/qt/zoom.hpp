@@ -47,7 +47,7 @@ struct Path {
             case Kind::Restore: durationMs = K1::restoreMs; break;
         }
         if (!previous.empty()) {
-            // Match zoom.js when a reversal also changes the tiled layout.
+            // Keep the current width and adapt to the new aspect ratio on a layout change.
             from = {previous.pos(), full.size() * (previous.w / full.w)};
             const double distance = std::max({std::abs(to.x - from.x), std::abs(to.y - from.y),
                 std::abs(to.y + to.h - from.y - from.h), std::abs(to.w - from.w)});

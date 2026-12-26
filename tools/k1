@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 KIT = ROOT / "k1"
 PLUGIN = ROOT / "alextjy.luna"
 HOSTS = (PLUGIN, ROOT / "android/src", ROOT / "android/res", ROOT / "tools/wallpaper")
+HOST_PREFIXES = ("alextjy", "luna_installer", "omarchy", "quickshell", "qs.", "docs/luna-prototype")
 
 
 def icon_manifest():
@@ -140,7 +141,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="verify checked-in outputs without writing")
     args = parser.parse_args()
-    subprocess.run([sys.executable, "-B", KIT / "build.py", *(["--check"] if args.check else [])], check=True)
+    subprocess.run([sys.executable, "-B", KIT / "build.py", "--host-prefixes", *HOST_PREFIXES,
+                    *(["--check"] if args.check else [])], check=True)
     subprocess.run([sys.executable, "-B", KIT / "lint.py", "--adapter", "Luna", "--adapter", "skin.h",
                     *(path.relative_to(ROOT) for path in HOSTS)], cwd=ROOT, check=True)
     if not args.check:

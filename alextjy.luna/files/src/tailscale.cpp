@@ -142,8 +142,6 @@ NetworkPlaces::NetworkPlaces() {
         QLabel#section { color: %1; font-weight: 600; }
         QLabel#key { color: %2; font-size: %3px; }
         QFrame#overview { border: none; border-bottom: 1px solid %4; }
-        QToolButton::menu-button { width: 18px; border-left: 1px solid %4; }
-        QToolButton::menu-arrow { image: url(:/k1/controls/dropdown.png); width: 15px; height: 17px; }
     )").arg(K1::railText, K1::muted, QString::number(K1::caption), K1::rule));
     auto *layout = K1::toolLayout(this);
     auto *header = connectionBar();

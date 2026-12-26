@@ -944,6 +944,17 @@ QToolButton:pressed { background: %5; border-color: %6; }
 QToolButton:focus { border: 1px dotted %7; }
 QToolButton:disabled { color: %8; }
 QToolButton::menu-indicator { image: none; }
+QToolButton[popupMode="MenuButtonPopup"] { padding-right: 12px; }
+QToolButton[popupMode="MenuButtonPopup"]::menu-button { width: 12px; border: none; }
+QToolButton[popupMode="MenuButtonPopup"][toolButtonStyle="ToolButtonTextBesideIcon"] {
+    padding-right: 20px;
+}
+QToolButton[popupMode="MenuButtonPopup"][toolButtonStyle="ToolButtonTextBesideIcon"]::menu-button {
+    width: 24px; border-left: 1px solid %4;
+}
+QToolButton[popupMode="MenuButtonPopup"][toolButtonStyle="ToolButtonTextBesideIcon"]::menu-arrow {
+    image: url(:/k1/controls/dropdown.png); width: 15px; height: 17px;
+}
 QToolButton[k1="dismiss"] { border: none; padding: 0; image: url(:/k1/controls/x.png); }
 QToolButton[k1="dismiss"]:hover { border-image: none; image: url(:/k1/controls/x-hot.png); }
 QToolButton[k1="dismiss"]:pressed { image: url(:/k1/controls/x-down.png); }

@@ -242,10 +242,6 @@ void Explorer::buildToolbar(QVBoxLayout *layout) {
         });
         button->setMenu(historyMenu);
         button->setPopupMode(QToolButton::MenuButtonPopup);
-        button->setStyleSheet(R"(
-            QToolButton { padding-right: 12px; }
-            QToolButton::menu-button { width: 12px; border: none; }
-        )");
     }
     address->setObjectName("address");
     address->setAccessibleName(tr("Go to folder"));

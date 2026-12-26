@@ -4,12 +4,16 @@
 #include <QFile>
 #include <QFormLayout>
 #include <QLabel>
+#include <QMenu>
 #include <QPushButton>
+#include <QSignalSpy>
 #include <QStyle>
+#include <QStyleOptionToolButton>
 #include <QSpinBox>
 #include <QTabBar>
 #include <QTabWidget>
 #include <QTest>
+#include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
 
@@ -84,6 +88,37 @@ private slots:
         QCOMPARE(form->verticalSpacing(), K1::gap);
         QVERIFY(layout->spacing() > form->verticalSpacing());
         QCOMPARE(form->rowWrapPolicy(), QFormLayout::WrapLongRows);
+    }
+
+    void splitMenu() {
+        QToolButton button;
+        button.setIcon(QIcon(":/k1/icons/standard/info.png"));
+        button.setIconSize({K1::group, K1::group});
+        button.setText(QStringLiteral("Copy name"));
+        button.setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        QMenu menu;
+        menu.addAction("Copy path");
+        button.setMenu(&menu);
+        button.setPopupMode(QToolButton::MenuButtonPopup);
+        button.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&button));
+        QStyleOptionToolButton option;
+        option.initFrom(&button);
+        option.features = QStyleOptionToolButton::MenuButtonPopup | QStyleOptionToolButton::HasMenu;
+        const auto arrow = button.style()->subControlRect(QStyle::CC_ToolButton, &option,
+                                                          QStyle::SC_ToolButtonMenu, &button);
+        const int content = button.fontMetrics().horizontalAdvance(button.text()) + button.iconSize().width();
+        QVERIFY(arrow.width() >= K1::pad);
+        QVERIFY(arrow.left() >= content + 2 * K1::gap);
+        QSignalSpy clicked(&button, &QToolButton::clicked);
+        QSignalSpy opened(&menu, &QMenu::aboutToShow);
+        QTest::mouseClick(&button, Qt::LeftButton);
+        QCOMPARE(clicked.size(), 1);
+        QCOMPARE(opened.size(), 0);
+        QTimer::singleShot(0, &menu, &QMenu::close);
+        QTest::mouseClick(&button, Qt::LeftButton, {}, arrow.center());
+        QCOMPARE(opened.size(), 1);
+        QCOMPARE(clicked.size(), 1);
     }
 
     void nativeMessages() {

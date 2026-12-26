@@ -19,21 +19,28 @@ settings = {
     "DarkTheme": theme.name,
     "Vertical Candidate List": "True",
     "PreferTextIcon": "True",
-    "TrayTextColor": "#ffffff",
-    "TrayOutlineColor": "#0054e3",
 }
-font_sizes = {"Font": "11", "MenuFont": "10", "TrayFont": "Bold 10"}
+tray_colors = {"TrayTextColor": "paper", "TrayOutlineColor": "frameBlue"}
+font_roles = {"Font": "body", "MenuFont": "caption", "TrayFont": "caption"}
+managed = settings.keys() | tray_colors.keys() | font_roles.keys()
 
 
-def font_settings():
+def classic_style():
     kit = source.parent / "k1"
     if not kit.is_dir():
         kit = source.parents[1] / "k1"
     families = json.loads((kit / "fonts/families.json").read_text())
+    tokens = json.loads((kit / "tokens.json").read_text())
     code = language()
     local = families.get(code, families.get(code.split("-")[0], []))
     stack = ",".join(families["default"][:1] + local + families["default"][1:] + ["sans"])
-    return {key: f'"{stack} {size}"' for key, size in font_sizes.items()}
+    style = {key: tokens["colors"][role] for key, role in tray_colors.items()}
+    for key, role in font_roles.items():
+        # ClassicUI expects point sizes and applies the display DPI itself.
+        points = round(tokens["typography"][role] * 72 / 96)
+        weight = "Bold " if key == "TrayFont" else ""
+        style[key] = f'"{stack} {weight}{points}"'
+    return style
 
 
 def write(path, text):
@@ -49,7 +56,7 @@ def fields(text):
         if line.lstrip().startswith("["):
             break
         key, equals, value = line.partition("=")
-        if equals and (key.strip() in settings or key.strip() in font_sizes):
+        if equals and key.strip() in managed:
             values[key.strip()] = index, value.strip()
     return lines, values
 
@@ -67,12 +74,12 @@ def activate(text, changes):
     return "".join(additions + lines)
 
 
-def update_fonts(target, current, saved, fonts):
+def update_style(target, current, saved, style):
     # An upgrade can run with ClassicUI already active. Keep the first
-    # backup and advance only the font entries that still belong to Luna.
+    # backup and the pending_fonts journal key used by older versions.
     _, values = fields(current)
     _, applied = fields(saved["applied"])
-    changes = {key: value for key, value in fonts.items()
+    changes = {key: value for key, value in style.items()
                if key in values and key in applied and values[key][1] == applied[key][1] != value}
     if changes:
         write(state, json.dumps(dict(saved, pending_fonts=changes)))
@@ -132,9 +139,9 @@ def switch(active):
     if active:
         if os.path.lexists(theme) and not (theme.is_symlink() and theme.readlink() == source):
             raise OSError(tr("Existing input theme at {0}", theme))
-        fonts = font_settings()
+        style = classic_style()
         if phase == "inactive":
-            applied = activate(current, settings | fonts)
+            applied = activate(current, settings | style)
             saved = dict(original=current, applied=applied, path=str(target), existed=target.exists(),
                          created=not theme.is_symlink(), pending_activation=True)
             write(state, json.dumps(saved))
@@ -150,7 +157,7 @@ def switch(active):
             del saved["pending_activation"]
             write(state, json.dumps(saved))
         if phase != "redirected":
-            update_fonts(target, current, saved, fonts)
+            update_style(target, current, saved, style)
     else:
         if readable:
             restored = restore(current, saved)

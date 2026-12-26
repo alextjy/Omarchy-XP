@@ -14,6 +14,7 @@
 | `luna_installer/stage_k1.py` | 构建时在暂存插件内部复制运行资源并改写本地导入，生成兼容旧进程的 Fontconfig 入口。独立锁屏插件使用同样的暂存逻辑。复制品随各插件生命周期更新与恢复。 |
 | `k1/qml`、`ThemeSettings.qml`、`ResourceViewer.qml` | 窗口内 `Page` 根据导航宽度和覆盖状态定位，页首与底部动作共用内容边界。窄窗收起导航，表单字段换行。复选项发出请求，草稿或写入回执决定选中状态。 |
 | `SettingsWindow.qml`、`BarWidget.qml`、`k1/qml/WindowZoom.qml` | 打开子窗口前按来源地址查询实际位置，按屏幕坐标换算到目标图层。用请求序号丢弃迟到结果，超时回退到窗口已知位置。关闭时回到来源，完成后卸载。 |
+| `fcitx5/theme.conf.in`、`abc.py` | `tools/k1` 从颜色和间距角色生成 ClassicUI 候选框与菜单，并校验翻页图标。启用时读取字体栈、字号和托盘配色。升级沿用 `pending_fonts` 记录，仅更新仍由主题管理的项。停用时按原记录恢复。 |
 | `k1/qt`、`files/src/skin.cpp` | `K1::install` 注册样式和字体，宿主补充无障碍和文件图标。选页、结果与导航宽度由实际控件驱动。长值通过工具提示和无障碍名称保留全文。 |
 | `k1/android`、`android/build.sh`、`K1.java` | 构建时注入资源、字体与九宫格。应用提供资源 ID，`K1Views.launch` 保存来源屏幕坐标，目标根视图接收系统安全边距与返回转场。禁用动画时立即切换。 |
 
@@ -30,7 +31,7 @@
 | `Journal.restore`、`legacy.py` | 原内容、预期内容和当前内容做三方比较。已恢复则跳过，仍属项目则还原或移除，冲突则保留现状并另存原件。子项先于父目录。撤销前核对脚本路径和 shell.json 的实际目标。旧版手工安装须核实发行文件清单及先前主题才可迁移。 |
 | `desktop.py`、`luna-bar` | 准备插件、可执行文件、主题和钩子 → 发布 → 应用主题 → 核验布局、窗口装饰和锁屏。更新运行中的任务栏代码时与锁屏共用一次 Shell 重启，避免旧的 QML 缓存继续响应。横向任务栏须通过 `omarchy-shell alextjy.luna ping`。主题钩子取得锁后重读实际主题，处理快速切换。切出时停用集成，重新进入时重新取基线。卸载时沿用用户主动切换到的其他主题。 |
 | `layout.py` | 首次启用保存 bar、dock，隐藏 dock。按 `layoutVersion` 迁移到 v4。v1、v2 迁移和直接退出都用 `pocket_layout` 找回分组成员。切出时还原主题覆盖的部分。同名部件先匹配完整配置，再匹配可唯一对应的设置。归属不明时保留当前分区和配置。 |
-| `icons.py`、`sound.py`、`abc.py` | `selection_action` 根据内容、时间和渲染进度选取 keep、select、render、restore 或 release。渲染释放锁后通过 `luna_state.record_is_current` 核对原记录。音效 `preference_phase` 分 unmanaged、applying、active，链接另记归属。ClassicUI 的 `config_phase` 区分首次写入、字体更新、已启用及路径重定向，恢复时只处理原目标。 |
+| `icons.py`、`sound.py`、`abc.py` | `selection_action` 根据内容、时间和渲染进度选取 keep、select、render、restore 或 release。渲染释放锁后通过 `luna_state.record_is_current` 核对原记录。音效 `preference_phase` 分 unmanaged、applying、active，链接另记归属。ClassicUI 的 `config_phase` 区分首次写入、样式更新、已启用及路径重定向，恢复时只处理原目标。 |
 | `files/integration.py` | `chooser_phase` 从 registering 到 reloading、active 或 restoring，重载返回后复核记录身份。`launcher_state` 判定启动器归属。`association_phase` 从 inactive 到 activating、active 或 upgrading，新增类型先记原默认项，恢复时跳过用户的改选。配置和记录通过 `luna_state.py` 原子替换。 |
 | `icons.py`、`sound.py`、`abc.py`、`files/integration.py` | 各自维护激活记录。图标核对选择时间和渲染完成状态，音效核对 GSettings 和链接，输入法按键恢复 ClassicUI。文件关联选择通用或 Hyprland 专属清单，升级只补新类型，退出时去除受管关联。 |
 | `NearbySettings.qml`、`NearbyControl.qml`、`LunaPreferences.qml` | 系统配对 → 两分钟内接收候选手机的有效签名 → 用户核对指纹前 16 位十六进制 → 保存完整 SHA-256 指纹、`near` 和 `mode` 到 `nearby`。首次绑定时 `omarchy-hw-laptop` 识别的笔记本默认 `lid`，其他设备默认 `off`。保留原有模式。关闭时在设置页或两分钟的显式预览窗口内接收信号。取消、锁屏、超时或关闭发起配对的页面会清空候选，解绑删除该项。启用后读取锁屏服务的只读 `nearbyStatus`。 |

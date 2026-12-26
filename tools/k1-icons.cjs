@@ -10,12 +10,12 @@ const rendered = new Map()
 for (const [group, entries] of Object.entries(mapping)) {
     const small = group === 'files/art-small'
     const directory = small ? 'files/art' : group
-    if (!['art', 'files/art', 'lock'].includes(directory)) throw Error(group)
+    if (!['art', 'files/art', 'lock', 'fcitx5'].includes(directory)) throw Error(group)
     for (const [name, key] of Object.entries(entries)) {
         if (!/^[a-z][a-z0-9-]*$/.test(name)) throw Error(name)
         const path = join(root, directory, name + (small ? '-sm.png' : '.png'))
         if (outputs.has(path)) throw Error('Duplicate icon: ' + path)
-        const size = small ? 16 : 96
+        const size = small || group === 'fcitx5' ? 16 : 96
         const id = key + '-' + size
         if (!rendered.has(id)) rendered.set(id, png(key, size))
         outputs.set(path, rendered.get(id))

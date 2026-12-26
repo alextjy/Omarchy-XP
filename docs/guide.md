@@ -759,7 +759,7 @@ XP 默认使用云风的[智能 ABC·改](https://github.com/cloudwu/abcm)输入
 
 ![「我的电脑」中输入 jing 时的竖排候选框](../alextjy.luna/fcitx5/preview.png)
 
-切换到 XP 后，Fcitx5 ClassicUI 使用灰色立体候选框、紫红候选字、深蓝首选项和底部翻页按钮。候选字和菜单沿用主题的系统字体匹配顺序。候选词、候选数量和行内预编辑由当前输入法引擎与应用控制。
+切换到 XP 后，Fcitx5 ClassicUI 在白底上竖排显示候选字，浅蓝色标出当前项。使用右下角的箭头翻页。候选字和菜单使用 K1 的字体与间距。候选词、每页数量和行内预编辑由当前输入法引擎与应用控制。
 
 切换时将原始 ClassicUI 配置和实际应用的值保存在 `~/.local/state/omarchy/luna-fcitx5.json`。离开 XP 时逐项恢复，保留使用期间手动修改的设置。
 
@@ -1071,4 +1071,4 @@ MITNC 排除 Anthropic 及第 2 条定义的相关方，因此属于源码可用
 - 锁屏布局和配色参考 [Windows XP 欢迎屏幕截图（第 3 页）](https://people.stfx.ca/igondra/csci235/lectures/WinXP_new.pdf#page=3) 和 [ReactOS 的 NT5 登录界面](https://github.com/reactos/reactos/tree/master/base/system/logonui)。
 - 早期菜单和托盘动效的参考片段来自 [XP 桌面录屏 1:57](https://www.youtube.com/watch?v=BildRNS7M84&t=117s)、[菜单操作 18:11](https://www.youtube.com/watch?v=BildRNS7M84&t=1091s) 和 [通知区演示 1:22](https://www.youtube.com/watch?v=c8cXYXOeW-0&t=82s)。
 - 标题栏移动和菜单效果参考微软的 [DrawAnimatedRects](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-drawanimatedrects)、[AnimateWindow](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-animatewindow) 和 [SystemParametersInfoW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-systemparametersinfow)。
-- 中文候选框参考 [智能 ABC 输入法教材截图（第 16 页）](https://www.ecsponline.com/yz/B73232A7A27294A2A82E6133D054B84F6000.pdf#page=16)，皮肤配置依据 [Fcitx5 ClassicUI 的主题定义](https://github.com/fcitx/fcitx5/blob/master/src/ui/classic/theme.h)。
+- 中文候选框沿用[智能 ABC 输入法教材截图（第 16 页）](https://www.ecsponline.com/yz/B73232A7A27294A2A82E6133D054B84F6000.pdf#page=16)中的竖排选词方式。配色、间距与图标由 K1 生成，皮肤配置依据 [Fcitx5 ClassicUI 的主题定义](https://github.com/fcitx/fcitx5/blob/master/src/ui/classic/theme.h)。

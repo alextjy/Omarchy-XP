@@ -156,8 +156,8 @@ Hover over the taskbar readings to see CPU, memory, network and disk activity. *
 
 | [Logitech devices](docs/guide.en.md#networks-and-devices) | Fcitx5 Smart ABC skin |
 | --- | --- |
-| ![Battery level, pointer speed and scrolling for a sample mouse](docs/media/openlogi-en.png) | ![Chinese candidates for jing in My Computer](alextjy.luna/fcitx5/preview.png) |
-| Check battery levels and connections. Adjust pointer speed, scrolling and buttons on supported devices. | Fcitx5 ClassicUI uses Smart ABC colors while XP is active. Switching themes restores the previous appearance. |
+| ![Battery level, pointer speed and scrolling for a sample mouse](docs/media/openlogi-en.png) | ![Chinese candidates for jing in My Computer](docs/media/abc-en.png) |
+| Check battery levels and connections. Adjust pointer speed, scrolling and buttons on supported devices. | The vertical list highlights the current candidate in blue. Use the arrows at the bottom right to change pages. Leaving XP restores the previous appearance. |
 
 ### Welcome screen
 

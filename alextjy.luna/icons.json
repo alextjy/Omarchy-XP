@@ -176,5 +176,11 @@
   "lock": {
     "help": "help",
     "submit": "next"
+  },
+  "fcitx5": {
+    "arrow": "arrow",
+    "back": "back",
+    "check": "check",
+    "next": "next"
   }
 }

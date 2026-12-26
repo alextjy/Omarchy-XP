@@ -159,7 +159,7 @@ curl -fsSL https://raw.githubusercontent.com/alextjy/Omarchy-XP/main/install.sh 
 | [罗技设备](docs/guide.md#罗技设备) | [Fcitx5 智能 ABC 皮肤](docs/guide.md#fcitx5-智能-abc-皮肤) |
 | --- | --- |
 | ![示例鼠标的电量、指针速度和滚轮设置](alextjy.luna/openlogi.png) | ![在「我的电脑」中输入 jing 时的候选框](alextjy.luna/fcitx5/preview.png) |
-| 查看电量和连接状态，在支持的设备上调整指针速度、滚轮和按键。 | 切到 XP 时，Fcitx5 ClassicUI 自动套用智能 ABC 配色。切换主题后恢复先前的外观。 |
+| 查看电量和连接状态，在支持的设备上调整指针速度、滚轮和按键。 | 候选字竖排显示，浅蓝色标出当前项。用右下角的箭头翻页。切离 XP 时恢复原来的外观。 |
 
 ### [欢迎屏幕](docs/guide.md#xp-欢迎屏幕)
 

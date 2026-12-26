@@ -94,6 +94,37 @@ class FontTests(unittest.TestCase):
         self.assertFalse(config.exists())
         self.assertFalse(state.exists())
 
+    def test_classicui_tracks_kit_roles_and_restores_without_assets(self):
+        abc = runpy.run_path(str(PLUGIN / "abc.py"))
+        switch, config = abc["switch"], abc["config"]
+        source = self.language.parent / "plugin/fcitx5"
+        kit = source.parent / "k1"
+        source.mkdir(parents=True)
+        (kit / "fonts").mkdir(parents=True)
+        shutil.copy(PLUGIN.parent / "k1/fonts/families.json", kit / "fonts")
+        self.enterContext(patch.dict(switch.__globals__, source=source))
+        self.enterContext(patch("subprocess.run"))
+        config.parent.mkdir(parents=True)
+        config.write_text("TrayTextColor=original\n")
+        tokens = json.loads((PLUGIN.parent / "k1/tokens.json").read_text())
+        (kit / "tokens.json").write_text(json.dumps(tokens))
+        switch(True)
+        edited = config.read_text().replace("TrayOutlineColor=" + tokens["colors"]["frameBlue"],
+                                            "TrayOutlineColor=custom")
+        config.write_text(edited)
+        tokens["colors"].update(paper="#f0f0f0", frameBlue="#000088")
+        tokens["typography"].update(body=16, caption=12)
+        (kit / "tokens.json").write_text(json.dumps(tokens))
+        switch(True)
+        style = abc["fields"](config.read_text())[1]
+        self.assertEqual(style["TrayTextColor"][1], "#f0f0f0")
+        self.assertEqual(style["TrayOutlineColor"][1], "custom")
+        self.assertTrue(style["Font"][1].endswith(' 12"'))
+        self.assertTrue(style["TrayFont"][1].endswith(' Bold 9"'))
+        shutil.rmtree(kit)
+        switch(False)
+        self.assertEqual(config.read_text(), "TrayOutlineColor=custom\nTrayTextColor=original\n")
+
     def test_classicui_appended_settings_remain_separate(self):
         abc = runpy.run_path(str(PLUGIN / "abc.py"))
         switch, config = abc["switch"], abc["config"]

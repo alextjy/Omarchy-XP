@@ -11,7 +11,7 @@ def stage(target):
     kit.mkdir(exist_ok=True)
     for part in ("qml", "controls", "fonts", "icons", "qt"):
         shutil.copytree(source / part, kit / part, dirs_exist_ok=True)
-    for name in ("LICENSE", "NOTICE.md", "tokens.lua"):
+    for name in ("LICENSE", "NOTICE.md", "tokens.json", "tokens.lua"):
         shutil.copyfile(source / name, kit / name)
 
     # In a checkout K1 is a sibling of the application. Each installed shell

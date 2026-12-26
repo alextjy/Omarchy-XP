@@ -148,7 +148,7 @@ Switch windows or workspaces and use the taskbar or Start to return to the same 
 - **Wallpaper**. Select a thumbnail on the desktop page or press Super+Ctrl+W for Omarchy's picker. Toggle **Animate the wallpaper** to control motion. On battery, the default switches to a still image at 30% or below. Adjust the threshold or select a fixed battery mode. Locking the screen or covering the workspace with tiled, maximized or full-screen windows pauses rendering.
 - **Icons**. Set rows, columns, size and sort order. Grid snapping allows gaps. Auto-arrange fills them. Shift-click a range or Ctrl-click individual icons, then drag the group. Esc cancels the drag.
 - **Sound and appearance**. Preview desktop event sounds in settings. Volume follows the system. Switching themes restores the previous cursor and icon settings. See the [terminal palette](../alextjy.luna/terminal/preview.png) and [cursor set](../alextjy.luna/Omarchy-XP/preview.png).
-- **Input**. In **Touch and input**, enable automatic switching to associate input sources with applications. Super+I cycles sources. Click the taskbar language button to move forward or right-click to go back. Fcitx5 users can also use the [Smart ABC skin](../alextjy.luna/fcitx5/preview.png).
+- **Input**. In **Touch and input**, enable automatic switching to associate input sources with applications. Super+I cycles sources. Click the taskbar language button to move forward or right-click to go back. Fcitx5 users can also use the [Smart ABC skin](media/abc-en.png).
 
 ### Edge shelf
 
@@ -312,6 +312,8 @@ Under **Omarchy plugins**, search by name, inspect sources and install from a Gi
 
 K1 uses a 15 px base size. Inter, JetBrains Mono and Noto Serif ship with the component library. Chinese uses the regional Noto Sans CJK and Noto Serif CJK families. The system supplies other scripts, Liberation, Carlito, Caladea, emoji, symbols and math fonts. [Font preferences](../k1/fonts/families.json) · [Component library](../k1/README.md)
 ### Smart ABC
+
+Fcitx5 ClassicUI displays candidates in a vertical list. A blue highlight marks the current candidate. Use the arrows at the bottom right to change pages. The candidate list and menus use K1 fonts, colors and spacing. Leaving XP restores the previous appearance and keeps your manual edits.
 
 XP includes [cloudwu's Smart ABC · Mod](https://github.com/cloudwu/abcm) as its default Chinese input method. It adds Rime to the current Fcitx5 group and places `luna_abcm` first in the Rime menu. The direct keyboard and other input sources stay available. A default engine for another language, such as Japanese, keeps its priority. Use Super+I or the taskbar language button to select Rime.
 

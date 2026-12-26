@@ -804,10 +804,7 @@ static void windowTransition(PHLWINDOW window, Zoom::Kind kind) {
     auto origin = frame->launch.on(monitor);
     if (origin.empty() && frame->taskButtons.contains(monitor->m_name))
         origin = frame->taskButtons.at(monitor->m_name);
-    if (origin.empty()) {
-        const auto center = window->geometricBox(Desktop::View::IGeometric::GEOMETRIC_GOAL).middle();
-        origin = {center - Vector2D{16, 16}, {32, 32}};
-    }
+    // An empty origin cancels any earlier motion and presents the final state.
     animations.start(window, monitor, kind, origin);
 }
 

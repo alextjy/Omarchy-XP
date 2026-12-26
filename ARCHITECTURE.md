@@ -161,7 +161,7 @@ XP 的每个内置功能和设置都需要对应的 CLI 与 MCP 调用。新增�
 | `LunaScrollInput.qml`、`capture/Scroll.qml`、`capture/capture.cpp` | Luna 滚动条所附视图、级联菜单和通知区按 Qt Quick 行距换算双指纵向位移。手势内累计小数像素，开始和结束时清零。 |
 | `luna.lua`、`Desktop.qml`、`capture/scroll.cpp`、`capture/scroll.hpp` | Hyprland 与桌面启动入口追加 Qt 插件路径和通用插件名。Qt 6 Wayland 插件在手势开始时检查主题开关，仅为标准 Qt Quick 视图换算符合原始轴比例的纵向更新。已挂载本地过滤器的视图跳过通用过滤器。配置卸载时恢复仍由主题管理的环境值。 |
 | `luna.lua`、`workspaces.lua` | 配置载入按版本选择原生装饰或 Hyprbars，卸载恢复环境并取消总览。工作区重排先验证槽位、借用空编号、轮转，再重标最小化窗口。编号失败逆序恢复。 |
-| `frame/frame.cpp`、`frame/decoration.hpp`、`frame/animation.hpp` | `DecorationMode` 记录装饰协商。映射、浮动及全屏决定 Hidden、Normal 或 Maximized。`WindowAnchor.js` 记录触发来源，`k1/qt/zoom.hpp` 用同一进度把真实窗口帧与装饰等比投影到目标。最小化与还原跟随当前任务按钮。反向操作继承当前矩形，结束、取消或销毁时释放资源。菜单关闭等 Shell 和图层确认再恢复焦点。 |
+| `frame/frame.cpp`、`frame/decoration.hpp`、`frame/animation.hpp` | `DecorationMode` 记录装饰协商。映射、浮动及全屏决定 Hidden、Normal 或 Maximized。`WindowAnchor.js` 记录触发来源，`k1/qt/zoom.hpp` 用同一进度把真实窗口帧与装饰等比投影到目标。最小化与还原跟随当前任务按钮。找不到有效来源和任务按钮时直接进入最终状态。反向操作继承当前矩形，结束、取消或销毁时释放资源。菜单关闭等 Shell 和图层确认再恢复焦点。 |
 | `frame/frame.cpp`、`frame/windowActions.hpp`、`frame/gestures.hpp` | 同工作区各窗口独立保留 Hyprland 最大化模式。任务栏切换同步焦点、层级和输入，滚动布局保留各列宽度。打开和移入窗口后按布局结果恢复被自动解除的最大化状态。CLI 和 MCP 的 `windows.action` 复核目标地址、PID 和最大化状态。 |
 | `frame/pointer.hpp` | `FrameGrab::Phase` 从 Idle 到 Pressed、Dragging 或 MenuDrag，按 Commit 或 Cancel 结束。菜单移动或缩放可撤销并恢复相邻分隔线。首指确定接收方，多指取消按钮，长按打开菜单，设备移除清空接触序列。 |
 | `FrameControls.qml`、`MenuBackdrop.qml` | 接收窗口或任务按钮事件后，按输出、窗口地址和操作能力生成菜单。标题图标首击显示菜单，双击关闭窗口。键盘触发移动和缩放等待松键，目标销毁或锁屏清空待执行操作。 |

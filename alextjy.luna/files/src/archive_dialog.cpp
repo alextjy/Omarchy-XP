@@ -400,8 +400,8 @@ QList<Change> ArchiveDialog::extractTo(QWidget *parent, const QStringList &paths
     QDialog dialog(parent);
     dialog.setWindowIcon(art("archive"));
     dialog.setWindowTitle(QObject::tr("Extract Files…"));
-    auto *form = new QFormLayout(&dialog);
-    form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+    auto *body = K1::dialogLayout(&dialog);
+    auto *form = K1::form(body);
     const bool batch = paths.size() > 1;
     const auto initial = batch ? QFileInfo(paths.first()).absolutePath() : extractFolder(paths.first());
     auto *folder = folderField(form, QObject::tr("Extract to"), initial);
@@ -417,7 +417,7 @@ QList<Change> ArchiveDialog::extractTo(QWidget *parent, const QStringList &paths
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Cancel);
     auto *extract = buttons->addButton(QObject::tr("Extract All"), QDialogButtonBox::AcceptRole);
     extract->setDefault(true);
-    form->addRow(buttons);
+    body->addWidget(buttons);
     const auto validate = [=] {
         const QFileInfo target(QDir::cleanPath(folder->text()));
         const bool existing = target.isDir();

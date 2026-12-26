@@ -15,7 +15,7 @@ void report(QWidget *parent, const QString &program, const QStringList &argument
     window->setWindowTitle("Mole — mo " + arguments.join(' '));
     window->setWindowIcon(art("settings"));
     resizeForScreen(window, {660, 460});
-    auto *layout = new QVBoxLayout(window);
+    auto *layout = K1::dialogLayout(window);
     auto *output = new QPlainTextEdit;
     output->setAccessibleName(window->windowTitle());
     output->setReadOnly(true);

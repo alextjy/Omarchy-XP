@@ -128,6 +128,7 @@
     <dimen name="k1_figure">26sp</dimen>
     <dimen name="k1_display">34sp</dimen>
     <dimen name="k1_rail">176dp</dimen>
+    <dimen name="k1_dialog_width">352dp</dimen>
     <dimen name="k1_row">44dp</dimen>
     <dimen name="k1_nav_height">36dp</dimen>
     <dimen name="k1_thumb">84dp</dimen>

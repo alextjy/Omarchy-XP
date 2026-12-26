@@ -503,7 +503,8 @@ private:
         } dialog(this);
         resizeForScreen(&dialog, {660, 340});
         dialog.setWindowTitle(title);
-        auto *layout = new QVBoxLayout(&dialog);
+        auto *body = K1::dialogLayout(&dialog);
+        auto *layout = K1::controlGroup(body);
         auto *info = new QLabel(tr("Type directly in the terminal when prompted."));
         auto *console = new UpdateTerminal;
         auto *done = new QPushButton(tr("&Close"));
@@ -511,7 +512,7 @@ private:
         done->setAutoDefault(false);
         layout->addWidget(info);
         layout->addWidget(console, 1);
-        layout->addWidget(done, 0, Qt::AlignRight);
+        body->addWidget(done, 0, Qt::AlignRight);
         connect(done, &QPushButton::clicked, &dialog, &QDialog::accept);
         connect(console, &UpdateTerminal::completed, &dialog, [info, done, edit, &dialog](int code) {
             dialog.running = false;

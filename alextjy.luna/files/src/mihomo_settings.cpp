@@ -385,7 +385,8 @@ void MihomoWindow::loadYaml() {
     QDialog dialog(this);
     dialog.setWindowTitle(tr("Load YAML…"));
     resizeForScreen(&dialog, {620, 460});
-    auto *layout = new QVBoxLayout(&dialog);
+    auto *body = K1::dialogLayout(&dialog);
+    auto *layout = K1::controlGroup(body);
     auto *description = new QLabel(tr("Open or paste a complete Mihomo configuration. Applying replaces runtime settings and pending edits. The original file stays on disk."));
     description->setWordWrap(true);
     layout->addWidget(description);
@@ -421,7 +422,7 @@ void MihomoWindow::loadYaml() {
     editor->setPlainText(yamlDraft);
     connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    layout->addWidget(buttons);
+    body->addWidget(buttons);
     if (dialog.exec() == QDialog::Accepted) {
         yamlDraft = editor->toPlainText();
         replaceConfig({{"payload", yamlDraft}});

@@ -34,6 +34,7 @@ MOTION = re.compile(r"\bduration:\s*(?:[\w.]+\.duration\()?[1-9]\d*|setDuration\
                     r"|Easing\.\w*(?:Bounce|Elastic|Back)\b")
 CONTROL = re.compile(r"(?<![\w.])(?:TextField|TextArea|Button|RadioButton|CheckBox|CheckDelegate|Switch|ToolButton"
                      r"|ScrollBar|Slider|ComboBox)\s*\{")
+DIALOG_LAYOUT = re.compile(r"\bnew\s+Q(?:Form|Grid|[VH]Box)Layout\s*\(\s*&\s*(\w+)\s*\)")
 
 # A newly added page must use the kit even when it happens to have no
 # literal colors or spacing. Logic-only files need no visual dependency.
@@ -66,9 +67,12 @@ def check_surface(path, in_kit, adapters):
     if path in DEFINITIONS:
         return
     source = path.read_text()
+    dialogs = set()
     if not in_kit and path.suffix in SURFACES:
         visual, reference = SURFACES[path.suffix]
         body = re.sub(r"^\s*//[^\n]*|/\*.*?\*/|<!--.*?-->", "", source, flags=re.M | re.S)
+        if path.suffix == ".cpp":
+            dialogs = set(re.findall(r"\bQDialog\s+(\w+)\s*[(;{]", body))
         if visual.search(body) and not reference.search(body) and not any(item.search(body) for item in adapters):
             yield f"{path}: compose the page with K1 or a host adapter"
     for number, line in enumerate(source.splitlines(), 1):
@@ -86,6 +90,8 @@ def check_surface(path, in_kit, adapters):
             message = "use the K1 control or its host adapter"
         elif path.suffix == ".cpp" and not in_kit and "new QTabWidget" in line:
             message = "use K1::pages()"
+        elif dialogs and dialogs.intersection(DIALOG_LAYOUT.findall(line)):
+            message = "use K1::dialogLayout() or K1::toolLayout()"
         else:
             continue
         yield f"{path}:{number}: {message}"

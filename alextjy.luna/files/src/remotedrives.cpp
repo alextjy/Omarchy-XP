@@ -408,7 +408,8 @@ void ConnectDialog::askPassword(GMountOperation *operation, const char *message,
     owner->timeout.stop();
     QDialog prompt(owner);
     prompt.setWindowTitle(owner->windowTitle());
-    auto *form = new QFormLayout(&prompt);
+    auto *body = K1::dialogLayout(&prompt);
+    auto *form = K1::form(body);
     auto *title = new QLabel(QString::fromUtf8(message));
     title->setTextFormat(Qt::PlainText);
     title->setWordWrap(true);
@@ -429,7 +430,7 @@ void ConnectDialog::askPassword(GMountOperation *operation, const char *message,
     for (auto *field : {name, realm, password})
         connect(anonymous, &QCheckBox::toggled, field, &QLineEdit::setDisabled);
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
-    form->addRow(buttons);
+    body->addWidget(buttons);
     connect(buttons, &QDialogButtonBox::accepted, &prompt, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, &prompt, &QDialog::reject);
     if (!name->text().isEmpty() || name->isHidden())

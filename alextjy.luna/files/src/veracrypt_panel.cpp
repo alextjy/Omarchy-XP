@@ -230,7 +230,8 @@ private:
     void editMountOptions() {
         QDialog dialog(this);
         dialog.setWindowTitle(tr("Mount options"));
-        auto *layout = new QVBoxLayout(&dialog);
+        auto *body = K1::dialogLayout(&dialog);
+        auto *layout = K1::controlGroup(body);
         auto *label = new QLabel(tr("Mount point"));
         auto *point = new QLineEdit(mountPoint);
         point->setPlaceholderText(tr("Select automatically"));
@@ -268,7 +269,7 @@ private:
             });
         }
         auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
-        layout->addWidget(buttons);
+        body->addWidget(buttons);
         connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
         connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
         resizeForScreen(&dialog, {445, dialog.sizeHint().height()});

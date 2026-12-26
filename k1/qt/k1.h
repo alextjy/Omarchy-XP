@@ -132,6 +132,7 @@ inline constexpr int glyphSize = 24;
 inline constexpr int figure = 26;
 inline constexpr int display = 34;
 inline constexpr int rail = 176;
+inline constexpr int dialogWidth = 352;
 inline constexpr int row = 44;
 inline constexpr int navHeight = 36;
 inline constexpr int thumb = 84;

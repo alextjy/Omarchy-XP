@@ -129,6 +129,7 @@ var glyphSize = 24
 var figure = 26
 var display = 34
 var rail = 176
+var dialogWidth = 352
 var row = 44
 var navHeight = 36
 var thumb = 84

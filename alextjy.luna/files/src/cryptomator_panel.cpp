@@ -387,7 +387,7 @@ private:
     void editOptions() {
         QDialog dialog(this);
         dialog.setWindowTitle(tr("Mount options"));
-        auto *layout = new QVBoxLayout(&dialog);
+        auto *layout = K1::dialogLayout(&dialog);
         auto *page = new QWidget;
         auto *form = new QFormLayout(page);
         form->setRowWrapPolicy(QFormLayout::WrapLongRows);

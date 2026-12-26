@@ -493,7 +493,7 @@ private:
         QDialog dialog(this);
         dialog.setWindowTitle(tr("Review marked items"));
         resizeForScreen(&dialog, {610, 340});
-        auto *layout = new QVBoxLayout(&dialog);
+        auto *layout = K1::dialogLayout(&dialog);
         auto *rows = new QTreeWidget;
         rows->setAccessibleName(dialog.windowTitle());
         rows->setHeaderLabels({tr("Location"), tr("Size")});

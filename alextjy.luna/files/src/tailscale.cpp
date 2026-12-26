@@ -1058,7 +1058,8 @@ void NetworkPlaces::showTools(const QString &command, const QString &arguments) 
     dialog.setWindowTitle(tr("Tailscale tools"));
     dialog.setWindowIcon(art("properties"));
     resizeForScreen(&dialog, {720, 448});
-    auto *layout = new QVBoxLayout(&dialog);
+    auto *body = K1::dialogLayout(&dialog);
+    auto *layout = K1::controlGroup(body);
     auto *row = new QHBoxLayout;
     auto *commands = new QComboBox;
     commands->setAccessibleName(tr("Tailscale tools"));
@@ -1097,7 +1098,7 @@ void NetworkPlaces::showTools(const QString &command, const QString &arguments) 
     auto *close = new QPushButton(tr("&Close"));
     footer->addWidget(state, 1);
     footer->addWidget(close);
-    layout->addLayout(footer);
+    body->addLayout(footer);
     connect(close, &QPushButton::clicked, &dialog, &QDialog::reject);
 
     // The available commands and help follow the installed client. Run it
@@ -1171,7 +1172,7 @@ void NetworkPlaces::showDevice() {
     const auto name = item->text(0);
     dialog.setWindowTitle(tr("%1 Properties").arg(name));
     dialog.setWindowIcon(art("computer"));
-    auto *layout = new QVBoxLayout(&dialog);
+    auto *layout = K1::dialogLayout(&dialog);
     auto *header = new QHBoxLayout;
     header->setSpacing(K1::gap);
     header->addWidget(iconLabel("computer", 32));
@@ -1258,7 +1259,7 @@ void NetworkPlaces::switchAccount() {
     QDialog dialog(this);
     dialog.setWindowTitle(tr("Switch account…"));
     dialog.setWindowIcon(art("shared"));
-    auto *layout = new QVBoxLayout(&dialog);
+    auto *layout = K1::dialogLayout(&dialog);
     auto *list = new QTreeWidget;
     K1::rows(list, K1::row);
     list->setRootIsDecorated(false);

@@ -129,6 +129,7 @@ return {
     figure = 26,
     display = 34,
     rail = 176,
+    dialogWidth = 352,
     row = 44,
     navHeight = 36,
     thumb = 84,

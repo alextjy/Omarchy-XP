@@ -97,7 +97,12 @@ add_subdirectory(k1/qt)
 target_link_libraries(myapp PRIVATE K1::Widgets)
 ```
 
-创建 `QApplication` 后调用 `K1::install()`。字体、位图、调色板、标准消息图标和原生控件状态随目标链接。用 `K1::dialogLayout` 布局小型对话框，各组内部使用 `K1::gap`。用 `K1::toolLayout` 创建工具窗口，`K1::pages()` 提供响应式分栏，`K1::band` 和 `K1::footer` 接收相同的导航对象。自有侧栏可组合 `railArea`、`railLayout`、`railGroup` 和 `railLink`。次要信息从 `railGroup(panel, title, false)` 折叠打开。用 `K1::rows` 统一列表行，`K1::ValueLabel` 留存完整文本，`K1::Transfer` 展示有起点和终点的传输。可直接运行[窗口示例与交互测试](tests/widgets.cpp)。
+创建 `QApplication` 后调用 `K1::install()`。字体、位图、调色板、标准消息图标和原生控件状态随目标链接。[窗口示例与交互测试](tests/widgets.cpp)
+
+- 工具窗口用 `K1::toolLayout`。用 `K1::pages()` 创建响应式分栏，`K1::band` 和 `K1::footer` 接收同一个导航对象。
+- 自有侧栏用 `railArea`、`railLayout`、`railGroup` 和 `railButton`。分组可传初始展开状态和展开回调。长操作名称按词换行。使用 `RailRole::Destination` 的项目在导航成功后调用 `setChecked(true)`。需要附加计数等自有内容时用 `railLink` 配置已有按钮。
+- 小型对话框用 `auto *body = K1::dialogLayout(&dialog)`，再用 `auto *fields = K1::form(body)` 和 `fields->addRow(...)` 添加字段。普通选项用 `K1::controlGroup(body)` 纵向排列。操作组用 `body->addWidget(buttons)`，让按钮与表单之间留出完整的组间距。
+- 用 `K1::rows` 统一列表行，`K1::ValueLabel` 留存完整文本，`K1::Transfer` 展示有起点和终点的传输。
 
 合成器可单独包含 [zoom.hpp](qt/zoom.hpp)。这一层依赖 hyprutils。向 `K1::Zoom::Path` 提供类型、窗口、来源和可选的中断帧，传入同一坐标系的有效矩形。用 `sample(elapsedMs)` 计算当前矩形，`project` 处理帧缓冲边距。宿主处理帧回调、取消和资源释放。
 

@@ -44,7 +44,7 @@ def read_tokens():
     steps = [spacing[key] for key in ("tight", "gap", "inset", "group", "pad", "section", "touch")]
     if steps != [4, 8, 12, 16, 24, 32, 48] or any(n % 4 for n in spacing.values()):
         raise ValueError("Keep 4, 8, 12, 16, 24, 32, 48 as the core steps of the 4 px grid")
-    for key in ("row", "navHeight", "buttonHeight", "rail", "menuRow"):
+    for key in ("row", "navHeight", "buttonHeight", "rail", "dialogWidth", "menuRow"):
         if tokens["sizes"][key] % 4:
             raise ValueError(f"{key} is outside the 4 px grid")
     return tokens

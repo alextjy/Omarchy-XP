@@ -5,6 +5,7 @@
 #include <QAbstractSpinBox>
 #include <QFile>
 #include <QFontDatabase>
+#include <QFormLayout>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLabel>
@@ -22,6 +23,7 @@
 #include <QStyleOptionSlider>
 #include <QTabBar>
 #include <QTabWidget>
+#include <QTextLayout>
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <qdrawutil.h>
@@ -32,6 +34,26 @@ QLinearGradient railFill() {
     fill.setColorAt(0, QColor(K1::railStart));
     fill.setColorAt(1, QColor(K1::railEnd));
     return fill;
+}
+
+// Measure and paint with the same line breaks. Keep words intact even when
+// the label needs a second line, but allow a long identifier to wrap.
+int railLabel(const QRect &area, const QFont &font, const QString &label, QPainter *painter = nullptr) {
+    QTextLayout layout(label, font);
+    QTextOption options;
+    options.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
+    layout.setTextOption(options);
+    layout.beginLayout();
+    qreal height = 0;
+    for (auto line = layout.createLine(); line.isValid(); line = layout.createLine()) {
+        line.setLineWidth(area.width());
+        line.setPosition({0, height});
+        height += line.height();
+    }
+    layout.endLayout();
+    if (painter)
+        layout.draw(painter, {qreal(area.left()), area.top() + (area.height() - height) / 2});
+    return qCeil((height + K1::gap) / K1::tight) * K1::tight;
 }
 
 // Retain QTabBar's hit testing, scrolling, shortcuts and accessible tab list.
@@ -53,10 +75,9 @@ protected:
             return QTabBar::tabSizeHint(index);
         QFont label = font();
         label.setWeight(QFont::DemiBold);
-        const int width = K1::rail - 2 * K1::inset - (tabIcon(index).isNull() ? 0 : iconSize().width() + K1::gap);
-        const auto lines = QFontMetrics(label).boundingRect(QRect(0, 0, width, 0),
-            Qt::TextWordWrap | Qt::TextWrapAnywhere | Qt::TextHideMnemonic, tabText(index));
-        return {K1::rail, qMax(K1::navHeight, lines.height() + K1::gap)};
+        const int width = K1::rail - 1 - 2 * K1::inset - (tabIcon(index).isNull() ? 0 : iconSize().width() + K1::gap);
+        const int height = railLabel({0, 0, width, 0}, label, K1::buttonLabel(tabText(index)));
+        return {K1::rail, qMax(K1::navHeight, height)};
     }
 
     void paintEvent(QPaintEvent *event) override {
@@ -151,6 +172,118 @@ private:
     int extent = -1;
 };
 
+class RailButton final : public QToolButton {
+public:
+    explicit RailButton(const QString &title, const QIcon &icon, K1::RailRole role) : role(role) {
+        K1::railLink(this, title, icon);
+        if (section()) {
+            setProperty("k1", "section");
+            setArrowType(Qt::RightArrow);
+            connect(this, &QToolButton::toggled, this, [this](bool expanded) {
+                setArrowType(expanded ? Qt::DownArrow : Qt::RightArrow);
+            });
+        }
+        setCheckable(section() || destination());
+        setAttribute(Qt::WA_Hover);
+        setFocusPolicy(Qt::TabFocus);
+        QSizePolicy policy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        policy.setHeightForWidth(true);
+        setSizePolicy(policy);
+    }
+
+    QSize sizeHint() const override { return {K1::rail, heightForWidth(K1::rail)}; }
+    QSize minimumSizeHint() const override { return {0, baseHeight()}; }
+
+    int heightForWidth(int width) const override {
+        if (destination())
+            return baseHeight();
+        return qMax(baseHeight(), railLabel(labelArea(width, 0), labelFont(width), label()));
+    }
+
+protected:
+    void nextCheckState() override {
+        // The caller selects a destination only after navigation succeeds.
+        if (!destination())
+            QToolButton::nextCheckState();
+    }
+
+    void paintEvent(QPaintEvent *) override {
+        QPainter painter(this);
+        if (active() || isDown())
+            painter.fillRect(rect(), QColor(K1::active));
+        else if (underMouse() && isEnabled())
+            painter.fillRect(rect(), QColor(K1::mark));
+        if (active())
+            painter.fillRect(visual({0, 0, K1::stripe, height()}), QColor(K1::accent));
+        if (hasFocus()) {
+            painter.setPen(QPen(QColor(K1::focus), 1, Qt::DotLine));
+            painter.drawRect(rect().adjusted(2, 2, -3, -3));
+        }
+
+        const int size = glyphSize(width());
+        const int left = section() ? width() - inset(width()) - size : inset(width());
+        const QRect box = visual({left, (height() - size) / 2, size, size});
+        if (section())
+            drawChevron(painter, box);
+        else
+            icon().paint(&painter, box, Qt::AlignCenter, isEnabled() ? QIcon::Normal : QIcon::Disabled);
+
+        painter.setFont(labelFont(width()));
+        painter.setPen(QColor(!isEnabled() ? K1::disabled : active() ? K1::activeText :
+                             section() ? K1::muted : option() ? K1::link : K1::railText));
+        const auto area = visual(labelArea(width(), height()));
+        if (destination()) {
+            const auto title = painter.fontMetrics().elidedText(label(), Qt::ElideMiddle, area.width());
+            painter.drawText(area, Qt::AlignVCenter | Qt::AlignLeading | Qt::TextSingleLine, title);
+        } else {
+            railLabel(area, painter.font(), label(), &painter);
+        }
+    }
+
+private:
+    bool section() const { return role == K1::RailRole::Section; }
+    bool destination() const { return role == K1::RailRole::Destination; }
+    bool option() const { return role == K1::RailRole::Option; }
+    bool active() const { return destination() && isChecked(); }
+    int baseHeight() const { return section() || option() ? K1::buttonHeight : K1::navHeight; }
+    bool narrow(int width) const { return width < K1::rail - K1::group; }
+    int inset(int width) const { return narrow(width) ? K1::gap : K1::inset; }
+    int glyphSize(int width) const { return section() || narrow(width) || option() ? K1::group : 20; }
+    QString label() const { return text().replace("&&", "&"); }
+
+    QFont labelFont(int width) const {
+        auto face = font();
+        face.setPixelSize(section() || option() ? K1::caption : narrow(width) ? K1::small : K1::body);
+        face.setWeight(section() || active() ? QFont::DemiBold : QFont::Normal);
+        return face;
+    }
+
+    QRect visual(const QRect &area) const {
+        return QStyle::visualRect(layoutDirection(), rect(), area);
+    }
+
+    QRect labelArea(int width, int height) const {
+        const int offset = glyphSize(width) + (narrow(width) ? K1::tight : K1::gap);
+        return {inset(width) + (section() ? 0 : offset), 0, qMax(1, width - 2 * inset(width) - offset), height};
+    }
+
+    void drawChevron(QPainter &painter, const QRect &box) const {
+        painter.save();
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.translate(box.topLeft());
+        painter.setPen(QPen(QColor(K1::muted), 1.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        if (arrowType() == Qt::DownArrow)
+            painter.drawPolyline(QPolygon{{4, 6}, {8, 10}, {12, 6}});
+        else if (isRightToLeft())
+            painter.drawPolyline(QPolygon{{10, 4}, {6, 8}, {10, 12}});
+        else
+            painter.drawPolyline(QPolygon{{6, 4}, {10, 8}, {6, 12}});
+        painter.restore();
+    }
+
+    K1::RailRole role;
+};
+
 class RowDelegate final : public QStyledItemDelegate {
 public:
     RowDelegate(QAbstractItemView *view, int height) : QStyledItemDelegate(view), height(height) {}
@@ -181,10 +314,29 @@ private:
 }
 
 QVBoxLayout *K1::dialogLayout(QWidget *window) {
+    const int available = window->screen()->availableGeometry().width() - 2 * frameEdge;
+    window->setMinimumWidth(qMax(window->minimumWidth(), qMin(dialogWidth, available)));
     auto *layout = new QVBoxLayout(window);
     layout->setContentsMargins(pad, group, pad, group);
     layout->setSpacing(group);
     return layout;
+}
+
+QVBoxLayout *K1::controlGroup(QVBoxLayout *layout) {
+    auto *controls = new QVBoxLayout;
+    controls->setSpacing(gap);
+    layout->addLayout(controls);
+    return controls;
+}
+
+QFormLayout *K1::form(QVBoxLayout *layout) {
+    auto *fields = new QFormLayout;
+    fields->setRowWrapPolicy(QFormLayout::WrapLongRows);
+    fields->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+    fields->setHorizontalSpacing(group);
+    fields->setVerticalSpacing(gap);
+    layout->addLayout(fields);
+    return fields;
 }
 
 QVBoxLayout *K1::toolLayout(QWidget *window) {
@@ -279,6 +431,10 @@ void K1::railLink(QToolButton *button, const QString &title, const QIcon &icon) 
     button->setIconSize({group, group});
 }
 
+QToolButton *K1::railButton(const QString &title, const QIcon &icon, RailRole role) {
+    return new RailButton(title, icon, role);
+}
+
 QVBoxLayout *K1::panel(QScrollArea *area) {
     if (auto *old = area->takeWidget())
         old->deleteLater();
@@ -312,29 +468,25 @@ QVBoxLayout *K1::railLayout(QScrollArea *area) {
     return panel;
 }
 
-QVBoxLayout *K1::railGroup(QVBoxLayout *panel, const QString &title, bool expanded) {
-    auto *heading = new QToolButton;
-    heading->setProperty("k1", "section");
-    heading->setText(QString(title).replace("&", "&&"));
-    heading->setAccessibleName(title);
-    heading->setToolTip(title);
-    heading->setCheckable(true);
-    heading->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    heading->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    panel->addWidget(heading);
-    auto *body = new QWidget;
-    auto *group = new QVBoxLayout(body);
-    group->setContentsMargins(0, 0, 0, 0);
-    group->setSpacing(0);
-    panel->addWidget(body);
-    auto display = [heading, body](bool open) {
-        heading->setArrowType(open ? Qt::DownArrow : Qt::RightArrow);
-        body->setVisible(open);
-    };
+QVBoxLayout *K1::railGroup(QVBoxLayout *panel, const QString &title, bool expanded,
+                            const std::function<void(bool)> &onToggled) {
+    auto *box = new QVBoxLayout;
+    box->setSpacing(0);
+    panel->addLayout(box);
+    auto *heading = railButton(title, {}, RailRole::Section);
+    heading->setObjectName("section");
     heading->setChecked(expanded);
-    display(expanded);
-    QObject::connect(heading, &QToolButton::toggled, body, display);
-    return group;
+    box->addWidget(heading);
+    auto *body = new QWidget;
+    auto *links = new QVBoxLayout(body);
+    links->setContentsMargins(0, 0, 0, 0);
+    links->setSpacing(0);
+    box->addWidget(body);
+    body->setVisible(expanded);
+    QObject::connect(heading, &QToolButton::toggled, body, &QWidget::setVisible);
+    if (onToggled)
+        QObject::connect(heading, &QToolButton::toggled, body, onToggled);
+    return links;
 }
 
 K1::ValueLabel::ValueLabel(Qt::TextElideMode mode) : mode(mode) {
@@ -398,8 +550,7 @@ class K1WidgetStyle final : public QProxyStyle {
             font.setWeight(QFont::DemiBold);
         painter->setFont(font);
         painter->setPen(QColor(!enabled ? K1::disabled : selected ? K1::activeText : K1::railText));
-        painter->drawText(text, Qt::AlignVCenter | Qt::TextWordWrap | Qt::TextWrapAnywhere | Qt::TextHideMnemonic,
-                          tab.text);
+        railLabel(text, font, K1::buttonLabel(tab.text), painter);
         if (tab.state & State_HasFocus) {
             painter->setPen(QPen(QColor(K1::focus), 1, Qt::DotLine));
             painter->setBrush(Qt::NoBrush);

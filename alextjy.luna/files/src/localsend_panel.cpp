@@ -211,7 +211,7 @@ QWidget *historyPage(LocalSend *service) {
         if (path.isEmpty()) {
             QDialog dialog(page);
             dialog.setWindowTitle(QObject::tr("Text"));
-            auto *layout = new QVBoxLayout(&dialog);
+            auto *layout = K1::dialogLayout(&dialog);
             auto *text = new QPlainTextEdit(item->toolTip(0));
             text->setReadOnly(true);
             layout->addWidget(text);
@@ -857,7 +857,8 @@ private:
         auto peer = selectedPeer();
         QDialog dialog(this);
         dialog.setWindowTitle(tr("Edit favorite"));
-        auto *form = new QFormLayout(&dialog);
+        auto *body = K1::dialogLayout(&dialog);
+        auto *form = K1::form(body);
         auto *name = new QLineEdit(peer.name);
         name->setMaxLength(100);
         auto *address = new QLineEdit(peer.endpoint());
@@ -868,7 +869,7 @@ private:
         id->setCursorPosition(0);
         form->addRow(tr("Fingerprint"), id);
         auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
-        form->addRow(buttons);
+        body->addWidget(buttons);
         connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
         connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
         resizeForScreen(&dialog, {480, 164});

@@ -109,10 +109,8 @@ void Explorer::customSplit() {
     customLayout->setChecked(!customLayout->isChecked());
     QDialog dialog(this);
     dialog.setWindowTitle(customLayout->text().chopped(1));
-    auto *form = new QFormLayout(&dialog);
-    form->setContentsMargins(K1::pad, K1::group, K1::pad, K1::group);
-    form->setHorizontalSpacing(K1::group);
-    form->setVerticalSpacing(K1::gap);
+    auto *body = K1::dialogLayout(&dialog);
+    auto *form = K1::form(body);
     auto *count = new QSpinBox;
     count->setRange(2, maxPanes);
     count->setValue(tab().paneCount > 1 ? tab().paneCount : 6);
@@ -125,7 +123,7 @@ void Explorer::customSplit() {
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Apply | QDialogButtonBox::Cancel);
     connect(buttons->button(QDialogButtonBox::Apply), &QPushButton::clicked, &dialog, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    form->addRow(buttons);
+    body->addWidget(buttons);
     if (dialog.exec() == QDialog::Accepted)
         splitPanes(count->value(), across->value());
 }

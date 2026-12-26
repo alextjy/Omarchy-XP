@@ -2,9 +2,11 @@
 #include <QApplication>
 #include <QDialog>
 #include <QFile>
+#include <QFormLayout>
 #include <QLabel>
 #include <QPushButton>
 #include <QStyle>
+#include <QSpinBox>
 #include <QTabBar>
 #include <QTabWidget>
 #include <QTest>
@@ -41,6 +43,47 @@ private slots:
         QCOMPARE(heading->arrowType(), Qt::DownArrow);
         heading->click();
         QVERIFY(details->parentWidget()->isHidden());
+    }
+
+    void railLabels() {
+        QWidget panel;
+        auto *layout = new QVBoxLayout(&panel);
+        layout->setContentsMargins(0, 0, 0, 0);
+        const auto title = QStringLiteral("Remove from Favorites");
+        auto *action = K1::railButton(title, {}, K1::RailRole::Option);
+        auto *place = K1::railButton("Folder with a very long name", {}, K1::RailRole::Destination);
+        layout->addWidget(action);
+        layout->addWidget(place);
+        layout->addStretch();
+        panel.resize(132, 300);
+        panel.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&panel));
+        QCOMPARE(action->accessibleName(), title);
+        QVERIFY(action->heightForWidth(132) > K1::buttonHeight);
+        QTRY_VERIFY(action->height() >= action->heightForWidth(action->width()));
+        QCOMPARE(place->height(), K1::navHeight);
+        place->click();
+        QVERIFY(!place->isChecked());
+        place->setChecked(true);
+        place->click();
+        QVERIFY(place->isChecked());
+        panel.resize(360, 300);
+        QTRY_COMPARE(action->height(), K1::buttonHeight);
+    }
+
+    void compactForm() {
+        QDialog dialog;
+        auto *layout = K1::dialogLayout(&dialog);
+        auto *form = K1::form(layout);
+        form->addRow("Count", new QSpinBox);
+        form->addRow("Per row", new QSpinBox);
+        layout->addWidget(new QPushButton("Apply"));
+        dialog.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+        QVERIFY(dialog.width() >= K1::dialogWidth);
+        QCOMPARE(form->verticalSpacing(), K1::gap);
+        QVERIFY(layout->spacing() > form->verticalSpacing());
+        QCOMPARE(form->rowWrapPolicy(), QFormLayout::WrapLongRows);
     }
 
     void nativeMessages() {

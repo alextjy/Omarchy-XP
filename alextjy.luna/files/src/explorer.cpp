@@ -206,8 +206,7 @@ void Explorer::slideShow() {
     QDialog dialog(this, Qt::FramelessWindowHint);
     dialog.setWindowTitle(tr("Slide Show"));
     dialog.setStyleSheet(QString("background: %1;").arg(K1::black));
-    auto *layout = new QVBoxLayout(&dialog);
-    layout->setContentsMargins(0, 0, 0, 0);
+    auto *layout = K1::toolLayout(&dialog);
     auto *picture = new QLabel;
     picture->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
     picture->setAlignment(Qt::AlignCenter);

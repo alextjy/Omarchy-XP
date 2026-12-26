@@ -784,7 +784,8 @@ void Explorer::paste(bool link) {
 void Explorer::copyTo(bool moving) {
     QDialog dialog(this);
     dialog.setWindowTitle(moving ? tr("Move Items") : tr("Copy Items"));
-    auto *layout = new QVBoxLayout(&dialog);
+    auto *body = K1::dialogLayout(&dialog);
+    auto *layout = K1::controlGroup(body);
     layout->addWidget(new QLabel(tr("Select a destination folder.")));
     auto *picker = new FolderTree(directories);
     picker->setCurrentIndex(directories->index(current.path));
@@ -805,7 +806,7 @@ void Explorer::copyTo(bool moving) {
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
     connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    layout->addWidget(buttons);
+    body->addWidget(buttons);
     resizeForScreen(&dialog, {350, 400});
     if (dialog.exec())
         transfer(selectedPaths(), input->text(), moving ? Action::Move : Action::Copy);
@@ -1274,7 +1275,8 @@ void showFileProperties(QWidget *parent, const QList<Entry> &entries) {
 void Explorer::options() {
     QDialog dialog(this);
     dialog.setWindowTitle(tr("Folder Options"));
-    auto *layout = new QVBoxLayout(&dialog);
+    auto *body = K1::dialogLayout(&dialog);
+    auto *layout = K1::controlGroup(body);
     auto *hidden = new QCheckBox(showHidden->text());
     hidden->setChecked(showHidden->isChecked());
     layout->addWidget(hidden);
@@ -1289,7 +1291,7 @@ void Explorer::options() {
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
     connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    layout->addWidget(buttons);
+    body->addWidget(buttons);
     if (dialog.exec()) {
         if (hidden->isChecked() != showHidden->isChecked())
             showHidden->trigger();

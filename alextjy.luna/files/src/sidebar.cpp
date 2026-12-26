@@ -7,7 +7,6 @@
 #include <QClipboard>
 #include <QFileDialog>
 #include <QHeaderView>
-#include <QPainter>
 #include <QScrollBar>
 #include <QShortcut>
 #include <QToolButton>
@@ -67,10 +66,8 @@ void FolderTree::scrollTo(const QModelIndex &index, ScrollHint hint) {
 }
 
 namespace Sidebar {
-static QToolButton *addLink(QToolButton *button, QVBoxLayout *layout, const QString &title, const QString &icon,
-                            std::function<void()> action) {
+static QToolButton *addLink(QToolButton *button, QVBoxLayout *layout, std::function<void()> action) {
     button->setObjectName("link");
-    K1::railLink(button, title, art(icon));
     if (action)
         QObject::connect(button, &QToolButton::clicked, button, std::move(action));
     layout->addWidget(button);
@@ -78,75 +75,16 @@ static QToolButton *addLink(QToolButton *button, QVBoxLayout *layout, const QStr
 }
 
 QToolButton *link(QVBoxLayout *layout, const QString &title, const QString &icon, std::function<void()> action) {
-    return addLink(new QToolButton, layout, title, icon, std::move(action));
+    auto *button = new QToolButton;
+    K1::railLink(button, title, art(icon));
+    return addLink(button, layout, std::move(action));
 }
 }
-
-using namespace Sidebar;
 
 namespace {
-class PlaceButton final : public QToolButton {
-public:
-    PlaceButton() {
-        setAttribute(Qt::WA_Hover);
-        setFocusPolicy(Qt::TabFocus);
-    }
-
-    QSize sizeHint() const override {
-        const int height = objectName() == "section" ? 28 : property("option").toBool() ? 32 : K1::navHeight;
-        return {K1::rail, qMax(height, fontMetrics().height() + 6)};
-    }
-
-protected:
-    void nextCheckState() override {
-        // Navigation determines the active place, including when opening fails.
-        if (!property("active").isValid())
-            QToolButton::nextCheckState();
-    }
-
-    void paintEvent(QPaintEvent *) override {
-        const bool heading = objectName() == "section";
-        const bool option = property("option").toBool();
-        const bool active = property("active").toBool();
-        const bool narrow = width() < 155;
-        const int pad = narrow ? K1::gap : K1::inset;
-        const int size = heading ? 16 : narrow || option ? 18 : 21;
-        const int gap = size + (narrow ? K1::tight : K1::gap);
-        const auto visual = [this](const QRect &area) { return QStyle::visualRect(layoutDirection(), rect(), area); };
-        QPainter painter(this);
-        if (active || isDown())
-            painter.fillRect(rect(), QColor(K1::active));
-        else if (underMouse() && isEnabled())
-            painter.fillRect(rect(), QColor(K1::mark));
-        if (active)
-            painter.fillRect(visual({0, 0, K1::stripe, height()}), QColor(K1::accent));
-        if (hasFocus()) {
-            painter.setPen(QPen(QColor(K1::focus), 1, Qt::DotLine));
-            painter.drawRect(rect().adjusted(2, 2, -3, -3));
-        }
-        const int left = heading ? width() - pad - size : pad;
-        icon().paint(&painter, visual({left, (height() - size) / 2, size, size}),
-                     Qt::AlignCenter, isEnabled() ? QIcon::Normal : QIcon::Disabled);
-        auto label = font();
-        label.setPixelSize(heading || option ? K1::caption : narrow ? K1::body - 1 : K1::body);
-        label.setWeight(heading || active ? QFont::DemiBold : QFont::Normal);
-        painter.setFont(label);
-        painter.setPen(QColor(!isEnabled() ? K1::disabled : active ? K1::activeText :
-                             heading ? K1::muted : option ? K1::link : K1::railText));
-        const auto area = rect().adjusted(pad + (heading ? 0 : gap), 0, -pad - (heading ? gap : 0), 0);
-        const auto title = painter.fontMetrics().elidedText(text().replace("&&", "&"), Qt::ElideMiddle, area.width());
-        painter.drawText(visual(area), Qt::AlignVCenter | Qt::AlignLeading, title);
-    }
-};
-
-void setActivePlace(QToolButton *button, bool active) {
-    button->setProperty("active", active);
-    button->setCheckable(true);
-    button->setChecked(active);
-}
-
-QToolButton *placeLink(QVBoxLayout *layout, const QString &title, const QString &icon, std::function<void()> action) {
-    return Sidebar::addLink(new PlaceButton, layout, title, icon, std::move(action));
+QToolButton *placeLink(QVBoxLayout *layout, const QString &title, const QString &icon, std::function<void()> action,
+                       K1::RailRole role = K1::RailRole::Action) {
+    return Sidebar::addLink(K1::railButton(title, art(icon), role), layout, std::move(action));
 }
 
 QScrollArea *placesPane() {
@@ -160,47 +98,12 @@ QScrollArea *placesPane() {
 }
 
 QVBoxLayout *section(QVBoxLayout *parent, const QString &title, QSet<QString> &collapsed) {
-    auto *box = new QVBoxLayout;
-    parent->addLayout(box);
-    box->setSpacing(0);
-    auto *heading = new PlaceButton;
-    heading->setObjectName("section");
-    heading->setText(title);
-    heading->setCheckable(true);
-    heading->setCursor(Qt::PointingHandCursor);
-    heading->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    heading->setIconSize({16, 16});
-    heading->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
-    heading->setToolTip(title);
-    heading->setAccessibleName(title);
-    box->addWidget(heading);
-    auto *body = new QWidget;
-    box->addWidget(body);
-    auto *links = new QVBoxLayout(body);
-    links->setContentsMargins(0, 0, 0, 0);
-    links->setSpacing(0);
-    const auto expand = [heading, body, &collapsed, title](bool expanded) {
-        body->setVisible(expanded);
-        QPixmap arrow(16, 16);
-        arrow.fill(Qt::transparent);
-        QPainter painter(&arrow);
-        painter.setRenderHint(QPainter::Antialiasing);
-        painter.setPen(QPen(QColor(K1::muted), 1.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-        if (expanded)
-            painter.drawPolyline(QPolygon{{4, 6}, {8, 10}, {12, 6}});
-        else
-            painter.drawPolyline(QPolygon{{6, 4}, {10, 8}, {6, 12}});
-        painter.end();
-        heading->setIcon(arrow);
+    return K1::railGroup(parent, title, !collapsed.contains(title), [&collapsed, title](bool expanded) {
         if (expanded)
             collapsed.remove(title);
         else
             collapsed.insert(title);
-    };
-    heading->setChecked(!collapsed.contains(title));
-    expand(heading->isChecked());
-    QObject::connect(heading, &QToolButton::toggled, body, expand);
-    return links;
+    });
 }
 }
 
@@ -355,11 +258,12 @@ void Explorer::updatePlaces() {
     layout->setSpacing(K1::gap);
     const auto icons = folderIcons();
     auto addPlace = [this, &icons](QVBoxLayout *group, const QString &path) {
-        auto *button = placeLink(group, locationName(path), locationIcon(path, icons), [this, path] { navigate({path}); });
+        auto *button = placeLink(group, locationName(path), locationIcon(path, icons),
+                                 [this, path] { navigate({path}); }, K1::RailRole::Destination);
         button->setAccessibleDescription(path);
         button->setToolTip(Qt::convertFromPlainText(path));
         button->setProperty("locationPath", path);
-        setActivePlace(button, current.path == path && !current.searching());
+        button->setChecked(current.path == path && !current.searching());
         button->installEventFilter(this);
         button->setContextMenuPolicy(Qt::CustomContextMenu);
         connect(button, &QToolButton::customContextMenuRequested, this, [this, button, path](QPoint point) {
@@ -407,8 +311,9 @@ void Explorer::updatePlaces() {
     if (!disks.isEmpty()) {
         auto *devices = section(layout, tr("Devices"), collapsed);
         for (const auto &drive : std::as_const(disks)) {
-            auto *button = placeLink(devices, drive.name, drive.icon, [this, drive] { openDrive(drive); });
-            setActivePlace(button, drive.mounts.contains(current.path));
+            auto *button = placeLink(devices, drive.name, drive.icon,
+                                     [this, drive] { openDrive(drive); }, K1::RailRole::Destination);
+            button->setChecked(drive.mounts.contains(current.path));
             button->setContextMenuPolicy(Qt::CustomContextMenu);
             connect(button, &QToolButton::customContextMenuRequested, this, [this, button, drive](QPoint point) {
                 QMenu menu(this);
@@ -430,11 +335,12 @@ void Explorer::updatePlaces() {
 
     auto *network = networkDrives.isEmpty() ? nullptr : section(layout, tr("Network Drives"), collapsed);
     for (const auto &drive : std::as_const(networkDrives)) {
-        auto *button = placeLink(network, drive.name, "networkdrive", [this, drive] { navigate({drive.path}); });
+        auto *button = placeLink(network, drive.name, "networkdrive",
+                                 [this, drive] { navigate({drive.path}); }, K1::RailRole::Destination);
         button->setToolTip(Qt::convertFromPlainText(drive.name + "\n" + drive.path));
         button->setAccessibleDescription(drive.path);
         button->setProperty("locationPath", drive.path);
-        setActivePlace(button, current.path == drive.path || current.path.startsWith(drive.path + "/"));
+        button->setChecked(current.path == drive.path || current.path.startsWith(drive.path + "/"));
         button->setAcceptDrops(true);
         button->installEventFilter(this);
         button->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -490,25 +396,22 @@ void Explorer::updatePlaces() {
     auto *options = new QVBoxLayout;
     options->setSpacing(0);
     layout->addLayout(options);
-    auto *tools = placeLink(options, K1::buttonLabel(toolsMenu->title()), "settings", {});
+    auto *tools = placeLink(options, K1::buttonLabel(toolsMenu->title()), "settings", {}, K1::RailRole::Option);
     tools->setMenu(toolsMenu);
     tools->setPopupMode(QToolButton::InstantPopup);
-    tools->setProperty("option", true);
     if (current.folder()) {
         const bool saved = savedFavorites.contains(current.path);
-        auto *favorite = placeLink(options, saved ? tr("Remove from Favorites") : tr("Add to Favorites"),
-                                   "favorite", [path = current.path, saved] {
+        placeLink(options, saved ? tr("Remove from Favorites") : tr("Add to Favorites"),
+                  "favorite", [path = current.path, saved] {
             auto favorites = favoritePaths();
             if (saved)
                 favorites.removeAll(path);
             else if (!favorites.contains(path))
                 favorites.append(path);
             saveFavorites(favorites);
-        });
-        favorite->setProperty("option", true);
+        }, K1::RailRole::Option);
     }
-    auto *server = placeLink(options, tr("Connect to Server…"), "network-places", [this] { connectServer(); });
-    server->setProperty("option", true);
+    placeLink(options, tr("Connect to Server…"), "network-places", [this] { connectServer(); }, K1::RailRole::Option);
     updateTasks(selected());
     tasks->verticalScrollBar()->setValue(scroll);
 }

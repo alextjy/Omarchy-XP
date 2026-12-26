@@ -235,7 +235,7 @@ void configureEngine(QWidget *parent) {
     QDialog dialog(parent);
     dialog.setWindowTitle(QObject::tr("Configure destination"));
     resizeForScreen(&dialog, {640, 380});
-    auto *layout = new QVBoxLayout(&dialog);
+    auto *layout = K1::dialogLayout(&dialog);
     auto *terminal = new UpdateTerminal;
     layout->addWidget(terminal);
     auto *close = new QPushButton(QObject::tr("Cancel"));
@@ -434,8 +434,8 @@ BatchDialog::BatchDialog(QWidget *parent, const QStringList &paths, Mode mode, c
 void BatchDialog::configureHost() {
     QDialog dialog(this);
     dialog.setWindowTitle(tr("Configure destination"));
-    auto *form = new QFormLayout(&dialog);
-    form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+    auto *body = K1::dialogLayout(&dialog);
+    auto *form = K1::form(body);
     auto *mode = new QComboBox;
     mode->addItems({tr("Local upload service"), tr("On-demand engine")});
     mode->setCurrentIndex(settings.standalone);
@@ -469,7 +469,7 @@ void BatchDialog::configureHost() {
     connect(mode, &QComboBox::currentIndexChanged, &dialog, toggle);
     connect(setup, &QPushButton::clicked, &dialog, [&dialog] { configureEngine(&dialog); });
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
-    form->addRow(buttons);
+    body->addWidget(buttons);
     connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     toggle();

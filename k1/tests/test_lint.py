@@ -36,6 +36,7 @@ class DesignRules(unittest.TestCase):
             "Move.qml": ("Kit.Page { NumberAnimation { duration: metrics.duration(185) } }", "transition"),
             "drop.cpp": ('setStyleSheet("background: rgba(116, 180, 255, 32)");', "K1 color"),
             "show.cpp": ('setStyleSheet("background: black;");', "K1 color"),
+            "prompt.cpp": ("QDialog edit(this); new QFormLayout(&edit); K1::applyFont();", "K1::dialogLayout"),
             "mobile.xml": ('<Button style="@style/K1Action" android:padding="14dp"/>', "spacing scale"),
         }
         result = self.check({name: example for name, (example, _) in cases.items()})

@@ -132,6 +132,7 @@ public final class K1Tokens {
     public static final int figure = 26;
     public static final int display = 34;
     public static final int rail = 176;
+    public static final int dialogWidth = 352;
     public static final int row = 44;
     public static final int navHeight = 36;
     public static final int thumb = 84;

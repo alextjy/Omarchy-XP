@@ -78,7 +78,7 @@ public:
     Operation(QWidget *parent, const Job &job) : QDialog(parent), job(job) {
         setWindowTitle(parent->windowTitle());
         setObjectName("ageOperation");
-        auto *layout = new QVBoxLayout(this);
+        auto *layout = K1::dialogLayout(this);
         auto *page = new QWidget;
         auto *body = new QVBoxLayout(page);
         body->setContentsMargins(0, 0, 0, 0);

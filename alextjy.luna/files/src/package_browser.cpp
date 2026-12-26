@@ -1273,7 +1273,8 @@ bool PackageBrowser::confirm(const QList<QJsonObject> &plan, const QString &acti
     QDialog dialog(this);
     dialog.setWindowTitle(verb);
     dialog.setMinimumWidth(460);
-    auto *layout = new QVBoxLayout(&dialog);
+    auto *body = K1::dialogLayout(&dialog);
+    auto *layout = K1::controlGroup(body);
     auto *prompt = new QLabel;
     prompt->setTextFormat(Qt::PlainText);
     prompt->setWordWrap(true);
@@ -1332,7 +1333,7 @@ bool PackageBrowser::confirm(const QList<QJsonObject> &plan, const QString &acti
         }
     }
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
-    layout->addWidget(buttons);
+    body->addWidget(buttons);
     buttons->button(QDialogButtonBox::Ok)->setText(verb);
     auto *cancel = buttons->button(QDialogButtonBox::Cancel);
     cancel->setText(tr("Cancel"));

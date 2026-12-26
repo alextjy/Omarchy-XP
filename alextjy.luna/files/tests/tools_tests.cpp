@@ -774,6 +774,11 @@ esac
             if (action->text() == "Choose…") routing = action;
         }
         QVERIFY(localCopy && peerCopy && routing);
+        table->setCurrentItem(nullptr);
+        device->setSelected(true);
+        QVERIFY(peerCopy->isVisible() && peerCopy->isEnabled());
+        table->clearSelection();
+        QVERIFY(!peerCopy->isVisible());
         localCopy->click();
         QCOMPARE(QApplication::clipboard()->text(), "100.99.78.1");
         window.resize(488, 270);
@@ -2905,6 +2910,20 @@ printf 'stderr-tail' >&2
         QCOMPARE(tabs->tabText(0), "Proxy groups");
         auto *test = button(&window, "Test latency");
         QVERIFY(test && test->isEnabled());
+        auto *options = window.findChild<QToolButton *>("probeSettings");
+        auto *url = window.findChild<QLineEdit *>("probeUrl");
+        QVERIFY(options && url && !url->isVisible());
+        options->click();
+        QTRY_VERIFY(url->isVisible());
+        const auto defaultUrl = url->text();
+        url->setText("invalid");
+        options->click();
+        test->click();
+        QVERIFY(url->isVisible());
+        QVERIFY(test->isEnabled());
+        url->setText(defaultUrl);
+        QTest::keyClick(url, Qt::Key_Escape);
+        QTRY_VERIFY(!url->isVisible() && window.isVisible());
         auto *nodes = tabs->currentWidget()->findChild<QTreeWidget *>();
         QVERIFY(nodes && nodes->topLevelItemCount() == 2);
         auto *search = tabs->currentWidget()->findChild<QLineEdit *>();

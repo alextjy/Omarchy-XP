@@ -4,6 +4,7 @@ import QtQuick.Controls
 import Qt.labs.folderlistmodel
 import Quickshell
 import qs.Commons
+import "../k1/qml/Tokens.js" as K1
 import "ShelfOptions.js" as Shelf
 
 Column {
@@ -12,7 +13,7 @@ Column {
     readonly property var strings: host.strings
     readonly property var options: host.shelf
     readonly property string home: Quickshell.env("HOME")
-    spacing: Style.space(12)
+    spacing: Style.space(K1.inset)
 
     component Label: Text {
         Accessible.role: Accessible.StaticText
@@ -22,15 +23,13 @@ Column {
         wrapMode: Text.Wrap
         font.family: Style.font.family
         font.pixelSize: Style.font.body
-        color: "#384964"
+        color: K1.muted
     }
 
     SettingsSection {
         title: panel.strings.t("shelfTab")
-        art: "pointer"
         contentItem: Column {
-            spacing: Style.space(5)
-            LunaCheck {
+            SettingsCheck {
                 width: parent.width
                 text: panel.strings.t("shelf.enabled")
                 checked: panel.options.enabled
@@ -55,7 +54,6 @@ Column {
 
     SettingsSection {
         title: panel.strings.t("shelf.items")
-        art: "clipboard"
         contentItem: OrderedChecks {
             strings: panel.strings
             kinds: Shelf.kinds
@@ -67,9 +65,8 @@ Column {
 
     SettingsSection {
         title: panel.strings.t("shelf.storage")
-        art: "folder"
         contentItem: Column {
-            spacing: Style.space(7)
+            spacing: Style.space(K1.gap)
             Label { text: panel.strings.t("shelf.storageHint") }
             ShelfField {
                 id: location
@@ -95,8 +92,9 @@ Column {
                     }
                 }
             }
-            Row {
-                spacing: Style.space(6)
+            Flow {
+                width: parent.width
+                spacing: Style.space(K1.gap)
                 LunaButton {
                     text: panel.strings.t("shelf.browse")
                     Accessible.expandable: true
@@ -129,7 +127,7 @@ Column {
             Label {
                 visible: prepare.failed
                 Accessible.role: Accessible.AlertMessage
-                color: "#a22413"
+                color: K1.danger
                 text: panel.strings.t("shelf.error")
             }
             Loader {

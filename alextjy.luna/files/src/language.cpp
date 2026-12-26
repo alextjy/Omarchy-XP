@@ -59,7 +59,7 @@ void Language::refresh() {
     if (qobject_cast<QApplication *>(QCoreApplication::instance()))
         QApplication::setApplicationDisplayName(locationName(computer));
     if (reloading) {
-        applySkinFont();
+        K1::applyFont();
         emit changed();
     }
 }

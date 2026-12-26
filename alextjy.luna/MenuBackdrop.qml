@@ -20,7 +20,7 @@ MouseArea {
 
     Connections {
         target: Hyprland
-        enabled: backdrop.panel.visible
+        enabled: backdrop.enabled && backdrop.panel.visible
         function onRawEvent(event) {
             if (event.name !== "custom" || !event.data.startsWith("luna-outside,")) return
             const window = backdrop.panel

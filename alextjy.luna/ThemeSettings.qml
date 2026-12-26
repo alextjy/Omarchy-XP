@@ -2,6 +2,8 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import qs.Commons
+import "../k1/qml" as Kit
+import "../k1/qml/Tokens.js" as K1
 import qs.Ui as Ui
 import "WindowOptions.js" as WindowOptions
 import "TouchOptions.js" as Touch
@@ -14,26 +16,31 @@ FocusScope {
     required property var widgets
     required property string outputName
     required property DesktopIcons desktopGrid
-    readonly property int preferredWidth: Style.space(fullLogi ? 1532 : 804)
-    readonly property int preferredHeight: Style.space(fullLogi ? 968 : 696)
-    readonly property bool compact: width < Style.space(fullLogi ? 1330 : 708)
+    readonly property int preferredWidth: Style.space(fullLogi ? 1532 : 896)
+    readonly property int preferredHeight: Style.space(fullLogi ? 968 : 612)
+    readonly property bool compact: width < Style.space(fullLogi ? 1330 : 510)
+    readonly property int inset: pane.inset
     property string page: "desktop"
     readonly property bool logiTab: page === "logiTab"
     property bool quickLogi: false
     readonly property bool fullLogi: logiTab && !quickLogi && !logi.changed
-    readonly property bool windowPage: navigation.current.section === "windowTab"
+    readonly property bool windowPage: navRail.current.section === "windowTab" && page !== "hotCorners"
     readonly property bool inputGeneral: page === "inputTab"
     readonly property bool inputTab: inputGeneral || page === "inputRules" || page === "settingsKeys"
     readonly property bool configuringInput: inputTab && visible && enabled && Window.active
     readonly property var inputOptions: preferences.inputOptions
     readonly property var windows: preferences.windows
     property bool browsing: false
+    readonly property bool showingPage: !browsing && !navRail.searching
+    readonly property var ruleEditorItem: touchEditor.visible ? touchEditor.item
+        : ruleEditor.visible ? ruleEditor.item : keyEditor.visible ? keyEditor.item : null
     readonly property var editors: [touchEditor, ruleEditor, keyEditor, abcm]
     readonly property var modifiedTabs: editors.filter(loader => loader.item?.hasDrafts)
         .map(loader => loader.tab).concat(logi.changed ? ["logiTab"] : [])
     readonly property bool modified: modifiedTabs.length > 0
     readonly property bool savingDevice: (logi.busy && logi.changed) || !!abcm.item?.saving
     signal configure(string action)
+    signal pick(string action, Item source)
     signal dismiss()
     signal sortIcons(string key, bool descending)
     signal chooseWallpaper(string path)
@@ -43,34 +50,43 @@ FocusScope {
         if (configuringInput) preferences.inputEditor = dialog
         else if (preferences.inputEditor === dialog) preferences.inputEditor = null
     }
-    onCompactChanged: browsing = false
+    onCompactChanged: {
+        browsing = false
+        if (activeFocus && !filter.activeFocus && !prompt.visible) Qt.callLater(focusPage)
+    }
     onPageChanged: {
         prompt.clear()
         scroll.reset()
     }
-    Component.onCompleted: Qt.callLater(focusPage)
+    Component.onCompleted: Qt.callLater(focusPage, Qt.OtherFocusReason)
 
-    function focusPage() {
-        if (compact) menuButton.forceActiveFocus(Qt.TabFocusReason)
-        else navigation.focusList()
+    function focusPage(reason = Qt.TabFocusReason) {
+        if (compact && !browsing) menuButton.forceActiveFocus(reason)
+        else navRail.focusList(reason)
     }
 
     function showPage(next) {
-        if (!navigation.pages.some(item => item.id === next)) return false
-        navigation.clearSearch()
-        navigation.picked(next, "")
+        if (!navRail.pages.some(item => item.id === next)) return false
+        filter.clear()
+        navRail.picked(next, "", Qt.ShortcutFocusReason)
         return true
     }
 
     function openNavigation() {
         prompt.clear()
         browsing = compact
-        navigation.search()
+        filter.forceActiveFocus(Qt.ShortcutFocusReason)
+        filter.selectAll()
+    }
+
+    function clearSearch() {
+        filter.clear()
+        focusPage()
     }
 
     function handleEscape() {
         if (prompt.action) prompt.cancel()
-        else if (navigation.searching) navigation.clearSearch()
+        else if (navRail.searching) dialog.clearSearch()
         else if (browsing) {
             browsing = false
             focusPage()
@@ -84,24 +100,29 @@ FocusScope {
             event.accepted = true
             return
         }
-        if (event.matches(StandardKey.Save) && !browsing && !prompt.action) {
+        if (event.matches(StandardKey.Save) && showingPage && !prompt.action) {
             const editor = editors.find(loader => loader.visible)?.item
             if (editor && !event.isAutoRepeat) editor.save()
             event.accepted = true
             return
         }
-        if (about.item && about.item.handleKey(event, scroll)) {
+        if (showingPage && about.item && about.item.handleKey(event, scroll)) {
             event.accepted = true
             return
         }
-        if (logiTab && !browsing && event.key === Qt.Key_F5) {
+        if (logiTab && showingPage && event.key === Qt.Key_F5) {
             if (fullLogi) logiDesktop.item?.refresh()
             else logi.refresh()
             event.accepted = true
             return
         }
+        if (event.key === Qt.Key_Slash && !event.modifiers && Window.activeFocusItem?.inputMethodComposing === undefined) {
+            openNavigation()
+            event.accepted = true
+            return
+        }
         if (!(event.modifiers & Qt.ControlModifier)) return
-        if (event.key === Qt.Key_F) {
+        if (event.key === Qt.Key_F || event.key === Qt.Key_K) {
             openNavigation()
             event.accepted = true
             return
@@ -109,7 +130,7 @@ FocusScope {
         if (![Qt.Key_Tab, Qt.Key_Backtab, Qt.Key_PageUp, Qt.Key_PageDown].includes(event.key)) return
         const back = event.key === Qt.Key_PageUp || event.key === Qt.Key_Backtab
             || (event.key === Qt.Key_Tab && (event.modifiers & Qt.ShiftModifier))
-        navigation.cycle(back ? -1 : 1)
+        navRail.cycle(back ? -1 : 1)
         event.accepted = true
     }
 
@@ -121,7 +142,7 @@ FocusScope {
             if (!item) return
             for (let owner = item.parent; owner; owner = owner.parent) {
                 // Returning to the form abandons the pending action.
-                if (owner === navigation || owner === sections) prompt.clear()
+                if (owner === navRail || owner === sections || owner === header) prompt.clear()
                 if (owner !== sections) continue
                 const section = item === languageButton ? languageSection : item === uninstallButton ? uninstallSection : null
                 scroll.keepInView(section && section.height <= scroll.height ? section : item)
@@ -138,7 +159,7 @@ FocusScope {
         textFormat: Text.PlainText
         font.family: Style.font.family
         font.pixelSize: Style.font.body
-        color: enabled ? "black" : "#77776d"
+        color: enabled ? K1.text : K1.disabled
         verticalAlignment: Text.AlignVCenter
     }
 
@@ -155,6 +176,7 @@ FocusScope {
     component InputEditor: DraftEditor {
         id: editor
         sourceComponent: InputRules {
+            spacing: Style.space(K1.gap)
             strings: dialog.strings
             preferences: dialog.preferences
             shortcut: editor.tab === "settingsKeys"
@@ -162,11 +184,10 @@ FocusScope {
         }
     }
 
-    component Option: LunaCheck {
+    component Option: SettingsCheck {
         required property string key
         readonly property bool windowSetting: key in WindowOptions.defaults
         width: parent.width
-        implicitHeight: Style.space(26)
         text: dialog.strings.t(key)
         checked: windowSetting ? dialog.windows[key] : dialog.preferences[key]
         onPicked: next => {
@@ -186,7 +207,7 @@ FocusScope {
         onPicked: value => dialog.preferences.update({[key]: Number(value)})
     }
 
-    component InputCheck: LunaCheck {
+    component InputCheck: SettingsCheck {
         required property string option
         width: parent.width
         text: dialog.strings.t("input." + option)
@@ -238,23 +259,28 @@ FocusScope {
         readonly property bool fixedCell: dialog.windows.grid !== "2x2"
             && (key.startsWith("swipe") || key === "middleClick")
         width: parent.width
-        height: Style.space(gesture ? 48 : 28)
+        height: Style.space(narrow ? 68 : gesture ? 52 : K1.row)
         signal chosen()
-        Rectangle {
-            visible: row.stacked && row.enabled && (row.highlighted || row.focused || chooser.popupOpen)
+        LunaSelection {
             anchors.fill: parent
-            color: "#e4efff"
-            border.color: "#97bff2"
-            radius: Style.space(3)
+            selected: row.stacked && row.enabled && (row.highlighted || row.focused || chooser.popupOpen)
+            hovered: row.enabled && (row.highlighted || gestureHover.hovered)
+            Rectangle {
+                visible: !row.stacked
+                anchors.bottom: parent.bottom
+                width: parent.width
+                height: 1
+                color: K1.rule
+            }
         }
         HoverHandler { id: gestureHover; enabled: row.gesture && !row.scope }
         Loader {
             id: illustration
             active: row.visible && row.gesture && choiceLabel.visible
             x: row.stacked ? Math.round((parent.width - width) / 2) : 0
-            y: row.stacked ? Style.space(5) : Math.round((parent.height - height) / 2)
-            width: Style.space(58)
-            height: Style.space(36)
+            y: row.stacked ? Style.space(K1.tight) : Math.round((parent.height - height) / 2)
+            width: Style.space(60)
+            height: Style.space(K1.navHeight)
             sourceComponent: TriggerPreview {
                 Accessible.role: Accessible.Button
                 Accessible.name: choiceLabel.text
@@ -271,15 +297,16 @@ FocusScope {
             id: choiceLabel
             Accessible.ignored: !row.fixedCell
             visible: row.stacked || row.fieldWidth < row.width
-            x: illustration.active && !row.stacked ? illustration.width + Style.space(8) : 0
+            x: illustration.active && !row.stacked ? illustration.width + Style.space(K1.gap) : 0
             y: illustration.active && row.stacked ? illustration.y + illustration.height : 0
             height: row.stacked || row.narrow ? chooser.y - y : parent.height
             width: row.stacked || row.narrow ? parent.width - x
-                : Math.max(0, parent.width - row.fieldWidth - x - Style.space(5))
+                : Math.max(0, parent.width - row.fieldWidth - x - Style.space(K1.gap))
             horizontalAlignment: row.stacked ? Text.AlignHCenter : Text.AlignLeft
-            color: !row.enabled ? "#77776d" : row.stacked ? "#164b94" : "black"
+            color: !row.enabled ? K1.disabled : row.stacked ? K1.activeText : K1.text
+            font.pixelSize: row.stacked ? Style.space(K1.small) : Style.font.body
             text: dialog.strings.t(row.captionKey)
-            wrapMode: row.gesture && !row.stacked ? Text.Wrap : Text.NoWrap
+            wrapMode: row.stacked ? Text.NoWrap : Text.Wrap
             elide: Text.ElideRight
             HoverHandler { id: labelHover }
             LunaTip {
@@ -292,9 +319,9 @@ FocusScope {
             visible: !row.fixedCell
             enabled: row.fieldEnabled
             anchors.right: parent.right
-            anchors.rightMargin: row.stacked ? Style.space(6) : 0
-            y: row.stacked ? parent.height - height - Style.space(7)
-                : row.narrow ? parent.height - height - Style.space(3) : Math.round((parent.height - height) / 2)
+            anchors.rightMargin: row.stacked ? Style.space(K1.gap) : 0
+            y: row.stacked ? parent.height - height - Style.space(K1.gap)
+                : row.narrow ? parent.height - height - Style.space(K1.tight) : Math.round((parent.height - height) / 2)
             width: row.stacked ? parent.width - 2 * anchors.rightMargin
                 : row.narrow ? parent.width - choiceLabel.x : row.fieldWidth
             Accessible.role: Accessible.ComboBox
@@ -308,10 +335,10 @@ FocusScope {
                 selector.trigger?.forceActiveFocus()
                 toggle()
             }
-            rowHeight: Style.space(22)
-            foreground: "black"
-            background: "white"
-            accent: "#316ac5"
+            rowHeight: Style.space(K1.buttonHeight)
+            foreground: enabled ? K1.text : K1.disabled
+            background: K1.paper
+            accent: K1.blue
             Binding on value { value: dialog.windows[row.key] }
             options: WindowOptions.choices(row.key).map(id => {
                 const label = row.key.startsWith("bar") && id === "centerWindow" ? "restorePositions" : id
@@ -340,9 +367,9 @@ FocusScope {
                     required property int index
                     width: Style.space(16)
                     height: Style.space(cells.rows === 3 ? 6 : 9)
-                    border.color: "#a2a093"
+                    border.color: K1.line
                     color: index % 3 === cells.column && (cells.fullColumn || Math.floor(index / 3) === cells.line)
-                        ? "#316ac5" : "white"
+                        ? K1.blue : K1.paper
                 }
             }
         }
@@ -354,10 +381,10 @@ FocusScope {
         id: directions
         required property bool edges
         readonly property bool spatial: width >= Style.space(445)
-        readonly property int spacing: Style.space(7)
+        readonly property int spacing: Style.space(K1.gap)
         readonly property int cellWidth: Math.floor((width - 2 * spacing) / 3)
-        readonly property int cellHeight: Style.space(edges ? 60 : 100)
-        readonly property int rowHeight: Style.space(edges ? 28 : 48)
+        readonly property int cellHeight: Style.space(edges ? 72 : 108)
+        readonly property int rowHeight: Style.space(edges ? K1.row : width < Style.space(360) ? 68 : 52)
         readonly property var keys: edges
             ? ["edgeTopLeft", "edgeUp", "edgeTopRight", "edgeLeft", "edgeRight",
                "edgeBottomLeft", "edgeDown", "edgeBottomRight"]
@@ -390,7 +417,7 @@ FocusScope {
         }
     }
 
-    component SettingSlider: Item {
+    component SettingSlider: SettingsField {
         id: range
         required property string key
         required property int minimum
@@ -399,22 +426,15 @@ FocusScope {
         required property string display
         readonly property int preview: slider.liveValue
         signal picked(int value)
-        width: parent.width
-        height: Style.space(26)
-        LabelText {
-            height: parent.height
-            width: slider.x
-            Accessible.ignored: true
-            text: dialog.strings.t(range.key)
-            elide: Text.ElideRight
-        }
+        caption: dialog.strings.t(key)
         SettingsSlider {
             id: slider
-            Accessible.name: dialog.strings.t(range.key)
+            x: range.fieldX
+            y: range.fieldY
+            width: Math.max(1, range.fieldWidth - amount.width)
+            height: Style.space(K1.buttonHeight)
+            Accessible.name: range.caption
             Accessible.description: amount.text
-            anchors.verticalCenter: parent.verticalCenter
-            anchors.right: amount.left
-            width: Math.max(Style.space(70), Math.round(parent.width * 0.55) - amount.width)
             current: range.current
             minimum: range.minimum
             maximum: range.maximum
@@ -424,10 +444,14 @@ FocusScope {
             id: amount
             Accessible.ignored: true
             anchors.right: parent.right
-            width: Math.max(Style.space(64), implicitWidth + Style.space(6))
-            height: parent.height
+            anchors.rightMargin: range.inset
+            anchors.verticalCenter: slider.verticalCenter
+            width: Math.min(range.fieldWidth * 0.65, Math.max(Style.space(64), implicitWidth + Style.space(8)))
+            font.family: K1.mono
+            font.pixelSize: Style.space(K1.small)
             horizontalAlignment: Text.AlignRight
             text: range.display
+            elide: Text.ElideRight
         }
     }
 
@@ -440,122 +464,117 @@ FocusScope {
         onPicked: value => dialog.preferences.setWindowOption(key, value)
     }
 
-    Rectangle {
+    Kit.Page {
         id: pane
-        anchors {
-            top: parent.top
-            left: parent.left
-            right: parent.right
-            bottom: closeButton.top
-            bottomMargin: Style.space(10) + (prompt.visible ? Math.max(0, prompt.height - closeButton.height) : 0)
-        }
-        color: "#fbfbfa"
-        Rectangle {
-            anchors.bottom: parent.bottom
-            width: parent.width
-            height: 1
-            color: "#aca899"
-        }
+        metrics: Style
+        navigation: navRail
+        overlay: dialog.compact
     }
 
     SettingsNavigation {
-        id: navigation
-        anchors { top: pane.top; bottom: pane.bottom; left: pane.left }
-        width: dialog.compact ? pane.width : Style.space(212)
-        visible: !dialog.compact || dialog.browsing
+        id: navRail
+        anchors {
+            left: parent.left
+            top: dialog.compact ? header.bottom : parent.top
+            bottom: dialog.compact ? footer.top : parent.bottom
+        }
+        width: dialog.compact ? dialog.width : Math.min(Style.space(K1.rail), Math.round(dialog.width * 0.26))
+        visible: !dialog.compact || (dialog.browsing && !searching)
         compact: dialog.compact
         strings: dialog.strings
         page: dialog.page
+        filter: filter
         modifiedTabs: dialog.modifiedTabs
-        onPicked: (page, match) => {
+        onPicked: (page, match, reason) => {
             // Direct matches for the quick controls still reveal the exact setting.
             if (page === "logiTab" && !logi.changed)
                 dialog.quickLogi = match.startsWith("logi.") || ["touchMouse", "touchKeyboard"].includes(match)
             const readingDevice = page === "logiTab" && dialog.quickLogi && (!logi.active || logi.busy) && !logi.changed
             dialog.page = page
             dialog.browsing = false
-            dialog.focusPage()
+            dialog.focusPage(reason)
             logi.pendingMatch = readingDevice ? match : ""
             if (page === "abcmTab") abcm.item?.reveal(match)
-            else if (match && !readingDevice) Qt.callLater(scroll.revealMatch, match)
+            else if (match && !readingDevice) Qt.callLater(scroll.revealMatch, match, page)
         }
     }
 
-    Item {
+    Kit.PageHeader {
         id: header
-        visible: !dialog.browsing
-        anchors {
-            top: pane.top
-            left: dialog.compact ? pane.left : navigation.right
-            right: pane.right
-            leftMargin: Style.space(16)
-            rightMargin: Style.space(16)
+        page: pane
+        metrics: Style
+        compact: dialog.compact
+        readonly property bool stacked: innerWidth < title.implicitWidth + actions.width + gap * 2 + Style.space(160)
+        readonly property int lineHeight: Math.max(title.implicitHeight, actions.height, stacked ? 0 : filter.height)
+        height: 2 * padding + lineHeight + (stacked ? filter.height + gap : 0) + 1
+        Kit.Heading {
+            id: title
+            metrics: Style
+            compact: dialog.compact
+            x: dialog.inset
+            y: header.padding
+            width: Math.max(1, (header.stacked ? actions.x : Math.min(filter.x, actions.x)) - x - header.gap)
+            height: header.lineHeight
+            text: dialog.strings.t(dialog.browsing ? "settingsAll" : navRail.current.id)
         }
-        height: Style.space(55)
-        Image {
-            id: emblem
-            width: Style.space(32)
-            height: width
-            source: "art/" + navigation.current.icon + ".png"
-            anchors.verticalCenter: parent.verticalCenter
-            mipmap: true
-        }
-        LabelText {
-            anchors {
-                left: emblem.right
-                leftMargin: Style.space(10)
-                right: logiSwitch.visible ? logiSwitch.left : menuButton.visible ? menuButton.left : parent.right
-                rightMargin: Style.space(6)
-                verticalCenter: parent.verticalCenter
+        Row {
+            id: actions
+            spacing: header.gap
+            x: (header.stacked ? header.width - dialog.inset : filter.x - header.gap) - width
+            y: header.padding + Math.round((header.lineHeight - height) / 2)
+            LunaButton {
+                id: logiSwitch
+                visible: dialog.logiTab && dialog.showingPage
+                enabled: !logi.changed && !logi.busy
+                width: Math.min(implicitWidth, header.innerWidth * 0.36)
+                text: dialog.strings.t(dialog.fullLogi ? "logi.quick" : "logi.fullPanel")
+                onClicked: {
+                    dialog.quickLogi = dialog.fullLogi
+                    scroll.reset()
+                }
             }
-            text: dialog.strings.t(navigation.current.id)
-            Accessible.ignored: true
-            wrapMode: dialog.compact && about.visible ? Text.Wrap : Text.NoWrap
-            maximumLineCount: 2
-            font.bold: true
-            font.pixelSize: Style.space(18)
-            color: "#153f91"
-            elide: Text.ElideRight
-        }
-        LunaButton {
-            id: logiSwitch
-            visible: dialog.logiTab
-            enabled: !logi.changed && !logi.busy
-            anchors {
-                right: menuButton.visible ? menuButton.left : parent.right
-                rightMargin: menuButton.visible ? Style.space(6) : 0
-                verticalCenter: parent.verticalCenter
-            }
-            text: dialog.strings.t(dialog.fullLogi ? "logi.quick" : "logi.fullPanel")
-            onClicked: {
-                dialog.quickLogi = dialog.fullLogi
-                scroll.reset()
+            LunaButton {
+                id: menuButton
+                visible: dialog.compact && !dialog.browsing
+                width: Math.min(implicitWidth, header.innerWidth * 0.35)
+                text: dialog.strings.t("settingsAll")
+                onClicked: dialog.openNavigation()
             }
         }
-        LunaButton {
-            id: menuButton
-            visible: dialog.compact
-            anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-            text: dialog.strings.t("settingsAll")
-            onClicked: dialog.openNavigation()
-        }
-        Rectangle {
-            anchors.bottom: parent.bottom
-            width: parent.width
-            height: Style.space(2)
-            gradient: Gradient {
-                orientation: Gradient.Horizontal
-                GradientStop { position: 0; color: "#ff9c17" }
-                GradientStop { position: 0.44; color: "#ffdb8b" }
-                GradientStop { position: 1; color: "#fbfbfa" }
+        LunaSearchField {
+            id: filter
+            strings: dialog.strings
+            placeholderText: dialog.strings.t("settingsSearch")
+            font.pixelSize: Style.space(K1.caption)
+            height: Style.space(K1.buttonHeight + 2)
+            width: header.stacked ? header.innerWidth : Math.min(Style.space(192), header.innerWidth * 0.44)
+            x: header.width - dialog.inset - width
+            y: header.padding + (header.stacked ? header.lineHeight + header.gap : Math.round((header.lineHeight - height) / 2))
+            onClearRequested: dialog.clearSearch()
+            Keys.onPressed: event => {
+                if (inputMethodComposing) return
+                if (event.key === Qt.Key_Up || event.key === Qt.Key_Down)
+                    navRail.moveBy(event.key === Qt.Key_Up ? -1 : 1)
+                else if (event.key === Qt.Key_Escape && text.length) dialog.clearSearch()
+                else return
+                event.accepted = true
             }
+            onAccepted: navRail.choose(navRail.searching ? navRail.results[navRail.resultIndex]
+                                                                : navRail.pages[navRail.selected])
         }
+    }
+
+    SettingsResults {
+        anchors.fill: scroll
+        navigation: navRail
+        rightInset: scroll.rightInset
     }
 
     Loader {
         id: logiDesktop
         anchors.fill: scroll
-        anchors.rightMargin: Style.space(12)
+        anchors.rightMargin: dialog.inset
+        visible: dialog.showingPage
         active: dialog.fullLogi && !dialog.browsing && dialog.visible && dialog.Window.visibility !== Window.Hidden
         sourceComponent: OpenLogiDesktop {
             strings: dialog.strings
@@ -565,30 +584,37 @@ FocusScope {
 
     SettingsForm {
         id: scroll
-        Accessible.name: dialog.strings.t(navigation.current.id)
-        visible: !dialog.browsing && !dialog.fullLogi
+        Accessible.name: dialog.strings.t(navRail.current.id)
+        visible: dialog.showingPage && !dialog.fullLogi
         anchors {
             top: header.bottom
             left: header.left
             right: pane.right
-            bottom: pane.bottom
-            topMargin: Style.space(10)
-            bottomMargin: Style.space(10)
-            rightMargin: Style.space(4)
+            bottom: footer.top
+            topMargin: Style.space(K1.gap)
+            leftMargin: dialog.inset
         }
+        rightInset: dialog.inset
         form: sections
         onHeightChanged: if (prompt.action === "uninstall") keepInView(uninstallSection)
 
-        function revealMatch(key) {
+        function revealMatch(key, page = dialog.page) {
+            if (!visible || page !== dialog.page || prompt.action) return
             let target = findLabel(dialog.strings.t(key, key))
             if (resources.item && key.startsWith("resource.")) {
                 target = resources.item.reveal(key.slice("resource.".length)) ?? target
             }
-            if (target instanceof Text && (target.parent instanceof PreferenceChoice
-                       || target.parent instanceof Choice || target.parent instanceof SettingSlider)) {
-                target = target.parent
-                if (target.enabled && !target.fixedCell)
-                    target.nextItemInFocusChain(true)?.forceActiveFocus(Qt.TabFocusReason)
+            if (target instanceof Text && target.parent instanceof Choice) target = target.parent
+            if (target instanceof SettingsField || target instanceof Choice) {
+                if (target.enabled && !target.fixedCell) {
+                    const control = target.nextItemInFocusChain(true)
+                    for (let owner = control?.parent; owner; owner = owner.parent) {
+                        if (owner === target) {
+                            control.forceActiveFocus(Qt.TabFocusReason)
+                            break
+                        }
+                    }
+                }
             } else if (target?.activeFocusOnTab && target.enabled) {
                 target.forceActiveFocus(Qt.TabFocusReason)
             }
@@ -598,7 +624,7 @@ FocusScope {
         Column {
             id: sections
             width: scroll.formWidth
-            spacing: Style.space(12)
+            spacing: Style.space(K1.group)
             Loader {
                 active: dialog.page === "widget.tab"
                 visible: active
@@ -608,16 +634,84 @@ FocusScope {
                     outputName: dialog.outputName
                 }
             }
-            Section {
-                visible: dialog.page === "desktop"
-                title: dialog.strings.t("wallpaper")
-                contentItem: Loader {
-                    active: dialog.page === "desktop"
-                    sourceComponent: WallpaperSettings {
+            Loader {
+                width: sections.width
+                active: dialog.page === "desktop"
+                visible: active
+                sourceComponent: Column {
+                    spacing: Style.space(K1.group)
+                    WallpaperSettings {
+                        id: wallpaper
+                        width: parent.width
                         strings: dialog.strings
-                        desktop: dialog.desktopGrid
-                        onBrowse: dialog.configure("wallpaper")
+                        preview: desktopPreview
                         onChoose: path => dialog.chooseWallpaper(path)
+                    }
+                    SettingsSection {
+                        title: dialog.strings.t("desktopIcons")
+                        contentItem: Column {
+                            Option { key: "showIcons" }
+                            Option { key: "largeIcons" }
+                            Option { key: "autoArrange" }
+                            Option { key: "alignToGrid"; enabled: !dialog.preferences.autoArrange }
+                            PreferenceChoice {
+                                caption: dialog.strings.t("settingsSort")
+                                selection: dialog.preferences.sortMode
+                                choices: ["", ...dialog.preferences.sortModes].map(id => ({
+                                    value: id, label: dialog.strings.t(id || "manualOrder").replace(/\([A-Z]\)$/, "")
+                                }))
+                                onPicked: value => {
+                                    if (value !== selection) dialog.sortIcons(value, false)
+                                }
+                            }
+                            SettingsCheck {
+                                enabled: !!dialog.preferences.sortMode
+                                text: dialog.strings.t("descending")
+                                checked: enabled && dialog.preferences.descending
+                                onPicked: next => dialog.sortIcons(dialog.preferences.sortMode, next)
+                            }
+                            GridCount { key: "iconColumns"; axis: dialog.desktopGrid.horizontal }
+                            GridCount { key: "iconRows"; axis: dialog.desktopGrid.vertical }
+                        }
+                    }
+                    SettingsSection {
+                        title: dialog.strings.t("wallpaper")
+                        contentItem: Flow {
+                            id: previewRow
+                            readonly property bool stacked: width < Style.space(395)
+                            spacing: Style.space(K1.inset)
+                            DesktopPreview {
+                                id: desktopPreview
+                                desktop: dialog.desktopGrid
+                                width: previewRow.stacked ? parent.width : Math.round(parent.width * 0.43)
+                                height: Math.round(width * 0.59)
+                            }
+                            Column {
+                                width: previewRow.stacked ? parent.width : parent.width - desktopPreview.width - parent.spacing
+                                spacing: Style.space(K1.gap)
+                                LabelText {
+                                    width: parent.width
+                                    text: wallpaper.nameFor(desktopPreview.photo)
+                                    color: K1.activeText
+                                    font.weight: Font.DemiBold
+                                    wrapMode: Text.Wrap
+                                }
+                                Flow {
+                                    width: parent.width
+                                    spacing: Style.space(K1.gap)
+                                    LunaButton {
+                                        width: Math.min(implicitWidth, parent.width)
+                                        text: dialog.strings.t("background")
+                                        onClicked: dialog.configure("wallpaper")
+                                    }
+                                    LunaButton {
+                                        width: Math.min(implicitWidth, parent.width)
+                                        text: dialog.strings.t("shortcuts")
+                                        onClicked: dialog.pick("add", this)
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -640,54 +734,11 @@ FocusScope {
                 sourceComponent: CalendarSettings { host: dialog.preferences }
             }
             Section {
-                visible: dialog.page === "desktop"
-                title: dialog.strings.t("desktopIcons")
-                contentItem: Column {
-                    spacing: Style.space(6)
-                    Grid {
-                        id: iconOptions
-                        width: parent.width
-                        columns: width < Style.space(345) ? 1 : 2
-                        columnSpacing: Style.space(12)
-                        readonly property int fieldWidth: Math.floor((width + columnSpacing) / columns) - columnSpacing
-                        Option { width: iconOptions.fieldWidth; key: "showIcons" }
-                        Option { width: iconOptions.fieldWidth; key: "largeIcons" }
-                        Option { width: iconOptions.fieldWidth; key: "autoArrange" }
-                        Option { width: iconOptions.fieldWidth; key: "alignToGrid"; enabled: !dialog.preferences.autoArrange }
-                        GridCount { width: iconOptions.fieldWidth; key: "iconColumns"; axis: dialog.desktopGrid.horizontal }
-                        GridCount { width: iconOptions.fieldWidth; key: "iconRows"; axis: dialog.desktopGrid.vertical }
-                        PreferenceChoice {
-                            width: iconOptions.fieldWidth
-                            caption: dialog.strings.t("settingsSort")
-                            selection: dialog.preferences.sortMode
-                            choices: ["", ...dialog.preferences.sortModes].map(id => ({
-                                value: id, label: dialog.strings.t(id || "manualOrder").replace(/\([A-Z]\)$/, "")
-                            }))
-                            onPicked: value => {
-                                if (value !== selection) dialog.sortIcons(value, false)
-                            }
-                        }
-                        LunaCheck {
-                            width: iconOptions.fieldWidth
-                            height: Style.space(30)
-                            enabled: !!dialog.preferences.sortMode
-                            text: dialog.strings.t("descending")
-                            checked: enabled && dialog.preferences.descending
-                            onPicked: next => dialog.sortIcons(dialog.preferences.sortMode, next)
-                        }
-                    }
-                    LunaButton {
-                        text: dialog.strings.t("shortcuts")
-                        onClicked: dialog.configure("add")
-                    }
-                }
-            }
-            Section {
                 id: languageSection
                 visible: dialog.page === "desktop"
                 title: dialog.strings.t("displayLanguage")
                 contentItem: Flow {
-                    spacing: Style.space(10)
+                    spacing: Style.space(K1.gap)
                     LunaButton {
                         id: languageButton
                         width: Math.min(implicitWidth, parent.width)
@@ -710,10 +761,9 @@ FocusScope {
                 id: uninstallSection
                 visible: dialog.page === "desktop"
                 title: "Omarchy XP"
-                art: "remove"
                 contentItem: Flow {
                     id: uninstallRow
-                    spacing: Style.space(10)
+                    spacing: Style.space(K1.gap)
                     readonly property bool stacked: width - uninstallButton.implicitWidth < Style.space(210)
                     LabelText {
                         id: uninstallHint
@@ -736,49 +786,48 @@ FocusScope {
                 visible: dialog.page === "settingsStart"
                 title: dialog.strings.t("settingsAvatar")
                 contentItem: Column {
-                    spacing: Style.space(12)
+                    spacing: Style.space(K1.inset)
                     BorderImage {
                         width: parent.width
                         height: Style.space(68)
-                        source: "art/header.png"
+                        source: "../k1/controls/header.png"
                         border { left: 59; right: 60 }
                         Rectangle {
                             id: picture
-                            x: Style.space(10)
+                            x: Style.space(K1.inset)
                             anchors.verticalCenter: parent.verticalCenter
-                            width: Style.space(49)
+                            width: Style.space(K1.touch)
                             height: width
                             radius: Style.space(4)
-                            border.color: "#b7d1f3"
+                            border.color: K1.line
                             Avatar { anchors.fill: parent; anchors.margins: Style.space(2) }
                         }
                         LabelText {
                             anchors {
                                 left: picture.right
-                                leftMargin: Style.space(10)
+                                leftMargin: Style.space(K1.inset)
                                 right: parent.right
-                                rightMargin: Style.space(10)
+                                rightMargin: Style.space(K1.inset)
                                 verticalCenter: parent.verticalCenter
                             }
                             text: Quickshell.env("USER") || "Omarchy"
                             elide: Text.ElideRight
-                            color: "white"
+                            color: K1.paper
                             style: Text.Raised
-                            styleColor: "#09428b"
+                            styleColor: K1.shadow
                             font.bold: true
-                            font.pixelSize: Style.space(18)
+                            font.pixelSize: Style.space(K1.heading)
                         }
                     }
                     LunaButton {
                         text: dialog.strings.t("changePicture")
-                        onClicked: dialog.configure("avatar")
+                        onClicked: dialog.pick("avatar", this)
                     }
                 }
             }
             Section {
                 visible: dialog.page === "settingsStart"
                 title: dialog.strings.t("startAndTray")
-                art: "apps"
                 contentItem: Column {
                     Option { key: "hoverMenus" }
                     Option { key: "autoHideTray" }
@@ -787,9 +836,8 @@ FocusScope {
             Section {
                 visible: dialog.page === "settingsStart"
                 title: dialog.strings.t("sounds")
-                art: "audio"
                 contentItem: Column {
-                    spacing: Style.space(6)
+                    spacing: Style.space(K1.gap)
                     Option { key: "eventSounds" }
                     LunaButton {
                         text: dialog.strings.t("soundPreview")
@@ -802,17 +850,16 @@ FocusScope {
                 id: releaseSettings
                 visible: dialog.page === "settingsSystem"
                 title: dialog.strings.t("themeUpdates")
-                art: "omarchy"
                 readonly property var updater: dialog.preferences.themeUpdater
                 contentItem: Column {
-                    spacing: Style.space(6)
+                    spacing: Style.space(K1.gap)
                     LabelText {
                         width: parent.width
                         wrapMode: Text.Wrap
                         font.bold: true
                         Accessible.role: releaseSettings.updater.state === "failed" ? Accessible.AlertMessage : Accessible.StaticText
                         Accessible.name: text
-                        color: releaseSettings.updater.state === "failed" ? "#993300" : "#164b94"
+                        color: releaseSettings.updater.state === "failed" ? K1.danger : K1.activeText
                         text: {
                             const service = releaseSettings.updater
                             const status = dialog.strings.t("release." + service.state)
@@ -822,7 +869,7 @@ FocusScope {
                     }
                     Flow {
                         width: parent.width
-                        spacing: Style.space(6)
+                        spacing: Style.space(K1.gap)
                         LunaButton {
                             text: dialog.strings.t("themeCheck")
                             enabled: releaseSettings.updater.active && !releaseSettings.updater.busy
@@ -847,9 +894,8 @@ FocusScope {
             Section {
                 visible: dialog.page === "settingsSystem"
                 title: dialog.strings.t("updatesTitle")
-                art: "updates"
                 contentItem: Column {
-                    spacing: Style.space(8)
+                    spacing: Style.space(K1.gap)
                     UpdateFrequency {}
                     Option { key: "autoUpdateAppImages"; enabled: dialog.preferences.updateInterval > 0 }
                     LunaButton {
@@ -861,12 +907,11 @@ FocusScope {
             Section {
                 visible: dialog.page === "settingsSystem"
                 title: dialog.strings.t("cableViewer")
-                art: "usb"
                 contentItem: Column {
                     Option { key: "cablePeek" }
                     Option { key: "cableResident"; enabled: dialog.preferences.cablePeek }
                     Option { key: "cableEdge"; enabled: dialog.preferences.cablePeek }
-                    Item { width: 1; height: Style.space(8) }
+                    Item { width: 1; height: Style.space(K1.gap) }
                     LunaButton {
                         enabled: dialog.preferences.cablePeek
                         text: dialog.strings.t("cableShow")
@@ -917,22 +962,22 @@ FocusScope {
                     Item {
                         id: snapBody
                         width: parent.width
-                        height: snapControls.height + (edgeMap.spatial ? 0 : example.height + Style.space(6))
+                        height: snapControls.height + (edgeMap.spatial ? 0 : example.height + Style.space(K1.gap))
                         Loader {
                             id: example
                             active: dialog.page === "settingsSnap"
                             parent: edgeMap.spatial ? edgeMap : snapBody
                             width: Math.round(height * 1.7)
                             height: edgeMap.spatial ? edgeMap.cellHeight : Style.space(84)
-                            y: edgeMap.spatial ? edgeMap.cellHeight + 2 * edgeMap.spacing : snapControls.height + Style.space(6)
+                            y: edgeMap.spatial ? edgeMap.cellHeight + 2 * edgeMap.spacing : snapControls.height + Style.space(K1.gap)
                             anchors.horizontalCenter: parent.horizontalCenter
                             sourceComponent: DesktopPreview {
                                 desktop: dialog.desktopGrid
                                 showIcons: false
                                 Rectangle {
                                     readonly property int borderSize: Math.min(thickness.preview, Math.floor(height / 2))
-                                    readonly property color outline: ({blue: "#2689ff", green: "#5abb39",
-                                        gold: "#ffbd28", white: "#ffffff"})[dialog.windows.outline]
+                                    readonly property color outline: ({blue: K1.outlineBlue, green: K1.outlineGreen,
+                                        gold: K1.outlineGold, white: K1.paper})[dialog.windows.outline]
                                     visible: dialog.windows.edgeSnap && dialog.windows.preview && snap.action !== "disabled"
                                     x: 2 + (/right/i.test(snap.action) ? width : 0)
                                     y: 2 + (/bottom/i.test(snap.action) ? height : 0)
@@ -944,7 +989,7 @@ FocusScope {
                                     Rectangle {
                                         anchors.fill: parent
                                         anchors.margins: parent.borderSize
-                                        color: "#47000000"
+                                        color: Qt.alpha(K1.black, 0.28)
                                     }
                                 }
                             }
@@ -985,10 +1030,9 @@ FocusScope {
                     id: targets
                     required property string modelData
                     readonly property bool paired: modelData === "both"
-                    readonly property int gap: Style.space(12)
+                    readonly property int gap: Style.space(K1.inset)
                     readonly property int field: Math.floor((availableWidth - Style.space(174) - gap) / 2)
                     title: dialog.strings.t(paired ? "touchpadTab" : modelData + "Title")
-                    art: paired ? "" : modelData === "button" ? "apps" : "desktop"
                     contentItem: Column {
                         enabled: dialog.windows.gestures
                         Option { key: "taskButtons"; visible: targets.modelData !== "bar" }
@@ -996,7 +1040,7 @@ FocusScope {
                         Item {
                             visible: targets.paired
                             width: parent.width
-                            height: Style.space(37)
+                            height: Style.space(K1.navHeight)
                             Row {
                                 anchors.bottom: parent.bottom
                                 spacing: targets.gap
@@ -1006,10 +1050,10 @@ FocusScope {
                                         required property string modelData
                                         required property int index
                                         text: dialog.strings.t(modelData)
-                                        color: "#164b94"
+                                        color: K1.activeText
                                         font.bold: true
                                         width: index ? targets.field : targets.availableWidth - 2 * (targets.field + targets.gap)
-                                        height: Style.space(28)
+                                        height: Style.space(K1.buttonHeight)
                                     }
                                 }
                             }
@@ -1048,6 +1092,7 @@ FocusScope {
                 id: touchEditor
                 tab: "touchTab"
                 sourceComponent: TouchOperations {
+                    spacing: Style.space(K1.gap)
                     strings: dialog.strings
                     preferences: dialog.preferences
                     viewport: scroll
@@ -1056,7 +1101,6 @@ FocusScope {
             Section {
                 visible: dialog.page === "sensitivity"
                 title: dialog.strings.t("touchTab")
-                art: "trigger"
                 contentItem: Column {
                     Range { key: "holdTime"; unit: dialog.strings.t("unit.milliseconds") }
                     Range { key: "turnAngle"; unit: "%1°" }
@@ -1066,7 +1110,6 @@ FocusScope {
             Section {
                 visible: dialog.page === "sensitivity"
                 title: dialog.strings.t("sharedGestures")
-                art: "settings"
                 contentItem: Column {
                     Range { key: "threshold" }
                     Range { key: "pinch"; unit: "%1%" }
@@ -1077,7 +1120,6 @@ FocusScope {
             Section {
                 visible: dialog.inputGeneral
                 title: dialog.strings.t("inputSource")
-                art: "editor"
                 contentItem: Column {
                     InputCheck { option: "enabled" }
                     InputChoice {
@@ -1088,9 +1130,9 @@ FocusScope {
                     InputCheck { option: "taskbar" }
                     LabelText {
                         width: parent.width
-                        topPadding: Style.space(6)
+                        topPadding: Style.space(K1.gap)
                         wrapMode: Text.Wrap
-                        color: "#464638"
+                        color: K1.muted
                         text: dialog.strings.t("inputFallbackHint")
                     }
                 }
@@ -1098,7 +1140,6 @@ FocusScope {
             Section {
                 visible: dialog.inputGeneral
                 title: dialog.strings.t("inputIndicator")
-                art: "appearance"
                 contentItem: Column {
                     InputCheck { option: "onSwitch" }
                     InputCheck { option: "onFocus" }
@@ -1111,8 +1152,8 @@ FocusScope {
                         }))
                     }
                     Row {
-                        topPadding: Style.space(7)
-                        spacing: Style.space(10)
+                        topPadding: Style.space(K1.gap)
+                        spacing: Style.space(K1.gap)
                         LunaButton {
                             id: previewInput
                             enabled: !!dialog.preferences.inputSource
@@ -1134,7 +1175,7 @@ FocusScope {
                 Accessible.name: text
                 width: sections.width
                 wrapMode: Text.Wrap
-                color: "#aa1500"
+                color: K1.danger
                 text: dialog.preferences.inputStatus.warning ? dialog.strings.t(dialog.preferences.inputStatus.warning) : ""
             }
             DraftEditor {
@@ -1145,7 +1186,7 @@ FocusScope {
                     availableHeight: scroll.height
                     onNotice: scroll.contentY = 0
                     onReady: key => Qt.callLater(() => {
-                        if (abcm.visible && !navigation.searching) scroll.revealMatch(key)
+                        if (abcm.visible && !navRail.searching) scroll.revealMatch(key)
                     })
                 }
             }
@@ -1182,7 +1223,6 @@ FocusScope {
             Section {
                 visible: dialog.logiTab
                 title: "OpenLogi"
-                art: "computer"
                 contentItem: OpenLogi {
                     id: logi
                     active: dialog.logiTab && scroll.visible && dialog.Window.visibility !== Window.Hidden
@@ -1191,7 +1231,7 @@ FocusScope {
                     onActiveChanged: if (!active) pendingMatch = ""
                     onSnapshotChanged: {
                         if (!pendingMatch) return
-                        if (active && !navigation.searching) Qt.callLater(scroll.revealMatch, pendingMatch)
+                        if (active && !navRail.searching) Qt.callLater(scroll.revealMatch, pendingMatch)
                         pendingMatch = ""
                     }
                     onOpenPackages: dialog.configure("updates")
@@ -1200,9 +1240,7 @@ FocusScope {
             Section {
                 visible: dialog.logiTab && (logi.dpi.length > 0 || logi.rates.length > 0)
                 title: dialog.strings.t(logi.dpi.length ? "logi.motion" : "logi.connection")
-                art: logi.dpi.length ? "pointer" : "config"
                 contentItem: Column {
-                    spacing: Style.space(6)
                     enabled: !logi.busy
                     SettingSlider {
                         visible: logi.dpi.length > 0
@@ -1225,9 +1263,7 @@ FocusScope {
             Section {
                 visible: dialog.logiTab && !!logi.draft.wheel
                 title: dialog.strings.t("logi.wheel")
-                art: "mouse"
                 contentItem: Column {
-                    spacing: Style.space(6)
                     enabled: !logi.busy
                     PreferenceChoice {
                         caption: dialog.strings.t("logi.mode")
@@ -1260,9 +1296,8 @@ FocusScope {
             Section {
                 visible: dialog.logiTab && !logi.device?.problem && ["mouse", "trackball"].includes(logi.device?.kind)
                 title: dialog.strings.t("logi.buttons")
-                art: "settings"
                 contentItem: Column {
-                    spacing: Style.space(7)
+                    spacing: Style.space(K1.gap)
                     LabelText {
                         width: parent.width
                         wrapMode: Text.Wrap
@@ -1273,7 +1308,7 @@ FocusScope {
                         enabled: !logi.busy
                         onClicked: {
                             const editing = touchEditor.item?.changed
-                            navigation.clearSearch()
+                            dialog.clearSearch()
                             dialog.page = "touchTab"
                             dialog.focusPage()
                             if (!editing) touchEditor.item.selectMouse()
@@ -1284,11 +1319,10 @@ FocusScope {
             Section {
                 visible: dialog.logiTab && "fn" in logi.draft
                 title: dialog.strings.t("touchKeyboard")
-                art: "keyboard"
                 contentItem: Column {
                     enabled: !logi.busy
-                    spacing: Style.space(4)
-                    LunaCheck {
+                    spacing: Style.space(K1.tight)
+                    SettingsCheck {
                         width: parent.width
                         text: dialog.strings.t("logi.fn")
                         checked: logi.draft.fn === true
@@ -1296,7 +1330,7 @@ FocusScope {
                     }
                     LabelText {
                         width: parent.width
-                        leftPadding: Style.space(19)
+                        leftPadding: Style.space(K1.tight)
                         wrapMode: Text.Wrap
                         text: dialog.strings.t(logi.draft.fn ? "logi.mediaWithFn" : "logi.keysWithFn")
                     }
@@ -1305,7 +1339,6 @@ FocusScope {
             Section {
                 visible: dialog.page === "settingsLayout"
                 title: dialog.strings.t("gridTitle")
-                art: "computer"
                 contentItem: Column {
                     Range { key: "gap" }
                     Option { key: "dragRestore" }
@@ -1317,7 +1350,6 @@ FocusScope {
             Section {
                 visible: dialog.page === "settingsLayout"
                 title: dialog.strings.t("modifiers")
-                art: "config"
                 contentItem: Column {
                     enabled: dialog.windows.gestures
                     Choice { key: "anywhere" }
@@ -1332,121 +1364,142 @@ FocusScope {
         }
     }
 
-    LunaButton {
-        id: reset
-        visible: dialog.windowPage && !dialog.browsing && !prompt.visible
-        anchors.left: parent.left
-        anchors.leftMargin: Style.space(13)
-        anchors.bottom: closeButton.bottom
-        text: dialog.strings.t("resetWindows")
-        onClicked: prompt.request("reset")
-    }
-    SettingsConfirmation {
-        id: prompt
-        anchors {
-            left: parent.left
-            leftMargin: Style.space(13)
-            right: closeButton.right
-            bottom: closeButton.bottom
-        }
-        strings: dialog.strings
-        modified: dialog.modified
-        saving: dialog.savingDevice
-        onActionChanged: if (action) dialog.browsing = false
-        onRestorePageFocus: dialog.focusPage()
-        onLeave: action => dialog.configure(action)
-        onResetRequested: if (dialog.preferences.resetWindowOptions()) cancel()
-        onUninstallRequested: {
-            // The terminal wrapper evaluates this fixed command in its own shell.
-            Util.execArgv(["omarchy-launch-floating-terminal-with-presentation",
-                           '"$HOME/.config/omarchy/themes/omarchy-xp/luna" uninstall'])
-            dialog.configure("close")
-        }
-    }
-    LabelText {
-        visible: !prompt.visible && !dialog.logiTab && !about.visible && !abcm.visible && !dialog.browsing && !reset.visible
-        anchors {
-            left: parent.left
-            leftMargin: Style.space(14)
-            right: closeButton.left
-            rightMargin: Style.space(8)
-            verticalCenter: closeButton.verticalCenter
-        }
-        text: dialog.strings.t(["touchTab", "inputRules", "settingsKeys"].includes(dialog.page)
-                                ? "settingsSaveRules" : "settingsInstant")
-        color: "#464638"
-        wrapMode: Text.Wrap
-    }
-    Row {
-        id: logiControls
-        visible: logiDesktop.active && !prompt.visible
-        anchors.left: parent.left
-        anchors.leftMargin: Style.space(13)
-        anchors.bottom: closeButton.bottom
-        spacing: Style.space(7)
-        LunaButton {
-            visible: logiDesktop.item?.hasDialog ?? false
-            text: dialog.strings.t("back")
-            onClicked: logiDesktop.item.closeDialog()
-        }
-        LunaButton {
-            visible: logiDesktop.item?.canEnlarge ?? false
-            text: dialog.strings.t(logiDesktop.item?.enlarged ? "logi.fit" : "logi.enlarge")
-            onClicked: logiDesktop.item.enlarged = !logiDesktop.item.enlarged
-        }
-    }
-    LunaCheck {
-        id: shortcutCheck
-        visible: logiControls.visible && !!logiDesktop.item?.ready
-        anchors.left: logiControls.right
-        anchors.leftMargin: logiControls.width > 0 ? Style.space(10) : 0
-        anchors.verticalCenter: closeButton.verticalCenter
-        // Measure the full text independently of the elided label's layout.
-        TextMetrics {
-            id: shortcutLabel
-            font: shortcutCheck.contentItem.font
-            text: shortcutCheck.text
-        }
-        implicitWidth: indicator.width + spacing + Math.ceil(shortcutLabel.advanceWidth)
-        width: Math.min(implicitWidth, Math.max(0, closeButton.x - x - Style.space(8)))
-        text: dialog.strings.t("logi.sendShortcuts")
-        checked: logiDesktop.item?.sendShortcuts ?? false
-        onPicked: next => logiDesktop.item.setSendShortcuts(next)
-    }
-    Row {
-        visible: ((logi.active && logi.hasSettings) || abcm.visible) && !prompt.visible && !dialog.browsing
-        enabled: abcm.visible ? !!abcm.item?.hasDrafts && !abcm.item.busy : logi.changed && !logi.busy
-        anchors.right: closeButton.left
-        anchors.rightMargin: Style.space(7)
-        anchors.bottom: closeButton.bottom
-        spacing: Style.space(7)
-        LunaButton {
-            text: dialog.strings.t("logi.apply")
-            primary: enabled
-            onClicked: abcm.visible ? abcm.item.save() : logi.apply()
-        }
-        LunaButton {
-            text: dialog.strings.t(dialog.width < Style.space(330) ? "touchUndo" : "logi.undo")
-            onClicked: {
-                if (abcm.visible) abcm.item.undo()
-                else logi.draft = logi.snapshot.values
+    Kit.ActionBar {
+        id: footer
+        metrics: Style
+        page: pane
+        emphasized: prompt.visible || applying || editRule
+        readonly property int available: width - 2 * margin
+        readonly property bool applying: (logi.active && logi.hasSettings) || abcm.visible
+        readonly property bool editRule: !!dialog.ruleEditorItem?.pending
+        readonly property bool stacked: leftControls.visible && available - buttons.width < Style.space(195)
+        readonly property int controlsHeight: stacked ? leftControls.height + gap + buttons.height
+            : Math.max(buttons.height, leftControls.visible ? leftControls.height : 0)
+        height: Math.max(implicitHeight, (prompt.visible ? prompt.height : controlsHeight) + 2 * gap)
+
+        SettingsConfirmation {
+            id: prompt
+            anchors.centerIn: parent
+            width: footer.available
+            strings: dialog.strings
+            modified: dialog.modified
+            saving: dialog.savingDevice
+            onActionChanged: if (action) {
+                dialog.browsing = false
+                filter.clear()
+            }
+            onRestorePageFocus: dialog.focusPage()
+            onLeave: action => dialog.configure(action)
+            onResetRequested: if (dialog.preferences.resetWindowOptions()) cancel()
+            onUninstallRequested: {
+                // The terminal wrapper evaluates this fixed command in its own shell.
+                Util.execArgv(["omarchy-launch-floating-terminal-with-presentation",
+                               '"$HOME/.config/omarchy/themes/omarchy-xp/luna" uninstall'])
+                dialog.configure("close")
             }
         }
-    }
-    LunaButton {
-        id: closeButton
-        visible: !prompt.visible
-        anchors.right: parent.right
-        anchors.bottom: parent.bottom
-        anchors.margins: Style.space(13)
-        primary: abcm.visible ? !abcm.item?.hasDrafts : !logi.active || !logi.changed
-        text: dialog.strings.t(dialog.browsing ? "back" : "close")
-        onClicked: {
-            if (dialog.browsing) {
-                navigation.clearSearch()
-                dialog.browsing = false
-                dialog.focusPage()
-            } else dialog.dismiss()
+
+        Item {
+            id: leftControls
+            visible: !prompt.visible && dialog.showingPage && !about.visible && !reset.visible
+                && !footer.applying && (logiDesktop.active || !dialog.logiTab)
+            x: footer.margin
+            y: footer.stacked ? footer.gap : Math.round((footer.height - height) / 2)
+            width: footer.stacked ? footer.available : Math.max(0, footer.available - buttons.width - footer.gap)
+            height: logiDesktop.active ? deviceControls.height : hint.height
+            LabelText {
+                id: hint
+                width: parent.width
+                visible: !logiDesktop.active
+                text: dialog.strings.t(dialog.ruleEditorItem ? "settingsSaveRules" : "settingsInstant")
+                color: K1.muted
+                font.pixelSize: Style.space(K1.caption)
+                wrapMode: Text.Wrap
+            }
+            Flow {
+                id: deviceControls
+                visible: logiDesktop.active
+                width: parent.width
+                spacing: footer.gap
+                LunaButton {
+                    id: back
+                    visible: logiDesktop.item?.hasDialog ?? false
+                    text: dialog.strings.t("back")
+                    onClicked: logiDesktop.item.closeDialog()
+                }
+                LunaButton {
+                    id: zoom
+                    visible: logiDesktop.item?.canEnlarge ?? false
+                    text: dialog.strings.t(logiDesktop.item?.enlarged ? "logi.fit" : "logi.enlarge")
+                    onClicked: logiDesktop.item.enlarged = !logiDesktop.item.enlarged
+                }
+                LunaCheck {
+                    visible: !!logiDesktop.item?.ready
+                    readonly property int remaining: parent.width - (back.visible ? back.width + footer.gap : 0)
+                        - (zoom.visible ? zoom.width + footer.gap : 0)
+                    width: remaining >= Style.space(160) ? remaining : parent.width
+                    wrapLabel: true
+                    height: Math.max(Style.space(K1.buttonHeight), implicitHeight)
+                    text: dialog.strings.t("logi.sendShortcuts")
+                    checked: logiDesktop.item?.sendShortcuts ?? false
+                    onPicked: next => logiDesktop.item.setSendShortcuts(next)
+                }
+            }
+        }
+        Row {
+            id: buttons
+            visible: !prompt.visible
+            anchors.right: parent.right
+            anchors.rightMargin: footer.margin
+            y: footer.stacked ? footer.height - height - footer.gap : Math.round((footer.height - height) / 2)
+            spacing: footer.gap
+            readonly property int limit: Math.floor((footer.available - 2 * spacing) / 3)
+            LunaButton {
+                id: reset
+                visible: dialog.showingPage && dialog.windowPage
+                width: Math.min(implicitWidth, footer.available - closeButton.width - footer.gap)
+                text: dialog.strings.t("resetWindows")
+                onClicked: prompt.request("reset")
+            }
+            LunaButton {
+                visible: dialog.showingPage && (footer.applying || footer.editRule)
+                enabled: footer.editRule ? dialog.ruleEditorItem.canCancel
+                    : abcm.visible ? !!abcm.item?.hasDrafts && !abcm.item.busy : logi.changed && !logi.busy
+                width: Math.min(implicitWidth, buttons.limit)
+                text: dialog.strings.t(footer.editRule ? "cancel" : buttons.limit < Style.space(110) ? "touchUndo" : "logi.undo")
+                onClicked: {
+                    if (footer.editRule) dialog.ruleEditorItem.cancel()
+                    else if (abcm.visible) abcm.item.undo()
+                    else logi.draft = logi.snapshot.values
+                }
+            }
+            LunaButton {
+                id: apply
+                visible: dialog.showingPage && (footer.applying || footer.editRule)
+                enabled: footer.editRule ? dialog.ruleEditorItem.canSave
+                    : abcm.visible ? !!abcm.item?.hasDrafts && !abcm.item.busy : logi.changed && !logi.busy
+                width: Math.min(implicitWidth, buttons.limit)
+                text: dialog.strings.t(footer.editRule ? "saveTouch" : "logi.apply")
+                primary: enabled
+                onClicked: {
+                    if (footer.editRule) dialog.ruleEditorItem.save()
+                    else if (abcm.visible) abcm.item.save()
+                    else logi.apply()
+                }
+            }
+            LunaButton {
+                id: closeButton
+                width: Math.min(implicitWidth, buttons.limit)
+                primary: !apply.visible || !apply.enabled
+                text: dialog.strings.t(dialog.showingPage ? "close" : "back")
+                onClicked: {
+                    if (dialog.showingPage) dialog.dismiss()
+                    else {
+                        dialog.browsing = false
+                        dialog.clearSearch()
+                    }
+                }
+            }
         }
     }
 }

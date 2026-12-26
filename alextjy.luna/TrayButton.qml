@@ -4,6 +4,7 @@ import QtQml.Models
 import Quickshell
 import qs.Commons
 import qs.Ui
+import "../k1/qml/Tokens.js" as K1
 
 // Keep Omarchy's pinned items, icon menus, drag targets and plugin popouts.
 // Use the native drawer's own slot, so it still measures its reveal correctly.
@@ -147,7 +148,6 @@ Item {
         value: button.tray?.revealProgress > 0 ? 1 : 0
     }
 
-    // The recorded XP chevron moved by one icon between two 10 fps frames.
     // Keep the drawer's own geometry and interruptible direction changes.
     property var reveal: null
     function findAnimation() {
@@ -159,14 +159,19 @@ Item {
         target: button.reveal
         function onRunningChanged() {
             const animation = button.reveal
-            if (animation?.running && animation.duration > 100) {
+            if (animation?.running && animation.duration > K1.localMs) {
                 animation.stop()
-                animation.duration = Style.duration(100)
+                animation.duration = Style.duration(K1.localMs)
                 animation.start()
             }
         }
     }
-    Binding { target: button.reveal; property: "easing.type"; value: Easing.Linear }
+    Binding { target: button.reveal; property: "easing.type"; value: Easing.BezierSpline }
+    Binding {
+        target: button.reveal
+        property: "easing.bezierCurve"
+        value: (button.expanded ? K1.slideInCurve : K1.slideOutCurve).concat([1, 1])
+    }
 
     property bool openedByAction: false
     onExpandedChanged: if (!expanded) openedByAction = false
@@ -207,7 +212,7 @@ Item {
         width: Style.space(19)
         height: Style.space(20)
         smooth: false
-        source: button.expanded ? "art/tray-collapse.png" : "art/tray-expand.png"
+        source: button.expanded ? "../k1/controls/tray-collapse.png" : "../k1/controls/tray-expand.png"
         sourceClipRect: Qt.rect(0, mouse.containsPress ? 40 : mouse.containsMouse ? 20 : 0, 19, 20)
     }
     MouseArea {

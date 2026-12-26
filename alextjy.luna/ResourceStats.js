@@ -1,4 +1,5 @@
 .pragma library
+.import "../k1/qml/Tokens.js" as K1
 
 var metrics = ["upload", "download", "cpu", "memory", "temperature", "swap",
                "read", "write", "disk", "gpu", "gpuTemperature"]
@@ -6,8 +7,8 @@ var intervals = [500, 1000, 2000, 5000]
 var memoryModes = ["percent", "used", "available"]
 var graphs = ["none", "bars", "plot"]
 var historyLength = 60
-var amber = "#955000"
-var red = "#af221a"
+var amber = K1.warning
+var red = K1.danger
 var symbols = {
     upload: "↑", download: "↓", cpu: "CPU", temperature: "CPU",
     disk: "I/O", gpu: "GPU", gpuTemperature: "GPU"

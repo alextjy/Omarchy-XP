@@ -17,6 +17,9 @@ flags=$(pkg-config --cflags "${modules[@]}")
 libs=$(pkg-config --libs "${modules[@]}")
 read -ra includes <<< "$flags"
 read -ra libraries <<< "$libs"
+kit=../k1/qt
+if [[ ! -f "$kit/k1.h" ]]; then kit=../../k1/qt; fi
+includes+=("-I$kit")
 for unit in capture logitech remote; do
   "$(pkg-config --variable=libexecdir Qt6Core)/moc" "${includes[@]}" "$unit.cpp" -o "$temp/$unit.moc"
 done

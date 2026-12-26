@@ -1,6 +1,7 @@
 // OpenLogi's desktop client owns the device editor, model artwork and dialogs.
 // Run just that client on a private display. The agent, overlay, desktop focus
 // and physical input devices stay in the user's original session.
+#include "k1.h"
 #include <QClipboard>
 #include <QGuiApplication>
 #include <QPainter>
@@ -337,8 +338,10 @@ public:
         if (dialog.isEmpty()) return;
         painter->scale(width() / size.width(), height() / size.height());
         painter->setClipRegion(QRegion(frame.rect()).subtracted(dialog));
-        painter->fillRect(frame.rect(), QColor(12, 39, 86, 92));
-        painter->setPen(QPen(QColor("#2461c3"), 3));
+        QColor shade(K1::deepBlue);
+        shade.setAlpha(92);
+        painter->fillRect(frame.rect(), shade);
+        painter->setPen(QPen(QColor(K1::blue), K1::stripe));
         painter->drawRect(dialog);
     }
 

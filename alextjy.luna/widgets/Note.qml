@@ -1,33 +1,31 @@
 import QtQuick
 import QtQuick.Controls
+import "../../k1/qml" as Kit
+import "../../k1/qml/Tokens.js" as K1
 
 Rectangle {
     id: note
     required property var api
-    color: "#fff6b6"
-    border.color: "#e1c85c"
+    color: K1.noteGold
+    border.color: K1.noteEdge
     gradient: Gradient {
-        GradientStop { position: 0; color: "#fffbcf" }
-        GradientStop { position: 1; color: "#ffed90" }
+        GradientStop { position: 0; color: K1.noteLight }
+        GradientStop { position: 1; color: K1.noteGold }
     }
     ScrollView {
         anchors.fill: parent
-        anchors.margins: note.api.dp(6)
+        anchors.margins: note.api.dp(K1.gap)
         contentWidth: availableWidth
         clip: true
-        TextArea {
+        Kit.Editor {
             id: editor
-            background: null
             padding: 0
             Accessible.name: note.api.title
-            color: "#433c18"
-            font.family: note.api.fontFamily
-            font.pixelSize: note.api.dp(15)
-            wrapMode: TextEdit.Wrap
-            textFormat: TextEdit.PlainText
-            selectByMouse: true
+            color: K1.warmInk
+            font.family: note.api.readingFamily
+            font.pixelSize: note.api.dp(K1.body)
             placeholderText: note.api.t("write")
-            placeholderTextColor: "#827542"
+            placeholderTextColor: K1.warmText
             // Acknowledgements for older saves can arrive while the next sentence is being typed.
             readonly property string savedText: note.api.options.text ?? ""
             Component.onCompleted: text = savedText

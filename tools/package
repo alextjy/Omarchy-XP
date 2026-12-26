@@ -13,6 +13,7 @@ if (( $# != 0 )) && [[ $# != 2 || $1 != --tag ]]; then
   exit 2
 fi
 version=$(./tools/check-version "$@")
+./tools/k1 --check
 name="omarchy-xp-$version"
 [[ ! -L dist && ! -L .work && ! -L .work/ci ]]
 mkdir -p dist .work/ci
@@ -22,7 +23,9 @@ git archive --format=tar --prefix="$name/" "$revision" | gzip -n >"$stage/$name.
 (
   cd "$stage"
   tar -tzf "$name.tar.gz" >members
-  for file in VERSION luna install.sh alextjy.luna/manifest.json alextjy.luna/files/vendor/sources.tar.xz; do
+  for file in VERSION luna install.sh alextjy.luna/manifest.json alextjy.luna/files/vendor/sources.tar.xz \
+              k1/{build.py,lint.py,tokens.json,tokens.lua,qml/qmldir,icons/pearl.js,fonts/fonts.conf,controls/frame.png,qt/k1.h,android/stage} \
+              luna_installer/stage_k1.py; do
     grep -Fxq "$name/$file" members || { echo "Missing $file in archive" >&2; exit 1; }
   done
   sha256sum "$name.tar.gz" >SHA256SUMS

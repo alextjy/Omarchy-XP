@@ -4,6 +4,7 @@ import QtQuick.Controls
 import Quickshell.Io
 import qs.Commons
 import "PythonHelper.js" as Helper
+import "../k1/qml/Tokens.js" as K1
 
 Item {
     id: control
@@ -106,12 +107,12 @@ Item {
     }
     Text {
         id: message
-        anchors { left: refreshButton.right; leftMargin: Style.space(9); right: parent.right; verticalCenter: parent.verticalCenter }
+        anchors { left: refreshButton.right; leftMargin: Style.space(K1.gap); right: parent.right; verticalCenter: parent.verticalCenter }
         wrapMode: Text.Wrap
         textFormat: Text.PlainText
         font.family: Style.font.family
         font.pixelSize: Style.font.body
-        color: !control.outcome || control.outcome === "done" ? "#3e567d" : "#aa1500"
+        color: !control.outcome || control.outcome === "done" ? K1.muted : K1.danger
         text: {
             if (control.busy) return control.host.strings.t(control.job.phase === "reading"
                 ? "omarchy.reading" : "omarchy.running")
@@ -131,13 +132,13 @@ Item {
         parent: Overlay.overlay
         anchors.centerIn: parent
         width: Math.min(Style.space(406), Math.max(0, (parent?.width ?? 0) - Style.space(14)))
-        padding: Style.space(14)
+        padding: Style.space(K1.group)
         modal: true
         focus: true
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
         background: Rectangle {
-            color: "#ece9d8"
-            border.color: "#0054e3"
+            color: K1.dialog
+            border.color: K1.titleBlue
             border.width: 2
             radius: 4
         }
@@ -148,7 +149,7 @@ Item {
         contentItem: Column {
             Accessible.role: Accessible.Dialog
             Accessible.name: prompt.text
-            spacing: Style.space(12)
+            spacing: Style.space(K1.inset)
             Keys.onUpPressed: promptBar.decrease()
             Keys.onDownPressed: promptBar.increase()
             Keys.onPressed: event => {
@@ -177,7 +178,7 @@ Item {
                     textFormat: Text.PlainText
                     font.family: Style.font.family
                     font.pixelSize: Style.font.body
-                    color: "black"
+                    color: K1.black
                     text: confirm.question ? control.host.strings.t("omarchy." + confirm.question).arg(confirm.subject) : ""
                 }
             }
@@ -185,7 +186,7 @@ Item {
                 id: buttons
                 readonly property real buttonWidth: (parent.width - spacing) / 2
                 anchors.horizontalCenter: parent.horizontalCenter
-                spacing: Style.space(8)
+                spacing: Style.space(K1.gap)
                 LunaButton {
                     id: acceptButton
                     width: Math.min(implicitWidth, buttons.buttonWidth)

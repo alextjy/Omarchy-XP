@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "../../k1/qml/Tokens.js" as K1
 
 Column {
     id: timer
@@ -24,14 +25,15 @@ Column {
         height: parent.height * .46
         fontSizeMode: Text.Fit
         font.pixelSize: height
+        font.family: api.monoFamily
         font.bold: true
-        color: timer.remaining ? api.ink : "#d73e18"
+        color: timer.remaining ? api.ink : K1.danger
         text: (timer.remaining >= 3600 ? timer.digits(Math.floor(timer.remaining / 3600)) + ":" : "")
             + timer.digits(Math.floor(timer.remaining / 60) % 60) + ":" + timer.digits(timer.remaining % 60)
     }
     Row {
         anchors.horizontalCenter: parent.horizontalCenter
-        spacing: timer.api.dp(8)
+        spacing: timer.api.dp(K1.gap)
         WidgetButton {
             api: timer.api
             width: timer.width * .42

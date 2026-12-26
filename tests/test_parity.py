@@ -400,7 +400,7 @@ class GuiParityTests(unittest.TestCase):
                                    "clipTab", "shelfTab", "calendarSettings", "nearbyTab", "hotCorners", "touchpadTab", "abcmTab",
                                    "settingsMcp", "widget.tab", "omarchySettings", "omarchyPlugins",
                                    touch_page, "sensitivity", "inputTab", "inputRules", "settingsKeys"})
-        prompts = set(re.findall(r'(?:prompt\.request|dialog\.configure)\("(\w+)"', theme))
+        prompts = set(re.findall(r'(?:prompt\.request|dialog\.(?:configure|pick))\("(\w+)"', theme))
         self.assertEqual(prompts, {"close", "wallpaper", "add", "language", "uninstall", "avatar",
                                    "updates", "cables", "reset", "installThemeUpdate"})
 

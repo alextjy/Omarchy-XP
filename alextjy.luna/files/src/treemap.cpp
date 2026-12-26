@@ -1,4 +1,5 @@
 #include "treemap.h"
+#include "k1.h"
 #include "catalog.h"
 
 #include <QDateTime>
@@ -22,12 +23,12 @@ struct Swatch {
 
 QList<Swatch> legend(Metric metric) {
     if (metric == Metric::Age)
-        return {{"#89bb65", QObject::tr("This week")}, {"#82b8e6", QObject::tr("This month")},
-                {"#ceaae4", QObject::tr("This year")}, {"#efb16f", QObject::tr("Older")}};
-    return {{"#78ade3", QObject::tr("Other")}, {"#76c0ad", QObject::tr("Code")},
-            {"#b49be1", QObject::tr("Media")}, {"#8ac268", QObject::tr("Documents")},
-            {"#66c3dc", QObject::tr("Synced")}, {"#eec261", QObject::tr("Cache / builds")},
-            {"#dc929f", "Git"}};
+        return {{K1::plotGreen, QObject::tr("This week")}, {K1::plotBlue, QObject::tr("This month")},
+                {K1::plotViolet, QObject::tr("This year")}, {K1::plotOrange, QObject::tr("Older")}};
+    return {{K1::plotBlue, QObject::tr("Other")}, {K1::plotTeal, QObject::tr("Code")},
+            {K1::plotViolet, QObject::tr("Media")}, {K1::plotGreen, QObject::tr("Documents")},
+            {K1::plotTurquoise, QObject::tr("Synced")}, {K1::plotAmber, QObject::tr("Cache / builds")},
+            {K1::plotRed, "Git"}};
 }
 
 bool candidate(const Tree &tree, int id) {
@@ -241,7 +242,7 @@ void Treemap::place(const QList<int> &ids, QRect area, int level, int inherited)
 
 void Treemap::paintEvent(QPaintEvent *) {
     QPainter painter(this);
-    painter.setPen(QColor("#7f9db9"));
+    painter.setPen(QColor(K1::field));
     painter.drawRect(rect().adjusted(0, 0, -1, -1));
     if (!tree)
         return;
@@ -253,14 +254,17 @@ void Treemap::paintEvent(QPaintEvent *) {
     for (const auto &tile : std::as_const(tiles)) {
         const auto &box = tile.rect;
         const bool marked = tree->markedAncestor(tile.id, marks) >= 0;
-        const QColor color = marked ? QColor("#e78980") : tile.others ? QColor("#bbc5d3") : colors[tile.category].color;
+        const QColor color = marked ? QColor(K1::plotSelected) : tile.others ? QColor(K1::plotOther) : colors[tile.category].color;
         painter.fillRect(box, color.lighter(117 + qMin(12, tile.level * 4)));
         painter.setPen(color.darker(113));
         painter.drawRect(box.adjusted(0, 0, -1, -1));
         if (!tile.level)
             painter.fillRect(box.left(), box.top(), box.width(), 3, color.darker(113));
-        if (metric != Metric::Age && tile.category == Cache)
-            painter.fillRect(box, QBrush(QColor(116, 90, 15, 38), Qt::BDiagPattern));
+        if (metric != Metric::Age && tile.category == Cache) {
+            QColor hatch(K1::warmInk);
+            hatch.setAlpha(38);
+            painter.fillRect(box, QBrush(hatch, Qt::BDiagPattern));
+        }
         if (tile.id == selection)
             highlight = box;
         auto label = box.adjusted(4, tile.level ? 2 : 5, -4, -2);
@@ -269,7 +273,7 @@ void Treemap::paintEvent(QPaintEvent *) {
         const QString name = tile.others ? tr("%1 more").arg(tile.others) : tree->nodes[tile.id].name;
         const auto size = tile.others ? QString() : value(tree->nodes[tile.id], metric, logical);
         const int sizeWidth = font.horizontalAdvance(size);
-        painter.setPen(QColor("#284565"));
+        painter.setPen(QColor(K1::railText));
         const bool twoLines = !tile.expanded && label.height() >= 2 * line && sizeWidth <= label.width();
         label.setHeight(line);
         if (twoLines)
@@ -278,16 +282,16 @@ void Treemap::paintEvent(QPaintEvent *) {
             painter.drawText(label, Qt::AlignVCenter | Qt::AlignRight | Qt::TextSingleLine, size);
             label.adjust(0, 0, -sizeWidth - 8, 0);
         }
-        painter.setPen(QColor("#102c51"));
+        painter.setPen(QColor(K1::text));
         painter.drawText(label, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine,
                          font.elidedText(name, Qt::ElideMiddle, label.width()));
     }
     if (tiles.isEmpty())
         painter.drawText(rect(), Qt::AlignCenter, tr("No items to display"));
     if (!highlight.isEmpty()) {
-        painter.setPen(QPen(QColor("#a05a00"), 3));
+        painter.setPen(QPen(QColor(K1::warning), 3));
         painter.drawRect(highlight.adjusted(1, 1, -2, -2));
-        painter.setPen(QPen(QColor("#ffdf68"), 2));
+        painter.setPen(QPen(QColor(K1::hot), 2));
         painter.drawRect(highlight.adjusted(2, 2, -3, -3));
     }
     painter.setClipping(false);
@@ -298,7 +302,7 @@ void Treemap::paintEvent(QPaintEvent *) {
         if (left + length + 19 > width())
             break;
         painter.fillRect(left, y - 5, 10, 10, item.color);
-        painter.setPen(QColor("#163d72"));
+        painter.setPen(QColor(K1::railText));
         painter.drawText(QRect(left + 14, y - 11, length + 2, 22), Qt::AlignVCenter, item.title);
         left += length + 28;
     }

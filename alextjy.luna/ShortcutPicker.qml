@@ -3,6 +3,7 @@ import QtQuick
 import QtQuick.Controls
 import Quickshell
 import qs.Commons
+import "../k1/qml/Tokens.js" as K1
 import "ApplicationSearch.js" as Applications
 
 LunaDialog {
@@ -28,9 +29,9 @@ LunaDialog {
 
     // Size for the full library, so searching never moves the dialog or
     // its action buttons. Small screens page instead of shrinking icons.
-    readonly property int gap: Style.space(12)
+    readonly property int gap: Style.space(K1.inset)
     readonly property int cellWidth: Style.space(104)
-    readonly property int cellHeight: Style.space(50) + Math.ceil(metrics.height * 2)
+    readonly property int cellHeight: Style.space(50) + Math.ceil(labelMetrics.height * 2)
     readonly property int chromeHeight: caption.height + filter.height + footer.height + gap * 4 + 6
     readonly property int preferredWidth: 2 * gap + 6 + cellWidth * Math.min(7, Math.max(4, available.length))
     readonly property int columns: Math.max(1, Math.floor((width - 2 * gap - 6) / cellWidth))
@@ -47,7 +48,7 @@ LunaDialog {
     onMatchesChanged: selection = 0
 
     FontMetrics {
-        id: metrics
+        id: labelMetrics
         font.family: Style.font.family
         font.pixelSize: Style.font.body
     }
@@ -152,7 +153,7 @@ LunaDialog {
         anchors.right: parent.right
         anchors.rightMargin: picker.gap
         anchors.verticalCenter: filter.verticalCenter
-        spacing: Style.space(8)
+        spacing: Style.space(K1.gap)
         PageButton {
             text: navigation.compact ? "‹" : picker.strings.t("previous")
             width: navigation.compact ? filter.height : implicitWidth
@@ -170,12 +171,12 @@ LunaDialog {
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
             text: (picker.page + 1) + " / " + picker.pageCount
-            color: "black"
+            color: K1.text
             font.family: Style.font.family
             font.pixelSize: Style.font.body
             TextMetrics {
                 id: pageMetrics
-                font: metrics.font
+                font: labelMetrics.font
                 text: picker.pageCount + " / " + picker.pageCount
             }
         }
@@ -195,8 +196,8 @@ LunaDialog {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.margins: picker.gap
-        color: "#ffffff"
-        border.color: "#7f9db9"
+        color: K1.paper
+        border.color: K1.field
         MouseArea {
             anchors.fill: parent
             acceptedButtons: Qt.NoButton
@@ -213,7 +214,7 @@ LunaDialog {
             Accessible.ignored: !visible
             text: picker.strings.t("empty")
             textFormat: Text.PlainText
-            color: "#505050"
+            color: K1.muted
             font.family: Style.font.family
             font.pixelSize: Style.font.body
         }
@@ -233,7 +234,7 @@ LunaDialog {
             Keys.onEnterPressed: picker.confirm()
             Repeater {
                 model: picker.shown
-                delegate: Rectangle {
+                delegate: LunaSelection {
                     id: cell
                     required property var modelData
                     required property int index
@@ -242,8 +243,10 @@ LunaDialog {
                     width: Math.floor(apps.width / apps.columns)
                     height: Math.floor(apps.height / picker.rows)
                     radius: 3
-                    color: mouse.containsPress ? "#bdd5fb" : checked ? "#d9e9ff" : mouse.containsMouse ? "#edf5ff" : "#ffffff"
-                    border.color: current && filter.activeFocus ? "#316ac5" : checked ? "#7aa3e2" : "transparent"
+                    selected: checked
+                    pressed: mouse.containsPress
+                    hovered: mouse.containsMouse
+                    border.color: current && filter.activeFocus ? K1.blue : "transparent"
                     Accessible.role: Accessible.CheckBox
                     Accessible.id: "shortcut.app." + cell.modelData.id
                     Accessible.name: name.text
@@ -262,41 +265,41 @@ LunaDialog {
                         visible: cell.current && apps.activeFocus
                         anchors.fill: parent
                         anchors.margins: 2
-                        ink: "black"
+                        ink: K1.text
                     }
                     AppIcon {
                         id: icon
                         appLibrary: picker.appLibrary
                         anchors.horizontalCenter: parent.horizontalCenter
-                        y: Math.max(3, Math.floor((parent.height - width - 2 * metrics.height) / 2))
+                        y: Math.max(3, Math.floor((parent.height - width - 2 * labelMetrics.height) / 2))
                         width: Math.max(0, Math.floor(Math.min(Style.space(32),
-                            parent.height - metrics.height - 8, parent.width - 4)))
+                            parent.height - labelMetrics.height - 8, parent.width - 4)))
                         entry: cell.modelData
                     }
                     Text {
                         id: name
                         Accessible.ignored: true
                         anchors.top: icon.bottom
-                        anchors.topMargin: Style.space(4)
+                        anchors.topMargin: Style.space(K1.tight)
                         width: parent.width - Style.space(8)
                         anchors.horizontalCenter: parent.horizontalCenter
                         height: Math.max(0, parent.height - y)
                         text: cell.modelData.name
                         textFormat: Text.PlainText
                         horizontalAlignment: Text.AlignHCenter
-                        color: cell.checked ? "#003b87" : "#121212"
-                        maximumLineCount: height >= 2 * metrics.height ? 2 : 1
+                        color: cell.checked ? K1.activeText : K1.text
+                        maximumLineCount: height >= 2 * labelMetrics.height ? 2 : 1
                         wrapMode: Text.Wrap
                         elide: Text.ElideRight
-                        font: metrics.font
+                        font: labelMetrics.font
                     }
                     Image {
                         visible: cell.checked || mouse.containsMouse || cell.current
-                        x: parent.width - width - Style.space(6)
-                        y: Style.space(6)
+                        x: parent.width - width - Style.space(K1.tight)
+                        y: Style.space(K1.tight)
                         width: Style.space(13)
                         height: width
-                        source: "art/checkbox.png"
+                        source: "../k1/controls/checkbox.png"
                         readonly property int frame: (cell.checked ? 4 : 0) + (mouse.containsPress ? 2 : mouse.containsMouse ? 1 : 0)
                         sourceClipRect: Qt.rect(0, frame * 13, 13, 13)
                         smooth: false
@@ -327,7 +330,7 @@ LunaDialog {
         Text {
             anchors.left: parent.left
             anchors.right: controls.left
-            anchors.rightMargin: Style.space(6)
+            anchors.rightMargin: Style.space(K1.gap)
             anchors.verticalCenter: parent.verticalCenter
             text: picker.saveError ? picker.strings.t("writeError")
                 : picker.modified ? picker.strings.t("shortcutChanges").arg(I18n.formatNumber(picker.additions.length))
@@ -339,13 +342,13 @@ LunaDialog {
             textFormat: Text.PlainText
             font.family: Style.font.family
             font.pixelSize: Style.font.body
-            color: picker.saveError ? "#aa2411" : "#20406a"
+            color: picker.saveError ? K1.danger : K1.railText
             elide: Text.ElideRight
         }
         Row {
             id: controls
             anchors.right: parent.right
-            spacing: Style.space(7)
+            spacing: Style.space(K1.gap)
             PageButton {
                 primary: true
                 text: picker.strings.t("ok")

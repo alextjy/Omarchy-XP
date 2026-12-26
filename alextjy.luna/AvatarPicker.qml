@@ -5,6 +5,7 @@ import Qt.labs.folderlistmodel
 import Quickshell
 import Quickshell.Io
 import qs.Commons
+import "../k1/qml/Tokens.js" as K1
 
 LunaDialog {
     id: picker
@@ -82,19 +83,19 @@ LunaDialog {
         anchors.right: parent.right
         anchors.top: picker.caption.bottom
         anchors.bottom: buttons.top
-        anchors.margins: Style.space(13)
-        color: "white"
-        border.color: "#7f9db9"
+        anchors.margins: Style.space(K1.inset)
+        color: K1.paper
+        border.color: K1.field
         clip: true
 
         Rectangle {
             id: sample
-            width: Style.space(54)
+            width: Style.space(56)
             height: width
-            x: Style.space(12)
-            y: Style.space(11)
+            x: Style.space(K1.inset)
+            y: Style.space(K1.inset)
             radius: 4
-            border.color: "#4684d1"
+            border.color: K1.accent
             border.width: 2
             Avatar {
                 id: preview
@@ -108,10 +109,10 @@ LunaDialog {
             Accessible.role: error ? Accessible.AlertMessage : Accessible.StaticText
             Accessible.name: text
             anchors.left: sample.right
-            anchors.leftMargin: Style.space(12)
+            anchors.leftMargin: Style.space(K1.inset)
             anchors.verticalCenter: sample.verticalCenter
             anchors.right: parent.right
-            anchors.rightMargin: Style.space(10)
+            anchors.rightMargin: Style.space(K1.inset)
             readonly property bool error: preview.status === Image.Error || picker.savePhase === "failed"
             text: error ? picker.strings.t("pictureError") : picker.saving ? picker.strings.t("pictureSaving")
                 : picker.choice.startsWith("file:///") ? decodeURIComponent(picker.choice.split("/").pop())
@@ -120,7 +121,7 @@ LunaDialog {
             maximumLineCount: 2
             elide: Text.ElideMiddle
             wrapMode: Text.Wrap
-            color: error ? "#aa2411" : "#003399"
+            color: error ? K1.danger : K1.activeText
             font.family: Style.font.family
             font.pixelSize: Style.font.heading
             font.bold: true
@@ -134,7 +135,7 @@ LunaDialog {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: parent.bottom
-            anchors.margins: Style.space(10)
+            anchors.margins: Style.space(K1.inset)
             visible: !picker.browsing
             clip: true
             activeFocusOnTab: true
@@ -187,7 +188,7 @@ LunaDialog {
                     anchors.centerIn: parent
                     width: Math.min(Style.space(56), tile.width - 2, tile.height - 2)
                     height: width
-                    color: picker.choice === tile.modelData ? "#316ac5" : tile.hovered ? "#ffbd55" : "#ffffff"
+                    color: picker.choice === tile.modelData ? K1.blue : tile.hovered ? K1.hot : K1.paper
                     radius: 3
                     Image {
                         anchors.centerIn: parent
@@ -199,7 +200,7 @@ LunaDialog {
                         anchors.fill: parent
                         anchors.margins: 1
                         visible: gallery.activeFocus && tile.modelData === picker.choice
-                        ink: "white"
+                        ink: K1.paper
                     }
                 }
             }
@@ -239,7 +240,7 @@ LunaDialog {
                     id: path
                     Accessible.ignored: true
                     anchors.left: up.right
-                    anchors.leftMargin: Style.space(8)
+                    anchors.leftMargin: Style.space(K1.gap)
                     anchors.right: parent.right
                     anchors.verticalCenter: up.verticalCenter
                     elide: Text.ElideLeft
@@ -255,7 +256,7 @@ LunaDialog {
                     Accessible.role: Accessible.List
                     Accessible.name: path.text
                     anchors.top: up.bottom
-                    anchors.topMargin: Style.space(6)
+                    anchors.topMargin: Style.space(K1.gap)
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.bottom: parent.bottom
@@ -298,16 +299,16 @@ LunaDialog {
                         textFormat: Text.PlainText
                         horizontalAlignment: Text.AlignHCenter
                         wrapMode: Text.Wrap
-                        color: "#455870"
+                        color: K1.muted
                         font.family: Style.font.family
                         font.pixelSize: Style.font.body
                     }
                     ScrollBar.vertical: LunaScrollBar {
                         id: scrollbar
-                        lineHeight: Style.space(28)
+                        lineHeight: Style.space(K1.row)
                         Accessible.name: list.Accessible.name
                     }
-                    delegate: Rectangle {
+                    delegate: LunaSelection {
                         id: row
                         required property int index
                         required property string fileName
@@ -315,9 +316,12 @@ LunaDialog {
                         required property bool fileIsDir
                         readonly property string url: Util.fileUrl(filePath)
                         width: list.width - (scrollbar.visible ? scrollbar.width : 0)
-                        height: Style.space(28)
+                        height: Style.space(K1.row)
                         readonly property bool current: list.activeFocus && list.currentIndex === index
-                        color: picker.choice === url ? "#316ac5" : mouse.containsMouse || current ? "#dae8fd" : "#ffffff"
+                        selected: picker.choice === url
+                        hovered: mouse.containsMouse || current
+                        pressed: mouse.containsPress
+                        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: K1.rule }
                         Accessible.role: Accessible.ListItem
                         Accessible.name: fileName
                         Accessible.description: fileIsDir ? picker.strings.t("tipFolder") : ""
@@ -335,9 +339,10 @@ LunaDialog {
                         LunaFocus {
                             anchors.fill: parent
                             visible: row.current
-                            ink: picker.choice === row.url ? "white" : "black"
+                            ink: K1.focus
                         }
                         Image {
+                            x: Style.space(8)
                             width: Style.space(24)
                             height: width
                             anchors.verticalCenter: parent.verticalCenter
@@ -350,12 +355,12 @@ LunaDialog {
                         Text {
                             id: fileLabel
                             Accessible.ignored: true
-                            x: Style.space(30)
+                            x: Style.space(40)
                             anchors.verticalCenter: parent.verticalCenter
                             width: parent.width - x
                             text: row.fileName
                             textFormat: Text.PlainText
-                            color: picker.choice === row.url ? "#ffffff" : "black"
+                            color: row.selected ? K1.selectedText : K1.text
                             elide: Text.ElideRight
                             font.family: Style.font.family
                             font.pixelSize: Style.font.body
@@ -380,8 +385,8 @@ LunaDialog {
         id: buttons
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        anchors.margins: Style.space(13)
-        spacing: Style.space(7)
+        anchors.margins: Style.space(K1.inset)
+        spacing: Style.space(K1.gap)
         LunaButton {
             text: picker.strings.t(picker.browsing ? "back" : "browse")
             onClicked: picker.browsing = !picker.browsing

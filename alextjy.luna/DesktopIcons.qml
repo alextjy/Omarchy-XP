@@ -1,10 +1,11 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Effects
+import "../k1/qml" as Kit
 import qs.Commons
 import "Artwork.js" as Artwork
 import "DesktopLayout.js" as DesktopLayout
 import "DesktopDrop.js" as Drop
+import "../k1/qml/Tokens.js" as K1
 
 Item {
     id: view
@@ -31,24 +32,35 @@ Item {
         const keys = new Set(selection)
         return items.filter(item => keys.has(item.key))
     }
-    readonly property int margin: Style.space(2)
-    readonly property int iconSize: Style.space(preferences.largeIcons ? 48 : 32)
-    readonly property int standardCell: iconSize + Style.space(43)
-    readonly property var horizontal: DesktopLayout.gridAxis(width - 2 * margin, standardCell,
-        iconSize + Style.space(16), preferences.iconColumns)
-    readonly property var vertical: DesktopLayout.gridAxis(height - 2 * margin, standardCell,
-        iconSize + Math.ceil(lineMetrics.height * 2) + Style.space(9), preferences.iconRows)
+    readonly property int margin: Style.space(K1.tight)
+    readonly property int iconSize: Style.space(preferences.largeIcons ? K1.touch : K1.section)
+    readonly property var horizontal: DesktopLayout.gridAxis(width - 2 * margin, sample.implicitWidth,
+        iconSize + Style.space(K1.group), preferences.iconColumns)
+    readonly property var vertical: DesktopLayout.gridAxis(height - 2 * margin, sample.implicitHeight,
+        sample.implicitHeight - Style.space(K1.tight), preferences.iconRows)
     readonly property int cellWidth: horizontal.step
     readonly property int cellHeight: vertical.step
     readonly property var layout: DesktopLayout.place(items, preferences.autoArrange ? null : preferences.positions,
         width - 2 * margin, height - 2 * margin, cellWidth, cellHeight, preferences.alignToGrid,
         preferences.values.positions === undefined && !preferences.order.length && !preferences.sortMode,
         horizontal.count, vertical.count)
-    FontMetrics {
-        id: lineMetrics
-        font.family: Style.font.family
-        font.pixelSize: Style.font.body
-        font.hintingPreference: Font.PreferVerticalHinting
+    Kit.DesktopTile {
+        id: sample
+        metrics: Style
+        text: ""
+        iconSize: view.iconSize
+        visible: false
+        Accessible.ignored: true
+    }
+    function iconBounds(key) {
+        for (let i = 0; i < cells.count; ++i) {
+            const cell = cells.itemAt(i)
+            if (cell?.modelData.key === key) {
+                const image = cell.origin
+                return image.mapToItem(null, 0, 0, image.width, image.height)
+            }
+        }
+        return null
     }
     onLayoutChanged: surface.hideTip()
     onShowingChanged: if (!showing) resetSelection()
@@ -202,15 +214,17 @@ Item {
                 return x < view.width && x + view.cellWidth > 0
             })
         }
-        delegate: Item {
+        delegate: Kit.DesktopTile {
             id: cell
+            metrics: Style
+            iconSize: view.iconSize
             required property var modelData
             readonly property bool selected: view.selection.includes(modelData.key)
             readonly property var position: view.layout.positions[modelData.key]
-            readonly property bool highlighted: selected || surface.destinationKey === modelData.key
+            highlighted: selected || surface.destinationKey === modelData.key
             readonly property bool current: surface.focusKey === modelData.key
-            readonly property bool active: surface.activeFocus || !!view.overlayKeyTarget || surface.pressed
-            readonly property bool expanded: active && current && selected && !surface.dragging && !surface.rubberBand
+            active: surface.activeFocus || !!view.overlayKeyTarget || surface.pressed
+            expanded: active && current && selected && !surface.dragging && !surface.rubberBand
             width: view.cellWidth
             height: view.cellHeight
             x: position?.x ?? 0
@@ -232,114 +246,41 @@ Item {
                 const local = mapFromItem(view, left, top)
                 const x2 = local.x + right - left
                 const y2 = local.y + bottom - top
-                return [icon, label].some(box => local.x <= box.x + box.width && x2 >= box.x
+                return [origin, caption].some(box => local.x <= box.x + box.width && x2 >= box.x
                     && local.y <= box.y + box.height && y2 >= box.y)
             }
 
-            Item {
-                id: icon
-                anchors.horizontalCenter: parent.horizontalCenter
-                y: Style.space(2)
-                width: view.iconSize
-                height: width
-                opacity: cell.modelData.path && view.fileModel.cutPaths.includes(cell.modelData.path) ? 0.5 : 1
-                layer.enabled: cell.highlighted && cell.active && GraphicsInfo.api !== GraphicsInfo.Software
-                layer.effect: MultiEffect {
-                    colorization: 0.65
-                    colorizationColor: "#316ac5"
-                }
-                AppIcon {
-                    appLibrary: view.appLibrary
-                    visible: !!cell.modelData.entry
-                    entry: cell.modelData.entry ?? null
-                    width: parent.width
-                }
-                Image {
-                    anchors.fill: parent
-                    visible: preview.status !== Image.Ready
-                    source: view.artwork(cell.modelData)
-                    fillMode: Image.PreserveAspectFit
-                    mipmap: true
-                }
-                Rectangle {
-                    anchors.centerIn: parent
-                    visible: preview.status === Image.Ready
-                    width: preview.paintedWidth + 4
-                    height: preview.paintedHeight + 4
-                    color: "white"
-                    border.color: "#808080"
-                }
-                Image {
-                    id: preview
-                    anchors.fill: parent
-                    anchors.margins: 2
-                    source: view.fileModel.thumbnails[cell.modelData.mediaKey] ?? ""
-                    fillMode: Image.PreserveAspectFit
-                    asynchronous: true
-                    mipmap: true
-                }
-                Image {
-                    visible: !!cell.modelData.entry || !!cell.modelData.alias
-                    anchors.bottom: parent.bottom
-                    width: Style.space(11)
-                    height: width
-                    smooth: false
-                    source: "art/arrow.png"
-                }
+            // Keep a short file extension with its dot when wrapping.
+            text: modelData.path ? modelData.name.replace(/(\.[^.\s]{1,6})$/, "\u200b$1") : modelData.name
+            focused: current && surface.activeFocus && !surface.rubberBand
+            cut: !!modelData.path && view.fileModel.cutPaths.includes(modelData.path)
+            artwork: {
+                const source = view.artwork(modelData)
+                return source ? Qt.resolvedUrl(source) : ""
             }
-
-            Rectangle {
-                id: label
-                // At the bottom of the screen, wrap a selected long name
-                // across a wider label instead of covering its own icon.
-                readonly property var area: cell.expanded && cell.position
-                    && lineMetrics.advanceWidth(caption.text) > 2 * (cell.width - Style.space(6))
-                    ? DesktopLayout.captionArea(view.layout, cell.modelData.key, view.scrollX,
-                        view.width - 2 * view.margin, Style.space(188)) : null
-                readonly property int spaceBelow: Math.floor(((area?.height ?? cell.height) - y - 2) / lineMetrics.height)
-                y: icon.y + icon.height + Style.space(4)
-                x: (area?.x ?? 0) + Math.round(((area?.width ?? cell.width) - width) / 2)
-                width: Math.min(caption.width + 4, Math.ceil(caption.paintedWidth) + 4)
-                height: caption.height + 2
-                color: !cell.highlighted ? "transparent" : cell.active ? "#316ac5" : "#ece9d8"
-
-                Text {
-                    id: caption
-                    Accessible.ignored: true
-                    y: 1
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    width: (label.area?.width ?? cell.width) - Style.space(6)
-                    // Allow a short extension to wrap as a unit with its dot.
-                    text: cell.modelData.path ? cell.modelData.name.replace(/(\.[^.\s]{1,6})$/, "\u200b$1") : cell.modelData.name
-                    textFormat: Text.PlainText
-                    color: cell.highlighted && !cell.active ? "#202020" : "white"
-                    font: lineMetrics.font
-                    renderType: Text.NativeRendering
-                    style: cell.highlighted ? Text.Normal : Text.Outline
-                    styleColor: "#cd101820"
-                    horizontalAlignment: Text.AlignHCenter
-                    wrapMode: Text.Wrap
-                    maximumLineCount: Math.max(1, Math.min(label.spaceBelow, cell.expanded ? 4 : 2))
-                    elide: Text.ElideRight
-                }
-                LunaFocus {
-                    anchors.fill: parent
-                    visible: cell.current && surface.activeFocus && !surface.rubberBand
-                    ink: cell.highlighted ? "white" : "black"
-                }
+            thumbnail: view.fileModel.thumbnails[modelData.mediaKey] ?? ""
+            badge: modelData.entry || modelData.alias ? Qt.resolvedUrl("art/arrow.png") : ""
+            expansion: needsExpansion && position
+                ? DesktopLayout.captionArea(view.layout, modelData.key, view.scrollX,
+                    view.width - 2 * view.margin, Style.space(188)) : null
+            customIcon: AppIcon {
+                appLibrary: view.appLibrary
+                visible: !!cell.modelData.entry
+                entry: cell.modelData.entry ?? null
+                width: parent.width
             }
 
             // Keep the selection visible at its source until the drop.
             Loader {
                 parent: grid
                 active: surface.dragging && cell.selected
-                x: cell.x + icon.x + (surface.gesture?.dx ?? 0)
-                y: cell.y + icon.y + (surface.gesture?.dy ?? 0)
+                x: cell.x + cell.origin.x + (surface.gesture?.dx ?? 0)
+                y: cell.y + cell.origin.y + (surface.gesture?.dy ?? 0)
                 z: 3
                 sourceComponent: ShaderEffectSource {
-                    width: icon.width
-                    height: icon.height
-                    sourceItem: icon
+                    width: cell.origin.width
+                    height: cell.origin.height
+                    sourceItem: cell.origin
                     live: false
                     opacity: 0.55
                 }
@@ -434,7 +375,7 @@ Item {
         function moveIcons(event) {
             const dx = Math.round(event.x - origin.x)
             const dy = Math.round(event.y - origin.y)
-            if (!dragging && Math.max(Math.abs(dx), Math.abs(dy)) < Style.space(4)) return
+            if (!dragging && Math.max(Math.abs(dx), Math.abs(dy)) < Style.space(K1.tight)) return
             const target = hit(event.x, event.y)
             const right = event.button === Qt.RightButton || (event.buttons & Qt.RightButton)
             if (!right && view.shelf?.visible && view.chosen.every(item => !!item.path)
@@ -553,7 +494,7 @@ Item {
             reveal(item.key)
             const point = view.layout.positions[item.key]
             view.menu(item, Qt.point(grid.x + point.x + view.cellWidth / 2,
-                                     grid.y + point.y + view.iconSize + Style.space(4)), true)
+                                     grid.y + point.y + view.iconSize + Style.space(K1.tight)), true)
         }
 
         property string prefix: ""
@@ -726,8 +667,8 @@ Item {
         y: Math.min(surface.origin.y, surface.mouseY)
         width: Math.abs(surface.mouseX - surface.origin.x)
         height: Math.abs(surface.mouseY - surface.origin.y)
-        color: "#50316ac5"
-        border.color: "#316ac5"
+        color: Qt.alpha(K1.blue, 0.31)
+        border.color: K1.accent
         border.width: 1
     }
 }

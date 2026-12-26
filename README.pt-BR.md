@@ -57,7 +57,7 @@ Clique duas vezes em **Meu computador** para acessar os Favoritos e as unidades 
 ## Novidades da versão 1.7
 
 - Em **Atualizações e cabos**, clique em **Verificar agora** para buscar novas versões do tema. Se preferir a instalação automática, defina um intervalo de verificação e ative **Instalar atualizações do tema automaticamente**.
-- Em **Meu computador**, use **Exibir → Layout** para abrir até quatro painéis e pressione **F6** para ir ao próximo. **Conectar ao servidor…** permite acessar pastas por FTP, SFTP e WebDAV, além de destinos S3 configurados com `rclone config`.
+- Em **Meu computador**, use **Exibir → Layout** para abrir até 64 painéis e pressione **F6** para ir ao próximo. **Conectar ao servidor…** permite acessar pastas por FTP, SFTP e WebDAV, além de destinos S3 configurados com `rclone config`.
 - Em **Cantos ativos**, atribua uma ação a um canto da tela. Deixe o ponteiro nesse canto até a ação ser executada.
 - Em **Calendário**, ative as datas do calendário lunar chinês e assine calendários de feriados por país ou região. Você também pode usar um link do iCalendar.
 

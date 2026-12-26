@@ -4,7 +4,10 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import "ApplicationSearch.js" as Applications
 import "Artwork.js" as Artwork
+import "../k1/qml" as Kit
+import "../k1/qml/Tokens.js" as K1
 import "StartNavigation.js" as Navigation
+import "WindowAnchor.js" as WindowAnchor
 import Quickshell
 import qs.Commons
 import qs.plugins.menu as Native
@@ -28,52 +31,56 @@ Item {
     signal launch(string command)
     signal launchApp(var entry)
     signal dismiss()
-    signal changePicture()
+    signal changePicture(rect bounds)
     signal selected(var row, rect bounds, bool large)
     property var cursor: null
     property var submenuOwner: null
+    property bool opened: Window.window?.visible ?? false
+    property bool fromBottom: true
+    property int barHeight: 0
+    readonly property bool presenting: opened || slide.progress > 0
+    readonly property bool narrow: width <= Style.space(398)
+    readonly property bool shortMenu: height <= Style.space(355)
+    readonly property int rowHeight: Style.space(shortMenu ? K1.buttonHeight : narrow ? 40 : K1.menuRow)
+    readonly property int labelSize: narrow ? Style.space(K1.caption) : Style.font.body
+    readonly property int iconSize: Style.space(narrow || shortMenu ? 20 : 28)
+    readonly property string home: Quickshell.env("HOME") || ""
     readonly property bool searching: search.text.trim().length > 0
     readonly property var applications: Applications.buildIndex(
         DesktopEntries.applications.values.filter(app => !app.noDisplay && app.name), strings)
         .sort((a, b) => a.label.localeCompare(b.label))
 
-    // Reserve room for both status buttons even with long power labels.
-    implicitWidth: Math.max(Style.space(404), Style.space(324) + Math.ceil(powerText.advanceWidth))
+    implicitWidth: Style.space(K1.menuWidth)
+    implicitHeight: Style.space(K1.menuHeight)
+    enabled: opened
+    onOpenedChanged: {
+        if (opened) open()
+        else branches.trim(0)
+    }
+    PanelSlide { id: slide; opened: menu.opened }
+    transform: Translate {
+        id: offset
+        y: (menu.fromBottom ? 1 : -1) * (menu.height + menu.barHeight) * (1 - slide.progress)
+    }
+
     TextMetrics {
         id: powerText
         text: menu.strings.t("lock") + menu.strings.t("power")
         font.family: Style.font.family
-        font.pixelSize: Style.font.body
+        font.pixelSize: Style.space(K1.caption)
     }
 
     function open() {
-        entrance.stop()
-        opacity = 0
         branches.trim(0)
         branches.keyboard = false
         search.clear()
-        cursor = null
-        submenuOwner = null
         programsView.contentY = 0
         placesView.contentY = 0
+        cursor = null
+        submenuOwner = null
         altHeld = false
         nativeMenu.evaluateGuards()
         search.forceActiveFocus()
-        Qt.callLater(animateIn)
-    }
-
-    function animateIn() {
-        if (entrance.duration) entrance.restart()
-        else opacity = 1
-    }
-    layer.enabled: entrance.running
-    NumberAnimation {
-        id: entrance
-        target: menu
-        property: "opacity"
-        from: 0
-        to: 1
-        duration: Style.duration(200)
     }
 
     function sections() {
@@ -94,13 +101,6 @@ Item {
         if (top < view.contentY) view.contentY = top
         else if (top + entry.height > view.contentY + view.height)
             view.contentY = top + entry.height - view.height
-    }
-
-    // Leave room for the icon and whole text lines at both ends of the
-    // list, including when the monitor height limits the menu.
-    function rowSize(viewHeight, minimum) {
-        const rows = Math.max(1, Math.floor(viewHeight / Style.space(minimum)))
-        return Math.max(Style.space(minimum), Math.floor(viewHeight / rows))
     }
 
     function navigate(event) {
@@ -138,6 +138,8 @@ Item {
     Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Escape
     HoverHandler {
         // Qt re-evaluates hover when a highlight repaints under a still pointer.
+        parent: menu.parent
+        blocking: false
         readonly property point position: point.position
         onPositionChanged: if (hovered) {
             menu.cursor = null
@@ -271,36 +273,51 @@ Item {
         } else if (row.action) launch(row.action)
     }
 
+    function reportOrigin(item, appId) {
+        WindowAnchor.report(menu.QsWindow.window?.screen,
+            item.mapToItem(null, 0, 0, item.width, item.height), appId)
+    }
+
     readonly property var routeIcons: ({
         apps: "apps", appearance: "appearance", trigger: "trigger", setup: "settings",
         install: "install", remove: "remove", update: "updates", learn: "help", system: "system"
     })
 
-    component Entry: AbstractButton {
+    component Entry: Kit.MenuEntry {
+        metrics: Style
         id: entry
         required property string key
         property var app: null
         property string command: ""
         property string path: ""
         property bool place: false
-        property bool primary: false
-        property bool footer: false
         property string submenu: ""
         property Flickable viewport: null
         signal invoked()
-        readonly property bool hot: (app ? ListView.isCurrentItem
-                : menu.cursor ? menu.cursor === entry : hovered) || down
-            || (branches.depth > 0 && menu.submenuOwner === entry)
-
-        Layout.fillWidth: !entry.footer
+        selected: (app ? ListView.isCurrentItem : menu.cursor === entry)
+            || down || (branches.depth > 0 && menu.submenuOwner === entry)
+        hot: selected || (hovered && !menu.cursor && !app)
+        iconWidth: footer ? Style.space(menu.narrow ? 19 : 22) : menu.iconSize
+        iconOnly: footer && powerActions.compact
+        compact: menu.narrow
+        labelSize: menu.labelSize
+        branch: !!submenu
+        rightToLeft: I18n.rightToLeft
+        accented: place
+        wrapLabel: place && !menu.shortMenu
+        detail: menu.home && path.startsWith(menu.home + "/") ? "~" + path.slice(menu.home.length) : path
+        hint: path || text
+        hintsEnabled: !menu.cursor && !viewport?.moving
+        artwork: app ? "" : Qt.resolvedUrl(Artwork.source(key))
+        customIcon: AppIcon {
+            anchors.fill: parent
+            visible: !!entry.app
+            appLibrary: menu.appLibrary
+            entry: entry.app
+        }
         Layout.fillHeight: true
-        Layout.preferredHeight: Style.space(36)
         text: menu.strings.t(key)
-        Accessible.role: footer ? Accessible.Button : Accessible.MenuItem
-        Accessible.name: text
-        Accessible.description: path !== text ? path : ""
         Accessible.focused: menu.cursor === entry && !branches.depth
-        Accessible.expandable: !!submenu
         Accessible.expanded: !!submenu && menu.submenuOwner === entry && branches.depth > 0
         Accessible.onPressAction: {
             if (!visible || !enabled) return
@@ -310,9 +327,6 @@ Item {
             } else click()
         }
         focusPolicy: Qt.NoFocus
-        hoverEnabled: true
-        horizontalPadding: Style.space(5)
-        verticalPadding: 0
         function expand(fromKeys = false) {
             if (search.text.length) search.clear()
             menu.forceActiveFocus()
@@ -326,6 +340,9 @@ Item {
                 const point = mapToItem(null, 0, 0)
                 menu.selected({label: text, art: app ? "" : key, app, bold: primary},
                     Qt.rect(point.x, point.y, width, height), true)
+                if (key !== "lock")
+                    menu.reportOrigin(entry.origin,
+                        app?.startupClass || app?.id || (entry === settings ? "org.quickshell" : ""))
                 if (app) menu.launchApp(app)
                 else if (path) menu.openPlace(path)
                 else if (command) menu.launch(command)
@@ -333,91 +350,23 @@ Item {
             }
         }
         Timer {
-            running: menu.hoverMenus && entry.hovered && !entry.footer && !entry.app && !menu.cursor && !entry.viewport?.moving
+            running: entry.enabled && menu.hoverMenus && entry.hovered && !entry.footer && !entry.app
+                && !menu.cursor && !entry.viewport?.moving && !slide.running
             interval: 400
             onTriggered: {
                 if (entry.submenu) entry.expand()
                 else branches.trim(0)
             }
         }
-
-        background: Rectangle {
-            color: entry.hot ? "#316ac5" : "transparent"
-        }
-
-        contentItem: RowLayout {
-            spacing: Style.space(6)
-
-            Image {
-                visible: !entry.app
-                source: visible ? Artwork.source(entry.key) : ""
-                Layout.preferredWidth: Style.space(entry.footer ? 24 : 28)
-                Layout.preferredHeight: Layout.preferredWidth
-                fillMode: Image.PreserveAspectFit
-                mipmap: true
-            }
-            AppIcon {
-                visible: !!entry.app
-                appLibrary: menu.appLibrary
-                entry: entry.app
-                Layout.preferredWidth: Style.space(28)
-                Layout.preferredHeight: Layout.preferredWidth
-            }
-
-            Text {
-                id: entryLabel
-                Accessible.ignored: true
-                visible: !entry.footer || !powerActions.compact
-                Layout.fillWidth: !entry.footer
-                Layout.minimumWidth: 0
-                text: entry.text
-                textFormat: Text.PlainText
-                color: entry.hot || entry.footer ? "#ffffff" : entry.place ? "#0a246a" : "#000000"
-                font.family: Style.font.family
-                font.pixelSize: Style.font.body
-                font.bold: entry.primary
-                maximumLineCount: entry.place ? 2 : 1
-                wrapMode: entry.place ? Text.Wrap : Text.NoWrap
-                elide: Text.ElideRight
-            }
-
-            Image {
-                visible: !!entry.submenu && !entry.footer
-                Layout.preferredWidth: Style.space(8)
-                Layout.preferredHeight: Style.space(12)
-                source: entry.hot ? "art/more-hot.png" : "art/more.png"
-                mipmap: true
-                mirror: I18n.rightToLeft
-            }
-        }
-        LunaTip {
-            visible: entry.hovered && !menu.cursor && !entry.viewport?.moving
-                && (!entryLabel.visible || (!entry.submenu && (entryLabel.truncated || (!!entry.path && entry.path !== entry.text))))
-            text: entry.path || entry.text
-        }
     }
 
-    component MenuColumn: Flickable {
+    component MenuColumn: Kit.MenuColumn {
         id: column
-        required property int rowHeight
-        readonly property real usableWidth: width - (scrollbar.visible ? scrollbar.width : 0)
-        contentWidth: width
-        clip: true
-        pixelAligned: true
-        boundsBehavior: Flickable.StopAtBounds
-        function alignRows() {
-            const nearest = Math.round(contentY / rowHeight) * rowHeight
-            contentY = Math.max(0, Math.min(nearest, contentHeight - height))
-        }
-        ScrollBar.vertical: LunaScrollBar {
-            Accessible.name: menu.Accessible.name
-            id: scrollbar
-            lineHeight: column.rowHeight
-            onPressedChanged: if (!pressed) column.alignRows()
-        }
+        metrics: Style
+        Accessible.name: menu.Accessible.name
         onContentYChanged: branches.trim(0)
         onMovementStarted: menu.cursor = null
-        onMovementEnded: alignRows()
+        LunaScrollInput { viewport: column }
     }
 
     // Consume presses in the menu chrome before they reach the outside dismiss area.
@@ -435,22 +384,26 @@ Item {
         id: header
         anchors.top: parent.top
         width: parent.width
-        height: Style.space(63)
-        source: "art/header.png"
+        height: Style.space(menu.shortMenu ? K1.navHeight : menu.narrow ? K1.menuRow : 56)
+        source: "../k1/controls/header.png"
         border.left: 59
         border.right: 60
 
         Rectangle {
+            anchors.bottom: parent.bottom
+            width: parent.width
+            height: Style.space(2)
+            color: K1.hot
+        }
+        Rectangle {
             id: avatar
             anchors.left: parent.left
-            anchors.leftMargin: Style.space(7)
+            anchors.leftMargin: Style.space(menu.narrow ? K1.gap : K1.inset)
             anchors.verticalCenter: parent.verticalCenter
-            width: Style.space(49)
+            width: Style.space(menu.shortMenu ? 28 : 40)
             height: width
-            radius: Style.space(4)
-            color: "#ffffff"
-            border.color: account.hot ? "#ffb525" : "#b7d1f3"
-            border.width: account.hot ? 2 : 1
+            radius: Style.space(K1.radius)
+            color: account.hot ? K1.hot : K1.paper
 
             Avatar {
                 anchors.fill: parent
@@ -470,33 +423,35 @@ Item {
                     visible: account.hovered && !menu.cursor
                     text: menu.strings.t("changePicture")
                 }
-                onClicked: menu.changePicture()
+                onClicked: menu.changePicture(avatar.mapToItem(null, 0, 0, avatar.width, avatar.height))
             }
         }
         Text {
             anchors.left: avatar.right
-            anchors.leftMargin: Style.space(8)
+            anchors.leftMargin: Style.space(K1.gap)
             anchors.right: search.left
-            anchors.rightMargin: Style.space(10)
+            anchors.rightMargin: Style.space(K1.inset)
             anchors.verticalCenter: parent.verticalCenter
             text: Quickshell.env("USER") || "Omarchy"
             textFormat: Text.PlainText
             elide: Text.ElideRight
-            color: "#ffffff"
+            color: K1.paper
             style: Text.Raised
-            styleColor: "#09428b"
+            styleColor: K1.sideShadow
             font.family: menu.headingFont
-            font.pixelSize: Style.space(18)
-            font.bold: true
+            font.pixelSize: Style.space(menu.narrow ? K1.small : K1.title)
+            font.weight: Font.DemiBold
         }
         LunaSearchField {
             id: search
             strings: menu.strings
             placeholderText: menu.strings.t("find")
             anchors.right: parent.right
-            anchors.rightMargin: Style.space(10)
+            anchors.rightMargin: Style.space(K1.inset)
             anchors.verticalCenter: parent.verticalCenter
-            width: Math.round(parent.width / 2) - Style.space(17)
+            width: Math.round((parent.width - Style.space(K1.pad)) * (menu.narrow ? 0.57 : 0.44))
+            height: Style.space(menu.shortMenu ? 28 : K1.buttonHeight)
+            font.pixelSize: Style.space(K1.caption)
             onActiveFocusChanged: if (activeFocus) branches.trim(0)
             onClearRequested: {
                 clear()
@@ -528,46 +483,44 @@ Item {
         }
     }
 
-    Item {
+    Rectangle {
         id: body
         anchors.top: header.bottom
         anchors.bottom: bottomBar.top
         width: parent.width
+        color: K1.titleEdge
+        readonly property int inset: Style.space(K1.tight)
+        readonly property int padding: Style.space(K1.tight)
 
-        BorderImage {
+        Rectangle {
             id: programs
             visible: !menu.searching
-            width: Math.round(parent.width / 2)
+            x: body.inset
+            width: Math.round(parent.width / 2) - x
             height: parent.height
-            source: "art/programs.png"
-            // The stretchable center is one pixel tall in the Luna bitmap.
-            // Linear filtering pulls the orange divider into the white panel.
-            smooth: false
-            border.left: 2
-            border.right: 153
-            border.top: 3
+            color: K1.paper
 
             MenuColumn {
                 id: programsView
                 anchors.fill: parent
-                anchors.margins: Style.space(6)
-                rowHeight: menu.rowSize(height, 32)
-                contentHeight: Math.max(height, programsList.count * rowHeight)
-                ColumnLayout {
+                anchors.margins: body.padding
+                rowHeight: menu.rowHeight
+                contentHeight: programsList.count * rowHeight
+                Column {
                     width: programsView.usableWidth
-                    height: programsView.contentHeight
-                    spacing: 0
                     Repeater {
                         id: programsList
                         model: menu.routes
                         delegate: Entry {
                             required property var modelData
                             viewport: programsView
+                            width: programsView.usableWidth
+                            height: programsView.rowHeight
                             key: modelData.art
                             text: modelData.label
                             primary: modelData.id === "apps"
                             enabled: !modelData.disabled
-                            opacity: enabled ? 1 : 0.55
+                            opacity: modelData.disabled ? 0.55 : 1
                             submenu: modelData.submenu
                             command: modelData.action
                         }
@@ -576,22 +529,18 @@ Item {
             }
         }
 
-        BorderImage {
-            visible: !menu.searching
+        Rectangle {
             anchors.left: programs.right
             anchors.right: parent.right
+            anchors.rightMargin: body.inset
             height: parent.height
-            source: "art/places.png"
-            smooth: false
-            border.left: 172
-            border.right: 7
-            border.top: 3
-            border.bottom: 1
+            color: K1.sidePanel
+            Rectangle { width: 1; height: parent.height; color: K1.railBorder }
 
             MenuColumn {
                 id: placesView
-                anchors { top: parent.top; left: parent.left; right: parent.right; bottom: rule.top; margins: Style.space(7) }
-                rowHeight: menu.rowSize(height, 36)
+                anchors { top: parent.top; left: parent.left; right: parent.right; bottom: rule.top; margins: body.padding }
+                rowHeight: Math.max(menu.rowHeight, Style.space(menu.narrow ? K1.row : 52))
                 contentHeight: links.height
                 Column {
                     id: links
@@ -613,16 +562,30 @@ Item {
                     }
                 }
             }
-            Image {
+            Text {
+                visible: !placesList.count
+                anchors.centerIn: placesView
+                width: placesView.width
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.Wrap
+                text: menu.strings.t("emptyMenu")
+                textFormat: Text.PlainText
+                font.family: Style.font.family
+                font.pixelSize: menu.labelSize
+                color: K1.muted
+                Accessible.role: Accessible.StaticText
+                Accessible.name: text
+            }
+            Rectangle {
                 id: rule
-                anchors { left: settings.left; right: settings.right; bottom: settings.top; bottomMargin: Style.space(3) }
-                height: 2
-                source: "art/places-rule.png"
+                anchors { left: settings.left; right: settings.right; bottom: settings.top }
+                height: 1
+                color: K1.sideEdge
             }
             Entry {
                 id: settings
-                anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: Style.space(7) }
-                height: Style.space(40)
+                anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: body.padding }
+                height: Math.max(menu.rowHeight, 2 * menu.labelSize + Style.space(K1.gap))
                 key: "appearance"
                 text: menu.strings.t("themeSettings")
                 place: true
@@ -631,15 +594,15 @@ Item {
             }
         }
         Rectangle {
-            anchors.fill: parent
+            x: programs.x
+            width: programs.width
+            height: parent.height
             visible: menu.searching
-            color: "#fff"
-            border.color: "#1964c7"
-            border.width: 2
+            color: K1.paper
             ListView {
                 id: results
                 anchors.fill: parent
-                anchors.margins: Style.space(6)
+                anchors.margins: body.padding
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
                 keyNavigationEnabled: false
@@ -647,7 +610,7 @@ Item {
                 snapMode: ListView.SnapToItem
                 pixelAligned: true
                 property bool fromKeys: true
-                readonly property int rowHeight: menu.rowSize(height, 33)
+                readonly property int rowHeight: menu.rowHeight
                 model: menu.searching ? Applications.search(menu.applications, search.text) : []
                 onModelChanged: {
                     currentIndex = model.length ? 0 : -1
@@ -703,10 +666,13 @@ Item {
                 Accessible.name: text
                 visible: !results.count
                 anchors.centerIn: parent
+                width: results.width
+                wrapMode: Text.Wrap
+                horizontalAlignment: Text.AlignHCenter
                 text: menu.strings.t("empty")
                 font.family: Style.font.family
-                font.pixelSize: Style.font.body
-                color: "#505050"
+                font.pixelSize: menu.labelSize
+                color: K1.muted
             }
         }
     }
@@ -715,8 +681,8 @@ Item {
         id: bottomBar
         anchors.bottom: parent.bottom
         width: parent.width
-        height: Math.max(pending.height, security.height) + Style.space(5)
-        source: "art/footer.png"
+        height: Math.max(Style.space(menu.shortMenu ? K1.navHeight : 40), pending.height, security.height)
+        source: "../k1/controls/footer.png"
         border.left: 49
         border.right: 47
 
@@ -725,15 +691,16 @@ Item {
             readonly property bool footer: true
             readonly property bool hot: menu.cursor ? menu.cursor === button : hovered
             required property url artwork
+            readonly property Item origin: statusIcon.visible ? statusIcon : button
             property string heading: ""
             property string detail: text
             property string tip: heading ? heading + "\n" + detail : detail
             property bool alert: false
             focusPolicy: Qt.NoFocus
             anchors.verticalCenter: parent.verticalCenter
-            height: Math.max(Style.space(34), labels.implicitHeight + Style.space(4))
+            height: Math.max(Style.space(K1.buttonHeight), labels.implicitHeight + Style.space(K1.gap))
             hoverEnabled: true
-            horizontalPadding: Style.space(5)
+            horizontalPadding: Style.space(K1.tight)
             verticalPadding: 0
             Accessible.role: Accessible.Button
             Accessible.name: tip
@@ -743,25 +710,26 @@ Item {
                 id: sourceSize
                 text: button.heading
                 font.family: Style.font.family
-                font.pixelSize: Style.space(10)
+                font.pixelSize: Style.space(K1.caption)
             }
             TextMetrics {
                 id: detailSize
                 text: button.detail
                 font.family: Style.font.family
-                font.pixelSize: Style.space(10)
+                font.pixelSize: Style.space(K1.caption)
                 font.bold: true
             }
             background: Rectangle {
-                radius: Style.space(2)
-                color: button.alert ? (button.down ? "#8a1813" : button.hot ? "#dc3529" : "#bd241b")
-                    : button.down ? "#104bac" : button.hot ? "#316ac5" : "transparent"
+                radius: Style.space(K1.radius)
+                color: button.alert ? (button.down ? K1.alertPressed : button.hot ? K1.alertHot : K1.alert)
+                    : button.down ? K1.sideHover : button.hot ? Qt.alpha(K1.paper, 0.26) : "transparent"
             }
             contentItem: RowLayout {
-                spacing: Style.space(4)
+                spacing: Style.space(K1.tight)
                 Image {
-                    visible: Math.max(sourceSize.advanceWidth, detailSize.advanceWidth) + Style.space(28) <= button.availableWidth
-                    Layout.preferredWidth: Style.space(24)
+                    id: statusIcon
+                    visible: !menu.narrow && Math.max(sourceSize.advanceWidth, detailSize.advanceWidth) + Style.space(26) <= button.availableWidth
+                    Layout.preferredWidth: Style.space(22)
                     Layout.preferredHeight: Layout.preferredWidth
                     source: button.artwork
                     mipmap: true
@@ -776,9 +744,9 @@ Item {
                         width: parent.width
                         text: button.heading
                         textFormat: Text.PlainText
-                        color: "white"
+                        color: K1.paper
                         font.family: Style.font.family
-                        font.pixelSize: Style.space(sourceSize.advanceWidth > width ? 10 : 11)
+                        font.pixelSize: Style.space(K1.caption)
                         wrapMode: Text.Wrap
                         elide: Text.ElideRight
                         maximumLineCount: 2
@@ -789,15 +757,15 @@ Item {
                         width: parent.width
                         text: button.detail
                         textFormat: Text.PlainText
-                        color: "#ffffe1"
+                        color: K1.paper
                         font.family: Style.font.family
-                        font.pixelSize: Style.space(wrapDetail ? 10 : 12)
-                        font.bold: true
+                        font.pixelSize: Style.space(wrapDetail ? K1.fine : K1.caption)
+                        font.weight: Font.DemiBold
                         wrapMode: wrapDetail ? Text.Wrap : Text.NoWrap
                         maximumLineCount: 2
                         elide: Text.ElideRight
                         fontSizeMode: wrapDetail ? Text.FixedSize : Text.HorizontalFit
-                        minimumPixelSize: Style.space(10)
+                        minimumPixelSize: Style.space(K1.minLabel)
                     }
                 }
             }
@@ -810,8 +778,8 @@ Item {
         StatusButton {
             id: security
             anchors.left: parent.left
-            anchors.leftMargin: Style.space(5)
-            width: Style.space(94)
+            anchors.leftMargin: Style.space(K1.tight)
+            width: Math.min(Style.space(112), Math.round((powerActions.x - x) * 0.43))
             artwork: "files/art/clamav.png"
             text: "ClamAV"
             heading: text
@@ -828,32 +796,38 @@ Item {
             alert: detections > 0
             detail: alert ? menu.strings.tn("clamavThreats", detections).arg(I18n.formatNumber(detections)) : protection
             tip: text + "\n" + protection + (alert ? "\n" + detail + "\n" + menu.strings.t("clamavThreatPeriod") : "")
-            onClicked: menu.openClamAV()
+            onClicked: {
+                menu.reportOrigin(origin, "luna-clamav")
+                menu.openClamAV()
+            }
         }
 
         StatusButton {
             id: pending
             anchors.left: security.right
-            anchors.leftMargin: Style.space(2)
+            anchors.leftMargin: Style.space(K1.tight)
             anchors.right: powerActions.left
-            anchors.rightMargin: Style.space(4)
-            artwork: "art/updates.png"
+            anchors.rightMargin: Style.space(K1.tight)
+            artwork: "art/install.png"
             heading: menu.updates.sources.map(name => name === "Plugins" ? menu.strings.t("plugins") : name)
                 .join(menu.strings.t("listSeparator"))
             text: menu.updates.count > 0
                 ? menu.strings.tn("updatesPending", menu.updates.count).arg(I18n.formatNumber(menu.updates.count))
                 : menu.strings.t("openUpdates")
-            onClicked: menu.openUpdates()
+            onClicked: {
+                menu.reportOrigin(origin, "luna-updates")
+                menu.openUpdates()
+            }
         }
 
         RowLayout {
             id: powerActions
-            readonly property bool compact: menu.width < Style.space(310) + powerText.advanceWidth
+            readonly property bool compact: menu.width < Style.space(282) + powerText.advanceWidth
             anchors.right: parent.right
-            anchors.rightMargin: Style.space(8)
+            anchors.rightMargin: Style.space(K1.gap)
             anchors.verticalCenter: parent.verticalCenter
-            height: Style.space(30)
-            spacing: Style.space(4)
+            height: Style.space(K1.buttonHeight)
+            spacing: Style.space(K1.tight)
             Entry { id: lock; key: "lock"; footer: true; command: "omarchy system lock" }
             Entry { id: power; key: "power"; footer: true; submenu: "system" }
         }
@@ -865,7 +839,9 @@ Item {
         appLibrary: menu.appLibrary
         parent: menu.parent
         anchors.fill: parent
-        anchors.bottomMargin: bottomBar.height
+        anchors.bottomMargin: menu.fromBottom ? bottomBar.height : 0
+        enabled: menu.opened
+        transform: Translate { y: offset.y }
         programs: true
         hoverMenus: menu.hoverMenus
         rowsFor: menu.rowsFor
@@ -874,6 +850,9 @@ Item {
         onOpening: id => menu.prepareRows(id)
         onPicked: (row, bounds) => {
             menu.selected(row, bounds, false)
+            if (row.app || row.action)
+                WindowAnchor.report(menu.QsWindow.window?.screen, row.iconBounds ?? bounds,
+                    row.app?.startupClass || row.app?.id || (row.id === "update.omarchy" ? "luna-updates" : ""))
             menu.activate(row)
         }
     }

@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "../../k1/qml/Tokens.js" as K1
 
 Rectangle {
     id: card
@@ -14,7 +15,9 @@ Rectangle {
     property var payload: ({})
     property var player: null
     property date now: new Date()
-    property string fontFamily: "Sans Serif"
+    property string fontFamily: K1.sans
+    readonly property string monoFamily: K1.mono
+    readonly property string readingFamily: K1.serif
     property bool preview: false
     property bool active: true
     property real scaleFactor: 1
@@ -22,8 +25,8 @@ Rectangle {
     signal action(string name)
     readonly property bool classic: appearance === "classic"
     readonly property bool minimal: appearance === "minimal"
-    readonly property color ink: minimal ? "white" : "#0a316d"
-    readonly property color accent: minimal ? "#ffda75" : "#1558bd"
+    readonly property color ink: minimal ? K1.paper : K1.text
+    readonly property color accent: minimal ? K1.bright : K1.link
     readonly property string title: t("name", spec.name ?? t(spec.template))
     readonly property var locale: Qt.locale(language.replace("-", "_"))
     readonly property bool loaded: body.status === Loader.Ready || (!!spec.isolated && snapshot.status === Image.Ready)
@@ -51,10 +54,10 @@ Rectangle {
 
     function dp(units) { return Math.round(units * scaleFactor) }
 
-    radius: dp(classic ? 7 : 13)
-    color: minimal ? "transparent" : classic ? "#f8f9ff" : "#d9eaf5ff"
+    radius: dp(classic ? 7 : 9)
+    color: minimal ? "transparent" : classic ? K1.paper : Qt.alpha(K1.railStart, 0.85)
     border.width: minimal ? 0 : dp(classic ? 3 : 1)
-    border.color: classic ? "#0755db" : "#e5ffffff"
+    border.color: classic ? K1.titleBlue : Qt.alpha(K1.paper, 0.9)
 
     Rectangle {
         visible: card.classic && !card.spec.isolated
@@ -64,29 +67,29 @@ Rectangle {
         height: card.dp(25)
         radius: card.dp(6)
         gradient: Gradient {
-            GradientStop { position: 0; color: "#66a5ff" }
-            GradientStop { position: .22; color: "#2583f4" }
-            GradientStop { position: .75; color: "#0856dd" }
-            GradientStop { position: 1; color: "#0741bc" }
+            GradientStop { position: 0; color: K1.titleGlint }
+            GradientStop { position: .22; color: K1.titleLight }
+            GradientStop { position: .75; color: K1.titleBlue }
+            GradientStop { position: 1; color: K1.titleEdge }
         }
         Rectangle {
             width: parent.width
             height: card.dp(4)
             anchors.bottom: parent.bottom
-            color: "#0741bc"
+            color: K1.titleEdge
         }
         Text {
             anchors.fill: parent
-            anchors.leftMargin: card.dp(10)
-            anchors.rightMargin: card.dp(8)
+            anchors.leftMargin: card.dp(K1.inset)
+            anchors.rightMargin: card.dp(K1.gap)
             text: card.title
             textFormat: Text.PlainText
             font.family: card.fontFamily
             font.bold: true
-            font.pixelSize: card.dp(13)
-            color: "white"
+            font.pixelSize: card.dp(K1.small)
+            color: K1.paper
             style: Text.Raised
-            styleColor: "#153772"
+            styleColor: K1.shadow
             verticalAlignment: Text.AlignVCenter
             elide: Text.ElideRight
         }
@@ -94,8 +97,8 @@ Rectangle {
 
     Item {
         anchors.fill: parent
-        anchors.margins: card.spec.isolated ? 0 : card.dp(9)
-        anchors.topMargin: card.spec.isolated ? 0 : card.dp(card.classic ? 31 : 9)
+        anchors.margins: card.spec.isolated ? 0 : card.dp(K1.gap)
+        anchors.topMargin: card.spec.isolated ? 0 : card.dp(card.classic ? K1.section : K1.gap)
         clip: true
         Loader {
             id: body

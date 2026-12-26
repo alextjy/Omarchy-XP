@@ -14,7 +14,7 @@ executables = {
     "alextjy.luna/session/omarchy-launch-shell",
     "alextjy.luna/terminal/omarchy-theme-color",
     "tools/check", "tools/check-atspi", "tools/check-i18n", "tools/check-source", "tools/check-version",
-    "tools/ci", "tools/ci-deps", "tools/package",
+    "tools/ci", "tools/ci-deps", "tools/package", "tools/k1",
 }
 for name in sorted(executables):
     if not Path(name).is_file() or not os.access(name, os.X_OK):
@@ -43,6 +43,7 @@ for name in files.decode().split("\0"):
         subprocess.run(["bash", "-n", path], check=True)
         scripts.append(path)
 
+subprocess.run(["./tools/k1", "--check"], check=True)
 subprocess.run(["shellcheck", "--severity=warning", *scripts], check=True)
 manifest = Path("alextjy.luna/manifest.json")
 plugin = json.loads(manifest.read_text())

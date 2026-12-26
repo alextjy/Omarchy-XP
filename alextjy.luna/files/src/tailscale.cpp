@@ -1,4 +1,5 @@
 #include "language.h"
+#include "k1.h"
 #include "tailscale.h"
 #include "skin.h"
 #include "terminal.h"
@@ -38,40 +39,6 @@
 #include <QUrl>
 #include <algorithm>
 #include <utility>
-
-// Keep long DNS names and addresses on one line without changing the height
-// of the device list. The tooltip and accessible name retain the full value.
-class NetworkField final : public QLabel {
-public:
-    explicit NetworkField(Qt::TextElideMode mode = Qt::ElideMiddle) : mode(mode) {
-        setTextFormat(Qt::PlainText);
-        setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-        setTextInteractionFlags(Qt::TextSelectableByMouse | Qt::TextSelectableByKeyboard);
-    }
-
-    void display(const QString &value) {
-        if (!text().isEmpty() && full == value) return;
-        full = value;
-        setAccessibleName(full);
-        setToolTip(Qt::convertFromPlainText(full));
-        updateText();
-    }
-
-protected:
-    void resizeEvent(QResizeEvent *event) override {
-        QLabel::resizeEvent(event);
-        updateText();
-    }
-
-private:
-    void updateText() {
-        auto line = full;
-        line.replace('\n', ' ');
-        setText(line.isEmpty() ? QStringLiteral("—") : fontMetrics().elidedText(line, mode, width()));
-    }
-    Qt::TextElideMode mode;
-    QString full;
-};
 
 namespace {
 QStringList strings(const QJsonValue &array) {
@@ -121,7 +88,10 @@ QToolButton *actionButton(const QString &text, const QString &icon) {
     auto *button = new QToolButton;
     button->setText(text);
     button->setIcon(art(icon));
-    button->setIconSize({16, 16});
+    button->setIconSize({18, 18});
+    button->setAccessibleName(text);
+    button->setToolTip(text);
+    button->setMinimumHeight(K1::buttonHeight);
     button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     button->setCursor(Qt::PointingHandCursor);
     return button;
@@ -167,28 +137,25 @@ NetworkPlaces::NetworkPlaces() {
     setWindowTitle(tr("My Network Places"));
     setWindowIcon(art("network-places"));
     setMinimumSize(480, 270);
-    resizeForScreen(this, {900, 552});
-    setStyleSheet(QString(R"(
-        QLabel, QTreeView, QHeaderView, QAbstractButton, QComboBox, QLineEdit, QGroupBox, QTabBar, QMenu {
-            font-size: %1px;
-        }
-        QLabel#section { color: #003399; font-weight: bold; font-size: 13px; }
-        QLabel#key { color: #405b86; }
-        QTreeView { border: 1px solid #91a9c5; }
-        QTreeView::item { padding: 3px 2px; }
-    )").arg(QApplication::font().pixelSize()));
-    auto *layout = new QVBoxLayout(this);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(0);
-    layout->addWidget(connectionBar());
+    resizeForScreen(this, {960, 576});
+    setStyleSheet(QStringLiteral(R"(
+        QLabel#section { color: %1; font-weight: 600; }
+        QLabel#key { color: %2; font-size: %3px; }
+        QFrame#overview { border: none; border-bottom: 1px solid %4; }
+        QToolButton::menu-button { width: 18px; border-left: 1px solid %4; }
+        QToolButton::menu-arrow { image: url(:/k1/controls/dropdown.png); width: 15px; height: 17px; }
+    )").arg(K1::railText, K1::muted, QString::number(K1::caption), K1::rule));
+    auto *layout = K1::toolLayout(this);
+    auto *header = connectionBar();
     auto *body = new QHBoxLayout;
     body->setSpacing(0);
     taskPanel = taskPane();
+    K1::band(layout, header, taskPanel, "Tailscale");
     devicePanel = devicePane();
     body->addWidget(taskPanel);
     body->addWidget(devicePanel, 1);
     layout->addLayout(body, 1);
-    layout->addWidget(statusBar());
+    K1::band(layout, statusBar(), taskPanel);
     connect(paneSwitch, &QToolButton::toggled, this, &NetworkPlaces::fitPanes);
     connect(reload, &QPushButton::clicked, this, &NetworkPlaces::refresh);
     connect(new QShortcut(Qt::Key_F5, this), &QShortcut::activated, this, &NetworkPlaces::refresh);
@@ -220,35 +187,48 @@ void NetworkPlaces::resizeEvent(QResizeEvent *event) {
 }
 
 void NetworkPlaces::fitPanes() {
-    const bool narrow = width() < 660;
+    const bool shortView = height() < 380;
+    const bool narrow = shortView || width() < 760;
     const bool tasks = narrow && paneSwitch->isChecked();
-    logo->setVisible(!narrow);
     paneSwitch->setVisible(narrow);
     paneSwitch->setText(tasks ? tr("Back to list") : tr("Network Tasks"));
     paneSwitch->setToolTip(paneSwitch->text() + " (F9)");
+    paneSwitch->setAccessibleName(paneSwitch->text());
+    paneSwitch->setToolButtonStyle(shortView || width() < 580 ? Qt::ToolButtonIconOnly : Qt::ToolButtonTextUnderIcon);
+    const int pad = narrow ? K1::gap : K1::pad;
+    const int vertical = shortView ? K1::tight : K1::inset;
+    paneSwitch->parentWidget()->layout()->setContentsMargins(pad, vertical, pad, vertical);
     taskPanel->setMaximumWidth(narrow ? QWIDGETSIZE_MAX : taskPanel->minimumWidth());
     taskPanel->setVisible(!narrow || tasks);
     devicePanel->setVisible(!tasks);
-    const bool shortView = height() < 350;
-    overview->layout()->setContentsMargins(0, shortView ? 3 : 10, 0, shortView ? 4 : 11);
-    devicePanel->layout()->setContentsMargins(10, 0, 10, shortView ? 3 : 10);
+    // Keep a full device row accessible on short displays. F9 then
+    // exposes the same local computer and exit-node controls above tasks.
+    auto *panel = static_cast<QScrollArea *>(taskPanel)->widget();
+    auto *container = shortView ? panel : devicePanel;
+    if (overview->parentWidget() != container) {
+        const bool hidden = overview->isHidden();
+        static_cast<QVBoxLayout *>(container->layout())->insertWidget(0, overview);
+        overview->setVisible(!hidden);
+    }
+    // Keep device names readable and allow horizontal scrolling to the owner.
+    devices->header()->setMinimumSectionSize(96);
+    const auto stretch = width() < 620 ? QHeaderView::Interactive : QHeaderView::Stretch;
+    if (devices->header()->sectionResizeMode(0) != stretch) {
+        devices->header()->setSectionResizeMode(0, stretch);
+        if (stretch == QHeaderView::Interactive)
+            devices->setColumnWidth(0, K1::rail);
+    }
+    overview->layout()->setContentsMargins(0, shortView ? K1::tight : K1::inset, 0, shortView ? K1::tight : K1::inset);
+    devicePanel->layout()->setContentsMargins(pad, 0, pad, shortView ? K1::tight : K1::inset);
+    message->parentWidget()->layout()->setContentsMargins(pad, shortView ? K1::tight : K1::gap,
+                                                         pad, shortView ? K1::tight : K1::gap);
+    updateSelection();
 }
 
 QWidget *NetworkPlaces::connectionBar() {
     auto *banner = new QFrame;
     banner->setObjectName("banner");
-    banner->setStyleSheet(R"(
-        QFrame#banner { background: qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 white,stop:0.5 white,stop:1 #d6e7ff);
-                        border-bottom: 1px solid #7ba2e7; }
-        QLabel { color: #215dc6; }
-        QLabel#title { color: #003399; font-size: 19px; font-weight: bold; }
-        QLabel#state { font-size: 13px; font-weight: bold; }
-    )");
-    auto *top = new QHBoxLayout(banner);
-    top->setContentsMargins(14, 7, 14, 7);
-    top->setSpacing(9);
-    logo = iconLabel("network-places", 48);
-    top->addWidget(logo);
+    auto *top = K1::header(banner);
     paneSwitch = new QToolButton;
     paneSwitch->setCheckable(true);
     paneSwitch->setIcon(art("network-places"));
@@ -258,11 +238,12 @@ QWidget *NetworkPlaces::connectionBar() {
     switchPane->setAutoRepeat(false);
     top->addWidget(paneSwitch);
     auto *title = new QVBoxLayout;
-    title->setSpacing(3);
+    title->setSpacing(K1::tight);
     auto *line = new QHBoxLayout;
-    line->setSpacing(12);
-    auto *brand = new QLabel("Tailscale");
+    line->setSpacing(K1::inset);
+    auto *brand = new QLabel(tr("Network devices"));
     brand->setObjectName("title");
+    K1::headingLabel(brand);
     line->addWidget(brand);
     headline = new QLabel;
     headline->setTextFormat(Qt::PlainText);
@@ -270,8 +251,8 @@ QWidget *NetworkPlaces::connectionBar() {
     headline->setObjectName("state");
     line->addWidget(headline, 1, Qt::AlignBaseline);
     title->addLayout(line);
-    identity = new NetworkField;
-    identity->display(tr("Reading network status…"));
+    identity = new K1::ValueLabel;
+    identity->hide();
     title->addWidget(identity);
     top->addLayout(title, 1);
     toggle = new QPushButton(tr("Connect"));
@@ -283,10 +264,10 @@ QWidget *NetworkPlaces::connectionBar() {
 }
 
 QWidget *NetworkPlaces::taskPane() {
-    auto *sidebar = Sidebar::bluePane();
+    auto *sidebar = K1::railArea();
     sidebar->setParent(this);
-    auto *panel = Sidebar::panel(sidebar);
-    auto *tasks = Sidebar::groupBox(panel, tr("Network Tasks"), nullptr, true);
+    auto *panel = K1::railLayout(sidebar);
+    auto *tasks = K1::railGroup(panel, tr("Network Tasks"));
     properties = Sidebar::link(tasks, tr("Change settings…"), "settings", [this] {
         requestedPage = SettingsPage::General;
         refresh();
@@ -296,7 +277,7 @@ QWidget *NetworkPlaces::taskPane() {
             message->display(tr("Could not open the browser."));
     });
     tools = Sidebar::link(tasks, tr("Tailscale tools…"), "properties", [this] { showTools(); });
-    auto *account = Sidebar::groupBox(panel, tr("Accounts"));
+    auto *account = K1::railGroup(panel, tr("Accounts"));
     accounts = Sidebar::link(account, tr("Switch account…"), "shared", [this] {
         if (profilesDenied)
             start({"switch", "--list", "--json"}, true);
@@ -312,19 +293,20 @@ QWidget *NetworkPlaces::taskPane() {
     });
     for (auto *link : sidebar->findChildren<QToolButton *>("link")) {
         link->ensurePolished();
-        link->setMinimumHeight(23);
+        link->setMinimumHeight(K1::navHeight);
         link->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Fixed);
     }
     networkDetails = new QWidget;
     auto *group = new QVBoxLayout(networkDetails);
     group->setContentsMargins(0, 0, 0, 0);
-    auto *info = Sidebar::groupBox(group, tr("Network details"));
+    auto *info = K1::railGroup(group, tr("Network details"), false);
+    info->setContentsMargins(K1::inset, 0, K1::inset, K1::gap);
     panel->addWidget(networkDetails);
     auto detail = [info](QLabel *caption) {
-        if (info->count()) info->addSpacing(4);
+        if (info->count()) info->addSpacing(K1::tight);
         caption->setObjectName("key");
         info->addWidget(caption);
-        auto *value = new NetworkField;
+        auto *value = new K1::ValueLabel;
         info->addWidget(value);
         return value;
     };
@@ -332,48 +314,26 @@ QWidget *NetworkPlaces::taskPane() {
     dnsTitle = new QLabel("MagicDNS");
     dns = detail(dnsTitle);
     expiry = detail(new QLabel(tr("Key expiry")));
+    version = detail(new QLabel(tr("Version")));
     panel->addStretch();
-    sidebar->setFixedWidth(qMax(184, panel->minimumSize().width() + sidebar->verticalScrollBar()->sizeHint().width()));
+    sidebar->setFixedWidth(qMax(K1::rail, panel->minimumSize().width() + sidebar->verticalScrollBar()->sizeHint().width()));
     networkDetails->hide();
     return sidebar;
-}
-
-QWidget *NetworkPlaces::selectionBar() {
-    auto *frame = new QFrame;
-    frame->setObjectName("deviceActions");
-    auto *actions = new QHBoxLayout(frame);
-    actions->setContentsMargins(8, 3, 4, 3);
-    actions->setSpacing(5);
-    selection = new NetworkField;
-    selection->setObjectName("key");
-    actions->addWidget(selection, 1);
-    copyDevice = actionButton(tr("Copy IP address"), "copy");
-    copyDevice->setToolTip(tr("Copy IP address") + " (Ctrl+C)");
-    test = actionButton(tr("Test connection"), "broadband");
-    details = actionButton(tr("Properties"), "properties");
-    actions->addWidget(copyDevice);
-    actions->addWidget(test);
-    actions->addWidget(details);
-    connect(copyDevice, &QToolButton::clicked, this, [this] {
-        if (auto *item = selectedDevice()) copyAddress(item->text(2));
-    });
-    connect(test, &QToolButton::clicked, this, &NetworkPlaces::testConnection);
-    connect(details, &QToolButton::clicked, this, &NetworkPlaces::showDevice);
-    return frame;
 }
 
 QWidget *NetworkPlaces::localOverview() {
     auto *frame = new QFrame;
     frame->setObjectName("overview");
     auto *info = new QGridLayout(frame);
-    info->setContentsMargins(0, 10, 0, 11);
-    info->setHorizontalSpacing(8);
-    info->setVerticalSpacing(1);
+    info->setContentsMargins(0, K1::inset, 0, K1::inset);
+    info->setHorizontalSpacing(K1::gap);
+    info->setVerticalSpacing(K1::tight);
     info->addWidget(iconLabel("computer", 32), 0, 0, 2, 1);
-    computer = new NetworkField;
+    computer = new K1::ValueLabel;
     computer->setObjectName("section");
     info->addWidget(computer, 0, 1);
-    addresses = new NetworkField(Qt::ElideRight);
+    addresses = new K1::ValueLabel(Qt::ElideRight);
+    addresses->setFont(K1::monoFont(K1::caption));
     info->addWidget(addresses, 1, 1, 1, 2);
     copy = actionButton(tr("Copy IP"), "copy");
     copy->setToolTip(tr("Copy my IP"));
@@ -391,14 +351,14 @@ QWidget *NetworkPlaces::localOverview() {
     connect(copy, &QToolButton::clicked, this, [this] { copyAddress(localIPs(status).value(0)); });
     info->addWidget(copy, 0, 2);
     auto *separator = new QFrame;
-    separator->setStyleSheet("background: #c8daef;");
+    separator->setStyleSheet(QString("background: %1;").arg(K1::rule));
     separator->setFixedWidth(1);
     info->addWidget(separator, 0, 3, 2, 1);
     info->addWidget(iconLabel("networkdrive", 32), 0, 4, 2, 1);
     auto *caption = new QLabel(tr("Exit node"));
     caption->setObjectName("section");
     info->addWidget(caption, 0, 5);
-    exitNode = new NetworkField;
+    exitNode = new K1::ValueLabel;
     info->addWidget(exitNode, 1, 5, 1, 2);
     routing = actionButton(tr("Choose…"), "network-places");
     routing->setToolTip(tr("Choose exit node…"));
@@ -415,29 +375,17 @@ QWidget *NetworkPlaces::localOverview() {
 QWidget *NetworkPlaces::devicePane() {
     auto *main = new QFrame(this);
     main->setObjectName("network");
-    main->setStyleSheet(R"(
-        QFrame#network { background: white; }
-        QFrame#overview { border: none; border-bottom: 1px solid #b5cceb; }
-        QToolButton { color: #144ca2; }
-        QToolButton:disabled { color: #7a8798; }
-        QToolButton::menu-button { width: 16px; border-left: 1px solid #c8daef; }
-        QToolButton::menu-arrow { image: url(:/art/dropdown.png); width: 15px; height: 17px; }
-        QFrame#deviceActions { background: #f1f6ff; border: 1px solid #91a9c5; border-top: none; }
-    )");
     auto *right = new QVBoxLayout(main);
-    right->setContentsMargins(12, 0, 12, 10);
+    right->setContentsMargins(K1::inset, 0, K1::inset, K1::inset);
     right->setSpacing(0);
     overview = localOverview();
     right->addWidget(overview);
 
     auto *filters = new QHBoxLayout;
-    filters->setContentsMargins(0, 6, 0, 5);
-    filters->setSpacing(7);
-    count = new QLabel(tr("Network devices"));
-    count->setObjectName("section");
+    filters->setContentsMargins(0, K1::tight, 0, K1::tight);
+    filters->setSpacing(K1::gap);
     totals = new QLabel;
     totals->setObjectName("key");
-    filters->addWidget(count);
     filters->addWidget(totals);
     filters->addStretch(1);
     deviceFilter = new QComboBox;
@@ -446,6 +394,7 @@ QWidget *NetworkPlaces::devicePane() {
     connect(deviceFilter, &QComboBox::currentIndexChanged, this, &NetworkPlaces::filter);
     filters->addWidget(deviceFilter);
     search = new QLineEdit;
+    search->addAction(art("find"), QLineEdit::LeadingPosition);
     search->setPlaceholderText(tr("Find a device or user"));
     search->setToolTip(tr("Find a device or user") + " (Ctrl+F)");
     search->setAccessibleName(tr("Find a device or user"));
@@ -474,10 +423,11 @@ QWidget *NetworkPlaces::devicePane() {
                 }
             }
         }
-        devices->scrollToItem(devices->currentItem());
+        devices->scrollToItem(selectedDevice());
     });
 
     devices = new QTreeWidget(main);
+    K1::rows(devices, K1::row);
     devices->setRootIsDecorated(false);
     devices->setUniformRowHeights(true);
     devices->setTextElideMode(Qt::ElideMiddle);
@@ -494,9 +444,9 @@ QWidget *NetworkPlaces::devicePane() {
     };
     const int longestState = std::max({metrics.horizontalAdvance(tr("Online")), metrics.horizontalAdvance(tr("Offline")),
                                        metrics.horizontalAdvance(tr("Unknown"))});
-    devices->setColumnWidth(1, qMax(headerWidth(1), longestState + 14));
-    devices->setColumnWidth(2, qMax(headerWidth(2), metrics.horizontalAdvance("100.127.255.255") + 14));
-    devices->setColumnWidth(3, qMax(headerWidth(3), metrics.horizontalAdvance("windows") + 16));
+    devices->setColumnWidth(1, qMax(headerWidth(1), longestState + 20));
+    devices->setColumnWidth(2, qMax(headerWidth(2), QFontMetrics(K1::monoFont(K1::caption)).horizontalAdvance("100.127.255.255") + 20));
+    devices->setColumnWidth(3, qMax(headerWidth(3), metrics.horizontalAdvance("ChromeOS") + K1::pad));
     devices->sortByColumn(0, Qt::AscendingOrder);
     devices->setSortingEnabled(true);
     connect(devices, &QTreeWidget::itemActivated, this, &NetworkPlaces::showDevice);
@@ -518,17 +468,14 @@ QWidget *NetworkPlaces::devicePane() {
             for (const auto &ip : strings(peer.value("TailscaleIPs")).mid(1))
                 menu.addAction(tr("Copy %1").arg(ip), this, [this, ip] { copyAddress(ip); });
             if (test->isEnabled())
-                menu.addAction(art("broadband"), tr("Test connection"), this, &NetworkPlaces::testConnection);
+                menu.addAction(art("signal"), tr("Test connection"), this, &NetworkPlaces::testConnection);
         }
         menu.exec(devices->viewport()->mapToGlobal(point));
     });
 
-    deviceActions = selectionBar();
-    right->addWidget(deviceActions);
-
     placeholder = new QWidget;
     auto *center = new QVBoxLayout(placeholder);
-    center->setSpacing(10);
+    center->setSpacing(K1::gap);
     center->addStretch();
     empty = new QLabel(tr("Reading network status…"));
     empty->setObjectName("key");
@@ -550,19 +497,21 @@ QWidget *NetworkPlaces::devicePane() {
     escape->setContext(Qt::WidgetShortcut);
     connect(escape, &QShortcut::activated, search, &QLineEdit::clear);
     right->addWidget(placeholder, 1);
-    for (QWidget *widget : QList<QWidget *>{overview, count, totals, deviceFilter, search, devices, deviceActions, resetFilter})
+    for (QWidget *widget : QList<QWidget *>{overview, totals, deviceFilter, search, devices, resetFilter})
         widget->hide();
     return main;
 }
 
 QWidget *NetworkPlaces::statusBar() {
-    auto *bar = new QWidget;
+    auto *bar = new QFrame;
+    bar->setProperty("k1", "footer");
     auto *footer = new QHBoxLayout(bar);
-    footer->setContentsMargins(10, 6, 10, 6);
-    footer->setSpacing(8);
+    footer->setContentsMargins(K1::inset, K1::tight, K1::inset, K1::tight);
+    footer->setSpacing(K1::gap);
     hint = iconLabel("info", 16);
     footer->addWidget(hint);
-    message = new NetworkField(Qt::ElideRight);
+    message = new K1::ValueLabel(Qt::ElideRight);
+    message->setProperty("k1", "caption");
     footer->addWidget(message, 1);
     showNotice = new QPushButton(tr("&Details"));
     footer->addWidget(showNotice);
@@ -572,9 +521,18 @@ QWidget *NetworkPlaces::statusBar() {
         box.setTextInteractionFlags(Qt::TextSelectableByMouse | Qt::TextSelectableByKeyboard);
         box.exec();
     });
-    version = new QLabel;
-    version->setTextFormat(Qt::PlainText);
-    footer->addWidget(version);
+    copyDevice = actionButton(tr("Copy IP address"), "copy");
+    copyDevice->setToolTip(tr("Copy IP address") + " (Ctrl+C)");
+    test = actionButton(tr("Test connection"), "signal");
+    details = actionButton(tr("Properties"), "properties");
+    footer->addWidget(copyDevice);
+    footer->addWidget(test);
+    footer->addWidget(details);
+    connect(copyDevice, &QToolButton::clicked, this, [this] {
+        if (auto *item = selectedDevice()) copyAddress(item->text(2));
+    });
+    connect(test, &QToolButton::clicked, this, &NetworkPlaces::testConnection);
+    connect(details, &QToolButton::clicked, this, &NetworkPlaces::showDevice);
     auto *close = new QPushButton(tr("&Close"));
     footer->addWidget(close);
     connect(close, &QPushButton::clicked, this, &QWidget::close);
@@ -873,7 +831,6 @@ void NetworkPlaces::controls() {
         toggle->setText(tr("Sign in"));
     else
         toggle->setText(running ? tr("Disconnect") : tr("Connect"));
-    updateSelection();
     notice = error.isEmpty() ? strings(status.value("Health")).join("\n") : error;
     const bool warning = !notice.isEmpty() && !busy;
     showNotice->setVisible(warning);
@@ -881,15 +838,13 @@ void NetworkPlaces::controls() {
         hint->setPixmap(art("copy").pixmap(16));
     else
         hint->setPixmap(warning ? style()->standardIcon(QStyle::SP_MessageBoxWarning).pixmap(16) : art("info").pixmap(16));
-    message->setStyleSheet(warning && !copied.isActive() ? "color: #9e3900;" : "");
+    message->setStyleSheet(warning && !copied.isActive() ? QString("color: %1").arg(K1::warning) : QString());
+    updateSelection();
     if (copied.isActive()) return;
     if (busy)
         message->display(loginMessage.isEmpty() ? tr("Working…") : loginMessage);
     else if (warning)
         message->display(notice);
-    else
-        message->display(lastRefresh.isValid() ? tr("Local Tailscale status at %1").arg(displayTime(lastRefresh))
-                                              : tr("Reading network status…"));
 }
 
 void NetworkPlaces::copyAddress(const QString &address) {
@@ -901,14 +856,28 @@ void NetworkPlaces::copyAddress(const QString &address) {
 }
 
 QTreeWidgetItem *NetworkPlaces::selectedDevice() const {
-    auto *item = devices->currentItem();
-    return item && !item->isHidden() && item->isSelected() ? item : nullptr;
+    // Accessible row selection can change without moving the keyboard cursor.
+    return devices->selectedItems().value(0);
 }
 
 void NetworkPlaces::updateSelection() {
     const auto *item = selectedDevice();
     const bool available = item && !QHostAddress(item->text(2)).isNull();
-    selection->display(item ? item->text(0) : tr("Select a device"));
+    const bool show = item && !devicePanel->isHidden();
+    const bool idle = process.state() == QProcess::NotRunning && !copied.isActive() && notice.isEmpty();
+    if (idle) {
+        const auto refreshed = lastRefresh.isValid() ? tr("Local Tailscale status at %1").arg(displayTime(lastRefresh))
+                                                     : tr("Reading network status…");
+        message->display(show ? item->text(0) : refreshed);
+        hint->setToolTip(refreshed);
+        hint->setAccessibleName(refreshed);
+        hint->setPixmap(show ? item->icon(0).pixmap(K1::group) : art("info").pixmap(K1::group));
+    }
+    const bool compact = width() < 852 || !showNotice->isHidden();
+    for (auto *action : {copyDevice, test, details}) {
+        action->setVisible(show);
+        action->setToolButtonStyle(compact ? Qt::ToolButtonIconOnly : Qt::ToolButtonTextBesideIcon);
+    }
     copyDevice->setEnabled(available);
     test->setEnabled(available && item->data(0, Qt::UserRole) != SelfKey && process.state() == QProcess::NotRunning);
     details->setEnabled(item && process.state() == QProcess::NotRunning);
@@ -937,7 +906,7 @@ void NetworkPlaces::populateIdentity() {
     if (!name.isEmpty() && name != login)
         login = login.isEmpty() ? name : QString("%1  (%2)").arg(name, login);
     headline->setText(state.isEmpty() ? tr("Unavailable") : connectionState(state));
-    headline->setStyleSheet(state == "Running" ? "color: #13731e;" : "color: #74511b;");
+    headline->setStyleSheet(QString("color: %1").arg(state == "Running" ? K1::success : K1::warning));
     identity->display(login.isEmpty() ? networkName : login);
     identity->setVisible(!login.isEmpty() || !networkName.isEmpty());
     tailnet->display(networkName);
@@ -948,7 +917,7 @@ void NetworkPlaces::populate() {
     const auto state = status.value("BackendState").toString();
     const auto self = status.value("Self").toObject();
     const auto network = status.value("CurrentTailnet").toObject();
-    version->setText(status.value("Version").toString().section('-', 0, 0).left(20));
+    version->display(status.value("Version").toString().section('-', 0, 0));
     const auto localAddresses = localIPs(status);
     const auto localName = tailscaleDeviceName(self);
     overview->setVisible(state == "Running" || state == "Stopped" || !localName.isEmpty() || !localAddresses.isEmpty());
@@ -998,10 +967,24 @@ void NetworkPlaces::populate() {
         auto *item = new QTreeWidgetItem(devices, {name, stateText, address, peer.value("OS").toString(),
                                                   owner(status, peer)});
         const bool option = peer.value("ExitNodeOption").toBool();
-        item->setIcon(0, art(active ? "network-places" : (option ? "networkdrive" : "computer")));
-        item->setForeground(1, QColor(connected ? "#14711e" : "#636b78"));
+        const auto os = peer.value("OS").toString().toLower();
+        QString icon = "computer";
         if (active)
-            item->setForeground(0, QColor("#003399"));
+            icon = "network-places";
+        else if (option)
+            icon = "networkdrive";
+        else if (os == "ios" || os == "android")
+            icon = "phone";
+        else if (os == "synology" || os == "qnap")
+            icon = "tower";
+        else if (os == "chromeos" || os == "chromebook")
+            icon = "laptop";
+        item->setIcon(0, art(icon));
+        item->setForeground(1, QColor(connected ? K1::success : K1::muted));
+        item->setFont(2, K1::monoFont(K1::caption));
+        item->setForeground(2, QColor(K1::link));
+        if (active)
+            item->setForeground(0, QColor(K1::activeText));
         item->setData(0, Qt::UserRole, key);
         item->setData(0, DeviceRole, peer);
         item->setData(0, Qt::UserRole + 1, active || option);
@@ -1028,7 +1011,6 @@ void NetworkPlaces::populate() {
     totals->setVisible(hasDevices);
     search->setVisible(hasDevices);
     deviceFilter->setVisible(hasDevices);
-    count->setVisible(hasDevices);
     filter();
     devices->doItemsLayout();
     devices->verticalScrollBar()->setValue(scroll);
@@ -1055,7 +1037,6 @@ void NetworkPlaces::filter() {
     totals->setText(type || !query.isEmpty() ? tr("%1 of %2 shown").arg(visible).arg(total)
                                              : tr("%1 of %2 online").arg(online).arg(total));
     devices->setVisible(visible > 0);
-    deviceActions->setVisible(visible > 0);
     placeholder->setVisible(!visible);
     resetFilter->setVisible(!visible && devices->topLevelItemCount() > 0);
     updateSelection();
@@ -1099,7 +1080,7 @@ void NetworkPlaces::showTools(const QString &command, const QString &arguments) 
     row->addWidget(help);
     row->addWidget(run);
     layout->addLayout(row);
-    auto *description = new NetworkField(Qt::ElideRight);
+    auto *description = new K1::ValueLabel(Qt::ElideRight);
     description->setObjectName("key");
     description->hide();
     layout->addWidget(description);
@@ -1192,14 +1173,14 @@ void NetworkPlaces::showDevice() {
     dialog.setWindowIcon(art("computer"));
     auto *layout = new QVBoxLayout(&dialog);
     auto *header = new QHBoxLayout;
-    header->setSpacing(10);
+    header->setSpacing(K1::gap);
     header->addWidget(iconLabel("computer", 32));
-    auto *title = new NetworkField;
+    auto *title = new K1::ValueLabel;
     title->setObjectName("section");
     title->display(name);
     header->addWidget(title, 1);
     auto *state = new QLabel(item->text(1));
-    state->setStyleSheet(peer.value("Online") == true ? "color: #14711e;" : "color: #505a6b;");
+    state->setStyleSheet(QString("color: %1").arg(peer.value("Online") == true ? K1::success : K1::muted));
     header->addWidget(state);
     layout->addLayout(header);
     auto *content = new QWidget;
@@ -1207,16 +1188,15 @@ void NetworkPlaces::showDevice() {
     groups->setContentsMargins(0, 0, 0, 0);
     auto form = [groups](const QString &title) {
         auto *box = new QGroupBox(title);
-        box->setStyleSheet("QGroupBox { color: #0046d5; }");
         groups->addWidget(box);
         auto *rows = new QFormLayout(box);
-        rows->setHorizontalSpacing(14);
-        rows->setVerticalSpacing(6);
+        rows->setHorizontalSpacing(K1::group);
+        rows->setVerticalSpacing(K1::gap);
         return rows;
     };
     auto row = [](QFormLayout *form, const QString &key, const QString &value) {
         if (value.isEmpty()) return;
-        auto *label = new NetworkField;
+        auto *label = new K1::ValueLabel;
         label->display(value);
         form->addRow(key, label);
     };
@@ -1228,13 +1208,13 @@ void NetworkPlaces::showDevice() {
     row(device, tr("OS"), item->text(3));
     row(device, tr("Key expiry"), localTime(peer.value("KeyExpiry")));
     auto *network = form(tr("Network details"));
-    auto *feedback = new NetworkField;
+    auto *feedback = new K1::ValueLabel;
     feedback->hide();
     feedback->setObjectName("key");
     auto addressRow = [&](const QString &key, const QString &value) {
         if (value.isEmpty()) return;
         auto *line = new QHBoxLayout;
-        auto *label = new NetworkField;
+        auto *label = new K1::ValueLabel;
         label->display(value);
         line->addWidget(label, 1);
         auto *button = actionButton(tr("Copy"), "copy");
@@ -1280,6 +1260,7 @@ void NetworkPlaces::switchAccount() {
     dialog.setWindowIcon(art("shared"));
     auto *layout = new QVBoxLayout(&dialog);
     auto *list = new QTreeWidget;
+    K1::rows(list, K1::row);
     list->setRootIsDecorated(false);
     list->setTextElideMode(Qt::ElideMiddle);
     list->setHeaderLabels({tr("Account"), tr("Tailnet"), tr("Account nickname"), "ID"});
@@ -1319,7 +1300,7 @@ void NetworkPlaces::switchAccount() {
     connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     enable();
-    resizeForScreen(&dialog, {622, 82 + qBound(3, list->topLevelItemCount(), 10) * 26});
+    resizeForScreen(&dialog, {622, 82 + qBound(3, list->topLevelItemCount(), 10) * K1::row});
     if (dialog.exec() == QDialog::Accepted && confirm->isEnabled())
         start({"switch", list->currentItem()->text(3)});
 }

@@ -4,6 +4,8 @@ import QtQml.Models
 import Quickshell
 import qs.Ui
 import qs.Commons
+import "../k1/qml" as Kit
+import "../k1/qml/Tokens.js" as K1
 
 // Attach artwork and semantic actions only while a native panel is open.
 Instantiator {
@@ -81,33 +83,29 @@ Instantiator {
             }
             property var transform: null
             onCardChanged: transform = keyboard && card ? card.transform[0] : null
-            property real fade: 0
             readonly property bool showing: !!modelData?.open
-            function show() {
-                if (showing) appear.restart()
-                else {
-                    appear.stop()
-                    fade = 0
-                }
+            // The keyboard card already has a Scale whose origin follows its
+            // owning icon. Keep its pixels opaque and its aspect ratio fixed.
+            readonly property real zoom: 0.92 + 0.08 * progress
+            readonly property real progress: transition.progress
+            Component.onCompleted: if (keyboard && card) transform = card.transform[0]
+            property Kit.Motion transition: Kit.Motion {
+                metrics: Style
+                opened: popup.showing
+                suspended: skin.locked
+                enterMs: K1.localMs
+                exitMs: K1.localMs
+                enterCurve: K1.openCurve
+                exitCurve: K1.closeCurve
             }
-            onShowingChanged: show()
-            Component.onCompleted: {
-                if (keyboard && card) transform = card.transform[0]
-                show()
+            property Binding opacity: Binding {
+                target: popup.card
+                property: "opacity"
+                value: !skin.locked && (popup.showing || popup.progress > 0) ? 1 : 0
             }
-            property NumberAnimation appear: NumberAnimation {
-                target: popup
-                property: "fade"
-                from: 0
-                to: 1
-                duration: Style.duration(200)
-            }
-            property Binding opacity: Binding { target: popup.card; property: "opacity"; value: popup.fade }
-            property Binding scale: Binding { target: popup.card; property: "scale"; value: 1 }
-            property Binding horizontal: Binding { target: popup.transform; property: "xScale"; value: 1 }
-            property Binding vertical: Binding { target: popup.transform; property: "yScale"; value: 1 }
-            // A keyboard panel normally morphs from the previous panel's
-            // position. Use its final rectangle from the first frame.
+            property Binding scale: Binding { target: popup.card; property: "scale"; value: popup.keyboard ? 1 : popup.zoom }
+            property Binding horizontal: Binding { target: popup.transform; property: "xScale"; value: popup.zoom }
+            property Binding vertical: Binding { target: popup.transform; property: "yScale"; value: popup.zoom }
             readonly property var panel: keyboard ? modelData : null
             property Loader calendar: Loader {
                 active: popup.panel?.owner?.moduleName === "omarchy.clock" && !!popup.panel.loadedContent
@@ -217,17 +215,17 @@ Instantiator {
             property Binding fill: Binding {
                 target: field.frame
                 property: "color"
-                value: field.modelData?.enabled ? "#ffffff" : "#ece9d8"
+                value: field.modelData?.enabled ? K1.paper : K1.dialog
             }
             property Binding border: Binding {
                 target: field.frame
                 property: "borderSpec"
-                value: Border.flat(field.modelData?.activeFocus ? "#316ac5" : "#7f9db9", 1)
+                value: Border.flat(field.modelData?.activeFocus ? K1.accent : K1.field, 1)
             }
-            property Binding corners: Binding { target: field.frame; property: "radius"; value: 0 }
-            property Binding highlight: Binding { target: field.modelData; property: "selectionColor"; value: "#316ac5" }
-            property Binding selected: Binding { target: field.modelData; property: "selectedTextColor"; value: "#ffffff" }
-            property Binding prompt: Binding { target: field.modelData; property: "placeholderTextColor"; value: "#77776d" }
+            property Binding corners: Binding { target: field.frame; property: "radius"; value: Style.space(K1.radius) }
+            property Binding highlight: Binding { target: field.modelData; property: "selectionColor"; value: K1.mark }
+            property Binding selected: Binding { target: field.modelData; property: "selectedTextColor"; value: K1.selectedText }
+            property Binding prompt: Binding { target: field.modelData; property: "placeholderTextColor"; value: K1.muted }
         }
     }
 
@@ -305,16 +303,13 @@ Instantiator {
                 value: false
             }
         }
-        Image {
+        Kit.CheckMark {
             visible: decoration.toggle
-            width: Style.space(13)
-            height: width
+            metrics: Style
             anchors.centerIn: parent
-            source: "art/checkbox.png"
-            readonly property int frame: (decoration.toggle && decoration.modelData?.checked ? 4 : 0)
-                + (!decoration.enabled ? 3 : decoration.held ? 2 : decoration.hot ? 1 : 0)
-            sourceClipRect: Qt.rect(0, frame * 13, 13, 13)
-            smooth: false
+            checked: decoration.toggle && !!decoration.modelData?.checked
+            down: decoration.held
+            hot: decoration.hot
         }
     }
 }

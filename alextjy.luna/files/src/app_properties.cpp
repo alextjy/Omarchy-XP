@@ -1,6 +1,7 @@
 #include <gio/gdesktopappinfo.h>
 
 #include "app_properties.h"
+#include "k1.h"
 #include "skin.h"
 
 #include <QApplication>
@@ -194,20 +195,22 @@ QLabel *plain(const QString &value) {
 QFormLayout *page(QTabWidget *tabs, const QString &title, const QIcon &icon, const QString &name) {
     auto *widget = new QWidget;
     auto *form = new QFormLayout(widget);
-    form->setContentsMargins(14, 14, 14, 14);
-    form->setVerticalSpacing(8);
-    form->setHorizontalSpacing(14);
+    form->setContentsMargins(K1::pad, K1::group, K1::pad, K1::group);
+    form->setRowWrapPolicy(QFormLayout::WrapLongRows);
+    form->setVerticalSpacing(K1::row - K1::buttonHeight);
+    form->setHorizontalSpacing(K1::group);
     form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
     form->setFormAlignment(Qt::AlignTop);
     auto *image = new QLabel;
     image->setPixmap(icon.pixmap(32));
     auto *heading = plain(name);
+    K1::headingLabel(heading);
     heading->setMinimumHeight(32);
     form->addRow(image, heading);
     auto *line = new QFrame;
     line->setFrameStyle(QFrame::HLine | QFrame::Sunken);
     form->addRow(line);
-    tabs->addTab(scrollPage(widget), title);
+    tabs->addTab(scrollPage(widget), art(tabs->count() ? "shortcut" : "properties"), title);
     return form;
 }
 
@@ -286,8 +289,8 @@ int showAppProperties(const QString &id) {
     const auto title = QObject::tr("%1 Properties").arg(name);
     QApplication::setApplicationDisplayName(title);
     dialog.setWindowTitle(title);
-    auto *layout = new QVBoxLayout(&dialog);
-    auto *tabs = new QTabWidget;
+    auto *layout = K1::toolLayout(&dialog);
+    auto *tabs = K1::pages();
     layout->addWidget(tabs);
     auto *general = page(tabs, QObject::tr("General"), icon, name);
     general->addRow(QObject::tr("Installation method"), plain(app.method));
@@ -321,8 +324,8 @@ int showAppProperties(const QString &id) {
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok);
     buttons->button(QDialogButtonBox::Ok)->setDefault(true);
     QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-    layout->addWidget(buttons);
-    resizeForScreen(&dialog, {398, 388});
+    K1::footer(layout, tabs)->addWidget(buttons);
+    resizeForScreen(&dialog, {520, 480});
     dialog.exec();
     return 0;
 }

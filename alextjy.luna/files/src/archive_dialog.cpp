@@ -1,4 +1,5 @@
 #include "archives.h"
+#include "k1.h"
 #include "archive_dialog.h"
 #include "fileprogress.h"
 #include "preview.h"
@@ -144,11 +145,13 @@ CreateDialog::CreateDialog(QWidget *parent, const QStringList &sources)
     dialog->setWindowTitle(tr("Create Archive"));
     dialog->setMinimumWidth(370);
     dialog->setWindowIcon(art("archive"));
-    auto *layout = new QVBoxLayout(dialog);
-    auto *tabs = new QTabWidget;
+    auto *layout = K1::toolLayout(dialog);
+    auto *tabs = K1::pages();
     layout->addWidget(tabs, 1);
     auto *general = new QWidget;
     auto *form = new QFormLayout(general);
+    form->setRowWrapPolicy(QFormLayout::WrapLongRows);
+    form->setVerticalSpacing(K1::row - K1::buttonHeight);
     form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
     auto *name = new QLineEdit(QFileInfo(initial).fileName());
     name->setObjectName("archiveName");
@@ -162,10 +165,12 @@ CreateDialog::CreateDialog(QWidget *parent, const QStringList &sources)
     auto *folder = folderField(form, tr("Save files in"), first.absolutePath());
     auto *verify = new QCheckBox(tr("Test archive after creating"));
     form->addRow("", verify);
-    tabs->addTab(scrollPage(general), tr("General"));
+    tabs->addTab(scrollPage(general), art("archive"), tr("General"));
 
     auto *options = new QWidget;
     auto *advanced = new QFormLayout(options);
+    advanced->setRowWrapPolicy(QFormLayout::WrapLongRows);
+    advanced->setVerticalSpacing(K1::row - K1::buttonHeight);
     advanced->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
     auto *password = new QLineEdit;
     auto *confirm = new QLineEdit;
@@ -186,10 +191,10 @@ CreateDialog::CreateDialog(QWidget *parent, const QStringList &sources)
     security->addWidget(show);
     security->addWidget(hideNames);
     security->addStretch();
-    advanced->addRow("", security);
+    advanced->addRow(security);
     advanced->addRow(tr("Volume size"), volume);
     advanced->addRow("", solid);
-    tabs->addTab(scrollPage(options), tr("Password"));
+    tabs->addTab(scrollPage(options), art("lock"), tr("Password"));
     connect(show, &QCheckBox::toggled, dialog, [=](bool visible) {
         for (auto *edit : {password, confirm})
             edit->setEchoMode(visible ? QLineEdit::Normal : QLineEdit::Password);
@@ -197,13 +202,12 @@ CreateDialog::CreateDialog(QWidget *parent, const QStringList &sources)
     auto *status = new QLabel;
     status->setTextFormat(Qt::PlainText);
     status->setWordWrap(true);
-    auto *footer = new QHBoxLayout;
+    auto *footer = K1::footer(layout, tabs);
     footer->addWidget(status, 1);
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Cancel);
     auto *create = buttons->addButton(tr("Create"), QDialogButtonBox::AcceptRole);
     create->setDefault(true);
     footer->addWidget(buttons);
-    layout->addLayout(footer);
     const auto destination = [=] {
         auto file = name->text();
         const auto extension = format->currentData().toString();
@@ -227,7 +231,7 @@ CreateDialog::CreateDialog(QWidget *parent, const QStringList &sources)
         else
             error = Archives::passwordError(password->text().toUtf8());
         create->setEnabled(error.isEmpty());
-        status->setStyleSheet(error.isEmpty() ? QString() : "color: #a41816;");
+        status->setStyleSheet(error.isEmpty() ? QString() : QString("color: %1").arg(K1::danger));
         status->setText(error.isEmpty() ? tr("Selection: %1").arg(objectCount(sources.size())) : error);
     };
     const auto updateOptions = [=] {
@@ -316,7 +320,7 @@ CreateDialog::CreateDialog(QWidget *parent, const QStringList &sources)
     updateOptions();
     name->setFocus();
     name->setSelection(0, name->text().size() - 4);
-    resizeForScreen(dialog, {470, qMax(244, dialog->sizeHint().height())});
+    resizeForScreen(dialog, {530, qMax(350, dialog->sizeHint().height())});
 }
 
 QComboBox *conflictOptions() {
@@ -539,9 +543,13 @@ ArchiveManager::ArchiveManager(QWidget *parent, const QString &path)
     setWindowIcon(art("archive"));
     setWindowTitle(QFileInfo(path).fileName() + " - " + tr("Compress and Extract"));
     setAcceptDrops(editable);
-    auto *layout = new QVBoxLayout(this);
-    auto *bar = new QHBoxLayout;
-    bar->setSpacing(2);
+    auto *layout = K1::toolLayout(this);
+    auto *banner = new QFrame;
+    auto *bar = K1::header(banner);
+    // The icon toolbar can shrink before Qt delivers the compact resize event.
+    banner->setMinimumHeight(K1::row);
+    bar->setContentsMargins(K1::gap, K1::tight, K1::gap, K1::tight);
+    bar->setSpacing(K1::tight);
     add = tool(bar, tr("Add Files"), "add");
     addFolder = tool(bar, tr("Add Folder"), "newfolder");
     view = tool(bar, tr("View"), "find");
@@ -549,15 +557,17 @@ ArchiveManager::ArchiveManager(QWidget *parent, const QString &path)
     remove = tool(bar, tr("Delete"), "remove");
     for (auto *button : {add, addFolder, remove})
         button->setVisible(editable);
+    filter->addAction(art("find"), QLineEdit::LeadingPosition);
     filter->setPlaceholderText(tr("Find files (Ctrl+F)"));
     filter->setAccessibleName(filter->placeholderText());
     filter->setObjectName("archiveSearch");
     filter->setClearButtonEnabled(true);
     filter->setMinimumWidth(112);
-    bar->addSpacing(10);
+    bar->addSpacing(K1::gap);
     bar->addWidget(filter, 1);
-    layout->addLayout(bar);
-    tree->setMinimumSize(320, 76);
+    layout->addWidget(banner);
+    K1::rows(tree, K1::row);
+    tree->setMinimumSize(300, 76);
     tree->setAccessibleName(tr("Files and folders"));
     tree->setAccessibleDescription(path);
     tree->setHeaderLabels({tr("Name"), tr("Size"), tr("Packed"), tr("Date Modified"),
@@ -579,9 +589,12 @@ ArchiveManager::ArchiveManager(QWidget *parent, const QString &path)
     layout->addWidget(tree, 1);
     status->setTextFormat(Qt::PlainText);
     status->setWordWrap(true);
+    status->setProperty("k1", "caption");
+    status->setContentsMargins(K1::inset, 0, K1::inset, 0);
     status->setMinimumHeight(status->fontMetrics().lineSpacing() + 2);
     layout->addWidget(status);
     folder = folderField(form, tr("Extract to"), extractFolder(path));
+    conflict->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     form->addRow(tr("If names match"), conflict);
     password->setEchoMode(QLineEdit::Password);
     password->setAccessibleName(tr("Password"));
@@ -592,12 +605,17 @@ ArchiveManager::ArchiveManager(QWidget *parent, const QString &path)
     security->addWidget(unlock);
     form->addRow(tr("Password"), security);
     form->setRowVisible(security, false);
+    form->setVerticalSpacing(K1::tight);
+    form->setContentsMargins(K1::inset, K1::tight, K1::inset, K1::tight);
+    form->setRowWrapPolicy(QFormLayout::WrapLongRows);
     layout->addLayout(form);
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close);
     buttons->button(QDialogButtonBox::Close)->setText(tr("&Close"));
     all = buttons->addButton(tr("Extract All"), QDialogButtonBox::ActionRole);
     selected = buttons->addButton(tr("Extract Selected"), QDialogButtonBox::ActionRole);
-    layout->addWidget(buttons);
+    auto *actions = K1::footer(layout);
+    actions->setContentsMargins(K1::inset, K1::tight, K1::inset, K1::tight);
+    actions->addWidget(buttons);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
     connect(all, &QPushButton::clicked, this, [this] { extract(false); });
     connect(selected, &QPushButton::clicked, this, [this] { extract(true); });
@@ -696,7 +714,7 @@ void ArchiveManager::resizeEvent(QResizeEvent *event) {
     for (auto *button : {add, addFolder, view, check, remove}) {
         button->setToolButtonStyle(compact ? Qt::ToolButtonIconOnly : Qt::ToolButtonTextUnderIcon);
         button->setIconSize(compact ? QSize(20, 20) : QSize(24, 24));
-        button->setMinimumWidth(compact ? 36 : qMax(54, button->sizeHint().width()));
+        button->setMinimumWidth(compact ? 36 : 54);
     }
 }
 

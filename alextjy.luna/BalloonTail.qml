@@ -1,8 +1,9 @@
 import QtQuick
+import "../k1/qml/Tokens.js" as K1
 
 Canvas {
-    property color fill: "#ffffe1"
-    property color outline: "#716f64"
+    property color fill: K1.tooltip
+    property color outline: K1.warmShade
     onVisibleChanged: if (visible) requestPaint()
     onFillChanged: requestPaint()
     onOutlineChanged: requestPaint()

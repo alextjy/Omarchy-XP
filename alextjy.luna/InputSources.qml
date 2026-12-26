@@ -6,6 +6,7 @@ import Quickshell.Io
 import Quickshell.Wayland
 import qs.Commons
 import "PythonHelper.js" as Helper
+import "../k1/qml/Tokens.js" as K1
 
 Item {
     id: inputs
@@ -202,15 +203,15 @@ Item {
 
         Rectangle {
             anchors.fill: parent
-            color: "#ffffe1"
-            border.color: "black"
+            color: K1.tooltip
+            border.color: K1.text
             Rectangle {
                 id: badge
                 x: 3
                 y: 3
                 height: parent.height - 6
                 width: Math.max(height, code.implicitWidth + Style.space(8))
-                color: "#003399"
+                color: K1.lockBlue
                 Text {
                     id: code
                     anchors.centerIn: parent
@@ -219,22 +220,22 @@ Item {
                     font.family: Style.font.family
                     font.pixelSize: Style.font.body
                     font.bold: true
-                    color: "white"
+                    color: K1.paper
                 }
             }
             Text {
                 id: name
                 anchors.left: badge.right
-                anchors.leftMargin: Style.space(6)
+                anchors.leftMargin: Style.space(K1.gap)
                 anchors.right: parent.right
-                anchors.rightMargin: Style.space(5)
+                anchors.rightMargin: Style.space(K1.tight)
                 anchors.verticalCenter: parent.verticalCenter
                 elide: Text.ElideRight
                 textFormat: Text.PlainText
                 text: inputs.source?.label ?? ""
                 font.family: Style.font.family
                 font.pixelSize: Style.font.body
-                color: "black"
+                color: K1.text
             }
         }
     }

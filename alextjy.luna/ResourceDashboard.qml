@@ -3,6 +3,7 @@ import QtQuick
 import QtQuick.Controls
 import qs.Commons
 import "ResourceStats.js" as Stats
+import "../k1/qml/Tokens.js" as K1
 
 Column {
     id: dashboard
@@ -12,7 +13,7 @@ Column {
     readonly property bool overview: page === "overview"
     readonly property var sample: monitor.reading
     readonly property var details: monitor.details
-    readonly property int gap: Style.space(10)
+    readonly property int gap: Style.space(K1.gap)
     readonly property var coreNames: Object.keys(details.cores ?? {})
     spacing: gap
 
@@ -69,7 +70,7 @@ Column {
     Grid {
         id: grid
         width: parent.width
-        columns: dashboard.overview ? (width >= Style.space(690) ? 3 : width >= Style.space(420) ? 2 : 1) : 1
+        columns: dashboard.overview ? (width >= Style.space(1000) ? 3 : width >= Style.space(420) ? 2 : 1) : 1
         spacing: dashboard.gap
         Repeater {
             model: dashboard.overview ? dashboard.monitor.hardware : dashboard.monitor.inspecting ? [] : [dashboard.page]
@@ -79,8 +80,8 @@ Column {
                 readonly property var host: dashboard.monitor
                 readonly property bool small: dashboard.overview
                 readonly property string metric: host.metrics[modelData] ?? ""
-                readonly property color ink: host.inks[modelData] ?? "#1968ce"
-                readonly property int pad: Style.space(10)
+                readonly property color ink: host.inks[modelData] ?? K1.cpu
+                readonly property int pad: Style.space(K1.inset)
                 readonly property string alert: Stats.loadColor(metric, dashboard.sample[metric])
                 readonly property string sensor: modelData === "gpu" ? "gpuTemperature" : modelData === "cpu" ? "temperature" : ""
                 readonly property var facts: {
@@ -95,7 +96,7 @@ Column {
                     return [[host.t("average"), format(stats.average)], [host.t("peak"), format(stats.peak)]]
                 }
                 width: Math.floor((grid.width - grid.spacing * (grid.columns - 1)) / grid.columns)
-                height: small ? Style.space(172) : Math.min(Style.space(264), Math.max(Style.space(210), dashboard.availableHeight))
+                height: small ? Style.space(172) : Math.min(Style.space(264), Math.max(Style.space(212), dashboard.availableHeight))
                 focusPolicy: small ? Qt.StrongFocus : Qt.NoFocus
                 hoverEnabled: small
                 text: heading.text + "  " + current.text
@@ -109,16 +110,25 @@ Column {
                 ].filter(Boolean).join(", ")
                 onClicked: if (small) host.navigate(modelData)
                 background: Rectangle {
-                    border.color: card.hovered || card.visualFocus ? "#316ac5" : "#afc5df"
-                    color: card.small && card.down ? "#daeaff" : card.hovered ? "#f1f7ff" : "white"
-                    radius: Style.space(3)
+                    border.color: card.hovered || card.visualFocus ? K1.accent : "transparent"
+                    color: card.small && card.down ? K1.mark : card.hovered ? K1.hover : K1.paper
+                    radius: Style.space(K1.radius)
                 }
                 contentItem: Item {
+                    Image {
+                        id: metricIcon
+                        x: card.pad
+                        anchors.verticalCenter: heading.verticalCenter
+                        width: Style.space(20)
+                        height: width
+                        mipmap: true
+                        source: card.host.artwork[card.modelData]
+                    }
                     ResourceLabel {
                         id: heading
-                        x: card.pad
-                        y: Style.space(7)
-                        width: Math.max(0, parent.width - 2 * x - (card.small ? contextLabel.width + Style.space(24)
+                        x: metricIcon.x + metricIcon.width + Style.space(K1.gap)
+                        y: Style.space(K1.gap)
+                        width: Math.max(0, parent.width - x - card.pad - (card.small ? current.width + Style.space(8)
                             : legend.visible ? legend.width + x : 0))
                         color: card.ink
                         font.bold: true
@@ -129,39 +139,30 @@ Column {
                     ResourceLabel {
                         id: contextLabel
                         visible: card.small
-                        anchors { right: parent.right; rightMargin: Style.space(29); verticalCenter: heading.verticalCenter }
-                        width: Math.max(0, Math.min(implicitWidth, parent.width * 0.68,
-                            parent.width - 2 * card.pad - Style.space(34) - heading.implicitWidth))
-                        horizontalAlignment: Text.AlignRight
-                        color: Stats.loadColor(card.sensor, dashboard.sample[card.sensor]) || "#49607b"
+                        anchors { left: chart.left; right: chart.right; top: chart.bottom; topMargin: Style.space(K1.tight) }
+                        font.pixelSize: Style.font.caption
+                        color: Stats.loadColor(card.sensor, dashboard.sample[card.sensor]) || K1.muted
                         text: dashboard.context(card.modelData)
                     }
                     ResourceLabel {
-                        visible: card.small
-                        anchors.right: parent.right
-                        anchors.rightMargin: card.pad
-                        y: Style.space(2)
-                        text: "›"
-                        color: card.hovered ? "#1856bb" : "#7791b2"
-                        font.pixelSize: Style.space(22)
-                    }
-                    ResourceLabel {
                         id: current
-                        x: card.pad
-                        y: Style.space(26)
-                        width: card.small ? parent.width - 2 * x : Math.round(parent.width * 0.4)
-                        height: Style.space(32)
-                        color: card.alert || "#162e4c"
+                        x: card.small ? parent.width - width - card.pad : card.pad
+                        y: card.small ? heading.y : Style.space(K1.section)
+                        width: card.small ? Math.min(implicitWidth, parent.width * 0.50) : Math.round(parent.width * 0.4)
+                        height: card.small ? heading.height : Style.space(32)
+                        horizontalAlignment: card.small ? Text.AlignRight : Text.AlignLeft
+                        color: card.alert || K1.ink
+                        font.family: K1.mono
                         text: (card.modelData === "network" ? "↓ " : "") + card.host.value(card.metric)
-                        font.pixelSize: Style.space(card.width < Style.space(200) ? 22 : 26)
-                        font.bold: true
+                        font.pixelSize: card.small ? Style.font.body : Style.space(K1.figure)
+                        font.bold: !card.small
                         fontSizeMode: Text.HorizontalFit
-                        minimumPixelSize: Style.font.title
+                        minimumPixelSize: card.small ? Style.font.caption : Style.font.title
                     }
                     Row {
                         id: factRow
                         x: card.small ? card.pad : current.x + current.width + card.pad
-                        y: card.small ? current.y + current.height + Style.space(2) : current.y
+                        y: card.small ? contextLabel.y + contextLabel.height + Style.space(K1.tight) : current.y
                         width: Math.max(0, parent.width - x - card.pad)
                         spacing: card.pad
                         Repeater {
@@ -174,15 +175,15 @@ Column {
                                 ResourceLabel {
                                     width: parent.width
                                     text: fact.pair?.[0] ?? ""
-                                    color: "#49607b"
-                                    font.pixelSize: Style.font.bodySmall
-                                    height: Style.space(16)
+                                    color: K1.muted
+                                    font.pixelSize: Style.font.caption
+                                    height: Style.space(18)
                                 }
                                 ResourceLabel {
                                     width: parent.width
                                     text: fact.pair?.[1] ?? ""
-                                    font.bold: true
-                                    height: Style.space(18)
+                                    font.pixelSize: Style.font.bodySmall
+                                    height: Style.space(20)
                                     fontSizeMode: Text.HorizontalFit
                                     minimumPixelSize: Style.font.bodySmall
                                 }
@@ -209,32 +210,32 @@ Column {
                         id: chart
                         viewer: card.host
                         x: card.pad
-                        y: Style.space(card.small ? 102 : 72)
+                        y: card.small ? heading.y + heading.height + Style.space(K1.gap) : Style.space(72)
                         width: parent.width - 2 * x
-                        height: parent.height - y - (card.small ? card.pad : Style.space(25))
+                        height: parent.height - y - Style.space(card.small ? 68 : K1.pad)
                         metric: !card.small && card.modelData === "disk" ? "read" : card.metric
                         second: card.modelData === "network" ? "upload"
                             : !card.small && card.modelData === "disk" ? "write" : ""
                         ink: card.ink
-                        secondInk: "#4666be"
+                        secondInk: K1.blue
                         ResourceLabel {
                             id: chartMessage
                             anchors.centerIn: parent
                             visible: !chart.values.some(Number.isFinite)
                             text: card.host.t(card.host.reading.details ? "noData" : "waiting")
-                            color: "#536983"
+                            color: K1.muted
                         }
                     }
                     ResourceLabel {
                         visible: !card.small
-                        anchors { top: chart.bottom; left: chart.left; topMargin: 2 }
-                        color: "#536983"
+                        anchors { top: chart.bottom; left: chart.left; topMargin: Style.space(K1.tight)}
+                        color: K1.muted
                         text: "−" + card.host.countText("minutes", card.host.minutes)
                     }
                     ResourceLabel {
                         visible: !card.small
-                        anchors { top: chart.bottom; right: chart.right; topMargin: 2 }
-                        color: "#536983"
+                        anchors { top: chart.bottom; right: chart.right; topMargin: Style.space(K1.tight)}
+                        color: K1.muted
                         text: card.host.t("now")
                     }
                 }
@@ -247,7 +248,7 @@ Column {
         Accessible.name: text
         width: parent.width
         font.bold: true
-        color: "#16499e"
+        color: K1.ink
         height: Style.space(23)
     }
     component Field: Item {
@@ -261,7 +262,7 @@ Column {
         ResourceLabel {
             width: parent.width * 0.48
             height: parent.height
-            color: "#48617d"
+            color: K1.muted
             text: parent.label
         }
         ResourceLabel {
@@ -270,10 +271,10 @@ Column {
             width: parent.width * 0.52
             height: parent.height
             text: parent.value
-            color: parent.alert || "#172e4e"
+            color: parent.alert || K1.text
             font.bold: !!parent.alert
         }
-        Rectangle { width: parent.width; height: 1; anchors.bottom: parent.bottom; color: "#e6edf5" }
+        Rectangle { width: parent.width; height: 1; anchors.bottom: parent.bottom; color: K1.rule }
     }
 
     Column {
@@ -309,7 +310,7 @@ Column {
             columns: Math.max(2, Math.floor(width / Style.space(165)))
             width: parent.width
             columnSpacing: dashboard.gap * 2
-            topPadding: Style.space(6)
+            topPadding: Style.space(K1.gap)
             Repeater {
                 model: cores.visible ? dashboard.coreNames.length : 0
                 delegate: Item {
@@ -328,18 +329,18 @@ Column {
                         x: Style.space(56)
                         width: Math.max(0, parent.width - x - Style.space(40))
                         height: Style.space(10)
-                        color: "#e6eff8"
+                        color: K1.mist
                         Rectangle {
                             width: Math.round(parent.width * (core.percent ?? 0) / 100)
                             height: parent.height
-                            color: core.alert || "#2878d9"
+                            color: core.alert || K1.accent
                         }
                     }
                     ResourceLabel {
                         id: coreValue
                         anchors.right: parent.right
                         text: core.percent == null ? "--" : I18n.formatNumber(core.percent) + "%"
-                        color: core.alert || "#172e4e"
+                        color: core.alert || K1.text
                         height: parent.height
                     }
                 }

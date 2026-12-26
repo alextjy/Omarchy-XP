@@ -9,6 +9,7 @@ import qs.Commons
 import "PythonHelper.js" as Helper
 import "SelectionOptions.js" as Clip
 import "TaskModel.js" as Tasks
+import "../k1/qml/Tokens.js" as K1
 
 PanelWindow {
     id: bar
@@ -26,7 +27,7 @@ PanelWindow {
     readonly property string address: Tasks.addressOf(client)
     readonly property string app: client?.wayland?.appId || client?.lastIpcObject?.class || ""
     readonly property int cell: Style.space(40)
-    readonly property int padding: Style.space(4)
+    readonly property int padding: Style.space(K1.tight)
     readonly property int tail: Style.space(7)
     readonly property int columns: Math.min(actions.length + 1, Math.max(1, Math.floor(((screen?.width ?? 0) - padding * 2) / cell)))
     readonly property var position: Clip.placement(request?.x ?? 0, request?.y ?? 0, !!request?.below,
@@ -222,11 +223,11 @@ PanelWindow {
         width: bar.implicitWidth
         height: bar.implicitHeight - bar.tail
         radius: Style.space(7)
-        border.color: "#00399f"
+        border.color: K1.ink
         gradient: Gradient {
-            GradientStop { position: 0; color: "#6caaff" }
-            GradientStop { position: 0.35; color: "#2874ee" }
-            GradientStop { position: 1; color: "#1054c9" }
+            GradientStop { position: 0; color: K1.titleGlint }
+            GradientStop { position: 0.35; color: K1.titleLight }
+            GradientStop { position: 1; color: K1.titleEdge }
         }
         Rectangle {
             width: bar.tail * 2
@@ -234,17 +235,17 @@ PanelWindow {
             x: bar.position.tip - bar.tail
             y: bar.position.below ? -bar.tail + 3 : face.height - bar.tail - 3
             rotation: 45
-            color: bar.position.below ? "#619eff" : "#1054c9"
+            color: bar.position.below ? K1.titleGlint : K1.titleEdge
             border.color: face.border.color
         }
         Rectangle {
             anchors.fill: parent
             anchors.margins: 2
             radius: Math.max(2, face.radius - 2)
-            border.color: "white"
+            border.color: K1.paper
             gradient: Gradient {
-                GradientStop { position: 0; color: "#fffef8" }
-                GradientStop { position: 1; color: "#e5e2d1" }
+                GradientStop { position: 0; color: K1.paper }
+                GradientStop { position: 1; color: K1.dialog }
             }
         }
         HoverHandler {
@@ -285,15 +286,15 @@ PanelWindow {
                     }
                     background: Rectangle {
                         radius: Style.space(3)
-                        border.color: button.highlight || button.down ? "#3668a9" : "transparent"
-                        color: button.down ? "#bad5fb" : button.highlight ? "#fff2c6" : "transparent"
+                        border.color: button.highlight || button.down ? K1.focus : "transparent"
+                        color: button.down ? K1.active : button.highlight ? K1.mark : "transparent"
                         Rectangle {
                             visible: button.modelData === "settings" && !button.highlight
                             width: 1
                             height: parent.height * 0.65
                             anchors.verticalCenter: parent.verticalCenter
                             x: I18n.rightToLeft ? parent.width - 1 : 0
-                            color: "#b7b6a6"
+                            color: K1.warmRule
                         }
                     }
                     contentItem: Item {
@@ -309,11 +310,11 @@ PanelWindow {
                             anchors.centerIn: parent
                             anchors.verticalCenterOffset: button.down ? 1 : 0
                             textFormat: Text.PlainText
-                            text: Clip.glyph(button.modelData, bar.options)
+                            text: Clip.icons[button.modelData] ? "" : Clip.glyph(button.modelData, bar.options)
                             font.family: Style.font.family
-                            font.pixelSize: Style.space(button.modelData === "translate" ? 15 : 19)
+                            font.pixelSize: Style.space(button.modelData === "translate" ? K1.body : K1.heading)
                             font.bold: true
-                            color: "#134b93"
+                            color: K1.link
                         }
                     }
                 }

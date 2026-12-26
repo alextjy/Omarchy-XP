@@ -1,4 +1,5 @@
 #include "mihomo.h"
+#include "k1.h"
 #include "skin.h"
 
 #include <QCheckBox>
@@ -7,7 +8,6 @@
 #include <QDialogButtonBox>
 #include <QFile>
 #include <QFileDialog>
-#include <QFontDatabase>
 #include <QFormLayout>
 #include <QHostAddress>
 #include <QJsonArray>
@@ -86,12 +86,14 @@ QWidget *MihomoWindow::advancedPage() {
     auto *page = new QWidget;
     auto *layout = new QHBoxLayout(page);
     categories = new QListWidget;
-    categories->setSpacing(2);
+    K1::rows(categories, K1::navHeight);
+    categories->setTextElideMode(Qt::ElideRight);
     sections = new QStackedWidget;
     layout->addWidget(categories);
     layout->addWidget(sections, 1);
     auto category = [&](const QString &name, const QString &icon) {
-        categories->addItem(new QListWidgetItem(art(icon), name));
+        auto *item = new QListWidgetItem(art(icon), name, categories);
+        item->setToolTip(name);
         auto *scroll = new QScrollArea;
         scroll->setWidgetResizable(true);
         scroll->setFrameShape(QFrame::NoFrame);
@@ -100,9 +102,11 @@ QWidget *MihomoWindow::advancedPage() {
         auto *form = new QFormLayout(content);
         form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
         form->setRowWrapPolicy(QFormLayout::WrapLongRows);
-        form->setContentsMargins(6, 4, 6, 6);
-        form->setVerticalSpacing(8);
+        form->setContentsMargins(K1::gap, K1::tight, K1::gap, K1::gap);
+        form->setVerticalSpacing(K1::row - K1::buttonHeight);
         scroll->setWidget(content);
+        scroll->setBackgroundRole(QPalette::Base);
+        content->setAutoFillBackground(false);
         return form;
     };
     auto *form = category(tr("TUN routes"), "networkdrive");
@@ -191,7 +195,7 @@ QWidget *MihomoWindow::advancedPage() {
     integer("tuic-server.authentication-timeout", tr("Authentication timeout"));
     integer("tuic-server.max-udp-relay-packet-size", tr("Maximum UDP packet size"));
     integer("tuic-server.cwnd", tr("Congestion window"));
-    categories->setFixedWidth(categories->sizeHintForColumn(0) + 24);
+    categories->setFixedWidth(qMin(K1::rail, categories->sizeHintForColumn(0) + 24));
     connect(categories, &QListWidget::currentRowChanged, sections, &QStackedWidget::setCurrentIndex);
     categories->setCurrentRow(0);
     return page;
@@ -245,7 +249,7 @@ void MihomoWindow::load(const QJsonObject &config) {
     connected = true;
     original = values();
     status->setText(tr("Connected to %1").arg(host->currentText() + ":" + QString::number(port->value())));
-    pageHint();
+    notice({});
     controls();
 }
 
@@ -388,7 +392,7 @@ void MihomoWindow::loadYaml() {
     auto *editor = new QPlainTextEdit;
     editor->setAccessibleName(tr("Configuration"));
     editor->setLineWrapMode(QPlainTextEdit::NoWrap);
-    editor->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+    editor->setFont(K1::monoFont());
     editor->setPlaceholderText(tr("Paste the complete YAML configuration here"));
     layout->addWidget(editor, 1);
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);

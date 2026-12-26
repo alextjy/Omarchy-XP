@@ -36,10 +36,20 @@ case ${1:-} in
     python3 -B -m unittest discover -s tests -v
     python3 -B -m unittest discover -s alextjy.luna/tests -p '*_tests.py'
     /usr/lib/qt6/bin/qmltestrunner -input alextjy.luna/tests
+    # Exercise the library outside the shell import tree.
+    cp -r k1 "$scratch/kit"
+    python3 -B "$scratch/kit/build.py" --check
+    python3 -B "$scratch/kit/tests/test_lint.py"
+    QT_QUICK_BACKEND=software /usr/lib/qt6/bin/qmltestrunner -input "$scratch/kit/tests"
     ;;
   native)
     bash alextjy.luna/lock/proximity/build "$scratch/luna-nearby"
     timeout 30 dbus-run-session -- python3 -B alextjy.luna/lock/proximity/test.py "$scratch/luna-nearby"
+    g++ -std=c++23 k1/tests/zoom.cpp -lhyprutils -o "$scratch/zoom"
+    "$scratch/zoom"
+    cmake -S k1/qt -B "$scratch/kit" -DBUILD_TESTING=ON
+    cmake --build "$scratch/kit" --parallel 2
+    ctest --test-dir "$scratch/kit" --no-tests=error --output-on-failure
     g++ -std=c++23 alextjy.luna/frame/tests/snap.cpp -lhyprutils -o "$scratch/snap"
     "$scratch/snap"
     bash alextjy.luna/tests/scroll.sh "$scratch"

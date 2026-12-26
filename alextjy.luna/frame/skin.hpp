@@ -1,6 +1,8 @@
 #pragma once
 
+#include "k1.h"
 #include "snap.hpp"
+#include "shell_icons.hpp"
 #include <hyprgraphics/image/Image.hpp>
 #include <hyprland/src/render/Renderer.hpp>
 #include <hyprland/src/render/pass/TexPassElement.hpp>
@@ -15,14 +17,14 @@
 namespace Luna {
 
 using Texture = SP<Render::ITexture>;
-constexpr int border = 4;
-constexpr int caption = 29;
-// Pango resolves the final sans-serif face using Omarchy's CJK preference.
-inline const std::string captionFont = "SF Pro Text, SF Pro, Inter, Adwaita Sans, Noto Sans, "
-                                       "Noto Sans Arabic UI, Noto Sans Bengali UI, Noto Sans Devanagari UI, sans-serif";
-constexpr int buttonSize = 21;
-constexpr int spacing = 2;
-constexpr int inset = 5;
+constexpr int border = K1::frameEdge;
+constexpr int caption = K1::frameHeight;
+constexpr int buttonSize = K1::frameButton;
+constexpr int spacing = K1::tight;
+constexpr int inset = border + spacing;
+constexpr int iconSize = 20;
+constexpr int iconLeft = 2 * border;
+constexpr int textLeft = iconLeft + iconSize + K1::gap;
 
 enum class Part { None, Caption, Icon, Close, Maximize, Restore, Minimize };
 
@@ -40,12 +42,12 @@ struct Layout {
             if (right < buttonSize + border)
                 break;
             right -= buttonSize;
-            buttons[index++] = {part, CBox{right, 5, buttonSize, buttonSize}};
+            buttons[index++] = {part, CBox{right, (caption - buttonSize) / 2, buttonSize, buttonSize}};
             right -= spacing;
         }
-        if (right >= 24)
-            icon = {6, 7, 16, 16};
-        textWidth = std::max(0.0, right - 28);
+        if (right >= iconLeft + iconSize)
+            icon = {iconLeft, (caption - iconSize) / 2, iconSize, iconSize};
+        textWidth = std::max(0.0, right - textLeft - spacing);
     }
 
     Part hit(Vector2D point, bool maximized) const {
@@ -81,7 +83,7 @@ struct Skin {
     std::array<FrameImages, 2> frames;
     std::array<std::array<Texture, 4>, 8> buttons;
     std::array<Texture, static_cast<size_t>(Snap::Action::Middle) + 1> gestures;
-    Texture fallback, animatedCaption;
+    Texture fallback;
 
     static Texture cut(cairo_surface_t* sheet, int x, int y, int width, int height) {
         auto surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, width, height);
@@ -95,9 +97,9 @@ struct Skin {
     }
 
     explicit Skin(const std::string& directory) {
-        Hyprgraphics::CImage frame(directory + "/frame/frame.png");
-        Hyprgraphics::CImage controls(directory + "/frame/buttons.png");
-        Hyprgraphics::CImage actions(directory + "/frame/gesture-buttons.png");
+        Hyprgraphics::CImage frame(directory + "/k1/controls/frame.png");
+        Hyprgraphics::CImage controls(directory + "/k1/controls/buttons.png");
+        Hyprgraphics::CImage actions(directory + "/k1/controls/gesture-buttons.png");
         Hyprgraphics::CImage icon(directory + "/art/app.png");
         if (!frame.success() || !controls.success() || !actions.success() || !icon.success())
             throw std::runtime_error("Missing Luna frame images");
@@ -119,20 +121,6 @@ struct Skin {
         for (size_t i = 1; i < gestures.size(); ++i)
             gestures[i] = cut(actions.cairoSurface()->cairo(), (i - 1) * buttonSize, 0, buttonSize, buttonSize);
         fallback = g_pHyprRenderer->createTexture(icon.cairoSurface()->cairo());
-
-        // The moving caption uses Luna's ActiveCaption and
-        // GradientActiveCaption colours from [SysMetrics].
-        auto ramp = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 256, 1);
-        auto cr = cairo_create(ramp);
-        auto gradient = cairo_pattern_create_linear(0, 0, 256, 0);
-        cairo_pattern_add_color_stop_rgb(gradient, 0, 0, 84.0 / 255, 227.0 / 255);
-        cairo_pattern_add_color_stop_rgb(gradient, 1, 61.0 / 255, 149.0 / 255, 1);
-        cairo_set_source(cr, gradient);
-        cairo_paint(cr);
-        cairo_pattern_destroy(gradient);
-        cairo_destroy(cr);
-        animatedCaption = g_pHyprRenderer->createTexture(ramp);
-        cairo_surface_destroy(ramp);
     }
 };
 
@@ -169,6 +157,12 @@ struct AppInfo {
 };
 
 inline AppInfo appInfo(const std::string& app) {
+    if (app == "luna-files")
+        return {.name = {}, .icon = std::string(g_get_home_dir()) + "/.config/omarchy/plugins/alextjy.luna/art/computer.png"};
+    if (app == "luna-settings")
+        return {.name = {}, .icon = std::string(g_get_home_dir()) + "/.config/omarchy/plugins/alextjy.luna/art/appearance.png"};
+    if (app == "luna-resources")
+        return {.name = {}, .icon = std::string(g_get_home_dir()) + "/.config/omarchy/plugins/alextjy.luna/art/resources.png"};
     if (app == "luna-mihomo")
         return {.name = {}, .icon = std::string(g_get_home_dir()) + "/.config/omarchy/plugins/alextjy.luna/files/art/broadband-sm.png"};
     if (app == "luna-updates")
@@ -275,7 +269,7 @@ struct CaptionText {
 
     void draw(const Painter& painter, const std::string& label, const std::string& fallback, double available, bool focused) {
         const int pixels = std::floor(available * painter.scale);
-        if (pixels < 13 * painter.scale)
+        if (pixels < K1::body * painter.scale)
             return;
         if (title != label || width != pixels || active != focused) {
             title = label;
@@ -290,17 +284,18 @@ struct CaptionText {
                 return;
             }
             auto render = [&](uint32_t color) {
-                return g_pHyprRenderer->renderText(line, CHyprColor{color}, std::round(13 * painter.scale), false,
-                                                   captionFont, width, 600);
+                return g_pHyprRenderer->renderText(line, CHyprColor{color}, std::round(K1::title * painter.scale), false,
+                                                   K1::captionFamily, width, 700);
             };
             // Luna's Caption and MaxCaption specify a shadow only for the active state.
-            text = render(active ? 0xffffffff : 0xffd8e4f8);
-            shadow = active ? render(0xff0a1883) : nullptr;
+            text = render(active ? K1::argb(K1::paper) : K1::argb(K1::captionInactive));
+            shadow = active ? render(K1::argb(K1::captionShadow)) : nullptr;
         }
         if (!text)
             return;
         const auto size = text->m_size / painter.scale;
-        const CBox box{Vector2D{26.0, std::floor((caption + 2 - size.y) / 2)}, size};
+        const double y = std::round((caption - size.y) * painter.scale / 2) / painter.scale;
+        const CBox box{Vector2D{double(textLeft), y}, size};
         if (shadow)
             painter.image(shadow, box.copy().translate({1, 1}));
         painter.image(text, box);

@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Commons
+import "../k1/qml/Tokens.js" as K1
 import "TouchpadOptions.js" as TouchpadOptions
 
 Column {
@@ -9,44 +10,27 @@ Column {
     readonly property var strings: host.strings
     readonly property var pad: host.touchpad
     width: parent.width
-    spacing: Style.space(8)
+    spacing: Style.space(K1.gap)
 
     component Label: Text {
         width: parent.width
         textFormat: Text.PlainText
         font.family: Style.font.family
         font.pixelSize: Style.font.body
-        color: enabled ? "black" : "#77776d"
+        color: enabled ? K1.text : K1.disabled
         wrapMode: Text.Wrap
     }
 
-    component Check: LunaCheck {
-        id: check
+    component Check: SettingsCheck {
         required property string option
-        width: parent.width
-        implicitHeight: Math.max(Style.space(24), contentItem.implicitHeight + Style.space(6))
-        Binding { target: check.contentItem; property: "wrapMode"; value: Text.Wrap }
-        Binding { target: check.contentItem; property: "elide"; value: Text.ElideNone }
         text: panel.strings.t("touchpad." + option)
         checked: panel.pad[option]
         onPicked: next => panel.host.setTouchpad(option, next)
     }
 
-    component Field: Item {
-        id: row
+    component Field: SettingsField {
         required property string option
-        readonly property string caption: panel.strings.t("touchpad." + option)
-        readonly property bool stacked: width < Style.space(335) || heading.implicitWidth + Style.space(6) > width * 0.45
-        readonly property int fieldWidth: stacked ? width : Math.round(width * 0.55)
-        width: parent.width
-        height: Style.space(29) + (stacked ? heading.height : 0)
-        Label {
-            id: heading
-            Accessible.ignored: true
-            y: row.stacked ? 0 : Math.round((row.height - height) / 2)
-            width: row.stacked ? parent.width : parent.width - row.fieldWidth - Style.space(6)
-            text: row.caption
-        }
+        caption: panel.strings.t("touchpad." + option)
     }
 
     component Mode: Field {
@@ -54,10 +38,13 @@ Column {
         required property string first
         required property string second
         InputPicker {
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            anchors.bottomMargin: Style.space(3)
+            x: mode.fieldX
+            y: mode.fieldY
             width: mode.fieldWidth
+            rowHeight: Style.space(K1.buttonHeight)
+            foreground: enabled ? K1.text : K1.disabled
+            background: K1.paper
+            accent: K1.blue
             Accessible.name: mode.caption
             selection: String(panel.pad[mode.option])
             options: [
@@ -75,10 +62,10 @@ Column {
         id: range
         SettingsSlider {
             id: slider
-            anchors.right: amount.left
-            anchors.bottom: parent.bottom
+            x: range.fieldX
+            y: range.fieldY
             width: Math.max(0, range.fieldWidth - amount.width)
-            height: Style.space(28)
+            height: Style.space(K1.buttonHeight)
             pageStep: 10
             Accessible.name: range.caption
             Accessible.description: amount.text
@@ -94,7 +81,10 @@ Column {
             id: amount
             Accessible.ignored: true
             anchors.right: parent.right
+            anchors.rightMargin: range.inset
             anchors.verticalCenter: slider.verticalCenter
+            font.family: K1.mono
+            font.pixelSize: Style.space(K1.small)
             width: Math.max(Style.space(52), implicitWidth + Style.space(6))
             horizontalAlignment: Text.AlignRight
             text: I18n.formatNumber(slider.liveValue) + "%"
@@ -102,6 +92,7 @@ Column {
     }
 
     Label {
+        color: K1.muted
         visible: text.length > 0
         Accessible.role: Accessible.AlertMessage
         Accessible.name: text
@@ -114,8 +105,6 @@ Column {
     }
     SettingsSection {
         title: panel.strings.t("touchpad.point")
-        art: "pointer"
-        dense: true
         contentItem: Column {
             Speed { option: "sensitivity"; enabled: panel.pad.devices >= 0 }
             Check { option: "tap_to_click" }
@@ -125,8 +114,6 @@ Column {
     }
     SettingsSection {
         title: panel.strings.t("touchpad.drag")
-        art: "trigger"
-        dense: true
         contentItem: Column {
             Mode {
                 option: "drag_3fg"
@@ -135,8 +122,8 @@ Column {
                 second: panel.strings.t("touchpad.four")
             }
             Label {
-                bottomPadding: Style.space(5)
-                color: "#434343"
+                bottomPadding: Style.space(K1.tight)
+                color: K1.muted
                 text: {
                     const mode = panel.pad.drag_3fg
                     if (!panel.pad.dragSupported) return panel.strings.t("touchpad.dragUnavailable")
@@ -157,8 +144,6 @@ Column {
     }
     SettingsSection {
         title: panel.strings.t("touchpad.scroll")
-        art: "mouse"
-        dense: true
         contentItem: Column {
             Speed { option: "scroll_factor" }
             Check { option: "natural_scroll" }

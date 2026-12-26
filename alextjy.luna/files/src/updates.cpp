@@ -1,4 +1,5 @@
 #include "updates.h"
+#include "k1.h"
 #include "package_browser.h"
 #include "skin.h"
 #include "terminal.h"
@@ -64,25 +65,16 @@ public:
         setWindowIcon(art("updates"));
         setMinimumSize(480, 270);
         resizeForScreen(this, {940, 620});
-        auto *layout = new QVBoxLayout(this);
-        layout->setContentsMargins(0, 0, 0, 0);
-        layout->setSpacing(0);
+        auto *layout = K1::toolLayout(this);
 
         auto *banner = new QFrame;
         banner->setObjectName("banner");
-        banner->setStyleSheet(R"(
-            QFrame#banner { background: qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 white,stop:0.65 white,stop:1 #d6e7ff);
-                            border-bottom: 1px solid #7ba2e7; }
-            QLabel { color: #215dc6; }
-            QLabel#headline { color: #003399; font-size: 18px; font-weight: bold; }
-        )");
-        auto *top = new QHBoxLayout(banner);
-        top->setContentsMargins(14, 8, 14, 8);
-        top->setSpacing(8);
+        auto *top = K1::header(banner);
         top->addWidget(icon);
         auto *titles = new QVBoxLayout;
-        titles->setSpacing(3);
+        titles->setSpacing(K1::tight);
         headline->setObjectName("headline");
+        K1::headingLabel(headline);
         headline->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
         subtitle->setWordWrap(true);
         titles->addWidget(headline);
@@ -105,17 +97,17 @@ public:
         top->addWidget(bySource);
         all->setIcon(art("updates"));
         top->addWidget(all);
-        layout->addWidget(banner);
+        K1::band(layout, banner, browser->navigation(), "Omarchy XP");
 
         pages->addWidget(browser);
         layout->addWidget(pages, 1);
 
         auto *bottom = new QFrame;
         bottom->setObjectName("bottom");
-        bottom->setStyleSheet("QFrame#bottom { background: #ffffe1; border-top: 1px solid #aca899; }");
+        bottom->setProperty("k1", "footer");
         auto *footer = new QHBoxLayout(bottom);
-        footer->setContentsMargins(12, 6, 12, 6);
-        footer->setSpacing(8);
+        footer->setContentsMargins(K1::inset, K1::gap, K1::inset, K1::gap);
+        footer->setSpacing(K1::gap);
         auto *info = new QLabel;
         info->setPixmap(art("info").pixmap(16));
         footer->addWidget(info);
@@ -126,7 +118,7 @@ public:
         footer->addWidget(transcript);
         footer->addWidget(toggle);
         footer->addWidget(dismiss);
-        layout->addWidget(bottom);
+        K1::band(layout, bottom, browser->navigation());
         for (auto *label : {headline, subtitle, hint})
             label->setTextFormat(Qt::PlainText);
 

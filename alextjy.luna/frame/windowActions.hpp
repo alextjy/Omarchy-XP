@@ -398,9 +398,10 @@ struct Preview {
     void drawArea(Render::CRenderContext& context, Vector2D origin, float scale) const {
         const auto area = CBox{origin, box.size()}.scale(scale).round();
         const double line = std::min<double>({std::round(options.thickness * scale), area.w / 2, area.h / 2});
-        constexpr std::array colors{0xff2689ff, 0xff5abb39, 0xffffbd28, 0xffffffff};
+        constexpr std::array colors{K1::argb(K1::outlineBlue), K1::argb(K1::outlineGreen),
+                                    K1::argb(K1::outlineGold), K1::argb(K1::paper)};
         const auto outline = CHyprColor{colors[options.outline]}.modifyA(options.opacity / 100.F);
-        const auto shade = CHyprColor{0xff000000}.modifyA(0.28F);
+        const auto shade = CHyprColor{K1::argb(K1::black)}.modifyA(0.28F);
         auto paint = [&](CBox rect, const CHyprColor& color) {
             if (!rect.empty())
                 g_pHyprRenderer->addPassElement(context, makeUnique<CRectPassElement>(CRectPassElement::SRectData{.box = rect, .color = color}));

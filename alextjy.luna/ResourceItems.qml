@@ -3,13 +3,14 @@ import QtQuick
 import QtQuick.Controls
 import qs.Commons
 import "ResourceStats.js" as Stats
+import "../k1/qml/Tokens.js" as K1
 
 Item {
     id: editor
     required property var preferences
     required property var strings
     readonly property var options: preferences.resourceOptions
-    implicitHeight: Style.space(24) * 6 + 2
+    implicitHeight: Style.space(K1.buttonHeight) * 6 + 2
 
     function reveal(metric) {
         const index = options.order.indexOf(metric)
@@ -30,9 +31,9 @@ Item {
     }
 
     Rectangle {
-        anchors { left: parent.left; top: parent.top; bottom: parent.bottom; right: buttons.left; rightMargin: Style.space(9) }
-        border.color: "#7f9db9"
-        color: "white"
+        anchors { left: parent.left; top: parent.top; bottom: parent.bottom; right: buttons.left; rightMargin: Style.space(K1.gap) }
+        border.color: K1.railBorder
+        color: K1.paper
         ListView {
             id: list
             anchors.fill: parent
@@ -74,8 +75,8 @@ Item {
                 Accessible.onToggleAction: if (visible && check.enabled) check.click()
                 Accessible.onShowOnScreenAction: if (visible && index >= 0) list.positionViewAtIndex(index, ListView.Contain)
                 width: list.width - (bar.visible ? bar.width : 0)
-                height: Style.space(24)
-                color: selected ? "#316ac5" : hover.hovered ? "#e0edff" : "white"
+                height: Style.space(K1.buttonHeight)
+                LunaSelection { anchors.fill: parent; selected: row.selected; hovered: hover.hovered }
                 function select() {
                     list.currentIndex = index
                     list.forceActiveFocus(Qt.MouseFocusReason)
@@ -88,8 +89,8 @@ Item {
                 }
                 LunaCheck {
                     id: check
-                    x: Style.space(5)
-                    width: Style.space(17)
+                    x: Style.space(K1.gap)
+                    width: Style.space(K1.group)
                     focusPolicy: Qt.NoFocus
                     Accessible.ignored: true
                     checked: editor.options.items.includes(row.key)
@@ -101,24 +102,25 @@ Item {
                 }
                 Text {
                     id: title
-                    anchors { left: parent.left; right: value.left; leftMargin: Style.space(25); verticalCenter: parent.verticalCenter }
+                    anchors { left: check.right; right: value.left; leftMargin: Style.space(K1.gap); rightMargin: Style.space(K1.gap); verticalCenter: parent.verticalCenter }
                     text: editor.strings.t("resource." + row.key)
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
                     font.family: Style.font.family
                     font.pixelSize: Style.font.body
-                    color: row.selected ? "white" : "black"
+                    color: row.selected ? K1.selectedText : K1.text
                     LunaTip { visible: hover.hovered && title.truncated; text: title.text }
                 }
                 Text {
                     id: value
-                    anchors { right: parent.right; rightMargin: Style.space(7); verticalCenter: parent.verticalCenter }
+                    anchors { right: parent.right; rightMargin: Style.space(K1.gap); verticalCenter: parent.verticalCenter }
                     textFormat: Text.PlainText
                     text: Stats.format(row.key, editor.preferences.resourceData, editor.options, I18n)
-                    font: title.font
-                    color: row.selected ? "white" : "#464638"
+                    font.family: K1.mono
+                    font.pixelSize: Style.font.caption
+                    color: row.selected ? K1.selectedText : K1.muted
                 }
-                LunaFocus { visible: row.selected && list.activeFocus; anchors.fill: parent; ink: "white" }
+                LunaFocus { visible: row.selected && list.activeFocus; anchors.fill: parent; ink: K1.focus }
             }
         }
     }
@@ -127,7 +129,7 @@ Item {
         id: buttons
         anchors.right: parent.right
         width: Math.max(up.implicitWidth, down.implicitWidth, reset.implicitWidth)
-        spacing: Style.space(6)
+        spacing: Style.space(K1.gap)
         LunaButton {
             id: up
             width: buttons.width

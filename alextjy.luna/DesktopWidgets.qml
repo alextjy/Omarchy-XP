@@ -7,6 +7,7 @@ import qs.Commons
 import "widgets"
 import "WidgetLayout.js" as Layout
 import "WidgetSources.js" as Sources
+import "../k1/qml/Tokens.js" as K1
 
 Item {
     id: board
@@ -214,8 +215,8 @@ Item {
                 visible: frame.editing
                 anchors.fill: parent
                 border.width: 2
-                border.color: "#ffac20"
-                color: "#170f64db"
+                border.color: K1.hot
+                color: Qt.alpha(K1.blue, 0.09)
                 radius: 6
             }
             component Grip: MouseArea {
@@ -243,9 +244,9 @@ Item {
                 Rectangle {
                     anchors.fill: parent
                     radius: 3
-                    color: "#ffaf32"
-                    border.color: "#bd6a05"
-                    Text { anchors.centerIn: parent; text: "↘"; color: "#603603" }
+                    color: K1.hot
+                    border.color: K1.warning
+                    Text { anchors.centerIn: parent; text: "↘"; color: K1.warmInk }
                 }
             }
             TapHandler {

@@ -4,6 +4,7 @@ import Quickshell
 import Quickshell.Wayland
 import qs.Commons
 import "ResourceStats.js" as Stats
+import "../k1/qml/Tokens.js" as K1
 
 PanelWindow {
     id: preview
@@ -12,15 +13,16 @@ PanelWindow {
     readonly property bool topBar: !!bar?.anchors.top && !bar.anchors.bottom
     readonly property int offset: (bar?.height ?? 0) + Style.space(2)
     readonly property var reading: sourceItem.reading
-    readonly property int gap: Style.space(10)
+    readonly property int gap: Style.space(K1.gap)
     // Size the columns from localized captions. Live samples must not move the panel.
     readonly property int usageWidth: Math.ceil(Math.max(memory.labelWidth,
-        reading.swapTotal ? swap.labelWidth : 0) + gap * 1.6)
+        reading.swapTotal ? swap.labelWidth : 0) + Style.space(K1.inset))
     readonly property int transferWidth: Math.ceil(Math.max(download.labelWidth, upload.labelWidth) + gap)
-    readonly property int diskWidth: Math.ceil(Math.max(reads.labelWidth, writes.labelWidth) + Style.space(94))
-    readonly property int rateEdge: Math.min(body.width - Style.space(82),
-        Math.max(body.width * 0.64, transferWidth + Style.space(90)))
-    readonly property int rowHeight: Math.min(Style.space(25), Math.max(Style.font.body + 2,
+    readonly property int diskWidth: Math.ceil(Math.max(reads.labelWidth, writes.labelWidth) + Style.space(96))
+    readonly property int rateWidth: Style.space(92)
+    readonly property int rateEdge: Math.min(body.width - Style.space(84),
+        Math.max(body.width * 0.64, transferWidth + rateWidth))
+    readonly property int rowHeight: Math.min(Style.space(K1.buttonHeight), Math.max(Style.font.body + 2,
         Math.floor(((screen?.height ?? 400) - offset - Style.space(24)) / 11)))
     readonly property real center: sourceItem.mapToItem(null, sourceItem.width / 2, 0).x
     screen: bar?.screen ?? null
@@ -31,7 +33,7 @@ PanelWindow {
     margins.top: topBar ? offset : 0
     margins.bottom: topBar ? 0 : offset
     implicitWidth: Math.min((screen?.width ?? 360) - Style.space(8), Style.space(480),
-        Math.max(Style.space(352), usageWidth + Style.space(265), transferWidth + Style.space(190),
+        Math.max(Style.space(352), usageWidth + Style.space(268), transferWidth + Style.space(192),
             diskWidth * 2 + 2, Math.ceil(hint.implicitWidth) + 2))
     implicitHeight: body.height + 2
     exclusionMode: ExclusionMode.Ignore
@@ -39,7 +41,7 @@ PanelWindow {
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
     mask: Region {}
-    color: "#2258a7"
+    color: K1.blue
 
     function t(id) {
         return sourceItem.strings.t("resource." + id)
@@ -55,14 +57,14 @@ PanelWindow {
         property string alert: ""
         width: body.width
         height: preview.rowHeight
-        color: "#e1ecfc"
+        color: K1.active
         ResourceLabel {
             id: heading
             leftPadding: preview.gap
             width: Math.min(implicitWidth, parent.width * 0.56)
             height: parent.height
             font.bold: true
-            color: "#153f91"
+            color: K1.activeText
             text: parent.caption
         }
         ResourceLabel {
@@ -70,7 +72,7 @@ PanelWindow {
             rightPadding: preview.gap
             height: parent.height
             horizontalAlignment: Text.AlignRight
-            color: parent.alert || "#254977"
+            color: parent.alert || K1.railText
             text: parent.detail
         }
     }
@@ -98,11 +100,11 @@ PanelWindow {
             anchors.verticalCenter: parent.verticalCenter
             width: Math.max(0, Math.min(Math.round(parent.width * 0.2), parent.width - x - Style.space(182)))
             height: Style.space(9)
-            color: "#e2eaf3"
+            color: K1.mist
             Rectangle {
                 width: Math.round(parent.width * Math.min(100, usage.percent ?? 0) / 100)
                 height: parent.height
-                color: usage.alert || "#2872c7"
+                color: usage.alert || K1.accent
             }
         }
         ResourceLabel {
@@ -113,15 +115,15 @@ PanelWindow {
             text: parent.percent == null ? "--" : I18n.formatNumber(parent.percent) + "%"
             horizontalAlignment: Text.AlignRight
             font.bold: true
-            color: parent.alert || "#172e4e"
+            color: parent.alert || K1.text
         }
         ResourceLabel {
             anchors { left: amount.right; right: parent.right }
-            leftPadding: Style.space(4)
+            leftPadding: Style.space(K1.tight)
             rightPadding: preview.gap
             height: parent.height
             horizontalAlignment: Text.AlignRight
-            color: Stats.loadColor(parent.secondaryMetric, preview.reading[parent.secondaryMetric]) || "#435d7e"
+            color: Stats.loadColor(parent.secondaryMetric, preview.reading[parent.secondaryMetric]) || K1.muted
             text: parent.secondaryMetric ? (preview.reading[parent.secondaryMetric] == null ? "" : preview.value(parent.secondaryMetric))
                 : Stats.size(preview.reading[parent.metric + "Used"], I18n) + " / "
                     + Stats.size(preview.reading[parent.metric + "Total"], I18n)
@@ -143,8 +145,8 @@ PanelWindow {
         }
         ResourceLabel {
             id: rate
-            x: preview.rateEdge - Style.space(90)
-            width: Style.space(90)
+            x: preview.rateEdge - width
+            width: preview.rateWidth
             height: parent.height
             font.bold: true
             horizontalAlignment: Text.AlignRight
@@ -156,7 +158,7 @@ PanelWindow {
             anchors.right: parent.right
             rightPadding: preview.gap
             horizontalAlignment: Text.AlignRight
-            color: "#435d7e"
+            color: K1.muted
             text: Stats.size(preview.reading[parent.total], I18n)
         }
     }
@@ -182,7 +184,7 @@ PanelWindow {
         }
     }
 
-    Rectangle { anchors.fill: parent; anchors.margins: 1; color: "white" }
+    Rectangle { anchors.fill: parent; anchors.margins: 1; color: K1.paper }
     Column {
         id: body
         Accessible.role: Accessible.ToolTip
@@ -210,14 +212,14 @@ PanelWindow {
                 width: preview.rateEdge
                 height: parent.height
                 horizontalAlignment: Text.AlignRight
-                color: "#435d7e"
+                color: K1.muted
                 text: preview.t("now")
             }
             ResourceLabel {
                 anchors.right: parent.right
                 rightPadding: preview.gap
                 height: parent.height
-                color: "#435d7e"
+                color: K1.muted
                 text: preview.t("total")
             }
         }
@@ -239,14 +241,14 @@ PanelWindow {
             width: body.width
             visible: !!preview.sourceItem.openHint
             height: preview.rowHeight + Style.space(2)
-            color: "#ffffe1"
+            color: K1.tooltip
             ResourceLabel {
                 id: hint
                 anchors.fill: parent
                 leftPadding: preview.gap
                 rightPadding: preview.gap
                 text: preview.sourceItem.openHint
-                color: "#154485"
+                color: K1.railText
             }
         }
     }

@@ -1,4 +1,6 @@
 #include "language.h"
+#include "k1.h"
+#include "skin.h"
 #include "clamav.h"
 
 #include <QComboBox>
@@ -218,6 +220,7 @@ Threats::Threats() {
     top->addWidget(agent);
     body->addLayout(top);
     table = new QTreeWidget;
+    K1::rows(table, K1::row);
     table->setAccessibleName(tr("Threats"));
     table->setHeaderLabels({tr("Time"), tr("Threat"), tr("File"), tr("Status")});
     table->setRootIsDecorated(false);

@@ -20,6 +20,7 @@ mkdir -p /tmp/shell/plugins "$HOME/.config/omarchy"
 cp -r "$OMARCHY_PATH"/shell/{Commons,Ui} /tmp/shell/
 cp -r "$OMARCHY_PATH"/shell/plugins/menu /tmp/shell/plugins/
 cp -r alextjy.luna /tmp/shell/Luna
+python3 -B luna_installer/stage_k1.py /tmp/shell/Luna
 bash /tmp/shell/Luna/capture/build
 cat > /tmp/shell/shell.qml <<'QML'
 import Quickshell
@@ -29,7 +30,7 @@ import qs.Commons as Commons
 
 PanelWindow {
     anchors { left: true; bottom: true; right: true }
-    implicitHeight: 32
+    implicitHeight: Commons.Style.bar.sizeHorizontal
     Commons.ShellIpc {
         target: "lock"
         function isLocked(): bool { return widget.bar.sessionLocked }
@@ -40,13 +41,15 @@ PanelWindow {
     }
     Luna.BarWidget {
         id: widget
-        height: 32
+        height: parent.height
         settings: ({taskbar: true})
         bar: QtObject {
             property bool vertical: false
-            property int barSize: 32
+            property int barSize: widget.height
             property string position: "bottom"
             property bool sessionLocked: false
+            function requestPopout(item) {}
+            function releasePopout(item) {}
             function moduleWidgets(name) { return [widget] }
         }
     }
@@ -63,6 +66,8 @@ busctl --user set-property org.a11y.Bus /org/a11y/bus org.a11y.Status IsEnabled 
 # Exercise the real shell IPC and preferences with a disposable compositor
 # identity and a simulated stream of verified phone readings.
 mkdir -p /tmp/bin /tmp/shell/alextjy.luna-lock "$HOME/.local/state/omarchy/current"
+mkdir -p "$HOME/.local/state/omarchy/current/theme"
+cp shell.toml colors.toml "$HOME/.local/state/omarchy/current/theme/"
 echo omarchy-xp > "$HOME/.local/state/omarchy/current/theme.name"
 export HYPRLAND_INSTANCE_SIGNATURE=test
 cat > /tmp/bin/hyprctl <<'SCRIPT'
@@ -96,4 +101,8 @@ python3 tests/atspi.py || {
     tail -30 /tmp/bar.log >&2
     exit 1
 }
+# A broken relative image URL still leaves the accessibility tree intact.
+if grep -E '(@Luna/|/shell/Luna/).*(Cannot open:|Error decoding:|ReferenceError:|TypeError:|Binding loop)' /tmp/bar.log; then
+    exit 1
+fi
 CHECKS

@@ -57,6 +57,13 @@ def invoke(node, action):
 
 
 def press(role, name, action="Press"):
+    if role == Atspi.Role.PAGE_TAB:
+        # Navigation order and the number of rows in view vary with the
+        # language and display scale. Exercise the actual scroll action.
+        tab = wait(name, lambda: next((node for parent in visible(Atspi.Role.PAGE_TAB_LIST)
+            for node in descendants(parent) if node.get_role() == role and node.get_name() == name), None))
+        if not tab.get_state_set().contains(Atspi.StateType.SHOWING):
+            invoke(tab, "Show on Screen")
     invoke(find(role, name), action)
 
 
@@ -263,9 +270,7 @@ def settings_pages(labels):
 
     navigation = wait("settings pages", pages)
     assert len(navigation) == 26, list(navigation)
-    for name, node in navigation.items():
-        if not node.get_state_set().contains(Atspi.StateType.SHOWING):
-            invoke(node, "Show on Screen")
+    for name in navigation:
         press(Atspi.Role.PAGE_TAB, name)
         if name == labels["nearbyTab"]:
             remote_controls(labels)

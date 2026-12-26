@@ -1,4 +1,5 @@
 #include "explorer.h"
+#include "k1.h"
 #include "reorderbuttons.h"
 
 #include <QAbstractButton>
@@ -9,54 +10,22 @@
 #include <QPainter>
 #include <QScrollBar>
 #include <QShortcut>
-#include <QStylePainter>
 #include <QToolButton>
 
-class TaskHeading : public QAbstractButton {
-public:
-    explicit TaskHeading(const QString &title, bool special) : special(special) {
-        setText(title);
-        setAccessibleName(title);
-        setCheckable(true);
-        setCursor(Qt::PointingHandCursor);
-        setFixedHeight(25);
-        setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    }
-
-protected:
-    void paintEvent(QPaintEvent *) override {
-        QPainter painter(this);
-        const QString prefix = special ? ":/art/specialgroup" : ":/art/normalgroup";
-        const QPixmap head(prefix + "head.png");
-        painter.drawPixmap(rect(), head);
-        const QPixmap arrows(prefix + (isChecked() ? "collapse.png" : "expand.png"));
-        const int state = isDown() ? 2 : underMouse() ? 1 : 0;
-        painter.drawPixmap(width() - 23, 3, arrows, 0, 19 * state, 19, 19);
-        auto font = this->font();
-        font.setBold(true);
-        painter.setFont(font);
-        painter.setPen(special ? Qt::white : underMouse() ? QColor("#428eff") : QColor("#215dc6"));
-        painter.drawText(rect().adjusted(10, 0, -24, 0), Qt::AlignVCenter, text());
-    }
-
-private:
-    bool special;
-};
-
-class FolderModel : public QFileSystemModel {
-    const QJsonObject icons = folderIcons();
-public:
-    using QFileSystemModel::QFileSystemModel;
-    QVariant data(const QModelIndex &index, int role) const override {
-        if (role == Qt::AccessibleDescriptionRole && index.column() == 0)
+QVariant FolderModel::data(const QModelIndex &index, int role) const {
+    if (index.column() == 0) {
+        if (role == Qt::AccessibleDescriptionRole)
             return filePath(index);
-        if (role == Qt::DecorationRole && index.column() == 0)
-            return art(locationIcon(filePath(index), icons));
-        if (role == Qt::DisplayRole && index.column() == 0 && filePath(index) == "/")
+        if (role == Qt::DecorationRole) {
+            if (isDir(index))
+                return art(locationIcon(filePath(index), icons));
+            return ::fileIcon(fileEntry(fileInfo(index)));
+        }
+        if (role == Qt::DisplayRole && filePath(index) == "/")
             return locationName("/");
-        return QFileSystemModel::data(index, role);
     }
-};
+    return QFileSystemModel::data(index, role);
+}
 
 FolderTree::FolderTree(QFileSystemModel *folders) {
     setAccessibleName(tr("Folders"));
@@ -98,74 +67,12 @@ void FolderTree::scrollTo(const QModelIndex &index, ScrollHint hint) {
 }
 
 namespace Sidebar {
-QScrollArea *bluePane() {
-    auto *area = new QScrollArea;
-    area->setWidgetResizable(true);
-    area->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    area->setFrameShape(QFrame::NoFrame);
-    area->viewport()->setObjectName("blue");
-    area->setStyleSheet(R"(
-        QWidget#taskSurface { background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #7ba2e7,stop:1 #6375d6); }
-        QFrame#group { background: #d6dff7; border: 1px solid white; border-top: none; }
-        QFrame#special { background: #eff3ff; border: 1px solid white; border-top: none; }
-        QToolButton#link { border: none; padding: 1px 0; color: #215dc6; text-align: left; background: transparent; }
-        QToolButton#link:hover, QToolButton#link:focus { border-image: none; color: #428eff; text-decoration: underline; }
-        QToolButton#link:disabled { color: #7f8eb6; }
-    )");
-    return area;
-}
-
-QVBoxLayout *panel(QScrollArea *area) {
-    if (auto *old = area->takeWidget())
-        old->deleteLater();
-    auto *content = new QWidget;
-    content->setObjectName("taskSurface");
-    content->setAttribute(Qt::WA_StyledBackground);
-    auto *layout = new QVBoxLayout(content);
-    layout->setContentsMargins(12, 12, 12, 12);
-    layout->setSpacing(12);
-    area->setWidget(content);
-    content->setAutoFillBackground(false);
-    return layout;
-}
-
-QVBoxLayout *groupBox(QVBoxLayout *parent, const QString &title, QSet<QString> *collapsed, bool special) {
-    auto *box = new QVBoxLayout;
-    parent->addLayout(box);
-    box->setSpacing(0);
-    auto *heading = new TaskHeading(title, special);
-    box->addWidget(heading);
-    auto *body = new QFrame;
-    body->setObjectName(special ? "special" : "group");
-    auto *layout = new QVBoxLayout(body);
-    layout->setContentsMargins(10, 9, 6, 10);
-    layout->setSpacing(2);
-    box->addWidget(body);
-    heading->setChecked(!collapsed || !collapsed->contains(title));
-    body->setVisible(heading->isChecked());
-    QObject::connect(heading, &QAbstractButton::toggled, body, [body, collapsed, title](bool expanded) {
-        body->setVisible(expanded);
-        if (collapsed) {
-            if (expanded)
-                collapsed->remove(title);
-            else
-                collapsed->insert(title);
-        }
-    });
-    return layout;
-}
-
 static QToolButton *addLink(QToolButton *button, QVBoxLayout *layout, const QString &title, const QString &icon,
                             std::function<void()> action) {
     button->setObjectName("link");
-    button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    button->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
-    button->setText(QString(title).replace("&", "&&"));
-    button->setToolTip(title);
-    button->setIcon(art(icon));
-    button->setCursor(Qt::PointingHandCursor);
-    button->setIconSize({16, 16});
-    QObject::connect(button, &QToolButton::clicked, button, std::move(action));
+    K1::railLink(button, title, art(icon));
+    if (action)
+        QObject::connect(button, &QToolButton::clicked, button, std::move(action));
     layout->addWidget(button);
     return button;
 }
@@ -179,6 +86,17 @@ using namespace Sidebar;
 
 namespace {
 class PlaceButton final : public QToolButton {
+public:
+    PlaceButton() {
+        setAttribute(Qt::WA_Hover);
+        setFocusPolicy(Qt::TabFocus);
+    }
+
+    QSize sizeHint() const override {
+        const int height = objectName() == "section" ? 28 : property("option").toBool() ? 32 : K1::navHeight;
+        return {K1::rail, qMax(height, fontMetrics().height() + 6)};
+    }
+
 protected:
     void nextCheckState() override {
         // Navigation determines the active place, including when opening fails.
@@ -187,14 +105,37 @@ protected:
     }
 
     void paintEvent(QPaintEvent *) override {
-        QStyleOptionToolButton option;
-        initStyleOption(&option);
-        // The standard tool button clips long paths at the right edge.
-        // Keep the complete label for keyboard navigation and accessibility.
-        const int available = qMax(0, width() - option.iconSize.width() - 26);
-        option.text = " " + option.fontMetrics.elidedText(option.text, Qt::ElideMiddle, available, Qt::TextShowMnemonic);
-        QStylePainter painter(this);
-        painter.drawComplexControl(QStyle::CC_ToolButton, option);
+        const bool heading = objectName() == "section";
+        const bool option = property("option").toBool();
+        const bool active = property("active").toBool();
+        const bool narrow = width() < 155;
+        const int pad = narrow ? K1::gap : K1::inset;
+        const int size = heading ? 16 : narrow || option ? 18 : 21;
+        const int gap = size + (narrow ? K1::tight : K1::gap);
+        const auto visual = [this](const QRect &area) { return QStyle::visualRect(layoutDirection(), rect(), area); };
+        QPainter painter(this);
+        if (active || isDown())
+            painter.fillRect(rect(), QColor(K1::active));
+        else if (underMouse() && isEnabled())
+            painter.fillRect(rect(), QColor(K1::mark));
+        if (active)
+            painter.fillRect(visual({0, 0, K1::stripe, height()}), QColor(K1::accent));
+        if (hasFocus()) {
+            painter.setPen(QPen(QColor(K1::focus), 1, Qt::DotLine));
+            painter.drawRect(rect().adjusted(2, 2, -3, -3));
+        }
+        const int left = heading ? width() - pad - size : pad;
+        icon().paint(&painter, visual({left, (height() - size) / 2, size, size}),
+                     Qt::AlignCenter, isEnabled() ? QIcon::Normal : QIcon::Disabled);
+        auto label = font();
+        label.setPixelSize(heading || option ? K1::caption : narrow ? K1::body - 1 : K1::body);
+        label.setWeight(heading || active ? QFont::DemiBold : QFont::Normal);
+        painter.setFont(label);
+        painter.setPen(QColor(!isEnabled() ? K1::disabled : active ? K1::activeText :
+                             heading ? K1::muted : option ? K1::link : K1::railText));
+        const auto area = rect().adjusted(pad + (heading ? 0 : gap), 0, -pad - (heading ? gap : 0), 0);
+        const auto title = painter.fontMetrics().elidedText(text().replace("&&", "&"), Qt::ElideMiddle, area.width());
+        painter.drawText(visual(area), Qt::AlignVCenter | Qt::AlignLeading, title);
     }
 };
 
@@ -209,31 +150,19 @@ QToolButton *placeLink(QVBoxLayout *layout, const QString &title, const QString 
 }
 
 QScrollArea *placesPane() {
-    auto *area = bluePane();
-    area->setStyleSheet(R"(
-        QWidget#taskSurface { background: #eaf1fb; }
-        QWidget#taskSurface QToolButton#section { border: none; padding: 2px 4px; background: transparent;
-                              font-weight: bold; color: #365d8a; text-align: left; }
-        QWidget#taskSurface QToolButton#section:hover, QWidget#taskSurface QToolButton#section:focus { color: #105ab4; background: #deebfc; }
-        QWidget#taskSurface QToolButton { border: 1px solid transparent; border-radius: 4px; padding: 2px 7px;
-                           color: #17395e; text-align: left; background: transparent; }
-        QWidget#taskSurface QToolButton:hover { background: #dae9fc; }
-        QWidget#taskSurface QToolButton:focus { border-color: #558bcd; }
-        QWidget#taskSurface QToolButton[active="true"] { background: #2666b8; color: white; }
-        QWidget#taskSurface QToolButton:pressed { background: #184d95; color: white; }
-        QWidget#taskSurface QToolButton:disabled { color: #72849a; }
-        QWidget#taskSurface QToolButton { border-image: none; }
-        QLineEdit { background: white; min-height: 21px; padding: 2px 4px; border: 1px solid #a9bdd6; border-radius: 3px; }
-        QLineEdit:focus { border-color: #3579cc; }
-        QLabel, QCheckBox { color: #17395e; }
-    )");
+    auto *area = K1::railArea();
+    area->setStyleSheet(QString(R"(
+        QWidget[k1="rail"] { background: qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 %1,stop:1 %2); }
+        QWidget[k1="rail"] QToolButton { background: transparent; border: none; padding: 0; }
+        QLabel, QCheckBox { color: %3; }
+    )").arg(K1::railStart, K1::railEnd, K1::railText));
     return area;
 }
 
 QVBoxLayout *section(QVBoxLayout *parent, const QString &title, QSet<QString> &collapsed) {
     auto *box = new QVBoxLayout;
     parent->addLayout(box);
-    box->setSpacing(2);
+    box->setSpacing(0);
     auto *heading = new PlaceButton;
     heading->setObjectName("section");
     heading->setText(title);
@@ -241,20 +170,22 @@ QVBoxLayout *section(QVBoxLayout *parent, const QString &title, QSet<QString> &c
     heading->setCursor(Qt::PointingHandCursor);
     heading->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     heading->setIconSize({16, 16});
-    heading->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    heading->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    heading->setToolTip(title);
+    heading->setAccessibleName(title);
     box->addWidget(heading);
     auto *body = new QWidget;
     box->addWidget(body);
     auto *links = new QVBoxLayout(body);
     links->setContentsMargins(0, 0, 0, 0);
-    links->setSpacing(1);
+    links->setSpacing(0);
     const auto expand = [heading, body, &collapsed, title](bool expanded) {
         body->setVisible(expanded);
         QPixmap arrow(16, 16);
         arrow.fill(Qt::transparent);
         QPainter painter(&arrow);
         painter.setRenderHint(QPainter::Antialiasing);
-        painter.setPen(QPen(QColor("#426d99"), 1.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        painter.setPen(QPen(QColor(K1::muted), 1.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
         if (expanded)
             painter.drawPolyline(QPolygon{{4, 6}, {8, 10}, {12, 6}});
         else
@@ -283,13 +214,15 @@ void Explorer::buildSidebar() {
         layout->setContentsMargins(0, 0, 0, 0);
         auto *header = new QHBoxLayout;
         page->setObjectName("sidePane");
-        page->setStyleSheet("QWidget#sidePane { background: #eaf1fb; }");
-        header->setContentsMargins(12, 7, 9, 7);
+        page->setStyleSheet(QString("QWidget#sidePane { background: %1; } QLabel { color: %2; }")
+                                .arg(K1::railEnd, K1::railText));
+        header->setContentsMargins(K1::inset, K1::gap, K1::gap, K1::gap);
         header->addWidget(new QLabel(name));
         auto *close = new QToolButton;
         close->setObjectName("closePane");
+        close->setProperty("k1", "dismiss");
         close->setFixedSize(16, 16);
-        close->setAccessibleName(tr("&Close").remove('&'));
+        close->setAccessibleName(K1::buttonLabel(tr("&Close")));
         close->setToolTip(close->accessibleName() + " (Esc)");
         connect(close, &QToolButton::clicked, this, [this] { setPane(Tasks); });
         auto *escape = new QShortcut(QKeySequence(Qt::Key_Escape), page, [this] {
@@ -311,8 +244,7 @@ void Explorer::buildSidebar() {
     directories->setRootPath("/");
     tree = new FolderTree(directories);
     tree->setObjectName("tree");
-    tree->setStyleSheet("QTreeView#tree { background: white; border: none; color: #17395e; }"
-                        "QTreeView#tree::item { height: 25px; }");
+    K1::rows(tree, K1::navHeight);
     tree->viewport()->setAcceptDrops(true);
     tree->viewport()->installEventFilter(this);
     connect(tree, &QTreeView::clicked, this, [this](const QModelIndex &index) {
@@ -328,9 +260,9 @@ void Explorer::buildSidebar() {
     page->setObjectName("searchFields");
     page->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
     searchPane->addWidget(page);
-    auto *criteria = panel(page);
-    criteria->setContentsMargins(12, 4, 12, 6);
-    criteria->setSpacing(6);
+    auto *criteria = K1::panel(page);
+    criteria->setContentsMargins(K1::inset, K1::tight, K1::inset, K1::gap);
+    criteria->setSpacing(K1::gap);
     auto field = [criteria](const QString &name, const QString &id) {
         auto *label = new QLabel(name);
         label->setWordWrap(true);
@@ -361,8 +293,8 @@ void Explorer::buildSidebar() {
     criteria->addWidget(recursive);
     // Keep the actions reachable while the fields scroll in a short window.
     auto *row = new QHBoxLayout;
-    row->setContentsMargins(12, 5, 12, 10);
-    row->setSpacing(3);
+    row->setContentsMargins(K1::inset, K1::tight, K1::inset, K1::inset);
+    row->setSpacing(K1::tight);
     auto *start = new QPushButton(tr("Search"));
     stop = new QPushButton(tr("Stop"));
     stop->setEnabled(false);
@@ -418,9 +350,9 @@ void Explorer::updatePlaces() {
     if (sidebar->currentIndex() != Tasks || current.path.isEmpty() || sidebar->isHidden())
         return;
     const int scroll = tasks->verticalScrollBar()->value();
-    auto *layout = panel(tasks);
-    layout->setContentsMargins(8, 8, 8, 10);
-    layout->setSpacing(6);
+    auto *layout = K1::panel(tasks);
+    layout->setContentsMargins(0, K1::tight, 0, K1::tight);
+    layout->setSpacing(K1::gap);
     const auto icons = folderIcons();
     auto addPlace = [this, &icons](QVBoxLayout *group, const QString &path) {
         auto *button = placeLink(group, locationName(path), locationIcon(path, icons), [this, path] { navigate({path}); });
@@ -448,13 +380,7 @@ void Explorer::updatePlaces() {
         });
         return button;
     };
-    auto *places = new QVBoxLayout;
-    places->setSpacing(1);
-    layout->addLayout(places);
-    addPlace(places, computer);
-    addPlace(places, recycleBin);
-
-    if (!savedFavorites.isEmpty() || current.folder()) {
+    if (!savedFavorites.isEmpty()) {
         auto *favorites = section(layout, tr("Favorites"), collapsed);
         QList<QToolButton *> links;
         for (const auto &path : std::as_const(savedFavorites)) {
@@ -472,14 +398,12 @@ void Explorer::updatePlaces() {
                 }
             });
         }
-        if (current.folder() && !savedFavorites.contains(current.path)) {
-            placeLink(favorites, tr("Add to Favorites"), "add", [this] {
-                auto paths = favoritePaths();
-                if (!paths.contains(current.path))
-                    saveFavorites(paths + QStringList{current.path});
-            });
-        }
     }
+    auto *places = new QVBoxLayout;
+    places->setSpacing(0);
+    layout->addLayout(places);
+    addPlace(places, computer);
+    addPlace(places, recycleBin);
     if (!disks.isEmpty()) {
         auto *devices = section(layout, tr("Devices"), collapsed);
         for (const auto &drive : std::as_const(disks)) {
@@ -504,8 +428,7 @@ void Explorer::updatePlaces() {
         }
     }
 
-    auto *network = section(layout, tr("Network Drives"), collapsed);
-    placeLink(network, tr("Connect to Server…"), "network-places", [this] { connectServer(); });
+    auto *network = networkDrives.isEmpty() ? nullptr : section(layout, tr("Network Drives"), collapsed);
     for (const auto &drive : std::as_const(networkDrives)) {
         auto *button = placeLink(network, drive.name, "networkdrive", [this, drive] { navigate({drive.path}); });
         button->setToolTip(Qt::convertFromPlainText(drive.name + "\n" + drive.path));
@@ -560,6 +483,32 @@ void Explorer::updatePlaces() {
         })->setObjectName("openWith");
     }
     layout->addStretch();
+    auto *divider = new QFrame;
+    divider->setFixedHeight(1);
+    divider->setStyleSheet(QString("background: %1;").arg(K1::railBorder));
+    layout->addWidget(divider);
+    auto *options = new QVBoxLayout;
+    options->setSpacing(0);
+    layout->addLayout(options);
+    auto *tools = placeLink(options, K1::buttonLabel(toolsMenu->title()), "settings", {});
+    tools->setMenu(toolsMenu);
+    tools->setPopupMode(QToolButton::InstantPopup);
+    tools->setProperty("option", true);
+    if (current.folder()) {
+        const bool saved = savedFavorites.contains(current.path);
+        auto *favorite = placeLink(options, saved ? tr("Remove from Favorites") : tr("Add to Favorites"),
+                                   "favorite", [path = current.path, saved] {
+            auto favorites = favoritePaths();
+            if (saved)
+                favorites.removeAll(path);
+            else if (!favorites.contains(path))
+                favorites.append(path);
+            saveFavorites(favorites);
+        });
+        favorite->setProperty("option", true);
+    }
+    auto *server = placeLink(options, tr("Connect to Server…"), "network-places", [this] { connectServer(); });
+    server->setProperty("option", true);
     updateTasks(selected());
     tasks->verticalScrollBar()->setValue(scroll);
 }
@@ -577,10 +526,11 @@ void Explorer::updateTasks(const QList<Entry> &entries) {
         restore->setText(entries.isEmpty() && filter->text().isEmpty() ? tr("Restore all items")
                        : entries.isEmpty() ? tr("Restore visible items") : tr("Restore selected items"));
         restore->setToolTip(restore->text());
+        restore->setAccessibleName(restore->text());
     } else {
         contextTasks->setVisible(active->hasPictures && (entries.isEmpty() || (single && entries.first().icon == "image")));
         contextTasks->findChild<QToolButton *>("compress")->setVisible(single);
         contextTasks->findChild<QToolButton *>("openWith")->setVisible(single);
-        contextTasks->findChild<QToolButton *>("filmstrip")->setVisible(active->mode != View::Filmstrip);
+        contextTasks->findChild<QToolButton *>("filmstrip")->setVisible(active->inColumns() || active->mode != View::Filmstrip);
     }
 }

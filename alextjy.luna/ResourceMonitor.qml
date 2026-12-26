@@ -4,6 +4,7 @@ import Quickshell
 import qs.Commons
 import "ResourceStats.js" as Stats
 import "ApplicationSearch.js" as Applications
+import "../k1/qml/Tokens.js" as K1
 
 Item {
     id: monitor
@@ -24,7 +25,7 @@ Item {
         options.app === "viewer" ? strings.t("resource.viewer") : options.app === "btop" ? "btop++"
             : Applications.displayName(DesktopEntries.byId(options.app.slice(4)), strings) ?? options.app.slice(4))
     readonly property string summary: details()
-    readonly property int gap: Style.space(5)
+    readonly property int gap: Style.space(K1.tight)
     readonly property var columns: Stats.columns(options, availableWidth - gap * 2, gap,
         (text, arrow) => Math.ceil((arrow ? arrows : metrics).advanceWidth(text)), strings)
     implicitWidth: columns.length ? strip.implicitWidth + gap * 2 : 0
@@ -94,23 +95,23 @@ Item {
 
     FontMetrics {
         id: metrics
-        font.family: Style.font.family
-        font.pixelSize: Style.font.body
+        font.family: K1.mono
+        font.pixelSize: Style.font.caption
         font.features: { "tnum": 1 }
     }
     FontMetrics {
         id: arrows
-        font.family: "DejaVu Sans"
-        font.pixelSize: Style.space(14)
+        font.family: K1.mono
+        font.pixelSize: Style.space(K1.small)
         font.bold: true
     }
     component Ink: Text {
         Accessible.ignored: true
         textFormat: Text.PlainText
         font: metrics.font
-        color: "white"
+        color: K1.paper
         style: Text.Raised
-        styleColor: "#173f95"
+        styleColor: K1.selectedText
         verticalAlignment: Text.AlignVCenter
     }
     component Plot: Canvas {
@@ -125,8 +126,8 @@ Item {
             const rate = ["upload", "download", "read", "write"].includes(metric)
             const peak = Math.max(rate ? 1 : 100, ...points.filter(Number.isFinite))
             const step = width / Stats.historyLength
-            context.strokeStyle = "#91e3ff"
-            context.fillStyle = "#77003183"
+            context.strokeStyle = K1.signal
+            context.fillStyle = Qt.alpha(K1.lockBlue, 0.47)
             context.beginPath()
             let connected = false
             for (let i = 0; i < points.length; ++i) {
@@ -146,9 +147,9 @@ Item {
     }
     Rectangle {
         anchors.fill: parent
-        anchors.topMargin: Style.space(3)
+        anchors.topMargin: Style.space(K1.tight)
         anchors.bottomMargin: Style.space(1)
-        color: mouse.pressed ? "#5500247b" : mouse.containsMouse ? "#24ffffff" : "transparent"
+        color: mouse.pressed ? Qt.alpha(K1.lockBlue, 0.33) : mouse.containsMouse ? Qt.alpha(K1.paper, 0.14) : "transparent"
     }
     Row {
         id: strip
@@ -180,7 +181,7 @@ Item {
                             width: visible ? Math.round(parent.width
                                 * (Stats.graphValue(cell.metric, monitor.reading, monitor.options.memory) ?? 0) / 100) : 0
                             height: parent.height
-                            color: "#77003289"
+                            color: Qt.alpha(K1.lockBlue, 0.47)
                         }
                         Loader {
                             active: monitor.options.graph === "plot"
@@ -200,8 +201,8 @@ Item {
                             width: parent.width
                             height: cell.stacked ? parent.height / 2 : parent.height
                             text: Stats.format(cell.metric, monitor.reading, monitor.options, I18n)
-                            color: alert === Stats.red ? "#ffbaa3" : alert ? "#ffec82" : "white"
-                            styleColor: alert ? "#4a1c0f" : "#173f95"
+                            color: alert === Stats.red ? K1.alertText : alert ? K1.warningText : K1.paper
+                            styleColor: alert ? K1.warmInk : K1.selectedText
                             horizontalAlignment: cell.stacked ? Text.AlignHCenter : Text.AlignRight
                         }
                     }
@@ -218,7 +219,7 @@ Item {
     LunaFocus {
         anchors.fill: parent
         anchors.margins: Style.space(2)
-        ink: "white"
+        ink: K1.paper
         visible: monitor.activeFocus
     }
     Loader {

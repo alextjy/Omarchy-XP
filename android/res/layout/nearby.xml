@@ -1,33 +1,35 @@
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
-    android:fillViewport="true">
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:orientation="vertical" android:padding="24dp">
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:gravity="center_vertical">
-            <ImageView android:layout_width="36dp" android:layout_height="36dp"
-                android:src="@drawable/luna" android:importantForAccessibility="no" />
-            <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
-                android:paddingHorizontal="12dp" android:text="@string/nearby"
-                android:textColor="#164a9b" android:textStyle="bold" android:textSize="22sp" />
-            <Button style="@style/Compact" android:id="@+id/back" android:text="@string/back" />
-        </LinearLayout>
-        <TextView style="@style/Body" android:id="@+id/status" android:accessibilityLiveRegion="polite"
-            android:textStyle="bold" />
-        <TextView style="@style/Body" android:text="@string/instructions" />
-        <Button style="@style/Action" android:id="@+id/settings" android:text="@string/bluetooth" />
-        <Button style="@style/Action" android:id="@+id/grant" android:text="@string/grant" />
-        <TextView style="@style/Body" android:id="@+id/label"
-            android:labelFor="@+id/devices" android:text="@string/computer" />
-        <Spinner android:id="@id/devices" android:layout_width="match_parent"
-            android:layout_height="wrap_content" android:minHeight="52dp"
-            android:prompt="@string/computer" android:spinnerMode="dialog" />
-        <Button style="@style/Action" android:id="@+id/toggle"
-            android:layout_marginTop="12dp" android:background="@drawable/button"
-            android:textColor="#ffffff" android:padding="12dp" />
-        <TextView style="@style/Body" android:id="@+id/compare" android:text="@string/compare" />
-        <TextView style="@style/Body" android:id="@+id/code"
-            android:textSize="20sp" android:fontFamily="monospace" android:textColor="#174993"
-            android:textDirection="ltr" android:textStyle="bold" />
+    android:orientation="vertical">
+    <LinearLayout style="@style/K1Header">
+        <ImageButton style="@style/Back" android:id="@+id/back" />
+        <TextView style="@style/K1BarTitle" android:text="@string/nearby" />
     </LinearLayout>
-</ScrollView>
+    <ScrollView android:layout_width="match_parent" android:layout_height="match_parent"
+        android:fillViewport="true">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" android:padding="@dimen/k1_pad">
+            <ImageView style="@style/K1Brand" android:src="@drawable/lock" />
+            <TextView style="@style/K1Heading" android:id="@+id/status" android:accessibilityLiveRegion="polite" />
+            <TextView style="@style/K1Body" android:text="@string/instructions"
+                android:layout_marginTop="@dimen/k1_group" android:layout_marginBottom="@dimen/k1_gap" />
+            <Button style="@style/K1Destination" android:id="@+id/settings" android:text="@string/bluetooth"
+                android:drawableStart="@drawable/bluetooth" android:minHeight="@dimen/k1_touch" />
+            <Button style="@style/K1Action" android:id="@+id/grant" android:text="@string/grant"
+                android:layout_marginTop="@dimen/k1_gap" />
+            <TextView style="@style/K1Label" android:id="@+id/label"
+                android:labelFor="@+id/devices" android:text="@string/computer" />
+            <Spinner android:id="@id/devices" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:minHeight="@dimen/k1_touch" android:paddingHorizontal="@dimen/k1_inset"
+                android:background="@drawable/k1_field" android:prompt="@string/computer"
+                android:popupTheme="@style/K1Dialog" android:spinnerMode="dialog" />
+            <Button style="@style/K1Action" android:id="@+id/toggle" android:layout_marginTop="@dimen/k1_inset" />
+            <TextView style="@style/K1Body" android:id="@+id/compare" android:text="@string/compare"
+                android:layout_marginTop="@dimen/k1_group" />
+            <TextView style="@style/K1Body" android:id="@+id/code" android:layout_marginTop="@dimen/k1_gap"
+                android:textSize="@dimen/k1_heading" android:fontFamily="@font/k1_mono"
+                android:textColor="@color/k1_active_text" android:background="@drawable/k1_selected"
+                android:padding="@dimen/k1_inset" android:gravity="center" android:textDirection="ltr" />
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>

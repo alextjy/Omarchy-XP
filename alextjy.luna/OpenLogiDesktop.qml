@@ -3,6 +3,7 @@ import QtQuick
 import QtQuick.Controls
 import Quickshell.Io
 import qs.Commons
+import "../k1/qml/Tokens.js" as K1
 import "PythonHelper.js" as Helper
 
 Item {
@@ -78,8 +79,8 @@ Item {
     Rectangle {
         visible: page.ready
         anchors.fill: parent
-        color: "#e8ecf5"
-        border.color: "#7f9db9"
+        color: K1.tools
+        border.color: K1.field
     }
     Flickable {
         id: view
@@ -127,7 +128,7 @@ Item {
         anchors.centerIn: parent
         visible: !page.ready
         width: Math.min(parent.width - Style.space(16), Style.space(440))
-        spacing: Style.space(12)
+        spacing: Style.space(K1.inset)
         Image {
             anchors.horizontalCenter: parent.horizontalCenter
             source: "art/mouse.png"
@@ -142,14 +143,14 @@ Item {
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
             horizontalAlignment: Text.AlignHCenter
-            color: "#183969"
+            color: K1.railText
             Accessible.role: Accessible.StaticText
             Accessible.name: text
         }
         Flow {
             visible: !!page.problem && page.problem !== "scanning"
             anchors.horizontalCenter: parent.horizontalCenter
-            spacing: Style.space(8)
+            spacing: Style.space(K1.gap)
             width: Math.min(parent.width, retryButton.width + (service.visible ? service.width + spacing : 0))
             LunaButton {
                 id: service

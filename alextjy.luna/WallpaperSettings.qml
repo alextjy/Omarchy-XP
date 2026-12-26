@@ -3,16 +3,14 @@ import QtQuick
 import QtQuick.Controls
 import Qt.labs.folderlistmodel
 import qs.Commons
+import "../k1/qml/Tokens.js" as K1
 
 Column {
     id: page
-    required property DesktopIcons desktop
+    required property DesktopPreview preview
     required property var strings
-    readonly property var preferences: desktop.preferences
-    signal browse()
+    readonly property var preferences: preview.desktop.preferences
     signal choose(string path)
-    spacing: Style.space(12)
-    readonly property bool narrow: width < Style.space(385)
 
     function nameFor(fileName) {
         const name = fileName.slice(fileName.lastIndexOf("/") + 1)
@@ -20,88 +18,22 @@ Column {
         return strings.t("wallpaper." + name, name)
     }
 
-    Item {
-        width: parent.width
-        height: page.narrow ? preview.height + options.height + page.spacing : Math.max(preview.height, options.height)
-        DesktopPreview {
-            id: preview
-            desktop: page.desktop
-            width: page.narrow ? Math.min(parent.width, Style.space(240))
-                : Math.min(Math.floor(parent.width * 0.55), parent.width - Style.space(208))
-            height: Math.round(width * 0.59)
-            x: page.narrow ? Math.round((parent.width - width) / 2) : 0
-            y: page.narrow ? 0 : Math.round((parent.height - height) / 2)
-        }
-        Column {
-            id: options
-            anchors.right: parent.right
-            y: page.narrow ? preview.height + page.spacing : Math.round((parent.height - height) / 2)
-            width: page.narrow ? parent.width : parent.width - preview.width - Style.space(18)
-            spacing: Style.space(6)
-            Text {
-                id: name
-                width: parent.width
-                text: page.nameFor(preview.photo)
-                textFormat: Text.PlainText
-                color: "#153f91"
-                font.family: Style.font.family
-                font.pixelSize: Style.font.title
-                font.bold: true
-                elide: Text.ElideMiddle
-                HoverHandler { id: hover }
-                LunaTip { visible: hover.hovered && name.truncated; text: name.text }
-            }
-            LunaCheck {
-                width: parent.width
-                text: page.strings.t("liveWallpaper")
-                checked: page.preferences.liveWallpaper
-                onPicked: next => page.preferences.update({liveWallpaper: next})
-            }
-            Column {
-                width: parent.width
-                enabled: page.preferences.liveWallpaper
-                spacing: Style.space(4)
-                Text {
-                    font.family: Style.font.family
-                    font.pixelSize: Style.font.body
-                    color: enabled ? "black" : "#77776d"
-                    text: page.strings.t("wallpaperOnBattery")
-                    Accessible.ignored: true
-                }
-                InputPicker {
-                    width: parent.width
-                    Accessible.name: page.strings.t("wallpaperOnBattery")
-                    selection: String(page.preferences.wallpaperBatteryLimit)
-                    options: page.preferences.wallpaperLimits.map(limit => {
-                        const key = limit === 0 ? "wallpaperAlways" : limit === 100 ? "wallpaperStill" : "wallpaperAbove"
-                        const label = page.strings.t(key)
-                        return {value: String(limit), label: limit > 0 && limit < 100
-                            ? label.arg(I18n.formatNumber(limit)) : label}
-                    })
-                    onChanged: value => page.preferences.update({wallpaperBatteryLimit: Number(value)})
-                }
-            }
-            Item { width: 1; height: Style.space(1) }
-            LunaButton {
-                text: page.strings.t("background")
-                onClicked: page.browse()
-            }
-        }
-    }
-
-    ListView {
+    GridView {
         id: photos
+        readonly property int gap: Style.space(width < Style.space(396) ? K1.tight : K1.gap)
+        readonly property int columns: Math.max(1, Math.min(7, Math.floor((width + gap) / Style.space(77))))
+        readonly property int photoHeight: Math.round((cellWidth - gap - Style.space(6)) * 9 / 16)
         width: parent.width
-        height: Style.space(50)
+        height: Math.ceil(count / columns) * cellHeight + Style.space(10)
+        cellWidth: Math.floor(width / columns)
+        cellHeight: photoHeight + Style.space(30) + gap
         visible: count > 0
         activeFocusOnTab: true
-        orientation: ListView.Horizontal
         interactive: false
         keyNavigationEnabled: true
         highlightMoveDuration: 0
         Accessible.role: Accessible.List
         Accessible.name: page.strings.t("wallpaper")
-        spacing: Style.space(5)
         model: FolderListModel {
             folder: Qt.resolvedUrl("wallpaper/thumbnails")
             nameFilters: ["*.webp"]
@@ -121,10 +53,10 @@ Column {
             id: photo
             required property int index
             required property string fileName
-            readonly property bool selected: preview.photo === fileName
-            width: (photos.width + photos.spacing) / Math.max(1, photos.count) - photos.spacing
-            height: photos.height
-            padding: 3
+            readonly property bool selected: page.preview.photo === fileName
+            width: photos.cellWidth
+            height: photos.cellHeight
+            padding: Math.floor(photos.gap / 2) + Style.space(K1.tight)
             hoverEnabled: true
             focusPolicy: Qt.NoFocus
             text: page.nameFor(fileName)
@@ -137,22 +69,58 @@ Column {
             onClicked: {
                 photos.currentIndex = index
                 photos.forceActiveFocus(Qt.MouseFocusReason)
-                page.choose(preview.backgrounds + "/" + fileName)
+                page.choose(page.preview.backgrounds + "/" + fileName)
             }
-            contentItem: Image {
-                source: "wallpaper/thumbnails/" + photo.fileName
-                sourceSize.width: Style.space(160)
-                asynchronous: true
-                fillMode: Image.PreserveAspectCrop
-                clip: true
+            contentItem: Column {
+                Image {
+                    width: parent.width
+                    height: photos.photoHeight
+                    source: "wallpaper/thumbnails/" + photo.fileName
+                    sourceSize.width: Style.space(200)
+                    asynchronous: true
+                    fillMode: Image.PreserveAspectCrop
+                    clip: true
+                }
+                Text {
+                    width: parent.width
+                    height: Style.space(24)
+                    text: photo.text
+                    textFormat: Text.PlainText
+                    Accessible.ignored: true
+                    elide: Text.ElideRight
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                    font.family: Style.font.family
+                    font.pixelSize: Style.space(K1.caption)
+                    color: photo.selected ? K1.paper : K1.railText
+                }
             }
             background: Rectangle {
-                color: "white"
-                border.width: photo.selected ? 3 : photo.hovered ? 2 : 1
-                border.color: photo.selected ? "#316ac5" : photo.hovered ? "#ffb42b" : "#99aabd"
+                anchors.fill: parent
+                anchors.margins: Math.floor(photos.gap / 2)
+                color: photo.selected ? K1.blue : photo.down ? K1.active : K1.paper
+                border.width: photo.selected || photo.hovered ? 2 : 1
+                border.color: photo.hovered ? K1.hot : photo.selected ? K1.blue : K1.railBorder
             }
-            LunaFocus { anchors.fill: parent; visible: photos.activeFocus && photo.ListView.isCurrentItem }
+            LunaFocus { anchors.fill: parent; visible: photos.activeFocus && photo.GridView.isCurrentItem }
             LunaTip { visible: photo.hovered; text: photo.text }
         }
+    }
+    SettingsCheck {
+        text: page.strings.t("liveWallpaper")
+        checked: page.preferences.liveWallpaper
+        onPicked: next => page.preferences.update({liveWallpaper: next})
+    }
+    PreferenceChoice {
+        enabled: page.preferences.liveWallpaper
+        caption: page.strings.t("wallpaperOnBattery")
+        selection: String(page.preferences.wallpaperBatteryLimit)
+        choices: page.preferences.wallpaperLimits.map(limit => {
+            const key = limit === 0 ? "wallpaperAlways" : limit === 100 ? "wallpaperStill" : "wallpaperAbove"
+            const label = page.strings.t(key)
+            return {value: String(limit), label: limit > 0 && limit < 100
+                ? label.arg(I18n.formatNumber(limit)) : label}
+        })
+        onPicked: value => page.preferences.update({wallpaperBatteryLimit: Number(value)})
     }
 }

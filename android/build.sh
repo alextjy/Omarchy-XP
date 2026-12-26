@@ -14,15 +14,18 @@ trap 'rm -rf -- "$temp"' EXIT
 export TMPDIR="$temp"
 export JAVA_TOOL_OPTIONS="-Djava.io.tmpdir=$temp -XX:-UsePerfData"
 mkdir "$temp/classes" "$temp/dex"
-cp -R res "$temp/res"
+bash ../k1/android/stage "$temp"
+cp -R res/. "$temp/res/"
 mkdir "$temp/res/drawable-xxxhdpi"
-cp ../alextjy.luna/art/omarchy.png "$temp/res/drawable-xxxhdpi/"
-"$tools/aapt2" compile --dir "$temp/res" -o "$temp/res.zip"
-"$tools/aapt2" link -I "$platform" --manifest AndroidManifest.xml --java "$temp" \
-  -o "$temp/unsigned.apk" "$temp/res.zip"
+art=../alextjy.luna/art
+cp "$art"/{omarchy,lock,shelf,desktop,bluetooth,phone,editor,tasks,folder,clipboard,search,download,keyboard,app,apps,settings,file}.png \
+   ../alextjy.luna/files/art/{add,back,copy,favorite,paste,shared,trash}.png "$temp/res/drawable-xxxhdpi/"
 sources=src/io/github/alextjy/luna/nearby
+"$tools/aapt2" compile --dir "$temp/res" -o "$temp/res.zip"
+"$tools/aapt2" link -I "$platform" -A "$temp/assets" --manifest AndroidManifest.xml --java "$temp" \
+  -o "$temp/unsigned.apk" "$temp/res.zip"
 javac --release 17 -encoding UTF-8 -cp "$platform" -d "$temp/classes" \
-  "$sources"/*.java "$temp/io/github/alextjy/luna/nearby/R.java"
+  ../k1/android/src/design/k1/*.java "$sources"/*.java "$temp/io/github/alextjy/luna/nearby/R.java"
 javac --release 17 -cp "$temp/classes:$platform" -d "$temp/tests" tests/*.java
 for test in tests/*Test.java; do
   name=${test##*/}

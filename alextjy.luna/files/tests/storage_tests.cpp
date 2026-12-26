@@ -28,6 +28,14 @@ class StorageTests final : public QObject {
         QCOMPARE(file.write(content), content.size());
     }
 
+    static void showTools(Explorer &window) {
+        auto *toggle = window.findChild<QToolButton *>("toggleToolbar");
+        QVERIFY(toggle && toggle->isVisible());
+        if (!toggle->isChecked())
+            QTest::mouseClick(toggle, Qt::LeftButton);
+        QVERIFY(toggle->isChecked());
+    }
+
     static QToolButton *tool(Explorer &window, const QString &title) {
         for (auto *button : window.findChildren<QToolButton *>())
             if (button->text() == title)
@@ -137,6 +145,7 @@ private slots:
         Explorer window(dir);
         window.show();
         QVERIFY(QTest::qWaitForWindowActive(&window));
+        showTools(window);
         auto *button = window.findChild<QToolButton *>("privacy");
         auto *menu = window.findChild<QMenu *>("privacyMenu");
         QVERIFY(button && menu && button->menu() == menu);
@@ -341,6 +350,7 @@ esac
         Explorer window(dir);
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
+        showTools(window);
         auto *button = tool(window, "DiskTree");
         auto *mole = tool(window, "Mole");
         QVERIFY(button && mole);

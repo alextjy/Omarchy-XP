@@ -29,14 +29,14 @@ QString title(Action action) {
     }
 }
 
-QString animation(Action action, bool batch, bool emptyBin) {
-    if (emptyBin)
-        return "empty";
-    if (action == Action::Trash)
-        return "recycle";
-    if (action == Action::Erase)
-        return "erase";
-    return batch ? "batch" : "copy";
+void transferIcons(K1::Transfer *clip, Action action, bool batch, bool emptyBin) {
+    const auto source = emptyBin ? "full" : action == Action::Restore ? "trash"
+                        : action == Action::Extract || action == Action::ExtractHere ? "archive" : "folder";
+    const auto target = action == Action::Trash ? "full" : emptyBin ? "trash"
+                        : action == Action::Erase ? "remove"
+                        : action == Action::Compress || action == Action::UpdateArchive ? "archive"
+                        : action == Action::TestArchive ? "info" : "opened";
+    clip->setIcons(art(source), art(batch ? "copy" : "text"), art(target));
 }
 
 void showPath(QLabel *label, const QString &path) {
@@ -56,11 +56,13 @@ FileProgress::FileProgress(QWidget *parent, const QList<Files::Change> &items, b
     setWindowFlag(Qt::WindowContextHelpButtonHint, false);
     setFixedWidth(336);
     auto *layout = new QVBoxLayout(this);
-    layout->setContentsMargins(16, 5, 16, 12);
-    layout->setSpacing(5);
-    clip = new QLabel;
-    clip->setFixedSize(304, 60);
-    clip->setAlignment(Qt::AlignCenter);
+    layout->setContentsMargins(K1::group, K1::inset, K1::group, K1::inset);
+    layout->setSpacing(K1::tight);
+    clip = new K1::Transfer;
+    if (!changes.isEmpty()) {
+        transferIcons(clip, changes.first().action, changes.size() > 1, emptyBin);
+        clip->setRunning(animate);
+    }
     layout->addWidget(clip);
     name = new QLabel;
     location = new QLabel;
@@ -78,7 +80,8 @@ FileProgress::FileProgress(QWidget *parent, const QList<Files::Change> &items, b
         layout->addWidget(member);
     }
     bar = new QProgressBar;
-    bar->setFixedHeight(19);
+    layout->addSpacing(K1::tight);
+    bar->setFixedHeight(20);
     bar->setTextVisible(false);
     layout->addWidget(bar);
     if (activity) {
@@ -89,6 +92,7 @@ FileProgress::FileProgress(QWidget *parent, const QList<Files::Change> &items, b
         layout->addWidget(speed);
     }
     auto *row = new QHBoxLayout;
+    row->setSpacing(K1::gap);
     status = new QLabel;
     status->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     cancel = new QPushButton(tr("Cancel"));
@@ -104,7 +108,7 @@ FileProgress::FileProgress(QWidget *parent, const QList<Files::Change> &items, b
         row->addWidget(pause);
     }
     row->addWidget(cancel);
-    layout->addSpacing(2);
+    layout->addSpacing(K1::tight);
     layout->addLayout(row);
     setFixedHeight(sizeHint().height());
 
@@ -138,6 +142,7 @@ void FileProgress::updateControls() {
     const auto current = state();
     const bool paused = current == State::Paused;
     const bool active = current == State::Running || paused;
+    clip->setRunning(animate && current == State::Running);
     cancel->setEnabled(active);
     if (pause) {
         pause->setEnabled(active);
@@ -178,8 +183,7 @@ void FileProgress::refresh() {
         index = current;
         setWindowTitle(emptyBin ? tr("Empty Recycle Bin") : title(item.action));
         bar->setAccessibleName(windowTitle());
-        const auto key = animation(item.action, changes.size() > 1, emptyBin);
-        sheet = QPixmap(":/art/transfer-" + key + ".png");
+        transferIcons(clip, item.action, changes.size() > 1, emptyBin);
         const auto file = item.from.isEmpty() || item.action == Action::Compress ? item.to : item.from;
         showPath(name, QFileInfo(file).fileName());
         QString folder = QFileInfo(item.to).path();
@@ -200,9 +204,6 @@ void FileProgress::refresh() {
         }
     }
 
-    const int frames = sheet.height() / 60;
-    if (frames > 0 && (animate || changed))
-        clip->setPixmap(sheet.copy(0, frame % frames * 60, sheet.width(), 60));
     if (animate)
         ++frame;
 

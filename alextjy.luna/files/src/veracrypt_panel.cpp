@@ -1,4 +1,5 @@
 #include "veracrypt.h"
+#include "k1.h"
 #include "components.h"
 #include "language.h"
 #include "skin.h"
@@ -35,26 +36,18 @@ public:
         setWindowTitle(tr("Omarchy XP Encrypted Volumes"));
         setWindowIcon(art("veracrypt"));
         resizeForScreen(this, {750, 485});
-        auto *layout = new QVBoxLayout(this);
-        layout->setContentsMargins(0, 0, 0, 0);
-        layout->setSpacing(0);
+        auto *layout = K1::toolLayout(this);
         layout->setMenuBar(menus);
         auto *banner = new QWidget;
         banner->setObjectName("volumeBanner");
-        banner->setStyleSheet(R"(
-            #volumeBanner { background: qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 white,stop:0.6 white,stop:1 #d6e7ff);
-                            border-bottom: 1px solid #7ba2e7; }
-            QLabel { color: #215dc6; }
-            QLabel#volumeTitle { color: #003399; font-size: 17px; font-weight: bold; }
-        )");
-        auto *header = new QHBoxLayout(banner);
-        header->setContentsMargins(14, 9, 14, 9);
+        auto *header = K1::header(banner);
         auto *icon = new QLabel;
         icon->setPixmap(windowIcon().pixmap(40));
         header->addWidget(icon);
         auto *labels = new QVBoxLayout;
         auto *headline = new QLabel(tr("Encrypted volumes"));
         headline->setObjectName("volumeTitle");
+        K1::headingLabel(headline);
         labels->addWidget(headline);
         status->setTextFormat(Qt::PlainText);
         status->setWordWrap(true);
@@ -66,19 +59,17 @@ public:
         layout->addWidget(banner);
 
         auto *body = new QVBoxLayout(content);
-        body->setContentsMargins(12, 10, 12, 10);
-        body->setSpacing(8);
+        body->setContentsMargins(K1::inset, K1::inset, K1::inset, K1::inset);
+        body->setSpacing(K1::gap);
         buildList(body);
         buildMount(body);
         buildMenus();
         layout->addWidget(scrollPage(content), 1);
-        auto *footer = new QHBoxLayout;
-        footer->setContentsMargins(12, 0, 12, 10);
+        auto *footer = K1::footer(layout);
         footer->addWidget(notice, 1);
         footer->addWidget(close);
         notice->setTextFormat(Qt::PlainText);
         notice->setWordWrap(true);
-        layout->addLayout(footer);
         connect(close, &QPushButton::clicked, this, &QDialog::reject);
         new QShortcut(QKeySequence::Refresh, this, [this] { refresh(); });
         for (auto *button : findChildren<QPushButton *>())
@@ -145,6 +136,7 @@ private:
     void buildList(QVBoxLayout *body) {
         list->setObjectName("mountedVolumes");
         list->setAccessibleName(tr("Mounted volumes"));
+        K1::rows(list, K1::row);
         list->setRootIsDecorated(false);
         list->setAlternatingRowColors(true);
         list->setSelectionMode(QAbstractItemView::SingleSelection);

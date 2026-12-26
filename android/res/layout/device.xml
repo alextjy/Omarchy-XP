@@ -1,0 +1,5 @@
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/K1Body" android:gravity="center_vertical"
+    android:drawableStart="@drawable/desktop" android:drawableEnd="@android:drawable/arrow_down_float"
+    android:drawablePadding="@dimen/k1_gap" android:paddingVertical="@dimen/k1_gap" android:minHeight="@dimen/k1_touch"
+    android:textColor="@color/k1_control_text" />

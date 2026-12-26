@@ -10,6 +10,7 @@ import qs.Ui
 import "TouchOptions.js" as TouchOptions
 import "TaskModel.js" as TaskModel
 import "McpOptions.js" as Mcp
+import "../k1/qml/Tokens.js" as K1
 
 BarWidget {
     id: root
@@ -19,8 +20,8 @@ BarWidget {
     // The right instance paints behind Omarchy's own tray and clock.
     readonly property bool tray: setting("tray", false)
     readonly property bool fullBar: setting("taskbar", false) && !vertical
-    readonly property int inset: fullBar ? Style.space(8) : 0
-    readonly property int startWidth: vertical ? barSize : Math.max(Style.space(99), label.implicitWidth + Style.space(55))
+    readonly property int inset: fullBar ? Style.space(K1.gap) : 0
+    readonly property int startWidth: vertical ? barSize : Math.max(Style.space(100), label.implicitWidth + Style.space(56))
     readonly property var barWindow: root.QsWindow.window
     readonly property var trayWidget: fullBar && bar && typeof bar.moduleWidgets === "function"
         ? bar.moduleWidgets(moduleName).find(item => item.tray && item.barWindow === barWindow) : null
@@ -41,6 +42,7 @@ BarWidget {
     readonly property alias localOptions: preferences
     readonly property alias localWidgets: widgetService
     readonly property alias localSettings: settingsWindow
+    readonly property alias localDesktop: desktop.item
     readonly property bool widgetMetrics: !!desktop.item?.widgetMetrics
     readonly property bool widgetGpu: !!desktop.item?.widgetGpu
     readonly property var widgetConsumers: primary ? bar.moduleWidgets(moduleName).filter(w => w.widgetMetrics) : []
@@ -408,6 +410,8 @@ BarWidget {
     SettingsWindow {
         id: settingsWindow
         primaryDesktop: root.primary ? desktop.item : null
+        desktops: root.primary ? root.bar.moduleWidgets(root.moduleName)
+            .filter(widget => widget.fullBar && widget.localDesktop).map(widget => widget.localDesktop) : []
         tasks: tasks.item
     }
 
@@ -627,8 +631,8 @@ BarWidget {
                 property: "tooltipText"
                 value: barInk.clock?.displayDate?.toLocaleDateString(Qt.locale(I18n.formatLocale), Locale.LongFormat) ?? ""
             }
-            property Binding foreground: Binding { target: barInk.modelData; property: "foreground"; value: "#ffffff" }
-            property Binding active: Binding { target: barInk.modelData; property: "activeColor"; value: "#ffffff" }
+            property Binding foreground: Binding { target: barInk.modelData; property: "foreground"; value: K1.paper }
+            property Binding active: Binding { target: barInk.modelData; property: "activeColor"; value: K1.paper }
             property Binding press: Binding { target: barInk.modelData; property: "pressScale"; value: 1 }
         }
     }
@@ -703,7 +707,7 @@ BarWidget {
         x: -root.inset
         width: root.Screen.width
         height: root.height
-        source: "art/bar.png"
+        source: "../k1/controls/bar.png"
     }
 
     BorderImage {
@@ -713,7 +717,7 @@ BarWidget {
         height: root.height - y
         border.left: 25
         border.right: 10
-        source: "art/tray.png"
+        source: "../k1/controls/tray.png"
     }
 
     BorderImage {
@@ -722,17 +726,17 @@ BarWidget {
         x: -root.inset
         width: root.startWidth
         height: root.height
-        source: root.menuOpen || mouse.containsPress ? "art/start-down.png"
-              : mouse.containsMouse ? "art/start-hot.png" : "art/start-normal.png"
+        source: root.menuOpen || mouse.containsPress ? "../k1/controls/start-down.png"
+              : mouse.containsMouse ? "../k1/controls/start-hot.png" : "../k1/controls/start-normal.png"
         border.left: 6
         border.right: root.vertical ? 8 : 52
 
         Image {
             anchors.verticalCenter: parent.verticalCenter
-            x: root.vertical ? (parent.width - width) / 2 : Style.space(7)
+            x: root.vertical ? (parent.width - width) / 2 : Style.space(K1.gap)
             source: "art/omarchy.png"
             mipmap: true
-            width: Math.min(Style.space(27), parent.height)
+            width: Math.min(Style.space(K1.pad), parent.height)
             height: width
             fillMode: Image.PreserveAspectFit
         }
@@ -746,12 +750,12 @@ BarWidget {
             text: translations.t("start")
             textFormat: Text.PlainText
             font.family: xpFonts.family
-            font.pixelSize: Style.space(19)
+            font.pixelSize: Style.space(K1.heading)
             font.italic: true
             font.bold: true
-            color: "#ffffff"
+            color: K1.paper
             style: Text.Raised
-            styleColor: "#454c10"
+            styleColor: K1.warmInk
         }
 
         MouseArea {
@@ -813,12 +817,12 @@ BarWidget {
             && root.options.inputOptions.enabled && root.options.inputOptions.taskbar && !!root.options.inputSource
         visible: requested && x > root.startWidth
         height: Math.min(root.height, Style.space(21))
-        width: Math.max(height, languageCode.implicitWidth + Style.space(7))
-        x: root.resourceEdge - width - Style.space(5)
+        width: Math.max(height, languageCode.implicitWidth + Style.space(K1.gap))
+        x: root.resourceEdge - width - Style.space(K1.tight)
         y: Math.round((root.height - height) / 2) + 1
         z: 2
-        color: switchInput.pressed ? "#001f72" : switchInput.containsMouse ? "#1859bf" : "#003399"
-        border.color: switchInput.containsMouse ? "#bad8ff" : "#6b9bdf"
+        color: switchInput.pressed ? K1.ink : switchInput.containsMouse ? K1.blue : K1.lockBlue
+        border.color: switchInput.containsMouse ? K1.active : K1.railBorder
         Accessible.role: Accessible.Button
         Accessible.name: root.options.inputSource?.label || languageCode.text
         Accessible.description: translations.t("input.next")
@@ -835,7 +839,7 @@ BarWidget {
             anchors.centerIn: parent
             textFormat: Text.PlainText
             text: root.options.inputSource?.short ?? ""
-            color: "white"
+            color: K1.paper
             font.family: Style.font.family
             font.pixelSize: Style.font.body
             font.bold: true
@@ -964,17 +968,17 @@ BarWidget {
             exclusionMode: ExclusionMode.Normal
             exclusiveZone: 0
             color: "transparent"
-            visible: root.menuOpen && start.visible && !root.bar?.sessionLocked
+            readonly property bool requested: root.menuOpen && start.visible && !root.bar?.sessionLocked
+            visible: start.visible && !root.bar?.sessionLocked && contents.presenting
+            mask: Region { item: popup.requested ? popup.contentItem : null }
             WlrLayershell.namespace: "luna-start"
             WlrLayershell.layer: WlrLayer.Overlay
-            WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
-            onVisibleChanged: {
-                if (visible) contents.open()
-                else root.close()
-            }
+            WlrLayershell.keyboardFocus: requested ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+            onVisibleChanged: if (!visible && root.menuOpen) root.close()
 
             MenuBackdrop {
                 panel: popup
+                enabled: popup.requested
                 onOutsidePress: {
                     focusBehind()
                     root.close()
@@ -1004,7 +1008,7 @@ BarWidget {
                 }
             }
             Timer {
-                running: popup.visible
+                running: popup.requested
                 triggeredOnStart: true
                 repeat: true
                 interval: 15000
@@ -1017,7 +1021,10 @@ BarWidget {
                 anchors.left: parent.left
                 anchors.bottom: root.bar?.position === "bottom" ? parent.bottom : undefined
                 width: Math.min(popup.width, implicitWidth)
-                height: Math.min(popup.height, Style.space(486))
+                height: Math.min(popup.height, implicitHeight)
+                opened: popup.requested
+                fromBottom: root.bar?.position === "bottom"
+                barHeight: root.vertical ? 0 : root.barSize
                 strings: translations
                 headingFont: xpFonts.family
                 hoverMenus: root.options.hoverMenus
@@ -1034,9 +1041,9 @@ BarWidget {
                     root.close()
                     root.bar.run(command)
                 }
-                onChangePicture: {
+                onChangePicture: bounds => {
                     root.close()
-                    desktop.item?.openPage("avatar")
+                    desktop.item?.openPage("avatar", null, null, bounds)
                 }
                 onOpenSettings: {
                     root.close()

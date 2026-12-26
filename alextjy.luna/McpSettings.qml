@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import qs.Commons
+import "../k1/qml/Tokens.js" as K1
 
 Column {
     id: panel
@@ -11,7 +12,7 @@ Column {
     readonly property string config: JSON.stringify({
         mcpServers: {"omarchy-xp": {command: Quickshell.env("HOME") + "/.local/bin/omarchy-xp", args: ["mcp", "--settings"]}}
     }, null, 2)
-    spacing: Style.space(12)
+    spacing: Style.space(K1.inset)
 
     component Note: Text {
         width: parent.width
@@ -19,7 +20,7 @@ Column {
         wrapMode: Text.Wrap
         font.family: Style.font.family
         font.pixelSize: Style.font.body
-        color: enabled ? "#424239" : "#77776d"
+        color: enabled ? K1.muted : K1.disabled
         Accessible.role: Accessible.StaticText
         Accessible.name: text
     }
@@ -29,8 +30,8 @@ Column {
         required property string key
         required property string hint
         width: parent.width
-        spacing: Style.space(2)
-        LunaCheck {
+        spacing: Style.space(K1.tight)
+        SettingsCheck {
             id: checkbox
             width: parent.width
             checked: panel.preferences.ready && panel.preferences[access.key]
@@ -40,16 +41,15 @@ Column {
         }
         Note {
             id: detail
-            leftPadding: checkbox.indicator.width + checkbox.spacing
+            leftPadding: Style.space(K1.tight)
             text: panel.strings.t(access.hint)
         }
     }
 
     SettingsSection {
         title: panel.strings.t("mcpAccess")
-        art: "computer"
         contentItem: Column {
-            spacing: Style.space(10)
+            spacing: Style.space(K1.gap)
             enabled: panel.preferences.ready
             Access { key: "mcpEnabled"; hint: panel.preferences.ready ? "mcpReadHint" : "settingsError" }
             Access {
@@ -67,24 +67,24 @@ Column {
 
     SettingsSection {
         title: panel.strings.t("mcpClient")
-        art: "clipboard"
         contentItem: Column {
-            spacing: Style.space(9)
+            spacing: Style.space(K1.gap)
             Note { text: panel.strings.t("mcpClientHint") }
             Note {
-                padding: Style.space(8)
-                color: "black"
+                padding: Style.space(K1.gap)
+                color: K1.text
                 text: panel.command
+                font.family: K1.mono
                 Rectangle {
                     anchors.fill: parent
                     z: -1
-                    color: "white"
-                    border.color: "#7f9db9"
+                    color: K1.paper
+                    border.color: K1.field
                 }
             }
             Flow {
                 width: parent.width
-                spacing: Style.space(7)
+                spacing: Style.space(K1.gap)
                 LunaButton {
                     width: Math.min(implicitWidth, parent.width)
                     text: panel.strings.t("mcpCopyConfig")
@@ -106,7 +106,7 @@ Column {
             }
             Timer { id: copied; property string message; interval: 2000 }
             Note {
-                color: "#153f91"
+                color: K1.activeText
                 text: panel.strings.t(copied.running ? copied.message : "mcpReconnectHint")
             }
         }

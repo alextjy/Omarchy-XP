@@ -3,6 +3,7 @@ import QtQuick
 import QtQuick.Controls
 import Quickshell.Io
 import qs.Commons
+import "../k1/qml/Tokens.js" as K1
 import "PythonHelper.js" as Helper
 
 Column {
@@ -30,7 +31,7 @@ Column {
         if (!hasSettings) return "unsupported"
         return snapshot.saved ? "saved" : ""
     }
-    spacing: Style.space(7)
+    spacing: Style.space(K1.gap)
     onActiveChanged: {
         if (active) Qt.callLater(refresh)
         else retry.stop()
@@ -100,13 +101,13 @@ Column {
         font.pixelSize: Style.font.body
         textFormat: Text.PlainText
         verticalAlignment: Text.AlignVCenter
-        color: "black"
+        color: K1.text
     }
 
     component Cells: Item {
         id: cells
         property var entry: null
-        property color ink: "black"
+        property color ink: K1.text
         readonly property var battery: entry?.battery
         readonly property bool connected: !!entry && entry.problem !== "offline"
         readonly property bool metered: connected && Number.isInteger(battery?.percentage)
@@ -129,7 +130,7 @@ Column {
         }
         Image {
             visible: !!cells.entry
-            x: Style.space(5)
+            x: Style.space(K1.gap)
             anchors.verticalCenter: parent.verticalCenter
             width: Style.space(16)
             height: width
@@ -139,9 +140,9 @@ Column {
         }
         Label {
             id: name
-            x: cells.entry ? Style.space(26) : Style.space(6)
+            x: Style.space(cells.entry ? K1.section : K1.gap)
             height: parent.height
-            width: stateLabel.x - x - Style.space(5)
+            width: stateLabel.x - x - Style.space(K1.gap)
             color: cells.ink
             elide: Text.ElideRight
             text: {
@@ -157,7 +158,7 @@ Column {
         Label {
             id: stateLabel
             x: Math.round(parent.width * 0.48)
-            width: batteryBox.x - x - Style.space(3)
+            width: batteryBox.x - x - Style.space(K1.gap)
             height: parent.height
             color: cells.ink
             elide: Text.ElideRight
@@ -167,24 +168,24 @@ Column {
             id: batteryBox
             x: Math.round(parent.width * 0.71)
             height: parent.height
-            width: parent.width - x - Style.space(6)
+            width: parent.width - x - Style.space(K1.gap)
             BorderImage {
                 visible: cells.metered && width >= Style.space(26)
                 anchors.verticalCenter: parent.verticalCenter
-                width: parent.width - amount.implicitWidth - Style.space(7)
+                width: parent.width - amount.implicitWidth - Style.space(K1.gap)
                 height: Style.space(15)
-                source: "files/art/progresstrack.png"
+                source: "../k1/controls/progresstrack.png"
                 border { left: 4; right: 4; top: 3; bottom: 3 }
                 Row {
                     anchors { fill: parent; margins: Style.space(3) }
-                    spacing: Style.space(2)
+                    spacing: Style.space(K1.tight)
                     readonly property int blocks: Math.max(1, Math.floor(width / Style.space(7)))
                     Repeater {
                         model: cells.metered ? Math.ceil(parent.blocks * cells.battery.percentage / 100) : 0
                         Image {
                             height: parent.height
                             width: Math.floor((parent.width + parent.spacing) / parent.blocks) - parent.spacing
-                            source: "files/art/progresschunk.png"
+                            source: "../k1/controls/progresschunk.png"
                             sourceClipRect: Qt.rect(0, 0, 8, 12)
                         }
                     }
@@ -209,18 +210,18 @@ Column {
     }
     Rectangle {
         id: table
-        readonly property int rowHeight: Style.space(25)
+        readonly property int rowHeight: Style.space(K1.row)
         width: parent.width
         height: 4 * rowHeight + 2
-        border.color: "#7f9db9"
-        color: "white"
+        border.color: K1.field
+        color: K1.paper
         Rectangle {
             id: header
             anchors { left: parent.left; right: parent.right; top: parent.top; margins: 1 }
             height: table.rowHeight
-            color: "#ece9d8"
-            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: "#aca899" }
-            Cells { anchors.fill: parent; anchors.rightMargin: bar.visible ? bar.width : 0 }
+            color: K1.tools
+            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: K1.rule }
+            Cells { anchors.fill: parent; anchors.rightMargin: bar.visible ? bar.width : 0; ink: K1.railText }
         }
         ListView {
             id: list
@@ -247,14 +248,16 @@ Column {
                 lineHeight: table.rowHeight
                 Accessible.name: list.Accessible.name
             }
-            delegate: Rectangle {
+            delegate: LunaSelection {
                 id: row
                 required property int index
                 required property var modelData
-                readonly property bool selected: ListView.isCurrentItem
+                selected: ListView.isCurrentItem
                 width: list.width - (bar.visible ? bar.width : 0)
                 height: table.rowHeight
-                color: selected ? "#316ac5" : hit.containsMouse ? "#e0edff" : "white"
+                pressed: hit.containsPress
+                hovered: hit.containsMouse
+                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: K1.rule }
                 Accessible.role: Accessible.ListItem
                 Accessible.selectable: true
                 Accessible.selected: selected
@@ -268,9 +271,9 @@ Column {
                 Cells {
                     anchors.fill: parent
                     entry: row.modelData
-                    ink: row.selected ? "white" : !list.enabled || row.modelData.problem ? "#77776d" : "black"
+                    ink: row.selected ? K1.selectedText : !list.enabled || row.modelData.problem ? K1.disabled : K1.text
                 }
-                LunaFocus { visible: row.selected && list.activeFocus; anchors.fill: parent; ink: "white" }
+                LunaFocus { visible: row.selected && list.activeFocus; anchors.fill: parent; ink: K1.focus }
                 MouseArea {
                     id: hit
                     anchors.fill: parent
@@ -281,7 +284,7 @@ Column {
         }
         Label {
             visible: !list.count
-            anchors { fill: list; margins: Style.space(8) }
+            anchors { fill: list; margins: Style.space(K1.gap) }
             wrapMode: Text.Wrap
             horizontalAlignment: Text.AlignHCenter
             text: visible ? panel.strings.t("logi." + panel.message) : ""
@@ -296,7 +299,7 @@ Column {
             x: serviceButton.visible ? serviceButton.width + Style.space(8) : 0
             width: refreshButton.x - x - Style.space(8)
             wrapMode: Text.Wrap
-            color: !panel.busy && !panel.changed && panel.snapshot.warning ? "#aa1500" : "black"
+            color: !panel.busy && !panel.changed && panel.snapshot.warning ? K1.danger : K1.text
             text: {
                 if (!list.count || !panel.message) return ""
                 const message = panel.strings.t("logi." + panel.message)
@@ -306,6 +309,7 @@ Column {
         }
         LunaButton {
             id: serviceButton
+            width: Math.min(implicitWidth, parent.width - refreshButton.width - Style.space(8))
             readonly property bool missing: panel.message === "missing"
             anchors.verticalCenter: parent.verticalCenter
             visible: missing || panel.message === "stopped" || panel.message === "startFailed"
@@ -317,6 +321,7 @@ Column {
         }
         LunaButton {
             id: refreshButton
+            width: Math.min(implicitWidth, parent.width * 0.42)
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
             text: panel.strings.t("logi.refresh")

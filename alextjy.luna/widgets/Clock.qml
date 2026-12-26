@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "../../k1/qml/Tokens.js" as K1
 
 Item {
     id: clock
@@ -21,12 +22,12 @@ Item {
         width: Math.min(parent.width, parent.height)
         height: width
         radius: width / 2
-        border.color: "#225eaa"
+        border.color: K1.focus
         border.width: Math.max(2, width * .028)
         gradient: Gradient {
-            GradientStop { position: 0; color: "#abcdfb" }
-            GradientStop { position: .32; color: "#ffffff" }
-            GradientStop { position: 1; color: "#dae8ff" }
+            GradientStop { position: 0; color: K1.line }
+            GradientStop { position: .32; color: K1.paper }
+            GradientStop { position: 1; color: K1.mist }
         }
         Repeater {
             model: clock.analog ? 60 : 0
@@ -34,7 +35,7 @@ Item {
                 required property int index
                 width: face.width * (index % 5 ? .006 : .014)
                 height: face.height * (index % 5 ? .025 : .05)
-                color: index % 5 ? "#6c92bf" : "#164d93"
+                color: index % 5 ? K1.field : K1.railText
                 x: (face.width - width) / 2
                 y: face.height * .05
                 transform: Rotation {
@@ -54,14 +55,14 @@ Item {
                 font.family: clock.api.fontFamily
                 font.bold: true
                 font.pixelSize: face.width * .093
-                color: "#10336c"
+                color: K1.railText
             }
         }
         component Hand: Rectangle {
             x: (face.width - width) / 2
             y: face.height / 2 - height
             transformOrigin: Item.Bottom
-            color: "#10336c"
+            color: K1.railText
             radius: width / 2
         }
         Hand {
@@ -76,7 +77,7 @@ Item {
         }
         Hand {
             visible: clock.seconds
-            color: "#de351d"
+            color: K1.alertHot
             width: Math.max(1, face.width * .012)
             height: face.height * .412
             rotation: clock.time.getSeconds() * 6
@@ -86,7 +87,7 @@ Item {
             width: face.width * .07
             height: width
             radius: width / 2
-            color: "#f75819"
+            color: K1.alertHot
         }
     }
     Column {
@@ -101,6 +102,7 @@ Item {
             font.bold: true
             fontSizeMode: Text.Fit
             font.pixelSize: height
+            font.family: api.monoFamily
         }
         WidgetText {
             api: clock.api

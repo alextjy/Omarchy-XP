@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Commons
+import "../k1/qml/Tokens.js" as K1
 import "SelectionOptions.js" as Clip
 
 Column {
@@ -8,7 +9,7 @@ Column {
     required property var host
     readonly property var options: host.selection
     readonly property var strings: host.strings
-    spacing: Style.space(12)
+    spacing: Style.space(K1.inset)
 
     component Note: Text {
         width: parent.width
@@ -16,21 +17,19 @@ Column {
         wrapMode: Text.Wrap
         font.family: Style.font.family
         font.pixelSize: Style.font.body
-        color: "#384964"
+        color: K1.muted
     }
 
     SettingsSection {
         title: panel.strings.t("general")
-        art: "pointer"
         contentItem: Column {
-            spacing: Style.space(6)
-            LunaCheck {
+            SettingsCheck {
                 width: parent.width
                 text: panel.strings.t("clip.auto")
                 checked: panel.options.automatic
                 onPicked: next => panel.host.setSelection({automatic: next})
             }
-            LunaCheck {
+            SettingsCheck {
                 width: parent.width
                 text: panel.strings.t("clip.hold")
                 checked: panel.options.hold
@@ -65,7 +64,6 @@ Column {
     }
     SettingsSection {
         title: panel.strings.t("clip.actions")
-        art: "clipboard"
         contentItem: OrderedChecks {
             strings: panel.strings
             kinds: Clip.kinds(panel.options)
@@ -76,9 +74,8 @@ Column {
     }
     SettingsSection {
         title: panel.strings.t("clip.custom")
-        art: "internet"
         contentItem: Column {
-            spacing: Style.space(6)
+            spacing: Style.space(K1.gap)
             Note { text: panel.strings.t("clip.template") }
             ShelfField {
                 id: site
@@ -102,9 +99,8 @@ Column {
     }
     SettingsSection {
         title: panel.strings.t("clip.local")
-        art: "editor"
         contentItem: Column {
-            spacing: Style.space(6)
+            spacing: Style.space(K1.gap)
             Note { text: panel.strings.t("clip.localHint").arg(I18n.configHome + "/omarchy/luna-actions") }
             ShelfField {
                 id: names
@@ -123,7 +119,7 @@ Column {
             }
             Note {
                 visible: !names.valid
-                color: "#a70000"
+                color: K1.danger
                 text: panel.strings.t("clip.localInvalid").arg(Clip.maxLocal)
             }
             LunaButton {

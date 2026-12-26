@@ -1,5 +1,6 @@
 import QtQuick
 import "TouchOptions.js" as Touch
+import "../k1/qml/Tokens.js" as K1
 
 // Draw at the actual size of the control. The same paths serve the rule
 // editor and the small two-finger examples in the window settings.
@@ -48,7 +49,7 @@ Canvas {
         ctx.lineTo(tip, 0)
         ctx.lineTo(tip - head, head)
         ctx.lineWidth = small ? 6 : 3.6
-        ctx.strokeStyle = "#134e9d"
+        ctx.strokeStyle = K1.link
         ctx.stroke()
     }
 
@@ -56,28 +57,28 @@ Canvas {
         const radius = (small ? 9 : fingers === 5 ? 5.5 : 6.5) * (1.12 - 0.12 * pressure)
         ctx.beginPath()
         ctx.arc(x, y, radius + 3, 0, 2 * Math.PI)
-        ctx.fillStyle = "#33316ac5"
+        ctx.fillStyle = Qt.alpha(K1.blue, 0.2)
         ctx.fill()
         ctx.beginPath()
         ctx.arc(x, y, radius, 0, 2 * Math.PI)
         const blue = ctx.createLinearGradient(0, y - radius, 0, y + radius)
-        blue.addColorStop(0, "#5bb8ff")
-        blue.addColorStop(1, "#0753c9")
+        blue.addColorStop(0, K1.titleGlint)
+        blue.addColorStop(1, K1.titleEdge)
         ctx.fillStyle = blue
         ctx.fill()
-        ctx.strokeStyle = "#174eab"
+        ctx.strokeStyle = K1.link
         ctx.lineWidth = small ? 2.5 : 1.2
         ctx.stroke()
     }
 
     function drawPad(ctx) {
         const surface = ctx.createLinearGradient(0, -40, 0, 40)
-        surface.addColorStop(0, "#dce8f5")
-        surface.addColorStop(0.28, "#f9fcff")
-        surface.addColorStop(1, "#e8f1fd")
-        box(ctx, -70, -41, 140, 83, 12, "#a6bbd5", "#647f9e")
-        box(ctx, -69, -41, 138, 80, 11, "white")
-        box(ctx, -66, -38, 132, 74, 9, surface, "#b6c9df")
+        surface.addColorStop(0, K1.rule)
+        surface.addColorStop(0.28, K1.railStart)
+        surface.addColorStop(1, K1.mist)
+        box(ctx, -70, -41, 140, 83, 12, K1.railBorder, K1.muted)
+        box(ctx, -69, -41, 138, 80, 11, K1.paper)
+        box(ctx, -66, -38, 132, 74, 9, surface, K1.railBorder)
         ctx.translate(0, -1)
         ctx.globalAlpha = 0.26 + 0.74 * pressure
         const direction = Touch.compass.indexOf(trigger)
@@ -86,8 +87,8 @@ Canvas {
         } else if (trigger === "holdRelease") {
             ctx.globalAlpha = pressure
             for (let i = 0; i < fingers; ++i) finger(ctx, (i - (fingers - 1) / 2) * 23, -4)
-            box(ctx, -28, 16, 56, 4, 2, "#b9cde5")
-            if (progress) box(ctx, -28, 16, 56 * progress, 4, 2, "#1b62c9")
+            box(ctx, -28, 16, 56, 4, 2, K1.railBorder)
+            if (progress) box(ctx, -28, 16, 56 * progress, 4, 2, K1.link)
         } else {
             drawPinch(ctx)
         }
@@ -105,7 +106,7 @@ Canvas {
         const spacing = small ? 25 : fingers === 5 ? 13 : 17
         for (let i = 0; i < fingers; ++i) {
             const y = (i - (fingers - 1) / 2) * spacing
-            if (x > start) box(ctx, start, y - 3, x - start, 6, 3, "#423f87ef")
+            if (x > start) box(ctx, start, y - 3, x - start, 6, 3, Qt.alpha(K1.accent, 0.26))
             finger(ctx, x, y)
         }
     }
@@ -121,7 +122,7 @@ Canvas {
             ctx.beginPath()
             ctx.arc(0, 0, 33, -2.55, -0.45)
             ctx.lineWidth = 3
-            ctx.strokeStyle = "#134e9d"
+            ctx.strokeStyle = K1.link
             ctx.stroke()
             ctx.save()
             ctx.rotate(-0.45)
@@ -151,7 +152,7 @@ Canvas {
     function pressRing(ctx, x, y) {
         ctx.beginPath()
         ctx.arc(x, y, 8 + 9 * pressure, 0, 2 * Math.PI)
-        ctx.strokeStyle = "#246cdf"
+        ctx.strokeStyle = K1.titleLight
         ctx.lineWidth = small ? 4 : 2
         ctx.globalAlpha = pressure * 0.75
         ctx.stroke()
@@ -161,14 +162,14 @@ Canvas {
     function drawMouse(ctx) {
         const wheel = trigger.startsWith("wheel")
         const shell = ctx.createLinearGradient(-26, 0, 26, 0)
-        shell.addColorStop(0, "#97b0ce")
-        shell.addColorStop(0.25, "white")
-        shell.addColorStop(0.64, "#f3f7fc")
-        shell.addColorStop(1, "#96b1d1")
-        const active = "#246cdf"
-        const idle = "#c2d1e4"
-        const rim = "#516d91"
-        box(ctx, -27, -41, 54, 83, 26, "#a4b9d3", rim)
+        shell.addColorStop(0, K1.field)
+        shell.addColorStop(0.25, K1.paper)
+        shell.addColorStop(0.64, K1.mist)
+        shell.addColorStop(1, K1.field)
+        const active = K1.titleLight
+        const idle = K1.line
+        const rim = K1.muted
+        box(ctx, -27, -41, 54, 83, 26, K1.field, rim)
         box(ctx, -26, -40, 52, 78, 25, shell)
         for (const button of ["leftButton", "rightButton"]) {
             ctx.save()
@@ -202,13 +203,13 @@ Canvas {
         const middle = trigger === "middleButton"
         const depth = middle ? pressure * 2 : 0
         if (middle) pressRing(ctx, 0, -20)
-        box(ctx, -7, -32, 14, 24, 7, "#415675")
-        box(ctx, -5, -30 + depth, 10, 20 - depth, 5, middle || wheel ? active : idle, "white")
+        box(ctx, -7, -32, 14, 24, 7, K1.muted)
+        box(ctx, -5, -30 + depth, 10, 20 - depth, 5, middle || wheel ? active : idle, K1.paper)
         const direction = ({wheelRight: 0, wheelDown: 1, wheelLeft: 2, wheelUp: 3})[trigger]
         const offset = direction === 1 ? progress * 12 : direction === 3 ? -progress * 12 : 0
         for (let line = 0; line < 3; ++line) {
             const y = (12 + 4 * line + offset) % 12
-            box(ctx, -2.5, -26 + y + depth, 5, 1.5, 0.5, "white")
+            box(ctx, -2.5, -26 + y + depth, 5, 1.5, 0.5, K1.paper)
         }
         if (wheel) {
             ctx.translate(0, 16)

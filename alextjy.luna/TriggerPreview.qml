@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell.Services.UPower
 import qs.Commons
+import "../k1/qml/Tokens.js" as K1
 
 Item {
     id: sample
@@ -52,19 +53,19 @@ Item {
         PauseAnimation { duration: 100 }
         NumberAnimation {
             target: demo; property: "modifierDepth"; to: 1
-            duration: sample.modifiers ? 130 : 0
+            duration: sample.modifiers ? K1.localMs : 0
             easing.type: Easing.OutQuad
         }
         PauseAnimation { duration: sample.modifiers ? 140 : 0 }
-        NumberAnimation { target: demo; property: "depth"; to: 1; duration: 120; easing.type: Easing.OutQuad }
+        NumberAnimation { target: demo; property: "depth"; to: 1; duration: K1.localMs; easing.type: Easing.OutQuad }
         NumberAnimation {
             target: demo; property: "progress"; to: 1
             duration: sample.holding ? sample.holdTime : sample.moving ? 700 : 0
             easing.type: sample.holding ? Easing.Linear : Easing.InOutCubic
         }
         PauseAnimation { duration: sample.moving ? 100 : 300 }
-        NumberAnimation { target: demo; property: "depth"; to: 0; duration: 165 }
-        NumberAnimation { target: demo; property: "modifierDepth"; to: 0; duration: sample.modifiers ? 130 : 0 }
+        NumberAnimation { target: demo; property: "depth"; to: 0; duration: K1.localMs }
+        NumberAnimation { target: demo; property: "modifierDepth"; to: 0; duration: sample.modifiers ? K1.localMs : 0 }
         PropertyAction { target: demo; property: "progress"; value: 0 }
         PauseAnimation { duration: 260 }
     }
@@ -90,7 +91,7 @@ Item {
                     text: "+"
                     font.family: Style.font.family
                     font.pixelSize: Style.font.title
-                    color: "#42628e"
+                    color: K1.muted
                 }
             }
         }
@@ -122,13 +123,13 @@ Item {
                         Math.ceil(legend.implicitWidth) + Style.space(sample.compactKeys ? 10 : 22))
         height: Style.space(sample.compactKeys ? 34 : 41)
         radius: Style.space(7)
-        color: "#7994b8"
-        border.color: "#43618c"
+        color: K1.field
+        border.color: K1.muted
         Rectangle {
             anchors.fill: parent
             anchors.margins: 1
             radius: cap.radius - 1
-            color: "#c2d2e7"
+            color: K1.line
         }
         Rectangle {
             x: Style.space(2)
@@ -136,20 +137,20 @@ Item {
             width: parent.width - 2 * x
             height: parent.height - Style.space(7)
             radius: cap.radius - 2
-            border.color: "#7898c2"
+            border.color: K1.field
             gradient: Gradient {
-                GradientStop { position: 0; color: "white" }
-                GradientStop { position: 1; color: "#e6eef9" }
+                GradientStop { position: 0; color: K1.paper }
+                GradientStop { position: 1; color: K1.rule }
             }
             Rectangle {
                 anchors.fill: parent
                 radius: parent.radius
                 opacity: cap.depth
-                border.color: "#124999"
+                border.color: K1.link
                 gradient: Gradient {
-                    GradientStop { position: 0; color: "#68b4ff" }
-                    GradientStop { position: 0.45; color: "#357de0" }
-                    GradientStop { position: 1; color: "#1756be" }
+                    GradientStop { position: 0; color: K1.titleGlint }
+                    GradientStop { position: 0.45; color: K1.titleLight }
+                    GradientStop { position: 1; color: K1.link }
                 }
             }
             Text {
@@ -160,7 +161,7 @@ Item {
                 font.family: Style.font.family
                 font.pixelSize: sample.compactKeys ? Style.font.body : Style.font.title
                 font.bold: true
-                color: cap.depth > 0.75 ? "white" : "#0a3065"
+                color: cap.depth > 0.75 ? K1.paper : K1.ink
             }
         }
     }

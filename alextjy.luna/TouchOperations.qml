@@ -6,6 +6,7 @@ import Quickshell.Hyprland
 import qs.Commons
 import "TouchOptions.js" as Touch
 import "ApplicationSearch.js" as Applications
+import "../k1/qml/Tokens.js" as K1
 
 RuleEditor {
     id: page
@@ -26,7 +27,7 @@ RuleEditor {
             .map(entry => ({value: entry.id, label: Applications.displayName(entry, strings)}))
             .sort((a, b) => a.label.localeCompare(b.label))
         : []
-    spacing: Style.space(compact ? 4 : 8)
+    spacing: Style.space(compact ? K1.tight : K1.gap)
     onNewRuleChanged: if (!selection) sample.play()
 
     function selectMouse() {
@@ -54,7 +55,7 @@ RuleEditor {
         textFormat: Text.PlainText
         font.family: Style.font.family
         font.pixelSize: Style.font.body
-        color: "black"
+        color: K1.text
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight
     }
@@ -62,8 +63,8 @@ RuleEditor {
     component Field: Row {
         required property string caption
         width: page.width
-        height: Style.space(24)
-        spacing: Style.space(6)
+        height: Style.space(K1.buttonHeight)
+        spacing: Style.space(K1.gap)
         readonly property int spaceLeft: width - label.width - spacing
         readonly property int first: Math.round(spaceLeft * 0.41)
         readonly property int second: spaceLeft - first - spacing
@@ -100,27 +101,27 @@ RuleEditor {
         id: preview
         width: page.width
         readonly property int stageHeight: Style.space(page.compact ? 76 : 96)
-        readonly property bool stacked: replay.visible && sample.implicitWidth + replay.width + Style.space(12) > width
+        readonly property bool stacked: replay.visible && sample.implicitWidth + replay.width + 2 * Style.space(K1.gap) > width
         height: stageHeight + (stacked ? replay.height : 0)
         radius: Style.space(4)
-        border.color: "#b5cbe6"
+        border.color: K1.line
         gradient: Gradient {
-            GradientStop { position: 0; color: "#e8f2ff" }
-            GradientStop { position: 1; color: "#f7fbff" }
+            GradientStop { position: 0; color: K1.mist }
+            GradientStop { position: 1; color: K1.railStart }
         }
         readonly property string caption: page.triggerName(page.draft)
         readonly property string timing: sample.holding
             ? page.strings.t("unit.milliseconds").arg(I18n.formatNumber(sample.holdTime)) : ""
-        readonly property int spaceLeft: Math.max(1, width - (replay.visible && !stacked ? replay.width : 0) - Style.space(12))
+        readonly property int spaceLeft: Math.max(1, width - (replay.visible && !stacked ? replay.width : 0) - 2 * Style.space(K1.gap))
         Row {
-            x: Math.min((parent.width - width) / 2, preview.spaceLeft - width + Style.space(6))
+            x: Math.min((parent.width - width) / 2, preview.spaceLeft - width + Style.space(K1.gap))
             y: Math.round((preview.stageHeight - height) / 2)
-            spacing: Style.space(16)
+            spacing: Style.space(K1.group)
             TriggerPreview {
                 id: sample
                 viewport: page.viewport
                 width: Math.min(implicitWidth, preview.spaceLeft)
-                height: preview.stageHeight - Style.space(14)
+                height: preview.stageHeight - 2 * Style.space(K1.gap)
                 trigger: Touch.physicalTrigger(page.draft.trigger, page.preferences.windows.invert)
                 fingers: Touch.fingerCount(page.draft.device)
                 modifiers: page.draft.mods
@@ -135,17 +136,17 @@ RuleEditor {
             Column {
                 anchors.verticalCenter: parent.verticalCenter
                 visible: !page.keyboard && sample.width + parent.spacing + implicitWidth <= preview.spaceLeft
-                spacing: Style.space(3)
+                spacing: Style.space(K1.tight)
                 LabelText {
                     text: preview.caption
                     font.bold: true
-                    color: "#153f91"
+                    color: K1.activeText
                     Accessible.ignored: true
                 }
                 LabelText {
                     visible: sample.holding
                     text: preview.timing
-                    color: "#42628e"
+                    color: K1.muted
                     Accessible.ignored: true
                 }
             }
@@ -160,15 +161,15 @@ RuleEditor {
             Accessible.onPressAction: if (enabled && visible) click()
             hoverEnabled: true
             focusPolicy: Qt.StrongFocus
-            padding: Style.space(12)
-            verticalPadding: Style.space(preview.stacked ? 5 : 12)
+            padding: Style.space(K1.inset)
+            verticalPadding: Style.space(preview.stacked ? K1.tight : K1.inset)
             onClicked: sample.play()
             Keys.onReturnPressed: click()
             contentItem: LabelText {
                 text: replay.text
                 Accessible.ignored: true
                 font.underline: replay.hovered || replay.visualFocus
-                color: replay.down ? "#0a246a" : "#164db2"
+                color: replay.down ? K1.ink : K1.link
                 LunaFocus { anchors.fill: parent; anchors.margins: -2; visible: replay.visualFocus }
             }
         }
@@ -219,20 +220,15 @@ RuleEditor {
     Field {
         id: scopeRow
         caption: "touchScope"
-        TextField {
+        LunaField {
             width: scopeRow.spaceLeft - appPicker.width - scopeRow.spacing
             height: scopeRow.height
-            font.family: Style.font.family
-            font.pixelSize: Style.font.body
-            color: "black"
-            padding: Style.space(4)
             maximumLength: 192
             Accessible.name: page.strings.t("touchScope")
             Accessible.description: placeholderText
             placeholderText: page.strings.t("allApps")
             text: page.draft.app
             onTextEdited: page.edit({app: text})
-            background: Rectangle { color: "white"; border.color: parent.activeFocus ? "#316ac5" : "#7f9db9" }
         }
         InputPicker {
             id: appPicker
@@ -301,20 +297,16 @@ RuleEditor {
         id: scriptRow
         visible: page.draft.action === "runScript"
         caption: "scriptPath"
-        TextField {
+        LunaField {
             width: scriptRow.spaceLeft
+            font.family: K1.mono
             Accessible.name: page.strings.t("scriptPath")
             Accessible.description: placeholderText
             height: parent.height
-            font.family: Style.font.family
-            font.pixelSize: Style.font.body
-            color: "black"
-            padding: Style.space(4)
             maximumLength: 1024
             placeholderText: page.strings.t("scriptPathHint")
             text: scriptRow.visible ? page.draft.value : ""
             onTextEdited: page.edit({value: text})
-            background: Rectangle { color: "white"; border.color: parent.activeFocus ? "#316ac5" : "#7f9db9" }
         }
     }
     LunaCheck {
@@ -325,7 +317,7 @@ RuleEditor {
         onPicked: next => page.edit({focusPointer: next})
     }
     Row {
-        spacing: Style.space(6)
+        spacing: Style.space(K1.gap)
         LunaButton {
             text: page.strings.t("saveTouch")
             enabled: page.canSave
@@ -341,7 +333,7 @@ RuleEditor {
     LabelText {
         width: page.width
         wrapMode: Text.Wrap
-        color: page.problem ? "#aa1500" : "#464638"
+        color: page.problem ? K1.danger : K1.muted
         Accessible.role: page.problem ? Accessible.AlertMessage : Accessible.StaticText
         Accessible.name: text
         text: {

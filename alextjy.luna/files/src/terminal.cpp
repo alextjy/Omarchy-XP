@@ -1,7 +1,10 @@
 #include "terminal.h"
+#include "k1.h"
+#include "skin.h"
 
 #include <QApplication>
 #include <QClipboard>
+#include <QColor>
 #include <QDir>
 #include <QInputMethodEvent>
 #include <QKeyEvent>
@@ -15,10 +18,7 @@
 #include <utmp.h>
 
 UpdateTerminal::UpdateTerminal(QWidget *parent) : QAbstractScrollArea(parent) {
-    QFont mono("monospace");
-    mono.setStyleHint(QFont::Monospace);
-    mono.setPixelSize(14);
-    setFont(mono);
+    setFont(K1::monoFont(K1::small));
     cell = {fontMetrics().horizontalAdvance('M'), fontMetrics().height()};
     setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOn);
     setFocusPolicy(Qt::StrongFocus);
@@ -291,7 +291,7 @@ void UpdateTerminal::syncScrollBar() {
 
 void UpdateTerminal::paintEvent(QPaintEvent *) {
     QPainter painter(viewport());
-    painter.fillRect(viewport()->rect(), Qt::black);
+    painter.fillRect(viewport()->rect(), QColor(K1::black));
     if (!screen)
         return;
     struct Canvas {
@@ -322,7 +322,7 @@ TerminalOutput::TerminalOutput(UpdateTerminal *terminal) {
     setReadOnly(true);
     setUndoRedoEnabled(false);
     setFont(terminal->font());
-    setStyleSheet("QPlainTextEdit { background: black; color: #eeeeee; }");
+    setStyleSheet(QString("QPlainTextEdit { background: %1; color: %2; border: none; }").arg(K1::ink, K1::paper));
     connect(terminal, &UpdateTerminal::output, this, &TerminalOutput::appendOutput);
 }
 

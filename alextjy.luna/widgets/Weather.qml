@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "../../k1/qml/Tokens.js" as K1
 
 Item {
     id: weather
@@ -31,7 +32,7 @@ Item {
             height: weather.height * .2
             text: [weather.report.place, weather.report.country].filter(Boolean).join(", ")
             font.bold: true
-            pixels: 16
+            pixels: K1.title
         }
         Row {
             width: parent.width
@@ -41,7 +42,7 @@ Item {
                 width: parent.width * .36
                 height: parent.height
                 text: ({"sunny":"☀","cloudy":"☁","fog":"≋","rain":"☂","storm":"ϟ","snow":"❄"})[weather.condition]
-                color: weather.condition === "sunny" ? "#f49600" : api.accent
+                color: weather.condition === "sunny" ? K1.hot : api.accent
                 font.pixelSize: height * .95
             }
             WidgetText {
@@ -76,7 +77,7 @@ Item {
         height: parent.height * .2
         anchors.bottom: parent.bottom
         text: (weather.report.stale ? api.t("stale") + " · " : "") + "Open-Meteo"
-        pixels: 11
+        pixels: K1.fine
         color: api.accent
     }
     TapHandler { onTapped: weather.api.action("settings") }

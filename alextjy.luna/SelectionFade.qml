@@ -3,6 +3,7 @@ import "Artwork.js" as Artwork
 import Quickshell
 import Quickshell.Wayland
 import qs.Commons
+import "../k1/qml/Tokens.js" as K1
 
 // XP leaves the chosen command at the mouse position while the rest of
 // the menu closes. A small input-transparent surface lets the action run
@@ -36,15 +37,15 @@ PanelWindow {
     mask: Region {}
     onLockedChanged: if (locked) fade.stop()
 
-    Rectangle {
+    LunaSelection {
         anchors.fill: parent
-        color: "#316ac5"
+        selected: true
         NumberAnimation on opacity {
             id: fade
             running: false
             from: 0.65
             to: 0
-            duration: Style.duration(350)
+            duration: Style.duration(K1.localMs)
         }
         Image {
             visible: !!effect.row.art || effect.row.glyph !== undefined
@@ -55,9 +56,9 @@ PanelWindow {
             fillMode: Image.PreserveAspectFit
             mipmap: true
             source: effect.row.art ? Artwork.source(effect.row.art)
-                : effect.row.glyph !== undefined ? "frame/menu.png" : ""
+                : effect.row.glyph !== undefined ? "../k1/controls/menu.png" : ""
             sourceClipRect: effect.row.glyph !== undefined
-                ? Qt.rect(effect.row.glyph * 13, 13, 13, 13) : Qt.rect(0, 0, 0, 0)
+                ? Qt.rect(effect.row.glyph * 13, 0, 13, 13) : Qt.rect(0, 0, 0, 0)
         }
         Image {
             visible: effect.snap
@@ -65,7 +66,7 @@ PanelWindow {
             anchors.verticalCenter: parent.verticalCenter
             width: Style.space(15)
             height: width
-            source: visible ? "frame/gesture-buttons.png" : ""
+            source: visible ? "../k1/controls/gesture-buttons.png" : ""
             sourceClipRect: Qt.rect((effect.row.snapIcon ?? 0) * 21, 0, 21, 21)
         }
         AppIcon {
@@ -86,12 +87,12 @@ PanelWindow {
             font.pixelSize: Style.font.body
             font.bold: !!effect.row.bold
             elide: Text.ElideRight
-            color: "white"
+            color: K1.selectedText
         }
         Text {
             id: hint
             anchors.right: parent.right
-            anchors.rightMargin: Style.space(14)
+            anchors.rightMargin: Style.space(K1.group)
             anchors.verticalCenter: parent.verticalCenter
             text: effect.row.hint ?? ""
             width: Math.min(implicitWidth, parent.width * 0.4)
@@ -100,7 +101,7 @@ PanelWindow {
             textFormat: Text.PlainText
             font.family: Style.font.family
             font.pixelSize: Style.font.body
-            color: "white"
+            color: K1.selectedText
         }
     }
 }

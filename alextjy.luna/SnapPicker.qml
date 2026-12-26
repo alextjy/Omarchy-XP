@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Commons
+import "../k1/qml/Tokens.js" as K1
 
 Rectangle {
     id: picker
@@ -11,8 +12,8 @@ Rectangle {
     readonly property bool hovered: hover.hovered
     signal picked(string action)
 
-    color: "white"
-    border.color: "#aca899"
+    color: K1.paper
+    border.color: K1.railBorder
     Accessible.role: Accessible.PopupMenu
     Accessible.name: caption
 
@@ -55,7 +56,7 @@ Rectangle {
                 readonly property bool active: picker.current === index
                 width: Math.floor((picker.width - 2 * cells.x) / 3)
                 height: Math.floor((picker.height - 2 * cells.y - label.height) / 3)
-                color: button.pressed ? "#164b94" : active ? "#316ac5" : "white"
+                color: button.pressed ? K1.active : active ? K1.mark : K1.paper
                 enabled: !modelData.disabled
                 Accessible.role: Accessible.MenuItem
                 Accessible.id: "snap." + modelData.id
@@ -67,9 +68,9 @@ Rectangle {
                 Accessible.onPressAction: picker.choose(index)
                 Row {
                     anchors.centerIn: parent
-                    spacing: Style.space(4)
+                    spacing: Style.space(K1.tight)
                     Image {
-                        source: "frame/gesture-buttons.png"
+                        source: "../k1/controls/gesture-buttons.png"
                         sourceClipRect: Qt.rect(cell.modelData.snapIcon * 21, 0, 21, 21)
                         width: Math.max(1, Math.min(Style.space(21), cell.height - 2, cell.width - hint.width - parent.spacing))
                         height: width
@@ -78,7 +79,7 @@ Rectangle {
                         id: hint
                         Accessible.ignored: true
                         anchors.verticalCenter: parent.verticalCenter
-                        color: cell.active ? "white" : "#555555"
+                        color: cell.active ? K1.selectedText : K1.muted
                         text: picker.showShortcuts ? cell.modelData.hint : ""
                         font.family: Style.font.family
                         font.pixelSize: Style.font.body
@@ -108,6 +109,6 @@ Rectangle {
         font.family: Style.font.family
         font.pixelSize: Style.font.body
         elide: Text.ElideRight
-        color: "black"
+        color: K1.text
     }
 }

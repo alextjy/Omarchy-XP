@@ -8,6 +8,7 @@ import Quickshell.Wayland
 import qs.Commons
 import "CableInfo.js" as CableInfo
 import "PythonHelper.js" as Helper
+import "../k1/qml/Tokens.js" as K1
 
 PanelWindow {
     id: peek
@@ -162,8 +163,8 @@ PanelWindow {
         Rectangle {
             anchors.fill: parent
             radius: Style.space(3)
-            color: "#ffffe1"
-            border.color: "#665942"
+            color: K1.tooltip
+            border.color: K1.muted
             Accessible.role: Accessible.Button
             Accessible.name: peek.strings.t("cableViewer")
             Accessible.onPressAction: if (edge.visible) peek.reveal(peek.portIds)
@@ -182,7 +183,7 @@ PanelWindow {
         font.family: Style.font.family
         font.pixelSize: Style.font.body
         wrapMode: Text.Wrap
-        color: "#141414"
+        color: K1.text
     }
 
     Rectangle {
@@ -192,8 +193,8 @@ PanelWindow {
         Accessible.name: peek.strings.t("cableViewer")
         Accessible.onScrollUpAction: scroll.page(-1)
         Accessible.onScrollDownAction: scroll.page(1)
-        color: "#ffffe1"
-        border.color: "#514e41"
+        color: K1.tooltip
+        border.color: K1.muted
         radius: Style.space(9)
         BalloonTail {
             width: Style.space(24)
@@ -209,8 +210,9 @@ PanelWindow {
             running: false
             from: 0
             to: 1
-            duration: Style.duration(160)
-            easing.type: Easing.OutCubic
+            duration: Style.duration(K1.localMs)
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: K1.openCurve.concat([1, 1])
         }
 
         Image {
@@ -224,9 +226,9 @@ PanelWindow {
         }
         LabelText {
             anchors.left: icon.right
-            anchors.leftMargin: Style.space(7)
+            anchors.leftMargin: Style.space(K1.gap)
             anchors.right: closeButton.left
-            anchors.rightMargin: Style.space(4)
+            anchors.rightMargin: Style.space(K1.tight)
             anchors.verticalCenter: icon.verticalCenter
             maximumLineCount: 1
             elide: Text.ElideRight
@@ -239,7 +241,7 @@ PanelWindow {
             id: closeButton
             anchors.verticalCenter: icon.verticalCenter
             anchors.right: parent.right
-            anchors.rightMargin: Style.space(10)
+            anchors.rightMargin: Style.space(K1.inset)
             width: Style.space(20)
             height: width
             hoverEnabled: true
@@ -255,8 +257,8 @@ PanelWindow {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: parent.bottom
-            anchors.margins: Style.space(13)
-            anchors.topMargin: Style.space(8)
+            anchors.margins: Style.space(K1.inset)
+            anchors.topMargin: Style.space(K1.gap)
             clip: true
             contentHeight: content.height
             boundsBehavior: Flickable.StopAtBounds
@@ -271,7 +273,7 @@ PanelWindow {
             Column {
                 id: content
                 width: scroll.width - (bar.visible ? bar.width + Style.space(3) : 0)
-                spacing: Style.space(8)
+                spacing: Style.space(K1.gap)
                 LabelText {
                     visible: !!peek.feedback || peek.showEmpty
                     Accessible.role: Accessible.StaticText
@@ -279,7 +281,7 @@ PanelWindow {
                     Accessible.ignored: !visible
                     width: parent.width
                     text: peek.strings.t(peek.feedback || (peek.ready ? "cableEmpty" : "cableScanning"))
-                    color: peek.feedback === "cableBusy" ? "#943600" : "#141414"
+                    color: peek.feedback === "cableBusy" ? K1.warning : K1.text
                 }
                 Repeater {
                     model: peek.shown.length
@@ -294,14 +296,14 @@ PanelWindow {
                                 negotiation.running && negotiation.ids.includes(port.id))
                             : {heading: "", rows: []}
                         width: content.width
-                        spacing: Style.space(5)
-                        Rectangle { width: group.width; height: 1; color: "#ccc8a8" }
+                        spacing: Style.space(K1.tight)
+                        Rectangle { width: group.width; height: 1; color: K1.line }
                         LabelText {
                             width: group.width
                             text: group.details.heading
                             Accessible.ignored: true
                             font.bold: true
-                            color: "#003399"
+                            color: K1.ink
                         }
                         Repeater {
                             model: group.details.rows.length
@@ -316,7 +318,7 @@ PanelWindow {
                                     Accessible.ignored: true
                                     width: Math.min(Style.space(100), Math.round(parent.width * 0.34))
                                     anchors.verticalCenter: parent.verticalCenter
-                                    color: "#555444"
+                                    color: K1.muted
                                     text: line.info.label ?? ""
                                 }
                                 LabelText {
@@ -325,10 +327,10 @@ PanelWindow {
                                     Accessible.name: [label.text, text].filter(Boolean).join(" ")
                                     anchors.left: line.info.warning ? parent.left : label.right
                                     anchors.right: remove.visible ? remove.left : parent.right
-                                    anchors.rightMargin: remove.visible ? Style.space(6) : 0
+                                    anchors.rightMargin: remove.visible ? Style.space(K1.gap) : 0
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: line.info.text ?? ""
-                                    color: line.info.warning ? "#943600" : "#141414"
+                                    color: line.info.warning ? K1.warning : K1.text
                                 }
                                 Loader {
                                     id: remove

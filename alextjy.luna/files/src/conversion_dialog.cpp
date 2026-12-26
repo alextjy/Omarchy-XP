@@ -1,4 +1,5 @@
 #include "conversion_dialog.h"
+#include "k1.h"
 #include "image_host.h"
 #include "language.h"
 #include "preview.h"
@@ -332,14 +333,16 @@ BatchDialog::BatchDialog(QWidget *parent, const QStringList &paths, Mode mode, c
         break;
     }
     resizeForScreen(this, {670, 436});
-    auto *layout = new QVBoxLayout(this);
-    auto *top = new QHBoxLayout;
+    auto *layout = K1::toolLayout(this);
+    auto *banner = new QFrame;
+    auto *top = K1::header(banner);
     top->addWidget(add);
     top->addWidget(remove);
     top->addStretch();
     top->addWidget(configure);
     configure->setVisible(uploading());
-    layout->addLayout(top);
+    layout->addWidget(banner);
+    K1::rows(files, K1::row);
     files->setAccessibleName(tr("File name"));
     files->setRootIsDecorated(false);
     files->setUniformRowHeights(true);
@@ -354,6 +357,8 @@ BatchDialog::BatchDialog(QWidget *parent, const QStringList &paths, Mode mode, c
     detail->hide();
     layout->addWidget(detail);
     auto *steps = new QHBoxLayout;
+    steps->setContentsMargins(K1::pad, K1::tight, K1::pad, 0);
+    controls->setContentsMargins(K1::pad, K1::tight, K1::pad, K1::tight);
     auto *beforeUpload = new QLabel(tr("Before upload"));
     beforeUpload->setVisible(uploading());
     steps->addWidget(beforeUpload);
@@ -374,14 +379,15 @@ BatchDialog::BatchDialog(QWidget *parent, const QStringList &paths, Mode mode, c
         label->setWordWrap(true);
         label->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     }
+    note->setContentsMargins(K1::pad, K1::tight, K1::pad, K1::gap);
+    note->setProperty("k1", "caption");
     layout->addWidget(note);
     layout->addWidget(progress);
     progress->hide();
-    auto *actions = new QHBoxLayout;
+    auto *actions = K1::footer(layout);
     actions->addWidget(status, 1);
     actions->addWidget(startButton);
     actions->addWidget(closeButton);
-    layout->addLayout(actions);
     for (auto *button : {add, remove, configure, startButton, closeButton})
         button->setAutoDefault(false);
     connect(add, &QPushButton::clicked, this, [this] {

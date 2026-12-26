@@ -201,6 +201,32 @@ class ControlTests(unittest.TestCase):
             self.assertEqual(call(self.desktop, ["desktop", "files"], name, {}), {"items": []})
             shell.assert_called_once_with(clipboard="sources")
 
+    def test_open_folder_layout_through_both_transports(self):
+        action = "files.open"
+        scopes = ["desktop", "files"]
+        schema = self.cli("capabilities", action)["operations"][action]["inputSchema"]
+        lookup, = self.mcp(scopes, [("list_capabilities", {"name": action})])
+        self.assertEqual(schema, lookup["operations"][action]["inputSchema"])
+        folder = str(self.home / "Two words")
+        Path(folder).mkdir()
+        args = {"path": folder, "layout": "split", "panes": 5, "perRow": 3}
+        for payload, error in ((args, "session"), (dict(args, layout="unknown"), "invalid"),
+                               (dict(args, panes=65), "invalid"), (dict(args, perRow=0), "invalid")):
+            cli = self.cli("files", "open", json.dumps(payload), code=1)
+            mcp, = self.mcp(scopes, [("run_action", {"action": action, "arguments": payload})])
+            self.assertEqual(cli, mcp)
+            self.assertEqual(cli["error"]["code"], error)
+        with patch("luna_installer.control.common.Context.session"), patch("subprocess.Popen") as launch:
+            for bad in ({"app": "some.app"}, {"perRow": 6}, {"layout": "columns"}):
+                self.assertEqual(call(self.desktop, scopes, action, args | bad)["error"]["code"], "invalid")
+            launch.assert_not_called()
+            for options, value in ((args, "split:5:3"), ({"layout": "split"}, "split:2:2"),
+                                   ({"layout": "columns"}, "columns"), ({"layout": "tiles"}, "tiles"),
+                                   ({"layout": "list"}, "list")):
+                self.assertEqual(call(self.desktop, scopes, action, dict(options, path=folder)), {"requested": folder})
+                self.assertEqual(launch.call_args.args[0], [self.desktop.state / "luna-files/luna-files",
+                                                            "--layout", value, "--", folder])
+
     def test_settings_window_requires_desktop_access_and_a_live_session(self):
         action = "desktop.settings"
         spec = self.cli("capabilities", action)["operations"][action]

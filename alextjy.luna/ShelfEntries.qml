@@ -6,6 +6,7 @@ import Quickshell.Io
 import qs.Commons
 import "ResourceStats.js" as Stats
 import "Artwork.js" as Artwork
+import "../k1/qml/Tokens.js" as K1
 
 ShelfPane {
     id: shelf
@@ -20,7 +21,8 @@ ShelfPane {
         else if (message === "shelf.syncFailed") message = ""
     }
     readonly property string phonePhase: phone?.phase ?? "off"
-    readonly property string filter: search.text.trim().toLowerCase()
+    property bool searching: false
+    readonly property string filter: view.filter || search.text.trim().toLowerCase()
     readonly property var entries: {
         if (files || favorites || !view.opened || !host.clipboard) return saved
         const history = host.clipboard.history ?? (Quickshell.clipboardText ? [{text: Quickshell.clipboardText}] : [])
@@ -47,6 +49,19 @@ ShelfPane {
     function label(item) {
         if (files) return item.name
         return item.type === "image" ? strings.t("shelf.image") : item.text
+    }
+
+    function acceptMatch() {
+        if (!list.currentItem) return false
+        activate(list.currentItem.modelData)
+        return true
+    }
+
+    function findLocal() {
+        view.clearFilter()
+        searching = true
+        search.forceActiveFocus()
+        search.selectAll()
     }
 
     function activate(item) {
@@ -122,16 +137,29 @@ ShelfPane {
     onRetry: run({action: "load"})
     Keys.onPressed: event => {
         if (event.key === Qt.Key_F && (event.modifiers & Qt.ControlModifier)) {
-            search.forceActiveFocus()
-            search.selectAll()
+            findLocal()
             event.accepted = true
         }
     }
 
     tools: [
         ShelfButton {
+            image: "art/search.png"
+            text: shelf.strings.t("touchFind")
+            selected: search.visible
+            Accessible.expandable: true
+            Accessible.expanded: selected
+            onClicked: {
+                if (selected) {
+                    search.clear()
+                    shelf.searching = false
+                } else shelf.findLocal()
+            }
+        },
+        ShelfButton {
             visible: !!shelf.phone
-            glyph: ["starting", "pairing"].includes(shelf.phonePhase) ? "…" : "⇄"
+            image: shelf.phonePhase === "starting" ? "" : "art/phone.png"
+            glyph: shelf.phonePhase === "starting" ? "…" : ""
             text: shelf.strings.t(shelf.phone?.active ? "shelf.stopSync" : "shelf.syncPhone")
             selected: !!shelf.phone?.active
             Accessible.checkable: true
@@ -148,7 +176,7 @@ ShelfPane {
             onClicked: shelf.favorites = checked
         },
         ShelfButton {
-            glyph: "↻"
+            image: "art/update.png"
             text: shelf.strings.t("refresh")
             enabled: !shelf.pending
             onClicked: shelf.run({action: "load"})
@@ -157,14 +185,15 @@ ShelfPane {
 
     Item {
         anchors.fill: shelf.area
+        clip: true
         Text {
             id: pairing
-            anchors { left: parent.left; right: parent.right; top: parent.top; margins: Style.space(6) }
+            anchors { left: parent.left; right: parent.right; top: parent.top }
             visible: shelf.phonePhase === "pairing" || shelf.phonePhase === "connected"
-            font.family: Style.font.family
-            font.pixelSize: Style.font.body
+            font.family: shelf.phone?.pairing ? K1.mono : Style.font.family
+            font.pixelSize: Style.space(K1.caption)
             textFormat: Text.PlainText
-            color: "#12468d"
+            color: K1.railText
             wrapMode: Text.Wrap
             text: shelf.phone?.pairing ? shelf.strings.t("shelf.pairPhone")
                 .arg(shelf.phone.pairing.address).arg(shelf.phone.pairing.code)
@@ -174,29 +203,73 @@ ShelfPane {
         }
         LunaSearchField {
             id: search
-            anchors { left: parent.left; right: parent.right; top: pairing.visible ? pairing.bottom : parent.top; margins: Style.space(6) }
+            visible: shelf.searching && !shelf.view.filter
+            anchors { left: parent.left; right: parent.right; top: pairing.visible ? pairing.bottom : parent.top }
+            font.pixelSize: Style.space(K1.caption)
             strings: shelf.strings
             placeholderText: shelf.strings.t("touchFind")
             onClearRequested: clear()
             onAccepted: if (list.currentItem) shelf.activate(list.currentItem.modelData)
             Keys.onDownPressed: list.incrementCurrentIndex()
             Keys.onUpPressed: list.decrementCurrentIndex()
-            Keys.onEscapePressed: event => {
-                event.accepted = !!text
-                clear()
+            Keys.onEscapePressed: {
+                if (text) clear()
+                else shelf.searching = false
             }
         }
         ListView {
             id: list
             Accessible.role: Accessible.List
             Accessible.name: shelf.strings.t("shelf." + shelf.kind)
-            anchors { top: search.bottom; topMargin: Style.space(5); bottom: parent.bottom; left: parent.left; right: parent.right }
+            anchors {
+                top: search.visible ? search.bottom : pairing.visible ? pairing.bottom : parent.top
+                topMargin: search.visible || pairing.visible ? Style.space(K1.tight) : 0
+                bottom: parent.bottom; left: parent.left; right: parent.right
+            }
             model: shelf.results
             clip: true
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: LunaScrollBar {
                 id: bar
                 Accessible.name: shelf.strings.t("shelf." + shelf.kind)
+                lineHeight: shelf.rowHeight
+            }
+            header: Rectangle {
+                width: list.width - (bar.visible ? bar.width : 0)
+                visible: shelf.files && !shelf.filter
+                height: visible ? Math.max(Style.space(52), hint.implicitHeight + Style.space(12)) : 0
+                color: Qt.alpha(K1.paper, 0.33)
+                Canvas {
+                    anchors.fill: parent
+                    onPaint: {
+                        const ctx = getContext("2d")
+                        ctx.reset()
+                        ctx.strokeStyle = K1.field
+                        ctx.setLineDash([3, 2])
+                        ctx.strokeRect(0.5, 0.5, width - 1, height - 1)
+                    }
+                }
+                Image {
+                    id: folder
+                    anchors.verticalCenter: parent.verticalCenter
+                    x: Math.max(Style.space(K1.gap), Math.round((parent.width - width - Style.space(K1.gap) - hint.implicitWidth) / 2))
+                    width: Style.space(K1.pad)
+                    height: width
+                    source: "art/folder.png"
+                    mipmap: true
+                }
+                Text {
+                    id: hint
+                    anchors { left: folder.right; right: parent.right; margins: Style.space(K1.gap); verticalCenter: parent.verticalCenter }
+                    text: shelf.strings.t("shelf.dropFiles")
+                    textFormat: Text.PlainText
+                    wrapMode: Text.Wrap
+                    color: K1.railText
+                    font.family: Style.font.family
+                    font.pixelSize: shelf.textSize
+                    Accessible.role: Accessible.StaticText
+                    Accessible.name: text
+                }
             }
             delegate: Rectangle {
                 id: row
@@ -212,8 +285,16 @@ ShelfPane {
                 readonly property string entryName: imageClip ? label + " " + I18n.formatNumber(index + 1) : label
                 readonly property bool selected: hit.hovered || hit.visualFocus || (search.activeFocus && ListView.isCurrentItem)
                 width: list.width - (bar.visible ? bar.width : 0)
-                height: Math.max(Style.space(43), caption.implicitHeight + Style.space(6))
-                color: selected ? "#dcecff" : index % 2 ? "#f3f7fe" : "white"
+                height: Math.max(shelf.rowHeight, caption.implicitHeight + Style.space(12))
+                color: hit.visualFocus || (search.activeFocus && ListView.isCurrentItem) ? K1.mark
+                    : hit.hovered ? K1.hover : "transparent"
+                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: shelf.rule }
+                Rectangle {
+                    visible: row.selected && !hit.hovered
+                    width: Style.space(K1.stripe)
+                    height: parent.height
+                    color: K1.accent
+                }
                 AbstractButton {
                     id: hit
                     anchors { left: parent.left; right: action.left; top: parent.top; bottom: parent.bottom }
@@ -227,12 +308,14 @@ ShelfPane {
                     focusPolicy: Qt.StrongFocus
                     onClicked: shelf.activate(row.modelData)
                     Keys.onReturnPressed: click()
+                    Keys.onEnterPressed: click()
                     contentItem: Item {
                         Image {
                             id: icon
-                            x: Style.space(7)
+                            visible: shelf.files || row.imageClip
+                            x: Style.space(K1.gap)
                             anchors.verticalCenter: parent.verticalCenter
-                            width: Style.space(24)
+                            width: visible ? Style.space(28) : 0
                             height: width
                             asynchronous: true
                             sourceSize: Qt.size(48, 48)
@@ -242,12 +325,13 @@ ShelfPane {
                                 if (row.imageClip) return Util.fileUrl(row.modelData.path)
                                 if (shelf.files) return Artwork.source(Artwork.fileArt(row.modelData.name,
                                     row.modelData.directory, shelf.host.locations.fileTypes))
-                                return row.stored ? "files/art/favorite.png" : "art/text.png"
+                                return ""
                             }
                         }
                         Column {
                             id: caption
-                            anchors { left: icon.right; leftMargin: Style.space(7); right: parent.right; verticalCenter: parent.verticalCenter }
+                            spacing: Style.space(K1.tight)
+                            anchors { left: icon.right; leftMargin: icon.visible ? Style.space(K1.gap) : 0; right: parent.right; verticalCenter: parent.verticalCenter }
                             Text {
                                 id: title
                                 Accessible.ignored: true
@@ -255,9 +339,9 @@ ShelfPane {
                                 text: row.label.trim().replace(/\s+/g, " ")
                                 textFormat: Text.PlainText
                                 elide: shelf.files ? Text.ElideMiddle : Text.ElideRight
-                                color: "#132f54"
+                                color: K1.text
                                 font.family: Style.font.family
-                                font.pixelSize: Style.font.body
+                                font.pixelSize: shelf.textSize
                                 wrapMode: shelf.files ? Text.NoWrap : Text.Wrap
                                 maximumLineCount: shelf.files ? 1 : 2
                             }
@@ -269,9 +353,9 @@ ShelfPane {
                                 text: shelf.files ? Stats.size(row.modelData.size, I18n) : row.sourceLabel
                                 textFormat: Text.PlainText
                                 elide: Text.ElideRight
-                                color: "#536781"
-                                font.family: Style.font.family
-                                font.pixelSize: Style.font.caption
+                                color: K1.muted
+                                font.family: shelf.files ? K1.mono : Style.font.family
+                                font.pixelSize: Style.space(shelf.files ? K1.caption : K1.fine)
                             }
                         }
                     }
@@ -291,8 +375,11 @@ ShelfPane {
                 }
                 ShelfButton {
                     id: action
-                    anchors { right: parent.right; rightMargin: Style.space(4); verticalCenter: parent.verticalCenter }
-                    image: row.stored ? "files/art/trash-sm.png" : "files/art/favorite-sm.png"
+                    anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                    image: row.stored && (shelf.files || hovered || visualFocus)
+                        ? "files/art/trash-sm.png" : "files/art/favorite-sm.png"
+                    selected: row.stored && !shelf.files
+                    opacity: !enabled ? 0.45 : !row.stored && !hovered && !visualFocus ? 0.5 : 1
                     text: shelf.strings.t(row.stored ? "shelf.trash" : "shelf.pin")
                     Accessible.name: text + " " + (row.imageClip || shelf.files ? row.entryName : title.text.slice(0, 120))
                     enabled: !shelf.pending
@@ -304,18 +391,18 @@ ShelfPane {
                 }
             }
             Text {
-                visible: !list.count && !shelf.io.busy && !shelf.failed
+                visible: !list.count && !shelf.io.busy && !shelf.failed && (!shelf.files || !!shelf.filter)
                 Accessible.role: Accessible.StaticText
                 Accessible.name: text
                 anchors.centerIn: parent
                 width: list.width * 0.8
                 wrapMode: Text.Wrap
                 horizontalAlignment: Text.AlignHCenter
-                color: "#526985"
+                color: K1.muted
                 textFormat: Text.PlainText
                 font.family: Style.font.family
-                font.pixelSize: Style.font.body
-                text: shelf.strings.t(shelf.filter ? "emptyMenu" : shelf.files ? "shelf.dropFiles" : "shelf.dropClip")
+                font.pixelSize: shelf.textSize
+                text: shelf.strings.t(shelf.filter ? "emptyMenu" : "shelf.dropClip")
             }
         }
     }

@@ -28,7 +28,7 @@ void Explorer::saveTab() {
     saveForm();
     for (auto *pane : std::as_const(panes))
         pane->savePosition();
-    auto *root = qobject_cast<QSplitter *>(paneLayout->itemAt(0)->widget());
+    auto *root = qobject_cast<QSplitter *>(paneScroll->widget());
     tab().splitters = {root->saveState()};
     for (int i = 0; i < root->count(); ++i)
         if (auto *row = qobject_cast<QSplitter *>(root->widget(i)))
@@ -73,11 +73,50 @@ void Explorer::switchTab(int index) {
     arrangePanes(true);
 }
 
-void Explorer::setGrid(QSize grid) {
-    if (tab().grid == grid)
+// The initial layout belongs to this window, like the arrangement of panes
+// in a tab. Only an explicit view change in the UI updates folder settings.
+bool Explorer::showLayout(const QString &layout) {
+    if (layout == "columns") {
+        setColumns(true);
+        return true;
+    }
+    if (layout == "list" || layout == "tiles") {
+        setGrid({1, 1});
+        active->setView(layout == "list" ? View::List : View::Tiles);
+        displayActive();
+        return true;
+    }
+    const auto split = layout.split(':');
+    if (split.size() != 3 || split.first() != "split")
+        return false;
+    return splitPanes(split.at(1).toInt(), split.at(2).toInt());
+}
+
+bool Explorer::splitPanes(int count, int perRow) {
+    if (count < 2 || count > maxPanes || perRow < 1 || perRow > count)
+        return false;
+    setGrid({perRow, (count + perRow - 1) / perRow}, count);
+    return true;
+}
+
+void Explorer::setColumns(bool enabled) {
+    if (enabled && tab().paneCount > 1)
+        setGrid({1, 1});
+    tab().columns = enabled;
+    active->setView(active->mode);
+    updateFileBar();
+    updateSelection();
+    view()->setFocus();
+}
+
+void Explorer::setGrid(QSize grid, int count) {
+    if (tab().columns)
+        setColumns(false);
+    if (!count)
+        count = grid.width() * grid.height();
+    if (tab().grid == grid && tab().paneCount == count)
         return;
     saveTab();
-    const int count = grid.width() * grid.height();
     // Keep the active location when reducing the number of visible panes.
     if (tab().active >= count) {
         tab().pages.swapItemsAt(0, tab().active);
@@ -91,6 +130,7 @@ void Explorer::setGrid(QSize grid) {
         tab().pages.append(std::move(next));
     }
     tab().grid = grid;
+    tab().paneCount = count;
     tab().splitters.clear();
     arrangePanes(false);
 }
@@ -98,12 +138,11 @@ void Explorer::setGrid(QSize grid) {
 void Explorer::arrangePanes(bool switching) {
     arranging = true;
     const auto grid = tab().grid;
-    const int count = grid.width() * grid.height();
-    auto *old = paneLayout->itemAt(0)->widget();
+    const int count = tab().paneCount;
     auto splitter = [](Qt::Orientation orientation) {
         auto *split = new QSplitter(orientation);
         split->setChildrenCollapsible(false);
-        split->setHandleWidth(4);
+        split->setHandleWidth(2);
         return split;
     };
     auto *root = splitter(grid.height() > 1 ? Qt::Vertical : Qt::Horizontal);
@@ -120,17 +159,18 @@ void Explorer::arrangePanes(bool switching) {
             pane = new FilePane(this, i);
         pane->index = i;
         row->addWidget(pane);
-        pane->header->setVisible(count > 1);
+        pane->setMinimumSize(count > 1 ? QSize(152, 128) : QSize(72, 64));
+        pane->paneTitle->setVisible(count > 1);
         pane->show();
-        if (row != root && row->count() == grid.width() && !row->restoreState(tab().splitters.value(root->count())))
-            row->setSizes(QList<int>(grid.width(), 1000));
+        const bool rowComplete = row->count() == grid.width() || i + 1 == count;
+        if (row != root && rowComplete && !row->restoreState(tab().splitters.value(root->count())))
+            row->setSizes(QList<int>(row->count(), 1000));
     }
     active = panes.at(tab().active);
-    delete old;
     if (!root->restoreState(tab().splitters.value(0)))
         root->setSizes(QList<int>(root->count(), 1000));
-    paneLayout->addWidget(root);
-    root->show();
+    // setWidget disposes of the previous splitter and its unused panes.
+    paneScroll->setWidget(root);
     QStringList missing;
     for (int i = 0; i < count; ++i) {
         if (i >= kept) {
@@ -143,6 +183,7 @@ void Explorer::arrangePanes(bool switching) {
     arranging = false;
     displayActive();
     view()->setFocus();
+    paneScroll->ensureWidgetVisible(active, 0, 0);
     if (!missing.isEmpty())
         warning(tr("Cannot open %1.").arg(missing.join('\n')));
 }
@@ -151,11 +192,13 @@ void Explorer::activatePane(FilePane *pane) {
     if (arranging || pane == active)
         return;
     saveForm();
-    active->header->setChecked(false);
+    auto *previous = active;
     active = pane;
     tab().active = active->index;
+    previous->updateHeader();
     displayActive();
     view()->setFocus();
+    paneScroll->ensureWidgetVisible(active, 0, 0);
 }
 
 QString Explorer::FilePane::restore() {
@@ -224,6 +267,11 @@ void Explorer::navigate(Location location, int target, const QString &selectPath
 
 void Explorer::updateTitle() {
     const auto name = active->displayName();
+    const auto path = current.folder() ? current.path : name;
+    folderName->setText(name);
+    folderName->setToolTip(Qt::convertFromPlainText(path));
+    statusPath->setText(path);
+    statusPath->setToolTip(folderName->toolTip());
     setWindowTitle(name);
     tabBar->setTabText(activeTab, QString(name).replace("&", "&&"));
     tabBar->setAccessibleTabName(activeTab, current.folder() ? name + " · " + current.path : name);
@@ -236,9 +284,17 @@ void Explorer::displayActive() {
     active->updateHeader();
     updateTitle();
     modes.at(int(active->mode))->setChecked(true);
-    for (auto *action : layoutMenu->actions())
-        if (action->data().toSize() == tab().grid)
-            action->setChecked(true);
+    bool preset = false;
+    for (auto *action : layoutMenu->actions()) {
+        if (!action->data().isValid())
+            continue;
+        const auto grid = action->data().toSize();
+        const bool match = tab().grid == grid && tab().paneCount == grid.width() * grid.height();
+        action->setChecked(match);
+        preset |= match;
+    }
+    customLayout->setChecked(!preset);
+    updateFileBar();
     setWindowIcon(art(current.searching() ? "search" : locationIcon(current.path)));
     tabBar->setTabIcon(activeTab, windowIcon());
     back->setEnabled(page().position > 0);

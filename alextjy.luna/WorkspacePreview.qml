@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import qs.Commons
+import "../k1/qml/Tokens.js" as K1
 
 MouseArea {
     id: tile
@@ -22,20 +23,20 @@ MouseArea {
 
     Rectangle {
         anchors.fill: desktop
-        anchors.margins: -Style.space(4)
+        anchors.margins: -Style.space(K1.tight)
         radius: Style.space(5)
-        color: tile.selected ? "#ffb42c" : tile.containsMouse ? "#77beff" : "#3467b9"
-        border.color: tile.selected ? "#fff3a2" : "#b4d6ff"
+        color: tile.selected ? K1.hot : tile.containsMouse ? K1.railBorder : K1.blue
+        border.color: tile.selected ? K1.bright : K1.active
         border.width: tile.selected ? Style.space(2) : 1
     }
     Rectangle {
         id: desktop
         anchors.horizontalCenter: parent.horizontalCenter
-        y: Style.space(7)
-        width: parent.width - Style.space(28)
-        height: parent.height - Style.space(46)
+        y: Style.space(K1.gap)
+        width: parent.width - 2 * Style.space(K1.inset)
+        height: parent.height - Style.space(K1.touch)
         clip: true
-        color: "#3478c9"
+        color: K1.accent
         readonly property real sx: width / Math.max(1, tile.output?.width ?? 1)
         readonly property real sy: height / Math.max(1, tile.output?.height ?? 1)
         Image {
@@ -58,12 +59,12 @@ MouseArea {
                 width: Math.round((geometry?.size?.[0] ?? 0) * desktop.sx)
                 height: Math.round((geometry?.size?.[1] ?? 0) * desktop.sy)
                 z: 1 / (1 + Math.max(0, geometry?.focusHistoryID ?? 0))
-                color: "#e6effe"
+                color: K1.mist
                 Rectangle {
                     anchors.fill: parent
                     anchors.margins: -1
-                    anchors.topMargin: -Math.max(1, Math.round(29 * desktop.sy))
-                    color: parent.task?.window?.activated ? "#1564e7" : "#7a96df"
+                    anchors.topMargin: -Math.max(1, Math.round(K1.frameHeight * desktop.sy))
+                    color: parent.task?.window?.activated ? K1.blue : K1.line
                 }
                 AppIcon {
                     anchors.centerIn: parent
@@ -71,7 +72,7 @@ MouseArea {
                     width: Math.min(Style.space(22), parent.width, parent.height)
                     appLibrary: tile.taskbar.appLibrary
                     entry: tile.taskbar.entryFor(parent.task?.window)
-                    appId: parent.task?.window?.appId || ""
+                    appId: tile.taskbar.iconId(parent.task?.window)
                 }
                 WindowFeed {
                     id: copy
@@ -86,29 +87,29 @@ MouseArea {
             anchors.bottom: parent.bottom
             width: parent.width
             height: Math.round(tile.taskbar.height * desktop.sy)
-            source: "art/bar.png"
+            source: "../k1/controls/bar.png"
             Image {
                 width: Math.round(105 * desktop.sx)
                 height: parent.height
-                source: "art/start-normal.png"
+                source: "../k1/controls/start-normal.png"
             }
         }
     }
     Text {
         Accessible.ignored: true
         anchors.top: desktop.bottom
-        anchors.topMargin: Style.space(11)
+        anchors.topMargin: Style.space(K1.inset)
         width: parent.width
         horizontalAlignment: Text.AlignHCenter
         elide: Text.ElideRight
         maximumLineCount: 1
         text: tile.label
         textFormat: Text.PlainText
-        color: tile.selected ? "#ffec95" : "white"
+        color: tile.selected ? K1.bright : K1.paper
         font.family: Style.font.family
         font.pixelSize: Style.font.title
         font.bold: true
         style: Text.Raised
-        styleColor: "#072666"
+        styleColor: K1.deepBlue
     }
 }

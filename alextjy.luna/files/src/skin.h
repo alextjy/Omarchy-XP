@@ -4,23 +4,15 @@
 #include <QStyledItemDelegate>
 #include "catalog.h"
 
-class QScrollArea;
-class QToolButton;
-class QVBoxLayout;
+#include "k1_widgets.h"
 
 namespace Sidebar {
-QScrollArea *bluePane();
-QVBoxLayout *panel(QScrollArea *area);
-QVBoxLayout *groupBox(QVBoxLayout *parent, const QString &title, QSet<QString> *collapsed = nullptr,
-                      bool special = false);
 QToolButton *link(QVBoxLayout *layout, const QString &title, const QString &icon, std::function<void()> action);
 }
 
 void applySkin();
-void applySkinFont();
 void resizeForScreen(QWidget *window, QSize preferred);
 QWidget *scrollPage(QWidget *content);
-QFont lunaFont(int pixelSize);
 QIcon art(const QString &name);
 QIcon fileIcon(const Entry &entry);
 QImage readImage(const QString &file, QSize size);
@@ -34,6 +26,8 @@ public:
     void configure(View mode, bool grouped);
     void selectAll() override;
     void doItemsLayout() override;
+    int tileImageHeight() const;
+    bool horizontalTiles() const;
     View mode = View::Tiles;
 
 protected:

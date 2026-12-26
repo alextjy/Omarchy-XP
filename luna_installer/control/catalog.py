@@ -306,7 +306,13 @@ add("files.search", "files", {"path": PATH}, {**listing, "pattern": TEXT, "conte
     background=True)
 add("files.usage", "files", {"path": PATH}, {"hidden": BOOL, "metric": choice("size", "files", "age"),
     "apparent": BOOL, "filter": TEXT, "candidates": BOOL, "depth": integer(1, 12)}, background=True)
-add("files.open", "desktop files", {"path": PATH}, {"app": TEXT}, live=True, write=True)
+add("files.open", "desktop files", {"path": PATH}, {
+    "app": TEXT,
+    "layout": choice("list", "tiles", "columns", "split") | {
+        "description": "Open a folder in a new window. For split, set panes and perRow. Omit app."
+    },
+    "panes": integer(2, 64), "perRow": integer(1, 64),
+}, live=True, write=True)
 add("files.terminal", "desktop files", {"path": PATH}, live=True, write=True)
 preview_options = {"page": integer(1, 2147483647), "maxEdge": integer(1, 2048), "rotation": INT,
                    "offset": integer(0, 2**63 - 1)}

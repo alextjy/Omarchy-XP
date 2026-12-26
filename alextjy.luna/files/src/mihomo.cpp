@@ -1,4 +1,5 @@
 #include "mihomo.h"
+#include "k1.h"
 #include "skin.h"
 
 #include <QApplication>
@@ -20,8 +21,10 @@
 #include <QPushButton>
 #include <QShortcut>
 #include <QSpinBox>
+#include <QTabBar>
 #include <QTabWidget>
 #include <QTimer>
+#include <QToolButton>
 
 namespace {
 QLabel *plainLabel(const QString &text = {}) {
@@ -31,12 +34,31 @@ QLabel *plainLabel(const QString &text = {}) {
     return label;
 }
 
+QIcon nodeIcon(const QString &name) {
+    // Location badges are only used for names that explicitly identify the city.
+    static const QList<QPair<QString, QString>> cities{
+        {"Tokyo", "tokyo"}, {"东京", "tokyo"}, {"東京", "tokyo"},
+        {"Hong Kong", "hk"}, {"香港", "hk"}, {"Osaka", "osaka"}, {"大阪", "osaka"},
+        {"Singapore", "sg"}, {"新加坡", "sg"}, {"新加坡市", "sg"},
+        {"Seattle", "sea"}, {"西雅图", "sea"}, {"西雅圖", "sea"},
+        {"Frankfurt", "de"}, {"法兰克福", "de"}, {"法蘭克福", "de"}
+    };
+    for (const auto &[city, icon] : cities) {
+        if (name.startsWith(city, Qt::CaseInsensitive) &&
+            (name.size() == city.size() || !name[city.size()].isLetter()))
+            return art(icon);
+    }
+    return art("network-places");
+}
+
 QFormLayout *section(QVBoxLayout *layout, const QString &title) {
     auto *box = new QGroupBox(title);
     layout->addWidget(box);
     auto *form = new QFormLayout(box);
     form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
-    form->setHorizontalSpacing(16);
+    form->setHorizontalSpacing(K1::group);
+    form->setRowWrapPolicy(QFormLayout::WrapLongRows);
+    form->setVerticalSpacing(K1::row - K1::buttonHeight);
     return form;
 }
 
@@ -45,66 +67,52 @@ QFormLayout *section(QVBoxLayout *layout, const QString &title) {
 MihomoWindow::MihomoWindow() {
     setWindowTitle(tr("Broadband Connection"));
     setWindowIcon(art("broadband"));
-    resizeForScreen(this, {694, 554});
+    resizeForScreen(this, {900, 610});
     network.setProxy(QNetworkProxy::NoProxy);
-    auto *layout = new QVBoxLayout(this);
-    layout->setSpacing(9);
+    auto *layout = K1::toolLayout(this);
     auto *banner = new QFrame;
     banner->setObjectName("dialup");
-    banner->setStyleSheet(R"(
-        QFrame#dialup { background: qlineargradient(x1:0,y1:0,x2:1,y2:0,
-            stop:0 #dae6ff,stop:0.42 #b1c7ff,stop:0.86 #5178de,stop:1 #2149bd);
-            border: 1px solid #7092de; }
-        QLabel { color: #123875; }
-        QLabel#title { color: #002c82; font-size: 18px; font-weight: bold; }
-    )");
-    auto *top = new QHBoxLayout(banner);
-    top->setContentsMargins(15, 4, 12, 4);
-    auto *heading = new QVBoxLayout;
-    auto *title = plainLabel(tr("Mihomo Control Panel"));
+    banner->setAccessibleName(tr("Mihomo Control Panel"));
+    auto *top = K1::header(banner);
+    auto *title = plainLabel();
     title->setObjectName("title");
-    title->setWordWrap(false);
-    heading->addStretch();
-    heading->addWidget(title);
+    K1::headingLabel(title);
+    top->addWidget(title);
     status = plainLabel();
-    heading->addWidget(status);
-    heading->addStretch();
-    top->addLayout(heading, 1);
-    auto *image = new QLabel;
-    image->setPixmap(QPixmap(":/art/dialup.png").scaledToHeight(60, Qt::SmoothTransformation));
-    top->addWidget(image);
-    layout->addWidget(banner);
-
-    tabs = new QTabWidget;
-    tabs->setStyleSheet(R"(
-        QGroupBox { color: #0046d5; }
-        QTreeWidget { background: white; border: 1px solid #7f9db9; }
-        QTreeWidget::item { padding: 2px 3px; }
-    )");
+    status->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    top->addWidget(status, 1);
+    refreshButton = new QPushButton(tr("&Refresh"));
+    top->addWidget(refreshButton);
+    tabs = K1::pages();
+    K1::band(layout, banner, tabs, "Mihomo");
     groups = scrollPage(groupsPage());
-    tabs->addTab(groups, tr("Proxy groups"));
-    tabs->addTab(scrollPage(generalPage()), tr("General"));
+    tabs->addTab(groups, art("broadband"), tr("Proxy groups"));
+    tabs->addTab(scrollPage(generalPage()), art("settings"), tr("General"));
     ports = scrollPage(portsPage());
-    tabs->addTab(ports, tr("Ports"));
-    tabs->addTab(scrollPage(tunPage()), "TUN");
+    tabs->addTab(ports, art("networkdrive"), tr("Ports"));
+    tabs->addTab(scrollPage(tunPage()), art("network-places"), "TUN");
     controller = scrollPage(controllerPage());
-    tabs->addTab(controller, tr("Controller"));
-    tabs->addTab(advancedPage(), tr("Advanced"));
+    tabs->addTab(controller, art("computer"), tr("Controller"));
+    tabs->addTab(advancedPage(), art("properties"), tr("Advanced"));
     activity = scrollPage(activityPage());
-    tabs->addTab(activity, tr("Activity"));
+    tabs->addTab(activity, art("info"), tr("Activity"));
     for (const auto &[key, field] : fields.asKeyValueRange()) {
         field->setObjectName(key);
         field->setToolTip(key);
     }
+    auto updateTitle = [this, title] {
+        title->setText(K1::buttonLabel(tabs->tabText(tabs->currentIndex())));
+    };
+    connect(tabs->tabBar(), &QTabBar::currentChanged, title, updateTitle);
+    updateTitle();
     layout->addWidget(tabs, 1);
     message = plainLabel();
     message->setObjectName("message");
-    message->setMinimumHeight(fontMetrics().height() * 2 + 2);
-    layout->addWidget(message);
+    message->setContentsMargins(K1::pad, K1::tight, K1::pad, K1::tight);
+    message->setProperty("k1", "caption");
+    K1::band(layout, message, tabs);
 
-    auto *actions = new QHBoxLayout;
-    refreshButton = new QPushButton(tr("&Refresh"));
-    actions->addWidget(refreshButton);
+    auto *actions = K1::footer(layout, tabs);
     actions->addStretch();
     okButton = new QPushButton(tr("OK"));
     okButton->setDefault(true);
@@ -113,14 +121,24 @@ MihomoWindow::MihomoWindow() {
     actions->addWidget(cancel);
     applyButton = new QPushButton(tr("&Apply"));
     actions->addWidget(applyButton);
-    layout->addLayout(actions);
+    const auto help = tr("Changes apply to the running core. Restarting Mihomo restores the configuration file.");
+    applyButton->setToolTip(help);
+    okButton->setToolTip(help);
     connect(okButton, &QPushButton::clicked, this, [this] { apply(true); });
     connect(applyButton, &QPushButton::clicked, this, [this] { apply(false); });
     connect(cancel, &QPushButton::clicked, this, &QWidget::close);
     connect(refreshButton, &QPushButton::clicked, this, &MihomoWindow::refresh);
     new QShortcut(QKeySequence::Refresh, this, [this] { refreshButton->click(); });
-    new QShortcut(QKeySequence(Qt::Key_Escape), this, [this] { close(); });
+    new QShortcut(QKeySequence(Qt::Key_Escape), this, [this] {
+        if (probeSettings->isVisible() && probeSettings->isChecked()) {
+            probeSettings->setChecked(false);
+            probeSettings->setFocus();
+        } else {
+            close();
+        }
+    });
     connect(tabs, &QTabWidget::currentChanged, this, [this] {
+        controls();
         if (!ready())
             return;
         if (tabs->currentWidget() == groups)
@@ -128,7 +146,7 @@ MihomoWindow::MihomoWindow() {
         else if (tabs->currentWidget() == activity)
             readActivity();
         else
-            pageHint();
+            notice({});
     });
     controls();
 }
@@ -250,22 +268,26 @@ QWidget *MihomoWindow::tunPage() {
 QWidget *MihomoWindow::groupsPage() {
     auto *page = new QWidget;
     auto *layout = new QVBoxLayout(page);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
     auto *form = new QFormLayout;
+    form->setHorizontalSpacing(K1::gap);
     group = new QComboBox;
     group->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     form->addRow(tr("Proxy group"), group);
     nodeSearch = new QLineEdit;
+    nodeSearch->addAction(art("find"), QLineEdit::LeadingPosition);
     nodeSearch->setAccessibleName(tr("Find a node"));
     nodeSearch->setPlaceholderText(tr("Find a node"));
     nodeSearch->setClearButtonEnabled(true);
     auto *filters = new QHBoxLayout;
+    filters->setContentsMargins(K1::pad, K1::inset, K1::pad, K1::inset);
+    filters->setSpacing(K1::inset);
     filters->addLayout(form, 3);
     filters->addWidget(nodeSearch, 2);
     layout->addLayout(filters);
-    selectedNode = plainLabel();
-    selectedNode->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-    layout->addWidget(selectedNode);
     nodes = new QTreeWidget;
+    K1::rows(nodes, K1::item);
     nodes->setAccessibleName(tr("Proxy nodes"));
     nodes->setHeaderLabels({tr("Proxy nodes"), tr("Latency")});
     nodes->setRootIsDecorated(false);
@@ -273,9 +295,15 @@ QWidget *MihomoWindow::groupsPage() {
     nodes->header()->setStretchLastSection(false);
     nodes->header()->setSectionResizeMode(0, QHeaderView::Stretch);
     nodes->header()->setSectionResizeMode(1, QHeaderView::Fixed);
-    nodes->setColumnWidth(1, 92);
-    nodes->headerItem()->setTextAlignment(1, Qt::AlignCenter);
-    layout->addWidget(nodes, 1);
+    const QFontMetrics latencyFont(K1::monoFont(K1::small));
+    const auto latencyWidth = qMax(latencyFont.horizontalAdvance(tr("Timeout")),
+                                   latencyFont.horizontalAdvance(tr("%1 ms").arg(60000)));
+    nodes->setColumnWidth(1, qMax(K1::touch * 2, latencyWidth) + K1::touch);
+    nodes->headerItem()->setTextAlignment(1, Qt::AlignRight | Qt::AlignVCenter);
+    auto *list = new QHBoxLayout;
+    list->setContentsMargins(K1::pad, 0, K1::pad, 0);
+    list->addWidget(nodes);
+    layout->addLayout(list, 1);
     connect(nodeSearch, &QLineEdit::textChanged, this, [this] {
         for (int i = 0; i < nodes->topLevelItemCount(); ++i) {
             auto *item = nodes->topLevelItem(i);
@@ -283,8 +311,12 @@ QWidget *MihomoWindow::groupsPage() {
         }
         controls();
     });
-    auto *probe = new QHBoxLayout;
+    auto *options = new QWidget;
+    auto *probe = new QHBoxLayout(options);
+    probe->setContentsMargins(K1::pad, K1::inset, K1::pad, K1::inset);
+    probe->setSpacing(K1::gap);
     testUrl = new QLineEdit("https://www.gstatic.com/generate_204");
+    testUrl->setObjectName("probeUrl");
     testUrl->setAccessibleName(tr("Test URL"));
     testTimeout = new QSpinBox;
     testTimeout->setRange(100, 60000);
@@ -295,11 +327,31 @@ QWidget *MihomoWindow::groupsPage() {
     probe->addWidget(new QLabel(tr("Test URL")));
     probe->addWidget(testUrl, 1);
     probe->addWidget(testTimeout);
-    layout->addLayout(probe);
-    auto *actions = new QHBoxLayout;
+    layout->addWidget(options);
+    options->hide();
+    auto *actions = K1::footer(layout);
+    selectedNode = new K1::ValueLabel;
+    selectedNode->setProperty("k1", "caption");
+    actions->addWidget(selectedNode, 1);
+    probeSettings = new QToolButton;
+    probeSettings->setObjectName("probeSettings");
+    probeSettings->setIcon(art("settings"));
+    probeSettings->setAccessibleName(tr("Test URL") + " · " + tr("Timeout"));
+    probeSettings->setToolTip(probeSettings->accessibleName());
+    probeSettings->setCheckable(true);
+    probeSettings->setMinimumSize(K1::buttonHeight, K1::buttonHeight);
+    actions->addWidget(probeSettings);
+    connect(probeSettings, &QToolButton::toggled, this, [this, options](bool expanded) {
+        options->setVisible(expanded);
+        if (expanded) {
+            testUrl->setFocus();
+            testUrl->selectAll();
+        }
+    });
     testButton = new QPushButton(tr("Test latency"));
+    testButton->setIcon(art("signal"));
     actions->addWidget(testButton);
-    actions->addStretch();
+    connect(testUrl, &QLineEdit::returnPressed, testButton, &QPushButton::click);
     unpinButton = new QPushButton(tr("Resume automatic selection"));
     actions->addWidget(unpinButton);
     connect(unpinButton, &QPushButton::clicked, this, [this] {
@@ -308,8 +360,8 @@ QWidget *MihomoWindow::groupsPage() {
                 [this](const auto &) { readGroups(QStringLiteral("")); });
     });
     switchButton = new QPushButton(tr("Switch node"));
+    switchButton->setToolTip(tr("Switch node takes effect immediately for new connections."));
     actions->addWidget(switchButton);
-    layout->addLayout(actions);
     connect(group, &QComboBox::currentIndexChanged, this, &MihomoWindow::listNodes);
     connect(nodes, &QTreeWidget::itemSelectionChanged, this, &MihomoWindow::controls);
     connect(nodes, &QTreeWidget::itemActivated, this, [this] { switchButton->click(); });
@@ -335,7 +387,11 @@ QWidget *MihomoWindow::controllerPage() {
     form->addRow(tr("Address"), host);
     form->addRow(tr("Controller port"), port);
     form->addRow(tr("API secret"), secret);
-    form->addRow(plainLabel(tr("Use the external-controller address and secret from your Mihomo configuration.")));
+    const auto help = tr("Use the external-controller address and secret from your Mihomo configuration.");
+    for (auto *field : QList<QWidget *>{host, port, secret}) {
+        field->setToolTip(help);
+        field->setAccessibleDescription(help);
+    }
     reloadButton = new QPushButton(tr("Reload configuration file…"));
     auto *files = section(layout, tr("Configuration"));
     yamlButton = new QPushButton(tr("Load YAML…"));
@@ -388,7 +444,9 @@ void MihomoWindow::controls() {
     refreshButton->setText(connected ? tr("&Refresh") : tr("Connect"));
     refreshButton->setEnabled(!pending);
     okButton->setEnabled(ready());
-    applyButton->setEnabled(ready() && !values(true).isEmpty());
+    const bool edited = connected && !values(true).isEmpty();
+    applyButton->setEnabled(ready() && edited);
+    applyButton->parentWidget()->setVisible(edited || tabs->currentWidget() != groups);
     reloadButton->setEnabled(ready());
     yamlButton->setEnabled(ready());
     const auto proxy = group->currentData().toJsonObject();
@@ -406,15 +464,9 @@ void MihomoWindow::controls() {
 }
 
 void MihomoWindow::notice(const QString &text, bool error) {
-    message->setStyleSheet(error ? "color: #a02010" : "color: #183878");
+    message->setStyleSheet(QString("color: %1").arg(error ? K1::danger : K1::railText));
     message->setText(text);
-}
-
-void MihomoWindow::pageHint() {
-    if (tabs->currentWidget() == groups)
-        notice(tr("Switch node takes effect immediately for new connections."));
-    else
-        notice(tr("Changes apply to the running core. Restarting Mihomo restores the configuration file."));
+    message->setVisible(!text.isEmpty());
 }
 
 void MihomoWindow::request(const QByteArray &method, const QByteArray &path, const QJsonObject &body,
@@ -526,7 +578,7 @@ void MihomoWindow::readGroups(const QString &expected) {
         else if (!group->count())
             notice(tr("This configuration has no proxy groups."));
         else
-            pageHint();
+            notice({});
     });
 }
 
@@ -546,16 +598,19 @@ void MihomoWindow::listNodes() {
                    tr("Current node: %1").arg(current.isEmpty() ? tr("Select automatically") : current);
     if (!pinned.isEmpty())
         summary += "    " + tr("Pinned node") + " " + pinned;
-    selectedNode->setText(proxy.isEmpty() ? QString() : summary);
+    selectedNode->display(proxy.isEmpty() ? QString() : summary);
     for (const auto &value : proxy.value("all").toArray()) {
         const auto name = value.toString();
         if (name.isEmpty())
             continue;
         auto *item = new QTreeWidgetItem(nodes, {name});
         item->setToolTip(0, Qt::convertFromPlainText(name));
-        item->setTextAlignment(1, Qt::AlignCenter);
+        item->setTextAlignment(1, Qt::AlignRight | Qt::AlignVCenter);
+        item->setFont(1, K1::monoFont(K1::small));
+        item->setIcon(0, nodeIcon(name));
         if (name == current) {
-            item->setIcon(0, art("broadband"));
+            item->setIcon(1, art("check"));
+            item->setToolTip(1, Qt::convertFromPlainText(tr("Current node: %1").arg(current)));
             nodes->setCurrentItem(item);
         }
     }
@@ -570,16 +625,18 @@ void MihomoWindow::testLatency() {
     const QUrl url(testUrl->text().trimmed(), QUrl::StrictMode);
     if (!url.isValid() || url.host().isEmpty() || (url.scheme() != "https" && url.scheme() != "http")) {
         notice(tr("Enter an HTTP or HTTPS URL."), true);
+        probeSettings->setChecked(true);
         testUrl->setFocus();
         return;
     }
     const auto path = "/group/" + QUrl::toPercentEncoding(name) + "/delay?url="
                       + QUrl::toPercentEncoding(url.toString()) + "&timeout=" + QByteArray::number(testTimeout->value());
+    probeSettings->setChecked(false);
     notice(tr("Testing latency…"));
     request("GET", path, {}, [this, name](const auto &result) {
         delays.insert(name, result);
         showLatency();
-        pageHint();
+        notice({});
     });
 }
 
@@ -590,7 +647,7 @@ void MihomoWindow::showLatency() {
         const int delay = result.value(item->text(0)).toInt();
         const bool valid = delay > 0 && delay < 65535;
         item->setText(1, result.isEmpty() ? QStringLiteral("–") : valid ? tr("%1 ms").arg(delay) : tr("Timeout"));
-        item->setForeground(1, !valid && !result.isEmpty() ? QBrush(QColor("#a02010")) : QBrush());
+        item->setForeground(1, !valid && !result.isEmpty() ? QBrush(QColor(K1::danger)) : QBrush());
     }
 }
 

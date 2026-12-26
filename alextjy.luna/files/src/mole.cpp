@@ -3,7 +3,6 @@
 
 #include <QDialog>
 #include <QDir>
-#include <QFontDatabase>
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QProcess>
@@ -20,7 +19,7 @@ void report(QWidget *parent, const QString &program, const QStringList &argument
     auto *output = new QPlainTextEdit;
     output->setAccessibleName(window->windowTitle());
     output->setReadOnly(true);
-    output->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+    output->setFont(K1::monoFont());
     output->setMaximumBlockCount(20000);
     layout->addWidget(output);
     auto *bottom = new QHBoxLayout;

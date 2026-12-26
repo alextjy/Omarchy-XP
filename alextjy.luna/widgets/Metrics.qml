@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import "../ResourceStats.js" as Stats
+import "../../k1/qml/Tokens.js" as K1
 
 Column {
     id: monitor
@@ -14,8 +15,8 @@ Column {
             readonly property string metric: modelData.source.slice(7)
             readonly property real value: api.reading[metric] ?? NaN
             readonly property bool percent: Stats.percentage(metric)
-            readonly property color ink: value >= 90 && percent ? "#d12c21"
-                : metric === "memory" ? "#209251" : "#2469ce"
+            readonly property color ink: value >= 90 && percent ? K1.danger
+                : metric === "memory" ? K1.memory : K1.blue
             width: monitor.width
             height: monitor.height / monitor.api.spec.items.length
             WidgetText {
@@ -32,6 +33,7 @@ Column {
                 anchors.right: parent.right
                 height: Math.min(api.dp(23), row.height)
                 horizontalAlignment: Text.AlignRight
+                font.family: api.monoFamily
                 text: Stats.format(row.metric, api.reading, {memory: "percent", unit: "byte"},
                     {formatNumber: (n, digits = 0) => n.toLocaleString(api.locale, "f", digits)})
                 font.bold: true
@@ -41,8 +43,8 @@ Column {
                 y: row.api.dp(23)
                 width: parent.width
                 height: Math.max(1, row.height - y - row.api.dp(5))
-                border.color: "#abc0dc"
-                color: "#e1eaf6"
+                border.color: K1.railBorder
+                color: K1.rule
                 radius: 2
                 Rectangle {
                     x: 2

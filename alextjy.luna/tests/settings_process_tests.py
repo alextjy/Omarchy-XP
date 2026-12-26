@@ -188,7 +188,7 @@ ShellRoot {
 
     def test_process_actions_follow_identity_pause_and_timeout(self):
         self.stage("ResourceProcessActions.qml", "ResourceLabel.qml", "ResourceStats.js", "PythonHelper.js",
-                   "LunaButton.qml", "ButtonFace.qml", "LunaFocus.qml", "art/button-*.png")
+                   "LunaButton.qml", "ButtonFace.qml", "LunaFocus.qml")
         (self.shell / "resource_monitor.py").write_text("""import json, sys, time
 action, pid, start = sys.argv[1:]
 with open("actions", "a") as log:
@@ -310,7 +310,7 @@ ShellRoot {
 
     def test_hidden_control_finishes_authorized_write_then_reads_again(self):
         self.stage("OmarchyControl.qml", "PythonHelper.js", "LunaButton.qml", "ButtonFace.qml",
-                   "LunaFocus.qml", "LunaTip.qml", "LunaScrollBar.qml", "art/button-*.png")
+                   "LunaFocus.qml", "LunaTip.qml", "LunaScrollBar.qml")
         (self.shell / "omarchy_control.py").write_text("""import json, sys, time
 from pathlib import Path
 operation = json.loads(sys.argv[1])

@@ -1,4 +1,5 @@
 #include "control.h"
+#include "k1.h"
 #include "localsend.h"
 #include "localsend_web.h"
 #include "operations.h"
@@ -530,8 +531,9 @@ void Receiver::invite(bool quick) {
     dialog->setWindowTitle(tr("Receive with LocalSend"));
     const int height = message.isNull() ? qMin(385, 250 + 20 * int(files.size())) : 385;
     resizeForScreen(dialog, {530, height});
-    auto *layout = new QVBoxLayout(dialog);
-    auto *header = new QHBoxLayout;
+    auto *layout = K1::toolLayout(dialog);
+    auto *banner = new QFrame;
+    auto *header = K1::header(banner);
     auto *icon = new QLabel;
     icon->setPixmap(art("shared").pixmap(32));
     header->addWidget(icon);
@@ -540,10 +542,7 @@ void Receiver::invite(bool quick) {
     contact->setTextFormat(Qt::PlainText);
     contact->setWordWrap(true);
     contact->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-    auto font = lunaFont(15);
-    font.setBold(true);
-    contact->setFont(font);
-    contact->setStyleSheet("color: #003c92");
+    K1::headingLabel(contact);
     contact->setText(QString("%1  (%2)").arg(alias, sender.toString()));
     details->addWidget(contact);
     if (!senderId.isEmpty()) {
@@ -556,10 +555,11 @@ void Receiver::invite(bool quick) {
         details->addWidget(identity);
     }
     header->addLayout(details, 1);
-    layout->addLayout(header);
+    layout->addWidget(banner);
     label = new QLabel;
     label->setTextFormat(Qt::PlainText);
     label->setWordWrap(true);
+    label->setContentsMargins(K1::pad, K1::tight, K1::pad, K1::tight);
     label->setText(tr("Receive %1 · %2?").arg(fileCount(files.size()), prettySize(total)));
     layout->addWidget(label);
     if (!message.isNull()) {
@@ -569,6 +569,7 @@ void Receiver::invite(bool quick) {
         layout->addWidget(text);
     }
     list = new QListWidget;
+    K1::rows(list, K1::row);
     list->setAccessibleName(tr("Incoming files"));
     for (auto it = files.cbegin(); it != files.cend(); ++it) {
         auto *item = new QListWidgetItem(art("file"), it->name + "  ·  " + prettySize(it->size), list);
@@ -580,7 +581,7 @@ void Receiver::invite(bool quick) {
     layout->addWidget(list);
     selectionTools = new QWidget;
     auto *selection = new QHBoxLayout(selectionTools);
-    selection->setContentsMargins(0, 0, 0, 0);
+    selection->setContentsMargins(K1::pad, K1::tight, K1::pad, K1::tight);
     auto *all = new QPushButton(tr("Select all"));
     auto *none = new QPushButton(tr("Select none"));
     auto *rename = new QPushButton(tr("Rename…"));
@@ -616,6 +617,7 @@ void Receiver::invite(bool quick) {
         editor->open();
     });
     auto *row = new QHBoxLayout;
+    row->setContentsMargins(K1::pad, K1::tight, K1::pad, K1::tight);
     destination = new QLabel;
     destination->setTextFormat(Qt::PlainText);
     destination->setWordWrap(true);
@@ -637,7 +639,7 @@ void Receiver::invite(bool quick) {
     buttons->button(QDialogButtonBox::Yes)->setText(tr("Receive"));
     buttons->button(QDialogButtonBox::No)->setText(tr("Decline"));
     buttons->button(QDialogButtonBox::No)->setDefault(true);
-    layout->addWidget(buttons);
+    K1::footer(layout)->addWidget(buttons);
     if (!message.isNull()) {
         auto *copy = buttons->addButton(tr("Copy text"), QDialogButtonBox::ActionRole);
         connect(copy, &QPushButton::clicked, dialog, [this] {

@@ -43,7 +43,7 @@
 - [LocalSend 协议 2.2](https://github.com/localsend/protocol) 由 [C++ 收发模块](alextjy.luna/files/src/localsend.cpp)实现。设备收藏兼容性参考官方 [v1.17.0 查询路径](https://github.com/localsend/localsend/blob/v1.17.0/common/lib/src/task/discovery/http_target_discovery.dart)与 [v1.19.1 客户端](https://github.com/localsend/localsend/tree/v1.19.1)（[Apache-2.0](https://github.com/localsend/localsend/blob/v1.19.1/LICENSE)）。面板和浏览器页面在本仓库实现。二维码可选调用独立的系统命令 [qrencode](https://github.com/fukuchi/libqrencode)（LGPL-2.1+）。
 - [age 1.4.0](https://github.com/FiloSottile/age/tree/v1.4.0) 的 `age`、`age-keygen` 和 `age-inspect` 由系统软件包提供，通过命令行、终端和标准输入输出独立调用。上游采用 [BSD-3-Clause](https://github.com/FiloSottile/age/blob/v1.4.0/LICENSE)。
 - Cryptomator 使用两个独立程序。[CLI 0.7.0](https://github.com/cryptomator/cli/releases/tag/0.7.0) 负责新建和挂载保险库，采用 [AGPLv3](https://github.com/cryptomator/cli/blob/0.7.0/LICENSE.txt)。[桌面版 1.20.0](https://github.com/cryptomator/cryptomator/releases/tag/1.20.0) 负责高级管理，采用 [GPL-3.0-or-later](https://github.com/cryptomator/cryptomator/blob/1.20.0/pom.xml)。[按需安装器](luna_installer/cryptomator.py) 从上游下载，核对版本和 SHA-256 后在用户目录安装。XP 的发布包仅包含自行编写的操作界面和调用代码，第三方程序及其依赖沿用各自的许可。
-- [VeraCrypt 1.26.31](https://github.com/veracrypt/VeraCrypt/tree/VeraCrypt_1.26.31) 通过系统安装的独立程序调用。文件管理器使用 Linux 命令行和官方图形界面，图标从系统图标主题读取。上游采用 Apache License 2.0 和 TrueCrypt License 3.0，详见[许可原文](https://github.com/veracrypt/VeraCrypt/blob/VeraCrypt_1.26.31/License.txt)。
+- [VeraCrypt 1.26.31](https://github.com/veracrypt/VeraCrypt/tree/VeraCrypt_1.26.31) 通过系统安装的独立程序调用。文件管理器使用 Linux 命令行和官方图形界面，入口图标使用 K1 的保险库图形。上游采用 Apache License 2.0 和 TrueCrypt License 3.0，详见[许可原文](https://github.com/veracrypt/VeraCrypt/blob/VeraCrypt_1.26.31/License.txt)。
 - [ClamAV](https://github.com/Cisco-Talos/clamav/blob/clamav-1.5.5/COPYING.txt)（GPLv2）、[Mihomo](https://github.com/MetaCubeX/mihomo/blob/Meta/LICENSE)（GPLv3）、[Mole](https://github.com/tw93/Mole/blob/9be77d00a92b64b6aa88a9a92f6e5584bbeb064c/LICENSE)（GPLv3）、[Syncthing](https://github.com/syncthing/syncthing/blob/main/LICENSE)（MPL-2.0）和 [Tailscale 客户端](https://github.com/tailscale/tailscale/blob/v1.104.7/LICENSE)（BSD-3-Clause）通过命令、独立服务或接口调用。[可选组件安装器](luna_installer/components.py) 调用系统包管理器或下载独立安装脚本。当前调用方式允许这些程序单独运行。若改为捆绑分发，GPL 程序需满足对应源码提供义务，MPL 涉及受覆盖文件的源码，BSD 需保留声明。Tailscale 本机包元数据写 MIT，核对上游标签及包内 LICENSE 均为 BSD-3-Clause。
 - [VirusTotal](alextjy.luna/files/src/virustotal.cpp) 使用网络服务。公共 API 禁止用于商业产品、商业服务以及不贡献新文件的业务流程，并有限额。商业集成需单独核对服务授权。[官方条款](https://docs.virustotal.com/reference/public-vs-premium-api)
 
@@ -53,6 +53,8 @@
 
 [TrafficMonitor](https://github.com/zhongyang219/TrafficMonitor/blob/master/LICENSE) 的许可含 Anti-996 条件，包含原文展示及劳动用工要求。项目记录显示资源监控参考其布局，资源管理器参考 [Pulse](https://pulse.egoist.dev/)，未发现直接引入两者源码的证据。Pulse 官网链接的开源仓库是其开发框架 MyGo，尚未查到 Pulse 应用源码的复用许可。
 
-界面字体由系统提供。主题只包含[字体族匹配顺序](alextjy.luna/fonts/families.json)。微软雅黑、微软正黑体、苹方及 SF Pro 等商业字体的使用和再分发须取得相应授权。
+[K1 组件库](k1/README.md) 内附 Inter、JetBrains Mono、Noto Serif，来自 Google Fonts 的 `ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9` 版本。三款字体各自遵循 SIL Open Font License 1.1，原始文件名、版权与许可随字体提供。其他地区、符号与兼容字体由系统提供。[来源与许可](k1/NOTICE.md) · [匹配顺序](k1/fonts/families.json)
 
-**仍待确认的再分发权**包括 XP 图标、指针、头像、位图、动画、音效及壁纸等素材。现有记录列出提取、转换或参考来源，未提供覆盖全部素材的再分发授权。微软限制将产品图标用于软件，并禁止单独分发其 WAV 等文件。来自其他仓库的副本仍需核对原权利人的授权。公开分发涉及这些素材的版本前，需取得适用许可或换用授权清晰的资源。[微软版权内容使用规则](https://www.microsoft.com/en-us/legal/intellectualproperty/copyright/permissions)
+K1 的[珍珠图标母版](k1/icons/pearl.js)与生成器、文件传输和窗口过渡由本项目绘制与实现。独立库保留既有 Luna 窗框和控件位图，素材来源见 [K1 声明](k1/NOTICE.md)。
+
+**仍待确认的再分发权**包括既有 XP 指针、头像、控件位图、音效及壁纸等素材。现有记录列出提取、转换或参考来源，未提供覆盖全部素材的再分发授权。微软限制将产品图标用于软件，并禁止单独分发其 WAV 等文件。来自其他仓库的副本仍需核对原权利人的授权。公开分发涉及这些素材的版本前，需取得适用许可或换用授权清晰的资源。[微软版权内容使用规则](https://www.microsoft.com/en-us/legal/intellectualproperty/copyright/permissions)

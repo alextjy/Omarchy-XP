@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import qs.Commons
+import "../k1/qml/Tokens.js" as K1
 import "WidgetSources.js" as Sources
 
 Column {
@@ -23,7 +24,7 @@ Column {
     property string removal: ""
     property string packageId: ""
     readonly property var selectedPackage: installed.find(spec => spec.id === packageId) ?? installed[0]
-    spacing: Style.space(12)
+    spacing: Style.space(K1.inset)
 
     function t(key) { return service.strings.t("widget." + key) }
     function choices(keys) { return keys.map(key => ({value: key, label: t(key)})) }
@@ -37,7 +38,7 @@ Column {
         service.run(["place", spec.id, "--screen", outputName])
     }
     function image(kind) {
-        return ({"calendar":"desktop", "metrics":"computer", "weather":"internet", "music":"music",
+        return ({"calendar":"calendar", "metrics":"resources", "weather":"internet", "music":"music",
             "note":"editor", "countdown":"updates", "analog-clock":"system", "digital-clock":"config"})[kind] ?? "app"
     }
     onCurrentChanged: removal = ""
@@ -48,10 +49,10 @@ Column {
         textFormat: Text.PlainText
         font.family: Style.font.family
         font.pixelSize: Style.font.body
-        color: "#3a557d"
+        color: K1.muted
         wrapMode: Text.Wrap
     }
-    component Check: LunaCheck {
+    component Check: SettingsCheck {
         required property string key
         width: parent.width
         text: panel.t(key)
@@ -61,95 +62,78 @@ Column {
         checked: !!panel.settings[field]
         onPicked: value => panel.service.configure({[field]: value})
     }
-    component Field: Row {
+    component Field: SettingsField {
         id: row
-        required property string caption
         required property string value
         property int maxLength: 128
         signal changed(string next)
-        width: parent.width
-        spacing: Style.space(6)
-        Hint {
-            width: row.width * .45 - row.spacing
-            height: input.height
-            verticalAlignment: Text.AlignVCenter
-            text: row.caption
-            wrapMode: Text.NoWrap
-            elide: Text.ElideRight
-            color: "black"
-        }
-        TextField {
+        LunaField {
             id: input
-            width: row.width * .55
-            height: Style.space(25)
-            padding: Style.space(4)
-            selectByMouse: true
-            color: "black"
-            font.family: Style.font.family
-            font.pixelSize: Style.font.body
+            x: row.fieldX
+            y: row.fieldY
+            width: row.fieldWidth
+            height: Style.space(K1.buttonHeight)
             maximumLength: row.maxLength
             Accessible.name: row.caption
-            background: Rectangle { color: "white"; border.color: input.activeFocus ? "#1966c2" : "#7f9db9" }
             text: row.value
             onEditingFinished: if (text !== row.value) row.changed(text)
         }
     }
     component Actions: Flow {
         width: parent.width
-        spacing: Style.space(6)
+        spacing: Style.space(K1.gap)
     }
 
     Hint {
         visible: !!text
-        color: "#ac260c"
+        color: K1.danger
         text: panel.service.errorMessage
     }
     SettingsSection {
         title: panel.t("add")
-        dense: true
         contentItem: Column {
-            spacing: Style.space(6)
+            spacing: Style.space(K1.gap)
             Grid {
                 id: catalog
                 width: parent.width
-                columns: width >= Style.space(354) ? 2 : 1
-                spacing: Style.space(6)
+                columns: width >= Style.space(400) ? 2 : 1
+                columnSpacing: Style.space(K1.inset)
                 Repeater {
                     model: panel.service.catalog
                     delegate: AbstractButton {
                         id: add
                         required property var modelData
-                        width: Math.floor((catalog.width + catalog.spacing) / catalog.columns) - catalog.spacing
-                        height: Style.space(35)
+                        width: Math.floor((catalog.width + catalog.columnSpacing) / catalog.columns) - catalog.columnSpacing
+                        height: Math.max(Style.space(K1.row), name.implicitHeight + Style.space(12))
                         enabled: panel.canPlace(modelData)
                         text: panel.service.title(modelData)
                         Accessible.name: panel.t("add") + " " + text
                         hoverEnabled: true
                         focusPolicy: Qt.StrongFocus
                         onClicked: panel.place(modelData)
-                        background: Rectangle {
-                            color: add.down ? "#c2d8f6" : add.hovered ? "#e5f1ff" : "white"
-                            border.color: add.visualFocus ? "#f8a226" : add.hovered ? "#316ac5" : "#b3c5e0"
-                            border.width: add.visualFocus ? 2 : 1
-                            radius: 3
+                        background: LunaSelection {
+                            hovered: add.hovered
+                            pressed: add.down
+                            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: K1.rule }
+                            LunaFocus { anchors.fill: parent; visible: add.visualFocus; ink: K1.focus }
                         }
                         contentItem: Item {
                             Image {
-                                x: Style.space(6)
+                                id: widgetIcon
+                                x: Style.space(K1.gap)
                                 anchors.verticalCenter: parent.verticalCenter
-                                width: Style.space(22)
+                                width: Style.space(20)
                                 height: width
                                 source: "art/" + panel.image(add.modelData.template) + ".png"
                                 mipmap: true
                             }
                             Hint {
-                                x: Style.space(34)
-                                width: parent.width - x - Style.space(24)
+                                id: name
+                                x: widgetIcon.x + widgetIcon.width + Style.space(K1.gap)
+                                width: parent.width - x - Style.space(K1.pad)
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: add.text
-                                wrapMode: Text.NoWrap
-                                elide: Text.ElideRight
-                                color: add.enabled ? "#154289" : "#77776d"
+                                color: add.enabled ? K1.activeText : K1.disabled
                             }
                             Hint {
                                 width: Style.space(20)
@@ -157,7 +141,7 @@ Column {
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: "+"
                                 font.bold: true
-                                color: add.enabled ? "#1962bd" : "#999999"
+                                color: add.enabled ? K1.link : K1.disabled
                             }
                         }
                     }
@@ -168,9 +152,8 @@ Column {
     SettingsSection {
         visible: !!panel.current
         title: panel.t("placed")
-        dense: true
         contentItem: Column {
-            spacing: Style.space(4)
+            spacing: Style.space(K1.tight)
             PreferenceChoice {
                 caption: panel.t("edit")
                 selection: panel.current?.key ?? ""
@@ -305,8 +288,8 @@ Column {
                     readonly property var options: panel.opts
                     readonly property string language: panel.service.strings.language
                     readonly property string fontFamily: Style.font.family
-                    readonly property color ink: "#0a316d"
-                    readonly property color accent: "#1558bd"
+                    readonly property color ink: K1.ink
+                    readonly property color accent: K1.link
                     readonly property bool minimal: false
                     function dp(n) { return Style.space(n) }
                     function t(key) {
@@ -356,7 +339,6 @@ Column {
     }
     SettingsSection {
         title: panel.t("platform")
-        dense: true
         contentItem: Column {
             Toggle { key: "enabled" }
             Toggle { key: "lockAll"; field: "locked" }
@@ -388,10 +370,9 @@ Column {
     }
     SettingsSection {
         title: panel.t("development")
-        dense: true
         contentItem: Column {
             id: project
-            spacing: Style.space(6)
+            spacing: Style.space(K1.gap)
             property string template: "custom"
             property var result: null
             property string issue: ""
@@ -421,19 +402,13 @@ Column {
                 }
             }
             Hint { text: panel.t("projectHint") }
-            TextField {
+            LunaField {
                 id: folder
                 width: parent.width
-                height: Style.space(25)
+                height: Style.space(K1.buttonHeight)
                 placeholderText: panel.t("path")
                 Accessible.name: placeholderText
-                selectByMouse: true
-                color: "black"
-                font.family: Style.font.family
-                font.pixelSize: Style.font.body
-                padding: Style.space(4)
                 onTextChanged: project.reset()
-                background: Rectangle { color: "white"; border.color: folder.activeFocus ? "#1966c2" : "#7f9db9" }
             }
             PreferenceChoice {
                 caption: panel.t("template")
@@ -466,7 +441,7 @@ Column {
             }
             Hint {
                 visible: !!text
-                color: project.issue ? "#ac260c" : "#154289"
+                color: project.issue ? K1.danger : K1.activeText
                 text: project.issue || (project.result?.directory ? panel.t("created").arg(project.result.id)
                     : project.result?.image ? panel.t("validated").arg(project.result.id)
                     : project.loaded ? panel.t("loaded").arg(panel.service.title(project.loaded)) : "")
@@ -488,14 +463,12 @@ Column {
             Check {
                 id: allowFeeds
                 key: "allowFeeds"
-                wrapLabel: true
                 visible: folder.text.startsWith("/") && !trust.checked
                 onPicked: value => checked = value
             }
             Check {
                 id: trust
                 key: "trust"
-                wrapLabel: true
                 visible: project.result?.template === "custom"
                 onPicked: value => checked = value
             }
@@ -509,9 +482,8 @@ Column {
     }
     SettingsSection {
         title: panel.t("installed")
-        dense: true
         contentItem: Column {
-            spacing: Style.space(6)
+            spacing: Style.space(K1.gap)
             Hint { visible: !panel.installed.length; text: panel.t("empty") }
             PreferenceChoice {
                 visible: !!panel.installed.length
@@ -558,9 +530,8 @@ Column {
     }
     SettingsSection {
         title: "luna-make-widget"
-        dense: true
         contentItem: Column {
-            spacing: Style.space(6)
+            spacing: Style.space(K1.gap)
             Hint { text: panel.t(panel.skill === "installed" ? "ready" : panel.skill) }
             LunaButton {
                 visible: panel.skill !== "external"

@@ -1,5 +1,7 @@
 package io.github.alextjy.luna.nearby;
 
+import design.k1.K1Tokens;
+
 import android.Manifest;
 import android.app.Activity;
 import android.bluetooth.BluetoothAdapter;
@@ -10,12 +12,10 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
-import android.graphics.Insets;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.view.View;
-import android.view.WindowInsets;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.Spinner;
@@ -38,17 +38,12 @@ public final class NearbyActivity extends Activity {
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        getWindow().setDecorFitsSystemWindows(false);
-        setContentView(R.layout.nearby);
-        findViewById(R.id.root).setOnApplyWindowInsetsListener((view, window) -> {
-            Insets bars = window.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-            view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
-            return window;
-        });
+        K1.page(this, R.layout.nearby);
+        findViewById(R.id.grant).setActivated(true);
         chooser = findViewById(R.id.devices);
         status = findViewById(R.id.status);
         toggle = findViewById(R.id.toggle);
-        findViewById(R.id.back).setOnClickListener(view -> finish());
+        findViewById(R.id.back).setOnClickListener(view -> finishAfterTransition());
         findViewById(R.id.settings).setOnClickListener(view ->
                 startActivity(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)));
         findViewById(R.id.grant).setOnClickListener(view -> {
@@ -122,12 +117,15 @@ public final class NearbyActivity extends Activity {
             names.clear();
             message = R.string.need_permission;
         }
-        ArrayAdapter<String> list = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, names);
-        list.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        ArrayAdapter<String> list = new ArrayAdapter<>(this, R.layout.device, names);
+        list.setDropDownViewResource(R.layout.choice);
         chooser.setAdapter(list);
         for (int i = 0; i < devices.size(); ++i)
             if (devices.get(i).getAddress().equals(selected)) chooser.setSelection(i);
         status.setText(message);
+        status.setTextColor(message == R.string.connected ? K1Tokens.success : K1Tokens.ink);
+        toggle.setActivated(!running);
+        toggle.setTextColor(running ? K1Tokens.danger : K1Tokens.ink);
         chooser.setEnabled(!running);
         chooser.setVisibility(names.isEmpty() ? View.GONE : View.VISIBLE);
         findViewById(R.id.label).setVisibility(chooser.getVisibility());

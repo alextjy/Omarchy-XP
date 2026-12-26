@@ -45,6 +45,15 @@ void showFileProperties(QWidget *parent, const QList<Entry> &entries);
 QList<Files::Change> confirmDelete(QWidget *parent, const QStringList &paths, bool permanently);
 void watchChanges(QFileSystemWatcher &watcher, const QStringList &paths);
 
+class FolderModel final : public QFileSystemModel {
+public:
+    using QFileSystemModel::QFileSystemModel;
+    QVariant data(const QModelIndex &index, int role) const override;
+
+private:
+    const QJsonObject icons = folderIcons();
+};
+
 class FolderTree final : public QTreeView {
 public:
     explicit FolderTree(QFileSystemModel *folders);
@@ -56,6 +65,7 @@ class Explorer : public QWidget {
 public:
     explicit Explorer(const QString &start, QWidget *parent = nullptr);
     void showFolders() { setPane(Folders); }
+    bool showLayout(const QString &layout);
     void reveal(const QStringList &paths, bool showProperties);
     static int runPrivacy(Privacy::Action action, const QString &folder, const QStringList &paths = {});
     struct ShortcutGroup {
@@ -91,6 +101,8 @@ private:
     };
     struct Tab {
         QSize grid{1, 1};
+        int paneCount = 1;
+        bool columns = false;
         int active = 0;
         QList<Page> pages{Page{}};
         QList<QByteArray> splitters;
@@ -102,6 +114,8 @@ private:
         FilePane(Explorer *owner, int index);
         ~FilePane() override;
         bool eventFilter(QObject *object, QEvent *event) override;
+        void paintEvent(QPaintEvent *) override;
+        void fitView();
         Page &page() const { return owner->tab().pages[index]; }
         const Location &location() const { return page().place().location; }
         void savePosition();
@@ -118,22 +132,40 @@ private:
         QString viewKey() const;
         void selectFirstPicture();
         void updateFilmstrip();
+        void bindView(QAbstractItemView *area);
+        void buildColumns();
+        void updateColumns();
+        void updateInspector(const QList<Entry> &entries);
+        bool inColumns() const { return columns && views->currentWidget() == columns; }
+        bool browseColumn(const QModelIndex &index);
         void updateResults(const QStringList &selection, const QString &focus = {});
         void updateStatus(int selected = 0);
         QAbstractItemView *view() const;
         QList<Entry> selected() const;
         QStringList selectedPaths() const;
-        int lastSelectionColumn() const { return mode == View::Details ? catalog->columnCount() - 1 : Catalog::Name; }
+        int lastSelectionColumn() const { return view() == details ? catalog->columnCount() - 1 : Catalog::Name; }
         void select(const QStringList &paths, const QString &focus = {});
 
         Explorer *owner;
         int index;
         QToolButton *header;
+        QWidget *paneTitle = new QWidget;
+        QToolButton *paneUp;
         Catalog *catalog = new Catalog(this);
         IconView *icons = new IconView(catalog);
         QTreeView *details = new QTreeView;
         int automaticNameWidth = 215;
         QStackedWidget *views = new QStackedWidget;
+        QScrollArea *columns = nullptr;
+        QFileSystemModel *ancestors = nullptr;
+        QString parentColumn;
+        QListView *columnFiles = nullptr;
+        QToolButton *columnTitle = nullptr;
+        QWidget *inspector = nullptr;
+        QLabel *inspectImage = nullptr;
+        QLabel *inspectName = nullptr;
+        QLabel *inspectInfo = nullptr;
+        QPersistentModelIndex inspected;
         View mode = View::Tiles;
         QLabel *filmstrip = new QLabel;
         QWidget *preview = new QWidget;
@@ -155,7 +187,11 @@ private:
     Tab &tab() { return tabs[activeTab]; }
     Page &page() { return tab().page(); }
     void buildLayoutMenu(QMenu *menu);
-    void setGrid(QSize grid);
+    void setGrid(QSize grid, int count = 0);
+    void setColumns(bool enabled);
+    static constexpr int maxPanes = 64;
+    bool splitPanes(int count, int perRow);
+    void customSplit();
     void arrangePanes(bool switching);
     void activatePane(FilePane *pane);
     void displayActive();
@@ -169,6 +205,11 @@ private:
     void buildMenus();
     void buildToolbar(QVBoxLayout *layout);
     void fitToolbar();
+    void buildFileBar(QVBoxLayout *layout);
+    void updateFileBar();
+    void fitFileBar();
+    void buildStatus(QVBoxLayout *layout);
+    void fitStatus();
     void buildViews(QVBoxLayout *layout);
     void buildSidebar();
     void setPane(Pane pane, bool focus = true);
@@ -242,8 +283,9 @@ private:
     QList<Tab> closedTabs;
     int activeTab = 0;
     quint64 locationRevision = 0;
-    QVBoxLayout *paneLayout = nullptr;
+    QScrollArea *paneScroll = new QScrollArea;
     QMenu *layoutMenu = nullptr;
+    QAction *customLayout = nullptr;
     QList<FilePane *> panes;
     FilePane *active = nullptr;
     bool arranging = false;
@@ -267,6 +309,9 @@ private:
     QPushButton *stop = nullptr;
     QLabel *count = new QLabel;
     QLabel *total = new QLabel;
+    QLabel *statusPath = nullptr;
+    QCheckBox *hiddenItems = nullptr;
+    QWidget *selectionBar = new QWidget;
     QWidget *status = new QWidget;
     QMenuBar *menuBar = new QMenuBar;
     QComboBox *address = new QComboBox;
@@ -274,6 +319,11 @@ private:
     QLineEdit *filter = new QLineEdit;
     QWidget *toolbar = new QWidget;
     QWidget *addressBar = new QWidget;
+    QWidget *fileBar = new QWidget;
+    QWidget *viewButtons = new QWidget;
+    QList<QToolButton *> displayModes;
+    QLabel *folderName = nullptr;
+    QMenu *toolsMenu = nullptr;
     QMenu *viewMenu = nullptr;
     QMenu *arrangeMenu = nullptr;
     QMenu *newMenu = nullptr;
@@ -281,6 +331,7 @@ private:
     QAction *newTab;
     QAction *reopenTab;
     QAction *toggleAddress;
+    QAction *toggleToolbar;
     QAction *newFolder;
     QAction *copyPath;
     QAction *toggleSidebar;

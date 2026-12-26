@@ -1,4 +1,5 @@
 #include "age.h"
+#include "k1.h"
 #include "archives.h"
 #include "components.h"
 #include "skin.h"
@@ -504,6 +505,7 @@ QPushButton *removeButton(QTreeWidget *list) {
 
 QTreeWidget *itemList(const QString &name) {
     auto *list = new QTreeWidget;
+    K1::rows(list, K1::buttonHeight);
     list->setAccessibleName(name);
     list->setHeaderHidden(true);
     list->setRootIsDecorated(false);
@@ -657,10 +659,8 @@ public:
         setObjectName("agePanel");
         setWindowTitle(tr("age Control Panel"));
         setWindowIcon(art("age"));
-        auto *layout = new QVBoxLayout(this);
-        layout->setContentsMargins(0, 0, 0, 0);
-        layout->setSpacing(0);
-        layout->addWidget(banner());
+        auto *layout = K1::toolLayout(this);
+        K1::band(layout, banner(), tabs, "age");
         tabs->setObjectName("ageActions");
         tabs->setExpanding(false);
         tabs->setUsesScrollButtons(true);
@@ -672,12 +672,15 @@ public:
         }
         auto *content = new QWidget;
         auto *body = new QVBoxLayout(content);
-        body->setContentsMargins(12, 10, 12, 10);
-        body->setSpacing(8);
-        auto *tabRow = new QHBoxLayout;
-        tabRow->setContentsMargins(12, 8, 12, 0);
-        tabRow->addWidget(tabs);
-        layout->addLayout(tabRow);
+        body->setContentsMargins(K1::inset, K1::inset, K1::inset, K1::inset);
+        body->setSpacing(K1::gap);
+        tabs->setTabIcon(0, art("lock"));
+        tabs->setTabIcon(1, art("opened"));
+        tabs->setTabIcon(2, art("settings"));
+        tabs->setTabIcon(3, art("info"));
+        panes->setSpacing(0);
+        panes->addWidget(tabs);
+        layout->addLayout(panes, 1);
         body->addWidget(inputs(), 1);
         body->addWidget(protection());
         body->addWidget(keyOptions());
@@ -685,19 +688,18 @@ public:
         body->addWidget(json);
         result->setObjectName("ageResult");
         result->setReadOnly(true);
+        result->setFont(K1::monoFont(K1::small));
         result->setMinimumHeight(110);
         result->setUndoRedoEnabled(false);
         body->addWidget(result, 2);
-        layout->addWidget(scrollPage(content), 1);
-        auto *footer = new QHBoxLayout;
-        footer->setContentsMargins(12, 4, 12, 10);
+        panes->addWidget(scrollPage(content), 1);
+        auto *footer = K1::footer(layout, tabs);
         status->setObjectName("ageStatus");
         footer->addWidget(status, 1);
         run->setObjectName("ageRun");
         footer->addWidget(run);
         auto *close = new QPushButton(tr("&Close"));
         footer->addWidget(close);
-        layout->addLayout(footer);
         for (auto *button : findChildren<QPushButton *>())
             button->setAutoDefault(false);
         connect(close, &QPushButton::clicked, this, &QDialog::reject);
@@ -720,7 +722,7 @@ public:
             addFiles(paths);
         }
         refresh();
-        resizeForScreen(this, {690, 565});
+        resizeForScreen(this, {900, 610});
         if (action == Action::Inspect && !paths.isEmpty())
             QTimer::singleShot(0, this, [this] {
                 if (this->action() == Action::Inspect && reports.isEmpty())
@@ -730,11 +732,12 @@ public:
 
 private:
     const QString folder;
-    QTabBar *tabs = new QTabBar;
+    QTabBar *tabs = K1::navigation();
     QLabel *hint = note();
     QGroupBox *input = new QGroupBox(tr("Input"));
     QTreeWidget *files = itemList(tr("Input files and folders"));
     QPushButton *addFolder = new QPushButton(art("folder"), tr("Add folder…"));
+    QBoxLayout *panes = new QHBoxLayout;
     QBoxLayout *inputActions = new QHBoxLayout;
     QBoxLayout *encryptionOptions = new QHBoxLayout;
     QCheckBox *archive = new QCheckBox(tr("Combine into one TAR archive"));
@@ -768,6 +771,9 @@ private:
 
     void resizeEvent(QResizeEvent *event) override {
         QDialog::resizeEvent(event);
+        const bool side = width() >= K1::rail + 575;
+        tabs->setShape(side ? QTabBar::RoundedWest : QTabBar::RoundedNorth);
+        panes->setDirection(side ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);
         const bool compact = width() < 575;
         const auto direction = compact ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight;
         inputActions->setDirection(direction);
@@ -779,20 +785,14 @@ private:
     QWidget *banner() {
         auto *widget = new QWidget;
         widget->setObjectName("ageBanner");
-        widget->setStyleSheet(R"(
-            #ageBanner { background: qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 white,stop:0.6 white,stop:1 #d6e7ff);
-                         border-bottom: 1px solid #7ba2e7; }
-            QLabel { color: #215dc6; }
-            QLabel#ageTitle { color: #003399; font-size: 17px; font-weight: bold; }
-        )");
-        auto *row = new QHBoxLayout(widget);
-        row->setContentsMargins(14, 9, 14, 9);
+        auto *row = K1::header(widget);
         auto *icon = new QLabel;
         icon->setPixmap(windowIcon().pixmap(40));
         row->addWidget(icon);
         auto *labels = new QVBoxLayout;
         auto *title = new QLabel(tr("age file encryption"));
         title->setObjectName("ageTitle");
+        K1::headingLabel(title);
         labels->addWidget(title);
         labels->addWidget(hint);
         row->addLayout(labels, 1);
@@ -803,6 +803,7 @@ private:
         auto *layout = new QVBoxLayout(input);
         auto *row = new QHBoxLayout;
         auto *add = new QPushButton(art("file"), tr("Add files…"));
+        K1::rows(files, K1::row);
         files->setObjectName("ageFiles");
         files->setColumnCount(2);
         files->setColumnWidth(0, 215);

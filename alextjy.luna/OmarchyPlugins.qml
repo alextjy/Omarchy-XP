@@ -2,13 +2,14 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import qs.Commons
+import "../k1/qml/Tokens.js" as K1
 
 SettingsSection {
     id: panel
     required property var host
     visible: host.page === "omarchyPlugins"
+    showHeading: false
     title: host.strings.t("omarchyPlugins")
-    dense: true
     property string selectedId: ""
     readonly property var rows: {
         const query = filter.text.trim().toLowerCase()
@@ -36,13 +37,13 @@ SettingsSection {
         textFormat: Text.PlainText
         font.family: Style.font.family
         font.pixelSize: Style.font.body
-        color: "black"
+        color: K1.text
         wrapMode: Text.Wrap
         verticalAlignment: Text.AlignVCenter
     }
 
     contentItem: Column {
-        spacing: Style.space(8)
+        spacing: Style.space(K1.gap)
         OmarchyControl {
             id: control
             host: panel.host
@@ -70,11 +71,11 @@ SettingsSection {
         }
         Rectangle {
             id: table
-            readonly property int line: Style.space(29)
+            readonly property int line: Style.space(K1.row)
             width: parent.width
             height: line * 6 + 2
-            color: "white"
-            border.color: "#7f9db9"
+            color: K1.paper
+            border.color: K1.field
             ListView {
                 id: list
                 anchors.fill: parent
@@ -110,14 +111,16 @@ SettingsSection {
                     lineHeight: table.line
                     Accessible.name: panel.title
                 }
-                delegate: Rectangle {
+                delegate: LunaSelection {
                     id: row
                     required property var modelData
                     required property int index
-                    readonly property bool selected: ListView.isCurrentItem
+                    selected: ListView.isCurrentItem
                     width: list.width - (bar.visible ? bar.width : 0)
                     height: table.line
-                    color: selected ? "#316ac5" : hit.containsMouse ? "#e0edff" : "white"
+                    pressed: hit.containsPress
+                    hovered: hit.containsMouse
+                    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: K1.rule }
                     Accessible.role: Accessible.ListItem
                     Accessible.selectable: true
                     Accessible.selected: selected
@@ -132,22 +135,23 @@ SettingsSection {
                     Label {
                         id: name
                         Accessible.ignored: true
-                        anchors { left: parent.left; right: status.left; margins: Style.space(7) }
+                        anchors { left: parent.left; right: status.left; margins: Style.space(K1.gap) }
                         height: parent.height
                         wrapMode: Text.NoWrap
                         elide: Text.ElideRight
                         text: row.modelData.name
-                        color: row.selected ? "white" : "black"
+                        color: row.selected ? K1.selectedText : K1.text
                     }
                     Label {
                         id: status
                         Accessible.ignored: true
-                        anchors { right: parent.right; rightMargin: Style.space(7) }
+                        anchors { right: parent.right; rightMargin: Style.space(K1.gap) }
                         height: parent.height
+                        font.pixelSize: Style.space(K1.caption)
                         text: panel.host.strings.t(row.modelData.enabled ? "omarchy.enabled" : "omarchy.disabled")
-                        color: row.selected ? "white" : row.modelData.enabled ? "#11611b" : "#60605c"
+                        color: row.selected ? K1.selectedText : row.modelData.enabled ? K1.success : K1.muted
                     }
-                    LunaFocus { visible: row.selected && list.activeFocus; anchors.fill: parent; ink: "white" }
+                    LunaFocus { visible: row.selected && list.activeFocus; anchors.fill: parent; ink: K1.focus }
                     MouseArea {
                         id: hit
                         anchors.fill: parent
@@ -157,7 +161,7 @@ SettingsSection {
                 }
             }
             Label {
-                anchors { fill: list; margins: Style.space(8) }
+                anchors { fill: list; margins: Style.space(K1.gap) }
                 horizontalAlignment: Text.AlignHCenter
                 visible: !list.count && !control.busy && !!control.snapshot
                 text: panel.host.strings.t(filter.text.trim() ? "omarchy.noMatch" : "omarchy.empty")
@@ -165,7 +169,7 @@ SettingsSection {
         }
         Column {
             width: parent.width
-            spacing: Style.space(4)
+            spacing: Style.space(K1.tight)
             visible: !!panel.selected
             Label {
                 width: parent.width
@@ -174,7 +178,7 @@ SettingsSection {
             }
             Label {
                 width: parent.width
-                color: "#3e567d"
+                color: K1.muted
                 text: {
                     const plugin = panel.selected
                     if (!plugin) return ""
@@ -190,7 +194,7 @@ SettingsSection {
             }
             Flow {
                 width: parent.width
-                spacing: Style.space(6)
+                spacing: Style.space(K1.gap)
                 Repeater {
                     model: panel.selected?.actions ?? []
                     delegate: LunaButton {
@@ -204,27 +208,20 @@ SettingsSection {
                 }
             }
         }
-        Rectangle { width: parent.width; height: 1; color: "#d4d0c8" }
+        Rectangle { width: parent.width; height: 1; color: K1.rule }
         Flow {
             id: add
             width: parent.width
-            spacing: Style.space(6)
-            TextField {
+            spacing: Style.space(K1.gap)
+            LunaField {
                 id: url
                 width: add.width - install.width < Style.space(190)
                     ? add.width : add.width - install.width - add.spacing
-                height: Style.space(25)
+                height: Style.space(K1.buttonHeight)
                 enabled: panel.editable
                 maximumLength: 512
                 placeholderText: panel.host.strings.t("omarchy.gitUrl")
-                placeholderTextColor: "#555f72"
                 Accessible.name: placeholderText
-                color: "black"
-                selectionColor: "#316ac5"
-                selectedTextColor: "white"
-                font.family: Style.font.family
-                font.pixelSize: Style.font.body
-                background: Rectangle { border.color: url.activeFocus ? "#003c74" : "#7f9db9" }
                 onAccepted: if (install.enabled) install.click()
             }
             LunaButton {

@@ -1,3 +1,4 @@
+#include "k1.h"
 #include "explorer.h"
 #include "language.h"
 #include "fileprogress.h"
@@ -58,6 +59,7 @@ void Explorer::buildMenus() {
     auto *viewMenuBar = menuBar->addMenu(tr("&View"));
     auto *bookmarks = menuBar->addMenu(tr("F&avorites"));
     auto *tools = menuBar->addMenu(tr("&Tools"));
+    toolsMenu = tools;
     auto *help = menuBar->addMenu(tr("&Help"));
 
     back = command(tr("Back"), "back", QKeySequence("Alt+Left"), [this] { travel(-1); });
@@ -168,7 +170,7 @@ void Explorer::buildMenus() {
     auto toggle = [this](QMenu *menu, const QString &text, QWidget *item, const QString &key) {
         auto *action = menu->addAction(text);
         action->setCheckable(true);
-        action->setChecked(settings.value(key, true).toBool());
+        action->setChecked(key == "toolbar" ? toolbarVisible(settings) : settings.value(key, true).toBool());
         item->setVisible(action->isChecked());
         connect(action, &QAction::toggled, this, [this, key, item](bool visible) {
             settings.setValue(key, visible);
@@ -176,12 +178,8 @@ void Explorer::buildMenus() {
         });
         return action;
     };
-    toggle(bars, tr("Standard Buttons"), toolbar, "toolbar");
+    toggleToolbar = toggle(bars, tr("Standard Buttons"), toolbar, "toolbar");
     toggleAddress = toggle(bars, tr("Address Bar"), addressBar, "addressBar");
-    connect(toggleAddress, &QAction::toggled, this, [this](bool visible) {
-        if (!visible)
-            filter->clear();
-    });
     toggle(viewMenuBar, tr("Status &Bar"), status, "status");
     auto *side = viewMenuBar->addMenu(tr("Explorer Bar"));
     toggleSidebar = command(tr("Show sidebar"), "", QKeySequence("F9"), [this] {
@@ -204,10 +202,12 @@ void Explorer::buildMenus() {
         auto *action = modeGroup->addAction(names[i]);
         action->setCheckable(true);
         connect(action, &QAction::triggered, this, [this, i] {
+            tab().columns = false;
             settings.setValue(active->viewKey(), i);
             active->setView(View(i));
+            updateFileBar();
             view()->setFocus();
-            updateTasks(selected());
+            updateSelection();
         });
         viewMenu->addAction(action);
         viewMenuBar->addAction(action);
@@ -243,6 +243,7 @@ void Explorer::buildMenus() {
     showHidden = command(tr("Show &hidden files and folders"), "", QKeySequence("Ctrl+H"), [this] {
         settings.setValue("hidden", showHidden->isChecked());
         updateTree();
+        active->updateColumns();
         for (auto *pane : std::as_const(panes))
             pane->refresh();
     });
@@ -299,7 +300,6 @@ void Explorer::buildMenus() {
         });
     }
     new QShortcut(QKeySequence("Ctrl+K"), this, [this] {
-        toggleAddress->setChecked(true);
         filter->setFocus();
         filter->selectAll();
     });
@@ -367,16 +367,12 @@ void Explorer::keyPressEvent(QKeyEvent *event) {
 bool Explorer::eventFilter(QObject *object, QEvent *event) {
     if (object == toolbar && event->type() == QEvent::Resize)
         fitToolbar();
-    if (object == addressBar && event->type() == QEvent::Resize) {
-        const bool narrow = addressBar->width() < 640;
-        addressBar->findChild<QToolButton *>("go")->setVisible(!narrow);
-        filter->setPlaceholderText(narrow ? tr("Filter") : tr("Filter by name (/)"));
-        filter->setMinimumWidth(narrow ? 94 : 156);
-    }
-    if (object->objectName() == "menu" && event->type() == QEvent::Resize) {
-        auto *plus = menuBar->parentWidget()->findChild<QToolButton *>("newTab");
-        plus->setText(width() < 560 ? "+" : "+  " + newTab->text());
-    }
+    if (object == addressBar && event->type() == QEvent::Resize)
+        addressBar->findChild<QToolButton *>("go")->setVisible(addressBar->width() >= 370);
+    if (object == fileBar && event->type() == QEvent::Resize)
+        fitFileBar();
+    if (object == status && event->type() == QEvent::Resize)
+        fitStatus();
     if (event->type() == QEvent::KeyPress) {
         const auto *key = static_cast<QKeyEvent *>(event);
         if (object == filter && key->modifiers() == Qt::NoModifier) {
@@ -436,7 +432,6 @@ bool Explorer::eventFilter(QObject *object, QEvent *event) {
         if (object == view() && key->modifiers() == Qt::NoModifier) {
             switch (key->key()) {
             case Qt::Key_Slash:
-                toggleAddress->setChecked(true);
                 filter->setFocus();
                 filter->selectAll();
                 return true;
@@ -452,6 +447,20 @@ bool Explorer::eventFilter(QObject *object, QEvent *event) {
                     openSelected();
                 return true;
             case Qt::Key_Backspace: up(); return true;
+            case Qt::Key_Left:
+                if (active->inColumns()) {
+                    if (!key->isAutoRepeat() && !active->parentColumn.isEmpty())
+                        navigate({active->parentColumn}, -1, current.path);
+                    return true;
+                }
+                break;
+            case Qt::Key_Right:
+                if (active->inColumns()) {
+                    if (!key->isAutoRepeat())
+                        active->browseColumn(view()->currentIndex());
+                    return true;
+                }
+                break;
             case Qt::Key_Escape:
                 if (cancelSearch())
                     return true;
@@ -532,7 +541,7 @@ bool Explorer::fileDrop(QWidget *area, QDropEvent *drop, FilePane *pane) {
         if (index.isValid() && pane->catalog->at(index.row()).file.isDir() && location.path != recycleBin) {
             target = pane->catalog->at(index.row()).path();
             highlight = dest->visualRect(index);
-            if (pane->mode == View::Details) {
+            if (dest == pane->details) {
                 highlight.setLeft(0);
                 highlight.setWidth(area->width());
             }
@@ -1075,22 +1084,22 @@ void Explorer::favorites(QMenu *menu) {
 }
 
 static QPixmap driveUsage(const Entry &drive) {
-    QPixmap chart(192, 87);
+    const int side = 2 * K1::touch;
+    const int weight = K1::inset;
+    QPixmap chart(side * 2, side * 2);
+    chart.setDevicePixelRatio(2);
     chart.fill(Qt::transparent);
     QPainter painter(&chart);
     painter.setRenderHint(QPainter::Antialiasing);
-    const qreal used = drive.size > 0 ? 1.0 - double(drive.free) / drive.size : 0;
-    const int angle = qRound(qBound(0.0, used, 1.0) * 360 * 16);
-    for (int depth = 12; depth >= 0; --depth) {
-        const QRect ellipse(2, 1 + depth, 188, 72);
-        painter.setPen(depth == 0 || depth == 12 ? QPen(Qt::black) : QPen(Qt::NoPen));
-        painter.setBrush(depth ? QColor("#770077") : QColor("#ff00ff"));
-        painter.drawEllipse(ellipse);
-        if (angle > 0) {
-            painter.setBrush(depth ? QColor("#000077") : QColor("#0000ff"));
-            painter.drawPie(ellipse, 180 * 16, -angle);
-        }
-    }
+    const qreal used = drive.size > 0 ? qBound(0.0, 1.0 - double(drive.free) / drive.size, 1.0) : 0;
+    const QRect ring(weight, weight, side - 2 * weight, side - 2 * weight);
+    painter.setPen(QPen(QColor(K1::line), weight));
+    painter.drawEllipse(ring);
+    painter.setPen(QPen(QColor(K1::accent), weight, Qt::SolidLine, Qt::FlatCap));
+    painter.drawArc(ring, 90 * 16, -qRound(used * 360 * 16));
+    painter.setFont(K1::monoFont(K1::small));
+    painter.setPen(QColor(K1::ink));
+    painter.drawText(ring, Qt::AlignCenter, QLocale().toString(qRound(used * 100)) + QLocale().percent());
     return chart;
 }
 
@@ -1170,12 +1179,12 @@ void showFileProperties(QWidget *parent, const QList<Entry> &entries) {
     QDialog dialog(parent);
     dialog.setWindowIcon(fileIcon(entry));
     dialog.setWindowTitle(QObject::tr("%1 Properties").arg(entries.size() == 1 ? entry.name : QObject::tr("Multiple Items")));
-    auto *layout = new QVBoxLayout(&dialog);
-    auto *tabs = new QTabWidget;
+    auto *layout = K1::toolLayout(&dialog);
+    auto *tabs = K1::pages();
     auto *page = new QWidget;
     auto *form = new QFormLayout(page);
-    form->setVerticalSpacing(9);
-    form->setContentsMargins(14, 14, 14, 16);
+    form->setVerticalSpacing(K1::gap);
+    form->setContentsMargins(K1::group, K1::group, K1::group, K1::group);
     auto *icon = new QLabel;
     icon->setPixmap(fileIcon(entry).pixmap(32));
     auto row = [form](const QString &label, const QString &value) {
@@ -1215,7 +1224,8 @@ void showFileProperties(QWidget *parent, const QList<Entry> &entries) {
             auto *key = new QWidget;
             auto *legend = new QHBoxLayout(key);
             legend->setContentsMargins(0, 0, 0, 0);
-            QPixmap square(13, 13);
+            legend->setSpacing(K1::gap);
+            QPixmap square(K1::inset, K1::inset);
             square.fill(color);
             auto *swatch = new QLabel;
             swatch->setPixmap(square);
@@ -1223,8 +1233,8 @@ void showFileProperties(QWidget *parent, const QList<Entry> &entries) {
             legend->addWidget(new QLabel(label));
             form->addRow(key, new QLabel(prettySize(bytes)));
         };
-        usage(QObject::tr("Used space"), entry.size - entry.free, Qt::blue);
-        usage(QObject::tr("Free space"), entry.free, Qt::magenta);
+        usage(QObject::tr("Used space"), entry.size - entry.free, K1::accent);
+        usage(QObject::tr("Free space"), entry.free, K1::line);
         row(QObject::tr("Total Size: %1").arg(prettySize(entry.size)), entry.mounts.first());
         auto *chart = new QLabel;
         chart->setPixmap(driveUsage(entry));
@@ -1256,7 +1266,7 @@ void showFileProperties(QWidget *parent, const QList<Entry> &entries) {
     layout->addWidget(tabs);
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok);
     QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-    layout->addWidget(buttons);
+    K1::footer(layout, tabs)->addWidget(buttons);
     resizeForScreen(&dialog, {386, 385});
     dialog.exec();
 }
@@ -1298,15 +1308,15 @@ void Explorer::shortcuts() {
     QDialog dialog(this);
     dialog.setWindowTitle(tr("Keyboard Shortcuts"));
     dialog.setWindowIcon(art("help"));
-    auto *layout = new QVBoxLayout(&dialog);
-    auto *tabs = new QTabWidget;
+    auto *layout = K1::toolLayout(&dialog);
+    auto *tabs = K1::pages();
     layout->addWidget(tabs, 1);
     for (const auto &[title, rows] : shortcutGroups()) {
         auto *page = new QWidget;
         auto *grid = new QGridLayout(page);
-        grid->setContentsMargins(16, 14, 16, 14);
-        grid->setHorizontalSpacing(18);
-        grid->setVerticalSpacing(9);
+        grid->setContentsMargins(K1::group, K1::group, K1::group, K1::group);
+        grid->setHorizontalSpacing(K1::group);
+        grid->setVerticalSpacing(K1::gap);
         grid->setColumnStretch(0, 1);
         for (const auto &[action, keys] : rows) {
             const int row = grid->count() / 2;
@@ -1314,7 +1324,7 @@ void Explorer::shortcuts() {
             label->setWordWrap(true);
             grid->addWidget(label, row, 0);
             auto *key = new QLabel(keys);
-            key->setStyleSheet("color: #003399; font-weight: bold");
+            key->setStyleSheet(QString("color: %1; font-weight: bold").arg(K1::link));
             grid->addWidget(key, row, 1, Qt::AlignRight);
         }
         grid->setRowStretch(rows.size(), 1);
@@ -1322,8 +1332,8 @@ void Explorer::shortcuts() {
     }
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok);
     connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-    layout->addWidget(buttons);
-    resizeForScreen(&dialog, {410, 370});
+    K1::footer(layout, tabs)->addWidget(buttons);
+    resizeForScreen(&dialog, {660, 480});
     dialog.exec();
 }
 
@@ -1333,7 +1343,7 @@ QList<Explorer::ShortcutGroup> Explorer::shortcutGroups() {
             {tr("Back"), "Alt+Left"}, {tr("Forward"), "Alt+Right"}, {tr("Up"), "Alt+Up / Backspace"},
             {tr("Address Bar"), "Ctrl+L / Alt+D"}, {tr("Search"), "Ctrl+F / F3"},
             {tr("Filter by name"), tr("/ or Ctrl+K")}, {tr("Clear filter"), "Esc"},
-            {tr("Folders"), "Ctrl+Shift+E"}, {tr("Show sidebar"), "F9"},
+            {tr("Folders"), "Ctrl+Shift+E"}, {tr("Show sidebar"), "F9"}, {tr("Menu"), "F10"},
             {tr("Hidden files"), "Ctrl+H"}, {tr("Refresh"), "F5 / Ctrl+R"}
         }},
         {tr("Files and folders"), {

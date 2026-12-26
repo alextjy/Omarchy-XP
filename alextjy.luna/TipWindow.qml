@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 import qs.Commons
+import "../k1/qml/Tokens.js" as K1
 
 // Both the caption and the taskbar need a tooltip outside the owning surface.
 PanelWindow {
@@ -71,14 +72,14 @@ PanelWindow {
 
     Rectangle {
         anchors.fill: parent
-        color: "#ffffe1"
-        border.color: "black"
+        color: K1.tooltip
+        border.color: K1.muted
         NumberAnimation on opacity {
             id: appear
             running: false
             from: 0
             to: 1
-            duration: Style.duration(200)
+            duration: Style.duration(K1.localMs)
         }
         Text {
             id: label
@@ -88,7 +89,7 @@ PanelWindow {
             elide: Text.ElideRight
             wrapMode: Text.Wrap
             maximumLineCount: tip.live ? 14 : 4
-            color: "black"
+            color: K1.text
             font.family: Style.font.family
             font.pixelSize: Style.font.body
         }

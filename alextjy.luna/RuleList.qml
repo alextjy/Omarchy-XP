@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import qs.Commons
+import "../k1/qml/Tokens.js" as K1
 
 Column {
     id: table
@@ -9,8 +10,8 @@ Column {
     required property int tableHeight
     required property var headings
     required property var fields
-    readonly property int rowHeight: Style.space(25)
-    readonly property int inset: Style.space(26)
+    readonly property int rowHeight: Style.space(K1.row)
+    readonly property int inset: Style.space(K1.section)
     width: editor.width
     spacing: editor.spacing
 
@@ -21,9 +22,10 @@ Column {
         Accessible.name: text
         color: parent.ink
         font.family: Style.font.family
-        font.pixelSize: Style.font.body
+        font.pixelSize: parent.header ? Style.space(K1.caption) : Style.font.body
+        font.weight: parent.header ? Font.DemiBold : Font.Normal
         textFormat: Text.PlainText
-        rightPadding: Style.space(5)
+        rightPadding: Style.space(K1.tight)
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight
     }
@@ -31,7 +33,7 @@ Column {
         id: cells
         required property var labels
         property bool header: false
-        property color ink: "black"
+        property color ink: K1.text
         readonly property bool truncated: first.truncated || second.truncated || third.truncated
         Cell { id: first; text: cells.labels[0]; width: cells.width * (table.editor.touch ? 0.47 : 0.24) }
         Cell { id: second; text: cells.labels[1]; width: cells.width * (table.editor.touch ? 0.31 : 0.41) }
@@ -40,19 +42,20 @@ Column {
 
     Rectangle {
         width: table.width
-        height: table.tableHeight
-        color: "white"
-        border.color: "#7f9db9"
+        height: Math.max(table.tableHeight, table.rowHeight * 2 + 2)
+        color: K1.paper
+        border.color: K1.line
         Rectangle {
             id: header
             anchors { left: parent.left; right: parent.right; top: parent.top; margins: 1 }
-            height: table.rowHeight
-            color: "#ece9d8"
-            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: "#aca899" }
+            height: Style.space(K1.navHeight)
+            color: K1.tools
+            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: K1.rule }
             Cells {
                 anchors { fill: parent; leftMargin: table.inset; rightMargin: bar.visible ? bar.width : 0 }
                 labels: table.headings.map(key => table.editor.strings.t(key))
                 header: true
+                ink: K1.railText
             }
         }
         ListView {
@@ -97,11 +100,11 @@ Column {
                 lineHeight: table.rowHeight
                 Accessible.name: list.Accessible.name
             }
-            delegate: Rectangle {
+            delegate: LunaSelection {
                 id: row
                 required property int index
                 required property var modelData
-                readonly property bool selected: index === table.editor.selected
+                selected: index === table.editor.selected
                 readonly property bool blocked: !modelData.enabled && table.editor.blocked(modelData)
                 readonly property var values: table.fields(modelData)
                 Accessible.role: Accessible.ListItem
@@ -119,11 +122,13 @@ Column {
                 }
                 width: list.width - (bar.visible ? bar.width : 0)
                 height: table.rowHeight
-                color: selected ? "#316ac5" : hit.containsMouse ? "#e0ecfc" : "white"
+                pressed: hit.containsPress
+                hovered: hit.containsMouse
+                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: K1.rule }
                 Cells {
                     id: fields
                     anchors { fill: parent; leftMargin: table.inset }
-                    ink: row.selected ? "white" : row.modelData.enabled ? "black" : "#797970"
+                    ink: row.selected ? K1.selectedText : row.modelData.enabled ? K1.text : K1.disabled
                     labels: table.editor.drafts[table.editor.keyFor(row.modelData)]
                         ? ["* " + row.values[0], row.values[1], row.values[2]] : row.values
                 }
@@ -138,8 +143,8 @@ Column {
                     onClicked: row.activate()
                 }
                 LunaCheck {
-                    x: Style.space(6)
-                    width: Style.space(18)
+                    x: Style.space(K1.gap)
+                    width: Style.space(K1.group)
                     anchors.verticalCenter: parent.verticalCenter
                     focusPolicy: Qt.NoFocus
                     Accessible.name: table.editor.strings.t("omarchy.enable") + " · " + row.Accessible.name
@@ -147,23 +152,27 @@ Column {
                     enabled: row.index < table.editor.rules.length && !row.blocked
                     onPicked: next => table.editor.toggle(row.index, next)
                 }
-                LunaFocus { anchors.fill: parent; visible: row.selected && list.activeFocus; ink: "white" }
+                LunaFocus { anchors.fill: parent; visible: row.selected && list.activeFocus; ink: K1.focus }
             }
         }
         Text {
             anchors.centerIn: list
+            width: list.width - 2 * Style.space(K1.gap)
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.Wrap
             visible: !list.count
             font.family: Style.font.family
             font.pixelSize: Style.font.body
-            color: "#66665a"
+            color: K1.muted
             text: table.editor.strings.t(table.editor.touch ? "emptyTouch" : "inputNoRules")
         }
     }
 
     Flow {
         width: table.width
-        spacing: Style.space(6)
+        spacing: Style.space(K1.gap)
         LunaButton {
+            width: Math.min(implicitWidth, parent.width)
             text: table.editor.strings.t("newTouch") + (table.editor.drafts.new ? " *" : "")
             enabled: table.editor.canAdd
             onClicked: table.editor.select(-1)
@@ -175,6 +184,7 @@ Column {
         }
         LunaButton {
             visible: table.editor.canUndo
+            width: Math.min(implicitWidth, parent.width)
             text: table.editor.strings.t("undoRemoveTouch")
             onClicked: table.editor.undoRemove()
         }

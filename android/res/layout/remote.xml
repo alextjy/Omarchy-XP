@@ -1,75 +1,74 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
-    android:orientation="vertical" android:background="#f5f8ff">
-    <LinearLayout android:id="@+id/remote_header" android:layout_width="match_parent"
-        android:layout_height="wrap_content" android:gravity="center_vertical"
-        android:paddingHorizontal="12dp" android:background="@drawable/titlebar">
-        <ImageView android:layout_width="30dp" android:layout_height="30dp"
-            android:importantForAccessibility="no" android:src="@drawable/computer" />
-        <TextView android:id="@+id/remote_title" android:layout_width="0dp" android:layout_weight="1"
-            android:layout_height="wrap_content" android:textColor="#ffffff" android:textStyle="bold"
-            android:textSize="18sp" android:paddingHorizontal="10dp" android:text="@string/remote" />
-        <Button android:id="@+id/remote_keyboard" style="@style/Compact" android:visibility="gone"
-            android:textColor="#ffffff" android:text="@string/remote_pad" />
-        <Button android:id="@+id/remote_exit" style="@style/Compact"
-            android:textColor="#ffffff" android:text="@string/back" />
+    android:orientation="vertical">
+    <LinearLayout style="@style/K1Header" android:id="@+id/remote_header">
+        <Button style="@style/K1BarAction" android:id="@+id/remote_exit" android:drawableStart="@drawable/back"
+            android:drawablePadding="0dp" android:contentDescription="@string/back" android:tooltipText="@string/back" />
+        <TextView style="@style/K1BarTitle" android:id="@+id/remote_title" android:text="@string/remote"
+            android:paddingHorizontal="@dimen/k1_tight" android:maxLines="2" android:ellipsize="end" />
+        <ImageButton style="@style/K1Icon" android:id="@+id/remote_keyboard" android:visibility="gone"
+            android:src="@drawable/keyboard" android:contentDescription="@string/remote_pad"
+            android:tooltipText="@string/remote_pad" />
     </LinearLayout>
     <ScrollView android:id="@+id/remote_setup" android:layout_width="match_parent"
         android:layout_height="0dp" android:layout_weight="1">
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:orientation="vertical" android:padding="24dp">
-            <TextView style="@style/Body" android:text="@string/remote_help" />
-            <TextView style="@style/Body" android:text="@string/remote_address" android:labelFor="@+id/remote_ip"
-                android:textStyle="bold" android:layout_marginTop="24dp" />
+            android:orientation="vertical" android:padding="@dimen/k1_pad">
+            <ImageView style="@style/K1Brand" android:src="@drawable/desktop" />
+            <TextView style="@style/K1Body" android:text="@string/remote_help" android:layout_marginTop="@dimen/k1_group" />
+            <TextView style="@style/K1Label" android:text="@string/remote_address" android:labelFor="@+id/remote_ip" />
             <EditText style="@style/TailnetAddress" android:id="@id/remote_ip" />
-            <TextView style="@style/Body" android:text="@string/remote_code" android:labelFor="@+id/remote_pin"
-                android:textStyle="bold" />
-            <EditText style="@style/Field" android:id="@id/remote_pin" android:inputType="numberPassword"
+            <TextView style="@style/K1Label" android:text="@string/remote_code" android:labelFor="@+id/remote_pin" />
+            <EditText style="@style/K1Field" android:id="@id/remote_pin" android:inputType="numberPassword"
                 android:maxLength="8" android:importantForAutofill="no" android:textDirection="ltr"
                 android:singleLine="true" android:imeOptions="actionGo" />
-            <Button android:id="@+id/remote_connect" style="@style/Action" android:layout_marginTop="18dp"
-                android:background="@drawable/button" android:textColor="#ffffff" android:text="@string/remote_connect" />
-            <TextView android:id="@+id/remote_status" style="@style/Body" android:textColor="#90381e"
-                android:accessibilityLiveRegion="polite" />
+            <Button android:id="@+id/remote_connect" style="@style/K1Action" android:layout_marginTop="@dimen/k1_group"
+                android:text="@string/remote_connect" />
+            <TextView android:id="@+id/remote_status" style="@style/K1Body" android:textColor="@color/k1_danger"
+                android:layout_marginTop="@dimen/k1_inset" android:accessibilityLiveRegion="polite" />
         </LinearLayout>
     </ScrollView>
     <FrameLayout android:id="@+id/remote_content" android:layout_width="match_parent"
         android:layout_height="0dp" android:layout_weight="1" android:visibility="gone">
-        <ListView android:id="@+id/remote_list" android:layout_width="match_parent" android:layout_height="match_parent"
-            android:background="#ffffff" android:divider="#e0e9f8" android:dividerHeight="1dp"
-            android:drawSelectorOnTop="true" />
+        <ListView style="@style/K1Entries" android:id="@+id/remote_list" android:layout_height="match_parent" />
         <GridView android:id="@+id/remote_grid" android:layout_width="match_parent" android:layout_height="match_parent"
-            android:numColumns="auto_fit" android:columnWidth="96dp" android:gravity="center"
-            android:padding="10dp" android:clipToPadding="false" android:visibility="gone" />
-        <TextView android:id="@+id/remote_empty" style="@style/Body" android:layout_gravity="center"
-            android:padding="28dp" android:gravity="center" android:accessibilityLiveRegion="polite" />
+            android:numColumns="auto_fit" android:columnWidth="108dp" android:gravity="center"
+            android:padding="@dimen/k1_gap" android:clipToPadding="false" android:visibility="gone"
+            android:listSelector="@drawable/k1_row" />
+        <TextView android:id="@+id/remote_empty" style="@style/K1Empty" android:layout_gravity="center" />
         <io.github.alextjy.luna.nearby.RemoteScreen android:id="@+id/remote_display" android:layout_width="match_parent"
-            android:layout_height="match_parent" android:background="#101625" android:visibility="gone"
-            android:contentDescription="@string/remote_gestures" />
+            android:layout_height="match_parent" android:background="@drawable/k1_rail" android:visibility="gone"
+            android:foreground="@drawable/k1_focus" android:contentDescription="@string/remote_gestures" />
     </FrameLayout>
     <LinearLayout android:id="@+id/remote_keys" android:layout_width="match_parent"
-        android:layout_height="wrap_content" android:gravity="center_vertical" android:visibility="gone">
-        <EditText style="@style/Field" android:id="@+id/remote_input" android:layout_width="0dp" android:layout_weight="1"
+        android:layout_height="wrap_content" android:gravity="center_vertical" android:visibility="gone"
+        android:background="@drawable/k1_tools" android:paddingHorizontal="@dimen/k1_gap">
+        <EditText style="@style/K1Field" android:id="@+id/remote_input" android:layout_width="0dp" android:layout_weight="1"
             android:hint="@string/remote_text" android:maxLength="512" android:importantForAutofill="no"
             android:singleLine="true" android:imeOptions="actionSend" android:inputType="textNoSuggestions" />
-        <Button style="@style/Compact" android:id="@+id/remote_send" android:text="@string/remote_send" />
+        <Button style="@style/K1DialogAction" android:id="@+id/remote_send" android:text="@string/remote_send" />
     </LinearLayout>
     <LinearLayout android:id="@+id/remote_special" android:layout_width="match_parent"
-        android:layout_height="wrap_content" android:gravity="center" android:visibility="gone">
-        <Button style="@style/Compact" android:id="@+id/remote_backspace" android:text="⌫"
+        android:layout_height="wrap_content" android:gravity="center" android:visibility="gone"
+        android:background="@color/k1_tools" android:paddingVertical="@dimen/k1_tight">
+        <Button style="@style/K1DialogAction" android:id="@+id/remote_backspace" android:text="⌫"
             android:contentDescription="@string/remote_backspace" />
-        <Button style="@style/Compact" android:id="@+id/remote_enter" android:text="↵"
+        <Button style="@style/K1DialogAction" android:id="@+id/remote_enter" android:text="↵"
             android:contentDescription="@string/remote_enter" />
-        <Button style="@style/Compact" android:id="@+id/remote_esc" android:text="Esc" />
-        <Button style="@style/Compact" android:id="@+id/remote_tab" android:text="Tab" />
+        <Button style="@style/K1DialogAction" android:id="@+id/remote_esc" android:text="Esc" />
+        <Button style="@style/K1DialogAction" android:id="@+id/remote_tab" android:text="Tab" />
     </LinearLayout>
-    <LinearLayout android:id="@+id/remote_tabs" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:visibility="gone" android:background="#e1ecff" android:baselineAligned="false">
-        <Button style="@style/Action" android:id="@+id/remote_windows" android:text="@string/remote_windows"
-            android:layout_width="0dp" android:layout_weight="1" />
-        <Button style="@style/Action" android:id="@+id/remote_apps" android:text="@string/remote_apps"
-            android:layout_width="0dp" android:layout_weight="1" />
-        <Button style="@style/Action" android:id="@+id/remote_desktop" android:text="@string/remote_desktop"
-            android:layout_width="0dp" android:layout_weight="1" />
-    </LinearLayout>
+    <HorizontalScrollView android:id="@+id/remote_tabs" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:fillViewport="true" android:scrollbars="none"
+        android:visibility="gone" android:background="@drawable/k1_rail">
+        <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:baselineAligned="false">
+            <Button style="@style/K1Tab" android:id="@+id/remote_windows" android:text="@string/remote_windows"
+                android:layout_weight="1" android:drawableStart="@drawable/app" />
+            <Button style="@style/K1Tab" android:id="@+id/remote_apps" android:text="@string/remote_apps"
+                android:layout_weight="1" android:drawableStart="@drawable/apps" />
+            <Button style="@style/K1Tab" android:id="@+id/remote_desktop" android:text="@string/remote_desktop"
+                android:layout_weight="1" android:drawableStart="@drawable/desktop" />
+        </LinearLayout>
+    </HorizontalScrollView>
 </LinearLayout>

@@ -1,4 +1,7 @@
 <resources>
+    <string name="home">首页</string>
+    <string name="bluetooth_name">蓝牙</string>
+    <string name="tailscale">Tailscale</string>
     <string name="remote">远程桌面</string>
     <string name="remote_help">在电脑「主题设置 → Android 手机」中允许手机遥控。两台设备都需连接 Tailscale。</string>
     <string name="remote_address">电脑的 Tailscale IPv4 地址</string>

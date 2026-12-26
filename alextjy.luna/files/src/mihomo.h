@@ -15,6 +15,8 @@ class QTreeWidget;
 class QPushButton;
 class QSpinBox;
 class QTabWidget;
+class QToolButton;
+namespace K1 { class ValueLabel; }
 
 class MihomoWindow final : public QWidget {
     Q_OBJECT
@@ -41,7 +43,6 @@ private:
     bool ready() const { return connected && !pending; }
     void controls();
     void notice(const QString &message, bool error = false);
-    void pageHint();
     void request(const QByteArray &method, const QByteArray &path, const QJsonObject &body,
                  std::function<void(const QJsonObject &)> done);
     void refresh();
@@ -89,13 +90,14 @@ private:
     QComboBox *group;
     QTreeWidget *nodes;
     QLineEdit *nodeSearch;
+    QToolButton *probeSettings;
     QLineEdit *testUrl;
     QSpinBox *testTimeout;
     QPushButton *unpinButton;
     QPushButton *testButton;
     QMap<QString, QJsonObject> delays;
     QPushButton *switchButton;
-    QLabel *selectedNode;
+    K1::ValueLabel *selectedNode;
     QMap<QString, QWidget *> fields;
     QMap<QString, QJsonValue> defaults;
     QJsonObject original;

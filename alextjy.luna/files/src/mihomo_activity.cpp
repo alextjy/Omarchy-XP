@@ -1,4 +1,6 @@
 #include "mihomo.h"
+#include "k1.h"
+#include "skin.h"
 
 #include <QComboBox>
 #include <QDateTime>
@@ -80,6 +82,7 @@ QWidget *MihomoWindow::activityPage() {
     tools->addWidget(read);
     layout->addLayout(tools);
     records = new QTreeWidget;
+    K1::rows(records, K1::row);
     records->setAccessibleName(report->currentText());
     connect(report, &QComboBox::currentTextChanged, records, &QWidget::setAccessibleName);
     records->setRootIsDecorated(false);

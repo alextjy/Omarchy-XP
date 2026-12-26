@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Commons
+import "../k1/qml/Tokens.js" as K1
 
 Column {
     id: panel
@@ -10,7 +11,6 @@ Column {
     required property var label
     required property var save
     readonly property var order: items.concat(kinds.filter(key => !items.includes(key)))
-    spacing: Style.space(3)
     Repeater {
         id: orderRows
         model: panel.order.length
@@ -19,7 +19,8 @@ Column {
             required property int index
             readonly property string key: panel.order[index] ?? ""
             width: parent.width
-            height: Style.space(26)
+            height: Math.max(Style.space(K1.row), check.implicitHeight + Style.space(10))
+            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: K1.rule }
             function move(offset) {
                 const next = panel.items.slice()
                 const [moving] = next.splice(index, 1)
@@ -30,7 +31,10 @@ Column {
             function focusCheck() { check.forceActiveFocus(Qt.TabFocusReason) }
             LunaCheck {
                 id: check
-                width: Math.max(0, controls.x - Style.space(5))
+                x: Style.space(3)
+                anchors.verticalCenter: parent.verticalCenter
+                width: (controls.visible ? controls.x - Style.space(5) : parent.width) - x
+                wrapLabel: true
                 text: row.key ? panel.label(row.key) : ""
                 checked: panel.items.includes(row.key)
                 enabled: !checked || panel.items.length > 1
@@ -39,9 +43,10 @@ Column {
             }
             Row {
                 id: controls
+                anchors.verticalCenter: parent.verticalCenter
                 anchors.right: parent.right
                 visible: check.checked
-                spacing: Style.space(5)
+                spacing: Style.space(K1.tight)
                 LunaButton {
                     width: Math.min(implicitWidth, row.width * 0.24)
                     enabled: row.index > 0

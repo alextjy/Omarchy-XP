@@ -266,6 +266,7 @@
   "The XP browser profile is already in use at {0}": "The XP browser profile is already in use at {0}",
   "Could not read the current Hyprland window state.": "Could not read the current Hyprland window state.",
   "The target changed. Refresh the window list.": "The target changed. Refresh the window list.",
+  "Open a folder in a new window. For split, set panes and perRow. Omit app.": "Abre la carpeta en otra ventana. Para dividirla, usa panes y perRow. Omite app.",
   "Windows on the same workspace can stay maximized independently.": "Varias ventanas del mismo espacio de trabajo pueden permanecer maximizadas de forma independiente.",
   "Choose a normal, inactive window.": "Choose a normal, inactive window.",
   "Choose a positive workspace number.": "Choose a positive workspace number.",

@@ -1,4 +1,5 @@
 #include "tailscale.h"
+#include "k1.h"
 #include "skin.h"
 
 #include <QCheckBox>
@@ -110,26 +111,25 @@ void NetworkPlaces::editSettings(const QJsonObject &raw, SettingsPage page) {
     QDialog dialog(this);
     dialog.setWindowIcon(art("settings"));
     dialog.setWindowTitle(tr("Tailscale Properties"));
-    resizeForScreen(&dialog, {488, 396});
-    auto *layout = new QVBoxLayout(&dialog);
-    auto *tabs = new QTabWidget;
+    resizeForScreen(&dialog, {800, 520});
+    auto *layout = K1::toolLayout(&dialog);
+    auto *tabs = K1::pages();
     layout->addWidget(tabs);
     auto *general = new QWidget;
-    tabs->setStyleSheet(R"(
-        QGroupBox { color: #0046d5; }
-        QLabel#help { color: #405b76; }
-    )");
     auto *routing = new QWidget;
     auto *security = new QWidget;
     auto *advanced = new QWidget;
     auto explanation = [](const QString &text) {
         auto *label = new QLabel(text);
         label->setObjectName("help");
+        label->setProperty("k1", "caption");
         label->setWordWrap(true);
         return label;
     };
     auto formRow = [](QFormLayout *form, const QString &caption, QWidget *control) {
         auto *label = new QLabel(caption);
+        form->setRowWrapPolicy(QFormLayout::WrapLongRows);
+        form->setVerticalSpacing(K1::row - K1::buttonHeight);
         label->setMinimumWidth(92);
         label->setBuddy(control);
         form->addRow(label, control);
@@ -249,7 +249,7 @@ void NetworkPlaces::editSettings(const QJsonObject &raw, SettingsPage page) {
     network->addStretch();
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
-    layout->addWidget(buttons);
+    K1::footer(layout, tabs)->addWidget(buttons);
     auto update = [&] {
         const bool via = !node->currentData().toString().isEmpty();
         node->setEnabled(prefs.value("exit-node").isString() && !advertise->isChecked());

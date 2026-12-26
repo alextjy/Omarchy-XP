@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import "Artwork.js" as Artwork
+import "../k1/qml/Tokens.js" as K1
 import qs.Commons
 
 // One surface for the entire cascade. Menu coordinates are local to this
@@ -26,7 +27,8 @@ Item {
             return keys.length === Object.keys(next[i]).length && keys.every(key => row[key] === next[i][key])
         })
     }
-    readonly property int lineHeight: Style.space(programs ? 25 : 19)
+    readonly property int lineHeight: Style.space(programs ? K1.navHeight : K1.buttonHeight)
+    readonly property int iconSize: Style.space(programs ? 22 : 16)
     FontMetrics {
         id: regular
         font.family: Style.font.family
@@ -116,7 +118,7 @@ Item {
                 + separators * Style.space(7) + 6
             readonly property bool overflow: naturalHeight > tree.height
             readonly property int arrowHeight: overflow ? Math.min(Style.space(17), Math.floor(height / 4)) : 0
-            readonly property int gutter: Style.space(tree.programs || rows.some(row => row.art || row.snapIcon !== undefined) ? 26 : 17)
+            readonly property int gutter: Style.space(tree.programs ? 36 : rows.some(row => row.art || row.snapIcon !== undefined) ? 26 : 20)
             readonly property int wantedWidth: {
                 const limit = Style.space(tree.programs ? 460 : 360)
                 let size = Style.space(tree.programs ? 232 : index === 0 ? 166 : 155)
@@ -142,8 +144,8 @@ Item {
                 return tree.width - anchorX >= leftEdge ? tree.width - width : 0
             }
             y: Math.max(0, Math.min(route === "task" ? anchorY - height : anchorY, tree.height - height))
-            color: "#ffffff"
-            border.color: tree.programs ? "#4282d6" : "#aca899"
+            color: K1.paper
+            border.color: tree.programs ? K1.accent : K1.field
             z: index + 1
             property bool revealed: false
             opacity: 0
@@ -163,14 +165,22 @@ Item {
                 property: "opacity"
                 from: 0
                 to: 1
-                duration: Style.duration(120)
+                duration: Style.duration(K1.localMs)
             }
 
             function choose(row, top, fromKeys = false) {
                 if (waiting || !row || row.disabled || row.separator) return
                 if (row.submenu) {
                     tree.show(index + 1, row.submenu, x + width - 3, top - 3, x + 3, fromKeys)
-                } else tree.picked(Object.assign({gutter}, row), Qt.rect(x + 3, top, width - 6, tree.lineHeight))
+                    return
+                }
+                const selected = Object.assign({gutter}, row)
+                if (tree.programs) {
+                    const line = list.currentItem
+                    const icon = line?.modelData === row ? line.launchIcon : null
+                    if (icon) selected.iconBounds = icon.mapToItem(null, 0, 0, icon.width, icon.height)
+                }
+                tree.picked(selected, tree.mapToItem(null, x + 3, top, width - 6, tree.lineHeight))
             }
 
             function selectNext(start, step, letter = "") {
@@ -242,7 +252,7 @@ Item {
                     y: x
                     width: panel.width
                     height: panel.height
-                    color: "#24000000"
+                    color: Qt.alpha(K1.black, 0.14)
                 }
             }
 
@@ -259,7 +269,7 @@ Item {
                     y: up ? 3 : panel.height - 3 - height
                     width: panel.width - 6
                     height: panel.arrowHeight
-                    color: hot ? "#316ac5" : "white"
+                    color: hot ? K1.mark : K1.paper
 
                     Accessible.role: Accessible.Button
                     Accessible.name: tree.strings.t(up ? "previous" : "next")
@@ -281,7 +291,7 @@ Item {
                                 x: Math.floor((Style.space(7) - width) / 2)
                                 width: Style.space(1 + 2 * index)
                                 height: Style.space(1)
-                                color: !scrollArrow.enabled ? "#aca899" : scrollArrow.hot ? "white" : "black"
+                                color: !scrollArrow.enabled ? K1.disabled : scrollArrow.hot ? K1.selectedText : K1.text
                             }
                         }
                     }
@@ -309,7 +319,7 @@ Item {
                 anchors.centerIn: parent
                 text: tree.strings.t(panel.waiting ? "loading" : "emptyMenu")
                 textFormat: Text.PlainText
-                color: "#555555"
+                color: K1.muted
                 font: regular.font
             }
             ListView {
@@ -336,10 +346,17 @@ Item {
                     readonly property bool active: !modelData.disabled && !modelData.separator
                         && (list.currentIndex === index || (list.currentIndex < 0 && !!modelData.submenu
                             && tree.branchAt(panel.index + 1)?.route === modelData.submenu))
-                    readonly property color ink: modelData.disabled ? "#aca899" : active ? "white" : "black"
+                    readonly property color ink: modelData.disabled ? K1.disabled : active ? K1.selectedText : K1.text
+                    readonly property Item launchIcon: modelData.app ? appIcon : modelData.art ? artIcon : null
                     width: list.width
                     height: modelData.separator ? Style.space(7) : tree.lineHeight
-                    color: active ? "#316ac5" : "transparent"
+                    color: active ? tree.keyboard ? K1.mark : K1.hover : "transparent"
+                    Rectangle {
+                        visible: line.active && tree.keyboard
+                        width: Style.space(K1.stripe)
+                        height: parent.height
+                        color: K1.accent
+                    }
 
                     // Keep hover and delayed submenu dismissal active even on disabled rows.
                     Item {
@@ -367,30 +384,32 @@ Item {
                         anchors.centerIn: parent
                         height: 1
                         width: parent.width - 4
-                        color: "#aca899"
+                        color: K1.rule
                     }
                     AppIcon {
+                        id: appIcon
                         appLibrary: tree.appLibrary
                         visible: !!line.modelData.app
                         entry: line.modelData.app ?? null
-                        x: Style.space(4)
-                        width: Style.space(16)
+                        x: Style.space(tree.programs ? 6 : 4)
+                        width: tree.iconSize
                         anchors.verticalCenter: parent.verticalCenter
                     }
                     Image {
+                        id: artIcon
                         visible: !!line.modelData.art
                         source: visible ? Artwork.source(line.modelData.art) : ""
-                        x: Style.space(4)
-                        width: Style.space(16)
+                        x: Style.space(tree.programs ? 6 : 4)
+                        width: tree.iconSize
                         height: width
                         mipmap: true
                         anchors.verticalCenter: parent.verticalCenter
                     }
                     Image {
                         visible: line.modelData.glyph !== undefined
-                        source: visible ? "frame/menu.png" : ""
+                        source: visible ? "../k1/controls/menu.png" : ""
                         sourceClipRect: Qt.rect((line.modelData.glyph ?? 0) * 13,
-                            (line.modelData.disabled ? 2 : line.active ? 1 : 0) * 13, 13, 13)
+                            (line.modelData.disabled ? 2 : 0) * 13, 13, 13)
                         x: Style.space(1)
                         width: Style.space(13)
                         height: width
@@ -401,7 +420,7 @@ Item {
                         x: Style.space(4)
                         anchors.verticalCenter: parent.verticalCenter
                         sourceComponent: Image {
-                            source: "frame/gesture-buttons.png"
+                            source: "../k1/controls/gesture-buttons.png"
                             sourceClipRect: Qt.rect(line.modelData.snapIcon * 21, 0, 21, 21)
                             width: Style.space(15)
                             height: width
@@ -463,7 +482,7 @@ Item {
                         Accessible.ignored: true
                         anchors.verticalCenter: parent.verticalCenter
                         anchors.right: parent.right
-                        anchors.rightMargin: Style.space(14)
+                        anchors.rightMargin: Style.space(K1.group)
                         text: line.modelData.hint || ""
                         width: Math.min(implicitWidth, parent.width * 0.4)
                         elide: Text.ElideRight
@@ -477,8 +496,8 @@ Item {
                         visible: tree.programs && !!line.modelData.submenu
                         anchors.verticalCenter: parent.verticalCenter
                         anchors.right: parent.right
-                        anchors.rightMargin: Style.space(5)
-                        source: line.active ? "art/more-hot.png" : "art/more.png"
+                        anchors.rightMargin: Style.space(K1.tight)
+                        source: "../k1/controls/more.png"
                         width: Style.space(6)
                         height: Style.space(9)
                         mipmap: true
@@ -486,7 +505,7 @@ Item {
                     Canvas {
                         visible: !tree.programs && !!line.modelData.submenu
                         anchors.right: parent.right
-                        anchors.rightMargin: Style.space(6)
+                        anchors.rightMargin: Style.space(K1.gap)
                         anchors.verticalCenter: parent.verticalCenter
                         width: Style.space(4)
                         height: Style.space(7)

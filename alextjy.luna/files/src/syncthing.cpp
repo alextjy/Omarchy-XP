@@ -252,8 +252,9 @@ public:
         resizeForScreen(this, {1180, 760});
         network.setProxy(QNetworkProxy::NoProxy);
 
-        auto *layout = new QVBoxLayout(this);
+        auto *layout = K1::dialogLayout(this);
         auto *head = new QHBoxLayout;
+        head->setSpacing(K1::gap);
         status->setTextFormat(Qt::PlainText);
         status->setWordWrap(true);
         head->addWidget(status, 1);
@@ -261,8 +262,10 @@ public:
         layout->addLayout(head);
         layout->addLayout(body, 1);
         auto *row = new QHBoxLayout;
+        row->setSpacing(K1::gap);
         auto *path = new QLineEdit(folder);
         path->setReadOnly(true);
+        path->setFont(K1::monoFont());
         path->setAccessibleName(tr("Folder path"));
         path->setToolTip(folder);
         row->addWidget(path, 1);

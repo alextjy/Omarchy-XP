@@ -332,10 +332,14 @@ Window {
             property bool busy: true
             property string directory: "/desk"
             property var thumbnails: ({})
-            property var strings: ({})
+            property var strings: ({t: key => key + " %1"})
             property var cutPaths: []
             function transfer(command, args) { console.log("transfer", command, args.join()) }
         }
+    }
+    function iconCenter(key) {
+        const bounds = icons.iconBounds(key)
+        return Qt.point(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2)
     }
     Component.onCompleted: Qt.callLater(run)
     function run() {
@@ -418,12 +422,15 @@ Window {
         const folder = {key: "folder", name: "Folder", path: "/desk/folder", art: "folder"}
         icons.items = [a, b, folder]
         clock.wait(80)
-        input.mouseDoubleClickSequence(icons, 40, 18, Qt.LeftButton, Qt.NoModifier, 0)
-        input.mouseClick(icons, 40, 93, Qt.LeftButton, Qt.ControlModifier, 0)
-        input.mousePress(icons, 40, 18, Qt.LeftButton, Qt.NoModifier, 0)
-        input.mouseMove(icons, 40, 168, 0, Qt.LeftButton, Qt.ControlModifier)
+        const first = iconCenter("a")
+        const second = iconCenter("b")
+        const target = iconCenter("folder")
+        input.mouseDoubleClickSequence(icons, first.x, first.y, Qt.LeftButton, Qt.NoModifier, 0)
+        input.mouseClick(icons, second.x, second.y, Qt.LeftButton, Qt.ControlModifier, 0)
+        input.mousePress(icons, first.x, first.y, Qt.LeftButton, Qt.NoModifier, 0)
+        input.mouseMove(icons, target.x, target.y, 0, Qt.LeftButton, Qt.ControlModifier)
         input.keyClick(Qt.Key_Escape, Qt.NoModifier, 0)
-        input.mouseRelease(icons, 40, 168, Qt.LeftButton, Qt.ControlModifier, 0)
+        input.mouseRelease(icons, target.x, target.y, Qt.LeftButton, Qt.ControlModifier, 0)
         console.log("drag canceled", icons.selection.join())
         input.mousePress(icons, 340, 220, Qt.RightButton, Qt.NoModifier, 0)
         input.keyClick(Qt.Key_Escape, Qt.NoModifier, 0)
@@ -431,15 +438,15 @@ Window {
         console.log("menu canceled", icons.selection.join())
         input.keyClick(Qt.Key_Space, Qt.NoModifier, 0)
         console.log("focus restored", icons.selection.join())
-        input.mouseClick(icons, 40, 18, Qt.LeftButton, Qt.ShiftModifier, 0)
-        input.mousePress(icons, 40, 93, Qt.RightButton, Qt.NoModifier, 0)
-        input.mouseRelease(icons, 40, 168, Qt.RightButton, Qt.NoModifier, 0)
-        input.mousePress(icons, 40, 18, Qt.LeftButton, Qt.NoModifier, 0)
-        input.mouseMove(icons, 40, 168, 0, Qt.LeftButton, Qt.NoModifier)
+        input.mouseClick(icons, first.x, first.y, Qt.LeftButton, Qt.ShiftModifier, 0)
+        input.mousePress(icons, second.x, second.y, Qt.RightButton, Qt.NoModifier, 0)
+        input.mouseRelease(icons, target.x, target.y, Qt.RightButton, Qt.NoModifier, 0)
+        input.mousePress(icons, first.x, first.y, Qt.LeftButton, Qt.NoModifier, 0)
+        input.mouseMove(icons, target.x, target.y, 0, Qt.LeftButton, Qt.NoModifier)
         icons.imported(["/desk/new"], Qt.point(-1, -1))
         icons.items = [a, b, folder, {key: "file:new", name: "New", path: "/desk/new"}]
         clock.wait(50)
-        input.mouseRelease(icons, 40, 168, Qt.LeftButton, Qt.ControlModifier, 0)
+        input.mouseRelease(icons, target.x, target.y, Qt.LeftButton, Qt.ControlModifier, 0)
         console.log("after import", icons.selection.join())
 """)
         self.assertEqual(log.count("opened A"), 1, log)
@@ -457,13 +464,15 @@ Window {
         icons.items = [{key: "a", name: "A", path: "/desk/a"}, {key: "b", name: "B"}]
         icons.selectItems(["b"])
         clock.wait(80)
-        input.mousePress(icons, 40, 18, Qt.LeftButton, Qt.NoModifier, 0)
-        input.mouseMove(icons, 116, 18, 0, Qt.LeftButton, Qt.ControlModifier)
-        input.mousePress(icons, 116, 18, Qt.RightButton, Qt.NoModifier, 0)
-        input.mouseRelease(icons, 116, 18, Qt.RightButton, Qt.NoModifier, 0)
-        input.mouseRelease(icons, 116, 18, Qt.LeftButton, Qt.NoModifier, 0)
+        const first = iconCenter("a")
+        const empty = Qt.point(first.x + icons.cellWidth, first.y)
+        input.mousePress(icons, first.x, first.y, Qt.LeftButton, Qt.NoModifier, 0)
+        input.mouseMove(icons, empty.x, empty.y, 0, Qt.LeftButton, Qt.ControlModifier)
+        input.mousePress(icons, empty.x, empty.y, Qt.RightButton, Qt.NoModifier, 0)
+        input.mouseRelease(icons, empty.x, empty.y, Qt.RightButton, Qt.NoModifier, 0)
+        input.mouseRelease(icons, empty.x, empty.y, Qt.LeftButton, Qt.NoModifier, 0)
         console.log("restored", icons.selection.join())
-        input.mouseClick(icons, 40, 18, Qt.RightButton, Qt.NoModifier, 0)
+        input.mouseClick(icons, first.x, first.y, Qt.RightButton, Qt.NoModifier, 0)
 """)
         self.assertIn("restored b", log)
         self.assertNotIn("transfer ", log)
@@ -476,10 +485,11 @@ Window {
         const b = {key: "b", name: "B"}
         icons.items = [a, b]
         clock.wait(80)
+        const first = iconCenter("a")
         icons.selectItems(["a", "b"])
-        input.mousePress(icons, 40, 18, Qt.LeftButton, Qt.ControlModifier, 0)
+        input.mousePress(icons, first.x, first.y, Qt.LeftButton, Qt.ControlModifier, 0)
         icons.items = [a]
-        input.mouseRelease(icons, 40, 18, Qt.LeftButton, Qt.ControlModifier, 0)
+        input.mouseRelease(icons, first.x, first.y, Qt.LeftButton, Qt.ControlModifier, 0)
         console.log("click remaining", icons.selection.length)
         icons.items = [a, b]
         icons.selectItems(["a", "b"])
@@ -489,9 +499,9 @@ Window {
         console.log("band remaining", icons.selection.length)
         icons.items = [a, b]
         icons.selectItems(["b"])
-        input.mousePress(icons, 40, 18, Qt.LeftButton, Qt.NoModifier, 0)
+        input.mousePress(icons, first.x, first.y, Qt.LeftButton, Qt.NoModifier, 0)
         icons.items = [b]
-        input.mouseRelease(icons, 40, 18, Qt.LeftButton, Qt.NoModifier, 0)
+        input.mouseRelease(icons, first.x, first.y, Qt.LeftButton, Qt.NoModifier, 0)
         console.log("lost anchor", icons.selection.join())
         icons.showing = false
         icons.imported(["/desk/new"], Qt.point(-1, -1))

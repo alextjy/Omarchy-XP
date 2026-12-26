@@ -1,9 +1,0 @@
-{
-  "default": ["SF Pro Text", "SF Pro", "Inter", "Adwaita Sans", "Noto Sans", "Liberation Sans", "DejaVu Sans"],
-  "zh-CN": ["Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "Noto Sans SC", "Source Han Sans SC", "Source Han Sans CN"],
-  "zh-TW": ["PingFang TC", "Microsoft JhengHei UI", "Microsoft JhengHei", "Noto Sans CJK TC", "Noto Sans TC", "Source Han Sans TC", "Source Han Sans TW"],
-  "ar": ["Noto Sans Arabic UI", "Noto Naskh Arabic UI", "Noto Sans Arabic", "Noto Naskh Arabic"],
-  "ur": ["Noto Sans Arabic UI", "Noto Naskh Arabic UI", "Noto Naskh Arabic", "Noto Sans Arabic"],
-  "bn": ["Noto Sans Bengali UI", "Noto Sans Bengali"],
-  "hi": ["Noto Sans Devanagari UI", "Noto Sans Devanagari"]
-}

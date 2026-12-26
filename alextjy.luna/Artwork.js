@@ -2,9 +2,7 @@
 
 function source(key) {
     if (key === "age") return "art/lock.png"
-    if (key === "cryptomator") return "files/art/folder.png"
-    if (key === "veracrypt") return "files/art/drive.png"
-    const explorer = ["drive", "trash", "full", "shared", "projects", "templates", "favorites", "backups", "applications", "archive"]
+    const explorer = ["cryptomator", "veracrypt", "drive", "trash", "full", "shared", "projects", "templates", "favorites", "backups", "applications", "archive"]
     return (explorer.includes(key) ? "files/art/" : "art/") + key + ".png"
 }
 

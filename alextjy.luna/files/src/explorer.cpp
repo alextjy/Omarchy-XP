@@ -1,4 +1,5 @@
 #include "explorer.h"
+#include "k1.h"
 #include "language.h"
 #include "archives.h"
 #include "preview.h"
@@ -6,6 +7,7 @@
 #include <QApplication>
 #include <QClipboard>
 #include <QCloseEvent>
+#include <QColor>
 #include <QDesktopServices>
 #include <QDialog>
 #include <QInputDialog>
@@ -38,14 +40,17 @@ Explorer::Explorer(const QString &start, QWidget *parent)
     setStyleSheet(QString(R"(
         #menu QMenuBar, #menu QToolButton, #commands QToolButton, #navigation QComboBox,
         #navigation QLineEdit, #navigation QToolButton, QTabBar#locations, #status QLabel,
-        #status QCheckBox, #sidebar QToolButton, #sidebar QLabel, #sidebar QTreeView,
-        #sidebar QLineEdit, #sidebar QCheckBox, #details QHeaderView {
-            font-family: "%1"; font-size: 13px;
+        #status QCheckBox, #sidebar QLabel, #sidebar QLineEdit, #sidebar QCheckBox,
+        #details QHeaderView, #fileBar QLineEdit {
+            font-family: "%1"; font-size: %2px;
         }
-        QListView#icons, QTreeView#details, QLabel#emptyState {
-            font-family: "%1"; font-size: 14px;
+        QListView#icons, QTreeView#details, QLabel#emptyState, #sidebar QToolButton, #sidebar QTreeView {
+            font-family: "%1"; font-size: %3px;
         }
-    )").arg(lunaFont(13).families().join("\", \"")));
+        #fileBar QToolButton, #status QToolButton, #fileArea QToolButton {
+            font-family: "%1"; font-size: %4px;
+        }
+    )").arg(K1::font(K1::body).families().join("\", \"")).arg(K1::caption).arg(K1::body).arg(K1::body - 1));
     resizeForScreen(this, {1060, 660});
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -59,6 +64,7 @@ Explorer::Explorer(const QString &start, QWidget *parent)
             return;
         disks = diskJob.result();
         updatePlaces();
+        active->updateColumns();
         refreshComputers();
     });
     auto *mounts = new QTimer(this);
@@ -79,6 +85,7 @@ Explorer::Explorer(const QString &start, QWidget *parent)
             return;
         savedFavorites = paths;
         updatePlaces();
+        active->updateColumns();
         if (!pathEdit->hasFocus())
             updateAddress();
         refreshComputers();
@@ -140,54 +147,47 @@ void Explorer::reveal(const QStringList &paths, bool showProperties) {
 
 void Explorer::buildViews(QVBoxLayout *layout) {
     dropIndicator->setAttribute(Qt::WA_TransparentForMouseEvents);
-    dropIndicator->setStyleSheet("border: 2px solid #387fcf; border-radius: 4px; background: rgba(116, 180, 255, 32);");
+    QColor dropFill(K1::accent);
+    dropFill.setAlpha(32);
+    dropIndicator->setStyleSheet(QString("border: 2px solid %1; border-radius: %2px; background: %3;")
+                                     .arg(K1::accent).arg(K1::radius).arg(dropFill.name(QColor::HexArgb)));
     dropIndicator->hide();
     auto *splitter = new QSplitter(this);
     splitter->setHandleWidth(1);
-    splitter->setStyleSheet("QSplitter::handle { background: #c6d8eb; } QSplitter::handle:hover { background: #3276c5; }");
+    splitter->setStyleSheet(QString("QSplitter::handle { background: %1; } QSplitter::handle:hover { background: %2; }")
+                                .arg(K1::railBorder, K1::accent));
     splitter->setChildrenCollapsible(false);
     splitter->addWidget(sidebar);
-    sidebar->setMinimumWidth(164);
+    sidebar->setMinimumWidth(132);
     sidebar->setMaximumWidth(380);
     // The sidebar must inherit the Explorer font before the search form
     // is measured by its scroll area.
     buildSidebar();
     auto *files = new QWidget;
-    files->setMinimumWidth(296);
-    paneLayout = new QVBoxLayout(files);
-    paneLayout->setContentsMargins(0, 0, 0, 0);
+    files->setObjectName("fileBody");
+    files->setStyleSheet(QString("QWidget#fileBody { background: %1; }").arg(K1::paper));
+    files->setMinimumWidth(276);
+    auto *body = new QVBoxLayout(files);
+    body->setContentsMargins(0, 0, 0, 0);
+    body->setSpacing(0);
+    buildFileBar(body);
+    paneScroll->setFrameShape(QFrame::NoFrame);
+    paneScroll->setWidgetResizable(true);
+    paneScroll->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
+    body->addWidget(paneScroll, 1);
     auto *split = new QSplitter;
-    paneLayout->addWidget(split);
     active = new FilePane(this, 0);
     panes.append(active);
     split->addWidget(active);
+    paneScroll->setWidget(split);
+    buildStatus(body);
     splitter->addWidget(files);
     splitter->setStretchFactor(1, 1);
-    splitter->setSizes({settings.value("sidebarWidth", 208).toInt(), 800});
+    splitter->setSizes({settings.value("sidebarWidth", K1::rail).toInt(), 800});
     connect(splitter, &QSplitter::splitterMoved, this, [this](int width) {
         settings.setValue("sidebarWidth", width);
     });
     layout->addWidget(splitter, 1);
-    status->setObjectName("status");
-    status->setStyleSheet(R"(
-        QWidget#status { background: #f2f6fc; border-top: 1px solid #c1d2e7; }
-        QLabel, QCheckBox { color: #345372; }
-    )");
-    auto *line = new QHBoxLayout(status);
-    line->setContentsMargins(12, 4, 12, 4);
-    line->setSpacing(14);
-    count->setObjectName("itemCount");
-    count->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Preferred);
-    line->addWidget(count);
-    line->addWidget(total);
-    line->addStretch();
-    auto *hidden = new QCheckBox(tr("Hidden items"));
-    hidden->setToolTip(showHidden->toolTip() + " (Ctrl+H)");
-    hidden->setChecked(showHidden->isChecked());
-    connect(hidden, &QCheckBox::clicked, showHidden, &QAction::trigger);
-    connect(showHidden, &QAction::toggled, hidden, &QCheckBox::setChecked);
-    line->addWidget(hidden);
-    layout->addWidget(status);
 }
 
 void Explorer::slideShow() {
@@ -205,7 +205,7 @@ void Explorer::slideShow() {
 
     QDialog dialog(this, Qt::FramelessWindowHint);
     dialog.setWindowTitle(tr("Slide Show"));
-    dialog.setStyleSheet("background: black;");
+    dialog.setStyleSheet(QString("background: %1;").arg(K1::black));
     auto *layout = new QVBoxLayout(&dialog);
     layout->setContentsMargins(0, 0, 0, 0);
     auto *picture = new QLabel;
@@ -273,6 +273,7 @@ void Explorer::updateNetwork() {
             for (auto *pane : std::as_const(panes))
                 pane->updateHeader();
             updateTitle();
+            active->updateColumns();
             updatePlaces();
         }
     });
@@ -460,5 +461,8 @@ void Explorer::updateSelection() {
     for (const auto &entry : entries)
         bytes += entry.size;
     total->setText(has && (bytes || !entries.first().file.isDir()) ? prettySize(bytes) : QString());
+    selectionBar->setVisible(has);
+    fitStatus();
+    active->updateInspector(entries);
     updateTasks(entries);
 }

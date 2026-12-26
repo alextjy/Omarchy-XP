@@ -5,6 +5,7 @@ import Quickshell
 import qs.Commons
 import "CalendarOptions.js" as Options
 import "LunarCalendar.js" as Lunar
+import "../k1/qml/Tokens.js" as K1
 
 // Omarchy owns the locale, month navigation, week start and year meters.
 // Follow its day delegates so the mark also moves when the date rolls over.
@@ -50,13 +51,13 @@ Item {
     }
 
     readonly property var grid: calendar.grid
-    Binding { target: skin.grid; property: "y"; when: skin.compact; value: Style.space(10) }
-    Binding { target: skin.grid; property: "spacing"; when: skin.compact; value: Style.space(2) }
+    Binding { target: skin.grid; property: "y"; when: skin.compact; value: Style.space(K1.inset) }
+    Binding { target: skin.grid; property: "spacing"; when: skin.compact; value: Style.space(K1.tight) }
     Binding {
         target: skin.grid?.parent?.parent ?? null
         property: "spacing"
         when: skin.compact
-        value: Style.space(4)
+        value: Style.space(K1.tight)
     }
     readonly property var header: grid?.children.find(item => item instanceof Row && !item.modelData?.days)
     readonly property var weeks: grid?.children.filter(item => item.modelData?.days) ?? []
@@ -187,17 +188,17 @@ Item {
     Rectangle {
         parent: skin.grid?.parent ?? null
         z: -1
-        x: (skin.grid?.x ?? 0) - Style.space(6)
-        y: (skin.grid?.y ?? 0) - Style.space(6)
-        width: (skin.grid?.width ?? 0) + Style.space(12)
-        height: (skin.grid?.height ?? 0) + Style.space(10)
-        color: "white"
-        border.color: "#7f9db9"
+        x: (skin.grid?.x ?? 0) - Style.space(K1.gap)
+        y: (skin.grid?.y ?? 0) - Style.space(K1.gap)
+        width: (skin.grid?.width ?? 0) + 2 * Style.space(K1.gap)
+        height: (skin.grid?.height ?? 0) + Style.space(K1.inset)
+        color: K1.paper
+        border.color: K1.field
         Rectangle {
             anchors { left: parent.left; right: parent.right; margins: 1 }
             y: 1
             height: Style.space(23)
-            color: "#d3e5fa"
+            color: K1.active
         }
     }
 
@@ -211,7 +212,7 @@ Item {
             required property var modelData
             target: modelData?.children.find(child => child instanceof Text) ?? null
             property: "color"
-            value: "#808080"
+            value: K1.disabled
         }
     }
 
@@ -254,8 +255,8 @@ Item {
             Rectangle {
                 anchors.fill: parent
                 visible: skin.currentDay === cell.modelData && !!(skin.hovered || skin.selected)
-                color: "#182965be"
-                border.color: "#719ad2"
+                color: K1.mark
+                border.color: K1.accent
             }
             Text {
                 anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter }
@@ -269,7 +270,7 @@ Item {
                 minimumPixelSize: Math.max(1, Style.font.caption - 2)
                 textFormat: Text.PlainText
                 text: Options.lunarDate(cell.lunar, skin.strings, true)
-                color: !cell.day?.inMonth ? "#808080" : cell.holiday ? "#ac310c" : "#375a85"
+                color: !cell.day?.inMonth ? K1.disabled : cell.holiday ? K1.danger : K1.railText
             }
             Rectangle {
                 visible: cell.holiday
@@ -277,7 +278,7 @@ Item {
                 width: Style.space(6)
                 height: width
                 radius: width / 2
-                color: cell.day?.inMonth ? "#cb300c" : "#bb7967"
+                color: cell.day?.inMonth ? K1.danger : K1.calendarHoliday
             }
             HoverHandler {
                 onHoveredChanged: {
@@ -304,7 +305,7 @@ Item {
             horizontalAlignment: Text.AlignHCenter
             font.family: Style.font.family
             font.pixelSize: Style.font.body
-            color: "#153f91"
+            color: K1.activeText
             elide: Text.ElideRight
             Accessible.role: Accessible.StaticText
             Accessible.name: text
@@ -330,7 +331,7 @@ Item {
             elide: Text.ElideRight
             font.family: Style.font.family
             font.pixelSize: Style.font.bodySmall
-            color: details.status === "loading" ? "#375a85" : "#923300"
+            color: details.status === "loading" ? K1.railText : K1.warning
             Accessible.role: Accessible.StaticText
             Accessible.name: text
             HoverHandler { id: noticeHover }
@@ -355,7 +356,7 @@ Item {
         onPaint: {
             const pen = getContext("2d")
             pen.clearRect(0, 0, width, height)
-            pen.strokeStyle = "#c00000"
+            pen.strokeStyle = K1.danger
             pen.lineWidth = 1.5
             pen.beginPath()
             pen.ellipse(1, 1, width - 2, height - 2)
@@ -372,7 +373,7 @@ Item {
             anchors.centerIn: parent
             width: parent?.width ?? 0
             height: Style.space(15)
-            source: "files/art/progresstrack.png"
+            source: "../k1/controls/progresstrack.png"
             border { left: 4; right: 4; top: 3; bottom: 3 }
             smooth: false
             Image {
@@ -381,7 +382,7 @@ Item {
                 height: parent.height - 2 * y
                 width: Math.max(0, Math.round((track.width - 2 * x)
                     * (track.modelData?.children[0]?.width ?? 0) / Math.max(1, track.width)))
-                source: "files/art/progresschunk.png"
+                source: "../k1/controls/progresschunk.png"
                 fillMode: Image.TileHorizontally
                 smooth: false
             }

@@ -59,7 +59,7 @@ Haz doble clic en **Mi PC** para ver tus favoritos y unidades. Abre una pestaña
 ## Novedades de la versión 1.7
 
 - En **Actualizaciones de Omarchy XP** puedes buscar nuevas versiones del tema. Elige un intervalo de búsqueda y activa la instalación automática si lo deseas.
-- En **Mi PC** puedes ver hasta cuatro carpetas a la vez en paneles separados, conectarte a servidores FTP, SFTP y WebDAV y acceder a S3 mediante `rclone`.
+- En **Mi PC** puedes ver hasta 64 carpetas a la vez en paneles separados, conectarte a servidores FTP, SFTP y WebDAV y acceder a S3 mediante `rclone`.
 - Con **Esquinas activas** puedes ejecutar una acción al dejar el puntero un momento en una esquina de la pantalla.
 - El **Calendario** te permite consultar las fechas del calendario lunar chino y suscribirte a los días festivos de una o varias regiones desde Google Calendar o con un enlace de iCalendar.
 

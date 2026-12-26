@@ -10,10 +10,14 @@ Image {
     fillMode: Image.PreserveAspectFit
     mipmap: true
     source: {
-        if (appId === "luna-updates") return Qt.resolvedUrl("art/updates.png")
-        if (appId === "luna-clamav") return Qt.resolvedUrl("files/art/clamav.png")
-        if (appId === "luna-mihomo") return Qt.resolvedUrl("files/art/broadband-sm.png")
-        if (appId === "luna-tailscale") return Qt.resolvedUrl("files/art/network-places-sm.png")
+        const id = appId || entry?.id
+        if (id === "luna-settings") return Qt.resolvedUrl("art/appearance.png")
+        if (id === "luna-resources") return Qt.resolvedUrl("art/resources.png")
+        if (id === "luna-files") return Qt.resolvedUrl("files/art/computer.png")
+        if (id === "luna-updates") return Qt.resolvedUrl("art/updates.png")
+        if (id === "luna-clamav") return Qt.resolvedUrl("files/art/clamav.png")
+        if (id === "luna-mihomo") return Qt.resolvedUrl("files/art/broadband-sm.png")
+        if (id === "luna-tailscale") return Qt.resolvedUrl("files/art/network-places-sm.png")
         const name = entry?.icon || appId
         if (name.startsWith("/")) return Util.fileUrl(name)
         if (name.startsWith("file://")) return name

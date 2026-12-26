@@ -1,13 +1,14 @@
 package io.github.alextjy.luna.nearby;
 
+import design.k1.K1Tokens;
+import design.k1.K1Views;
+
 import android.app.Activity;
 import android.app.KeyguardManager;
 import android.graphics.Bitmap;
-import android.graphics.Insets;
 import android.os.Bundle;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.AbsListView;
@@ -45,14 +46,7 @@ public final class RemoteActivity extends Activity implements RemoteClient.Liste
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        getWindow().setDecorFitsSystemWindows(false);
-        setContentView(R.layout.remote);
-        findViewById(R.id.root).setOnApplyWindowInsetsListener((view, window) -> {
-            Insets bars = window.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout()
-                    | WindowInsets.Type.ime());
-            view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
-            return window;
-        });
+        K1.page(this, R.layout.remote);
         address = findViewById(R.id.remote_ip);
         pin = findViewById(R.id.remote_pin);
         input = findViewById(R.id.remote_input);
@@ -62,12 +56,14 @@ public final class RemoteActivity extends Activity implements RemoteClient.Liste
         screen = findViewById(R.id.remote_display);
         connect = findViewById(R.id.remote_connect);
         exit = findViewById(R.id.remote_exit);
+        connect.setActivated(true);
+        findViewById(R.id.remote_send).setActivated(true);
         address.setText(getPreferences(MODE_PRIVATE).getString("address", ""));
         exit.setOnClickListener(v -> {
             if (connected) {
                 disconnect(true);
                 reset(0);
-            } else finish();
+            } else finishAfterTransition();
         });
         connect.setOnClickListener(v -> connect());
         pin.setOnEditorActionListener((v, action, event) -> {
@@ -131,7 +127,10 @@ public final class RemoteActivity extends Activity implements RemoteClient.Liste
         String code = pin.getText().toString();
         if (!host.equals(ip) || !code.isEmpty()) token = "";
         if (!Tailnet.validAddress(ip) || (token.isEmpty() && !code.matches("[0-9]{8}"))) {
+            status.setTextColor(K1Tokens.danger);
             status.setText(R.string.remote_invalid);
+            status.post(() -> status.requestRectangleOnScreen(new android.graphics.Rect(0, 0,
+                    status.getWidth(), status.getHeight())));
             return;
         }
         keyboard(false);
@@ -141,6 +140,7 @@ public final class RemoteActivity extends Activity implements RemoteClient.Liste
         address.setEnabled(false);
         pin.setEnabled(false);
         connect.setEnabled(false);
+        status.setTextColor(K1Tokens.muted);
         status.setText(R.string.connecting);
         client = new RemoteClient(this, this);
         client.connect(ip, token.isEmpty() ? code : token);
@@ -167,6 +167,16 @@ public final class RemoteActivity extends Activity implements RemoteClient.Liste
         if (!token.isEmpty()) connect();
     }
 
+    private void header() {
+        title.setText(connected ? host : getString(R.string.remote));
+        title.setTypeface(getResources().getFont(connected ? R.font.k1_mono : R.font.k1_sans),
+                android.graphics.Typeface.BOLD);
+        exit.setCompoundDrawablesRelativeWithIntrinsicBounds(connected ? 0 : R.drawable.back, 0, 0, 0);
+        exit.setText(connected ? getString(R.string.remote_end) : "");
+        exit.setContentDescription(getString(connected ? R.string.remote_end : R.string.back));
+        exit.setTooltipText(exit.getContentDescription());
+    }
+
     private void reset(int reason) {
         connected = false;
         selected = Tab.WINDOWS;
@@ -177,9 +187,9 @@ public final class RemoteActivity extends Activity implements RemoteClient.Liste
         pin.setEnabled(true);
         connect.setEnabled(true);
         connect.setText(token.isEmpty() ? R.string.remote_connect : R.string.remote_reconnect);
+        status.setTextColor(K1Tokens.danger);
         status.setText(reason == 0 ? "" : getString(reason));
-        title.setText(R.string.remote);
-        exit.setText(R.string.back);
+        header();
         visible(R.id.remote_setup, true);
         visible(R.id.remote_content, false);
         visible(R.id.remote_tabs, false);
@@ -217,8 +227,7 @@ public final class RemoteActivity extends Activity implements RemoteClient.Liste
                 token = data.optString("token");
                 getPreferences(MODE_PRIVATE).edit().putString("address", host).apply();
                 connected = true;
-                title.setText(host);
-                exit.setText(R.string.remote_end);
+                header();
                 visible(R.id.remote_setup, false);
                 visible(R.id.remote_content, true);
                 visible(R.id.remote_tabs, true);
@@ -286,13 +295,13 @@ public final class RemoteActivity extends Activity implements RemoteClient.Liste
 
     private void highlight(int id, boolean active) {
         Button button = findViewById(id);
-        button.setSelected(active);
-        button.setBackgroundResource(active ? R.drawable.button : 0);
-        button.setTextColor(active ? 0xffffffff : 0xff144991);
+        K1.select(button, active);
+        if (active) K1Views.reveal(findViewById(R.id.remote_tabs), button);
     }
 
     private void showEmpty() {
         boolean drawer = selected == Tab.APPS;
+        K1Views.emptyIcon(empty, drawer ? R.drawable.apps : R.drawable.app);
         empty.setText(drawer ? R.string.remote_no_apps : R.string.remote_no_windows);
         visible(R.id.remote_empty, selected != Tab.DESKTOP && (drawer ? apps : windows).isEmpty());
     }
@@ -337,7 +346,8 @@ public final class RemoteActivity extends Activity implements RemoteClient.Liste
             if (drawer) return view;
 
             boolean active = row.optBoolean("active");
-            view.setBackgroundColor(active ? 0xffe3efff : 0xffffffff);
+            view.setActivated(active);
+            name.setTextColor(active ? K1Tokens.selectedText : K1Tokens.ink);
             view.setStateDescription(active ? getString(R.string.remote_current) : null);
             TextView detail = view.findViewById(R.id.remote_detail);
             String text = row.optString("title");

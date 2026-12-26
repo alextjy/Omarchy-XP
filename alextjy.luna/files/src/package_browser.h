@@ -8,6 +8,7 @@
 #include <memory>
 
 class QBoxLayout;
+class QHBoxLayout;
 class QLabel;
 class QLineEdit;
 class QPushButton;
@@ -33,6 +34,7 @@ public:
     void setReport(QJsonObject report);
     void enableUpdates(bool enabled);
     bool loading() const;
+    QWidget *navigation() const;
     int installedCount() const;
     QString summary() const { return listSummary; }
     QStringList issues() const { return errors; }
@@ -91,6 +93,8 @@ private:
     QWidget *reasonPane;
     QHash<QString, QIcon> icons;
     QTabBar *tabs;
+    QHBoxLayout *toolbar;
+    QLabel *pageTitle;
     QLineEdit *term;
     QPushButton *search;
     QToolButton *addImage;

@@ -1,4 +1,5 @@
 #include "localsend.h"
+#include "k1.h"
 #include "language.h"
 #include "send.h"
 #include "skin.h"
@@ -53,23 +54,17 @@ void openFolder(QWidget *parent, const QString &path) {
 QWidget *receivePage(LocalSend *service) {
     auto *page = new QWidget;
     auto *layout = new QVBoxLayout(page);
-    layout->setContentsMargins(16, 16, 16, 16);
-    layout->setSpacing(12);
+    layout->setContentsMargins(K1::group, K1::group, K1::group, K1::group);
+    layout->setSpacing(K1::inset);
     auto *banner = new QFrame;
     banner->setObjectName("computer");
-    banner->setStyleSheet("QFrame#computer {border: 1px solid #8caede; border-radius: 4px;"
-                          "background: qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #d6e6ff,stop:1 #f5f9ff);}");
-    auto *identity = new QHBoxLayout(banner);
-    identity->setContentsMargins(14, 12, 14, 12);
+    auto *identity = K1::header(banner);
     auto *icon = new QLabel;
     icon->setPixmap(art("computer").pixmap(48));
     identity->addWidget(icon);
     auto *details = new QVBoxLayout;
     auto *name = plain();
-    auto font = lunaFont(19);
-    font.setBold(true);
-    name->setFont(font);
-    name->setStyleSheet("color: #003c92");
+    K1::headingLabel(name);
     auto *state = plain();
     details->addWidget(name);
     details->addWidget(state);
@@ -82,7 +77,7 @@ QWidget *receivePage(LocalSend *service) {
     auto *connection = new QGroupBox(QObject::tr("This computer"));
     auto *form = new QFormLayout(connection);
     form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
-    form->setVerticalSpacing(10);
+    form->setVerticalSpacing(K1::gap);
     auto *addresses = plain();
     form->addRow(QObject::tr("IP address"), addresses);
     auto *fingerprint = new QLineEdit;
@@ -98,7 +93,7 @@ QWidget *receivePage(LocalSend *service) {
     layout->addWidget(connection);
     auto *receiving = new QGroupBox(QObject::tr("Receiving"));
     auto *options = new QFormLayout(receiving);
-    options->setVerticalSpacing(10);
+    options->setVerticalSpacing(K1::gap);
     auto *folder = plain();
     auto *open = new QPushButton(art("folder"), QObject::tr("Open folder"));
     auto *row = new QHBoxLayout;
@@ -159,6 +154,7 @@ QWidget *historyPage(LocalSend *service) {
     auto *page = new QWidget;
     auto *layout = new QVBoxLayout(page);
     auto *view = new QTreeWidget;
+    K1::rows(view, K1::row);
     view->setRootIsDecorated(false);
     view->setSelectionMode(QAbstractItemView::ExtendedSelection);
     view->setAccessibleName(QObject::tr("Receive history"));
@@ -269,7 +265,7 @@ QWidget *settingsPage(LocalSend *service) {
     auto *layout = new QVBoxLayout(page);
     auto *content = new QWidget;
     auto *groups = new QVBoxLayout(content);
-    groups->setContentsMargins(4, 4, 4, 4);
+    groups->setContentsMargins(K1::tight, K1::tight, K1::tight, K1::tight);
     auto *receive = new QGroupBox(QObject::tr("Receive"));
     auto *in = new QFormLayout(receive);
     auto *folder = new QLineEdit;
@@ -348,7 +344,7 @@ QWidget *settingsPage(LocalSend *service) {
     auto *https = new QCheckBox(QObject::tr("Encrypt transfers with HTTPS"));
     form->addRow(https);
     auto *notice = plain(QObject::tr("HTTP sends files and PINs in plain text. Verified favorites require HTTPS."));
-    notice->setStyleSheet("color: #8b3600");
+    notice->setStyleSheet(QString("color: %1").arg(K1::warning));
     form->addRow(notice);
     QObject::connect(https, &QCheckBox::toggled, notice, &QWidget::setHidden);
     groups->addWidget(network);
@@ -428,19 +424,16 @@ public:
         setWindowTitle("LocalSend");
         setWindowIcon(art("networkdrive"));
         setAcceptDrops(true);
-        setStyleSheet("QGroupBox { border: 1px solid #b6b5aa; border-radius: 3px; margin-top: 9px; padding-top: 7px; }"
-                      "QGroupBox::title { subcontrol-origin: margin; left: 8px; padding: 0 4px; color: #003c92; }");
-        resizeForScreen(this, {680, 565});
-        auto *layout = new QVBoxLayout(this);
+        resizeForScreen(this, {900, 610});
+        auto *layout = K1::toolLayout(this);
         tabs->addTab(receivePage(service), art("shared"), tr("Receive"));
         tabs->addTab(sendPage(), art("networkdrive"), tr("Send"));
         tabs->addTab(historyPage(service), art("documents"), tr("History"));
         tabs->addTab(settingsPage(service), art("settings"), tr("Settings"));
         layout->addWidget(tabs, 1);
-        auto *bottom = new QHBoxLayout;
+        auto *bottom = K1::footer(layout, tabs);
         bottom->addWidget(status, 1);
         bottom->addWidget(cancel);
-        layout->addLayout(bottom);
         status->setMaximumHeight(48);
         connect(cancel, &QPushButton::clicked, this, [this] {
             if (busy)
@@ -505,6 +498,8 @@ private:
     QWidget *sendPage() {
         auto *page = new QWidget;
         auto *layout = new QVBoxLayout(page);
+        K1::rows(devices, K1::item);
+        K1::rows(files, K1::row);
         auto *source = new QHBoxLayout;
         auto *add = new QPushButton(art("file"), tr("Add files…"));
         auto *folder = new QPushButton(art("folder"), tr("Folder…"));
@@ -923,7 +918,7 @@ private:
     QPointer<QNetworkReply> probe;
     int operation = 0;
     bool busy = false;
-    QTabWidget *tabs = new QTabWidget;
+    QTabWidget *tabs = K1::pages();
     QWidget *selection = new QWidget;
     QWidget *destinations = new QWidget;
     QListWidget *files = new QListWidget;

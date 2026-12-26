@@ -40,7 +40,6 @@ static PHLLS focusedLayer();
 }
 static void minimize(PHLWINDOW window);
 static bool stackArrival(PHLWINDOW window, PHLWORKSPACE workspace);
-static CBox destinationCaption(PHLWINDOW window);
 } // namespace Luna
 
 #include "animation.hpp"
@@ -72,16 +71,8 @@ struct Frame : IHyprWindowDecoration {
     bool minimized = false;
     bool maximized = false;
     bool displaced = false;
-    CBox lastCaption;
+    WindowAnchor launch;
     Snap::Placement placement;
-
-    CBox captionBox(bool goal = false) const {
-        auto box = window()->geometricBox(goal ? Desktop::View::IGeometric::GEOMETRIC_GOAL : Desktop::View::IGeometric::GEOMETRIC_CURRENT);
-        if (mode != Mode::Hidden)
-            box.y -= animatedHeight;
-        box.h = animatedHeight;
-        return box;
-    }
 
     Mode currentMode(bool asFloating = false) const {
         const auto window = owningWindow();
@@ -162,19 +153,14 @@ struct Frame : IHyprWindowDecoration {
         if (!validMapped(window))
             return;
         updateWindow(window);
-        if (mode == Mode::Hidden || geometry.w < 1 || geometry.h < caption) {
-            if (!window->onSpecialWorkspace())
-                lastCaption = captionBox();
+        if (mode == Mode::Hidden || geometry.w < 1 || geometry.h < caption)
             return;
-        }
         const auto box = bounds(presentation);
         const Painter painter{context, box.pos() - monitor->m_position, monitor->m_scale, alpha};
         const bool focused = window == Desktop::focusState()->window() && !Touch::focusedLayer();
         const bool maximized = mode == Mode::Maximized;
         const auto& images = skin->frames[!focused];
         painter.strip(maximized ? images.maximized : images.normal, 0, box.w);
-        if (!window->onSpecialWorkspace())
-            lastCaption = captionBox();
         if (!maximized && window->isFloating()) {
             const double height = box.h - caption - border;
             painter.image(images.left, {0, caption, border, height});
@@ -185,8 +171,9 @@ struct Frame : IHyprWindowDecoration {
         const Layout layout(box.w, maximized);
         const auto& metadata = window->metadata();
         const auto& id = metadata.appID().empty() ? metadata.initialAppID() : metadata.appID();
-        if (appId != id) {
-            appId = id;
+        const auto iconId = id == "org.quickshell" ? shellIcon(metadata.title()) : std::string_view(id);
+        if (appId != iconId) {
+            appId = iconId;
             auto app = appInfo(appId);
             appName = std::move(app.name);
             titles.clear();
@@ -221,11 +208,6 @@ static SP<Frame> frameOf(PHLWINDOW window) {
                 return frame;
     }
     return nullptr;
-}
-
-static CBox destinationCaption(PHLWINDOW window) {
-    const auto frame = frameOf(window);
-    return frame ? frame->captionBox(true) : CBox{};
 }
 
 static void attach(PHLWINDOW window) {
@@ -377,7 +359,7 @@ namespace Luna {
 static UP<SEventLoopDoLaterLock> pendingStackFocus;
 static CHyprSignalListener opened, rules, title, appClass, motion, button, key, layerClosed;
 static CHyprSignalListener touchDown, touchMove, touchUp, moved, resized, closed, focused, opening, bell;
-static CHyprSignalListener keyboardFocus;
+static CHyprSignalListener keyboardFocus, mapped;
 
 // A suspended Wayland client stops drawing even while the compositor is
 // capturing it. Resume only the windows currently shown in Luna's previews.
@@ -538,6 +520,25 @@ static void beginPress(uint32_t button, Event::SCallbackInfo& info) {
     (void)Config::Actions::event(std::format("luna-outside,{},{}", layer->m_namespace, output->m_name));
 }
 
+static int anchor(lua_State* lua) {
+    if (lua_type(lua, 1) != LUA_TSTRING || !animations.enabled())
+        return 0;
+    const auto monitor = State::monitorState()->query().name(lua_tostring(lua, 1)).run();
+    if (!monitor)
+        return 0;
+    for (int i = 2; i <= 5; ++i)
+        if (!lua_isnumber(lua, i) || !std::isfinite(lua_tonumber(lua, i)))
+            return 0;
+    const auto work = monitor->logicalBoxMinusReserved();
+    CBox rect{lua_tonumber(lua, 2), lua_tonumber(lua, 3), lua_tonumber(lua, 4), lua_tonumber(lua, 5)};
+    if (rect.w <= 0 || rect.h <= 0 || rect.w > work.w || rect.h > work.h)
+        return 0;
+    rect = rect.translate(work.pos()).intersection(work);
+    const auto app = lua_type(lua, 6) == LUA_TSTRING ? lua_tostring(lua, 6) : "";
+    animations.remember(monitor, rect.translate(-monitor->m_position), app);
+    return 0;
+}
+
 static int taskbar(lua_State* lua) {
     if (lua_type(lua, 1) != LUA_TSTRING || !lua_isinteger(lua, 2) || !lua_istable(lua, 3))
         return 0;
@@ -547,11 +548,25 @@ static int taskbar(lua_State* lua) {
     const auto height = lua_tointeger(lua, 2);
     if (height <= 0 || height > monitor->m_size.y)
         return 0;
+    // Older shells only report the bar height. Newer ones send the exact
+    // button bounds after style scaling, including asymmetric padding.
+    const double top = lua_tonumber(lua, 10);
+    const double span = lua_tonumber(lua, 11);
+    const bool measured = top >= 0 && span > 0 && top + span <= height;
+    const double buttonHeight = measured ? span : height;
+    double barY = monitor->m_position.y + monitor->m_size.y - height;
+    for (const auto& layer : Desktop::viewState()->layers()) {
+        if (validMapped(layer) && layer->m_namespace == "omarchy-bar" && layer->m_monitor == monitor) {
+            if (const auto box = layer->surfaceLogicalBox())
+                barY = box->y;
+            break;
+        }
+    }
     const auto leftEdge = lua_tonumber(lua, 4);
     const auto width = lua_tonumber(lua, 5);
     if (leftEdge >= 0 && width > 0 && leftEdge + width <= monitor->m_size.x + 1) {
         const auto x = monitor->m_position.x + leftEdge;
-        const auto y = monitor->m_position.y + monitor->m_size.y - height;
+        const auto y = barY;
         auto& bar = Snap::taskAreas[monitor->m_name];
         bar.area = {x, y, width, double(height)};
         bar.controls = {monitor->m_position.x + lua_tonumber(lua, 7), y, lua_tonumber(lua, 8), double(height)};
@@ -587,7 +602,7 @@ static int taskbar(lua_State* lua) {
             lua_pop(lua, 2);
             if (left >= 0 && width > 0 && left + width <= monitor->m_size.x + 1)
                 frame->taskButtons[monitor->m_name] = CBox{monitor->m_position.x + left,
-                    monitor->m_position.y + monitor->m_size.y - (height + animatedHeight) / 2, width, animatedHeight};
+                    barY + (measured ? top : 0), width, buttonHeight};
         }
         lua_pop(lua, 1);
     }
@@ -776,6 +791,26 @@ static void sound(std::string_view event) {
     (void)Config::Actions::event(std::format("luna-sound,{}", event));
 }
 
+static void windowTransition(PHLWINDOW window, Zoom::Kind kind) {
+    const auto frame = frameOf(window);
+    const auto monitor = window->m_monitor.lock();
+    if (!frame || !monitor || !window->m_workspace || window->onSpecialWorkspace() || !window->m_workspace->visible() ||
+        window->backend().traits().overrideRedirect || !animations.enabled()) {
+        animations.cancel(window);
+        return;
+    }
+    if (kind == Zoom::Kind::Open)
+        frame->launch = animations.takeLaunch(window);
+    auto origin = frame->launch.on(monitor);
+    if (origin.empty() && frame->taskButtons.contains(monitor->m_name))
+        origin = frame->taskButtons.at(monitor->m_name);
+    if (origin.empty()) {
+        const auto center = window->geometricBox(Desktop::View::IGeometric::GEOMETRIC_GOAL).middle();
+        origin = {center - Vector2D{16, 16}, {32, 32}};
+    }
+    animations.start(window, monitor, kind, origin);
+}
+
 static void workspaceChanged(PHLWINDOW window, PHLWORKSPACE workspace) {
     const auto frame = frameOf(window);
     if (!frame || !workspace)
@@ -789,21 +824,17 @@ static void workspaceChanged(PHLWINDOW window, PHLWORKSPACE workspace) {
     const bool hidden = workspace->addressableName() == "special:minimized";
     if (std::exchange(frame->minimized, hidden) == hidden) {
         if (!hidden)
-            captions.cancel(window);
+            animations.cancel(window);
         return;
     }
     sound(hidden ? "minimize" : "restore");
     const auto monitor = hidden ? window->m_monitor.lock() : workspace->m_monitor.lock();
-    if (!monitor || !frame->taskButtons.contains(monitor->m_name))
+    if (!monitor || !frame->taskButtons.contains(monitor->m_name)) {
+        animations.cancel(window);
         return;
-    const auto button = frame->taskButtons.at(monitor->m_name);
-    if (hidden) {
-        if (frame->lastCaption.empty())
-            frame->lastCaption = frame->captionBox();
-        captions.start(window, monitor, CaptionMotion::Kind::Minimize, frame->lastCaption, button, frame->icon);
-    } else {
-        captions.start(window, monitor, CaptionMotion::Kind::Restore, button, frame->captionBox(true), frame->icon);
     }
+    const auto button = frame->taskButtons.at(monitor->m_name);
+    animations.start(window, monitor, hidden ? Zoom::Kind::Minimize : Zoom::Kind::Restore, button);
 }
 
 static void finishModeChange(PHLWINDOW window, bool wasMaximized) {
@@ -813,11 +844,10 @@ static void finishModeChange(PHLWINDOW window, bool wasMaximized) {
     frame->pendingModeChange.reset();
     frame->displaced = false;
     if (wasMaximized == frame->maximized || frame->minimized ||
-        frame->lastCaption.empty() || frame->mode == Frame::Mode::Hidden ||
+        frame->mode == Frame::Mode::Hidden ||
         Fullscreen::controller()->isFullscreen(window, Fullscreen::FSMODE_FULLSCREEN))
         return;
     sound("restore");
-    captions.start(window, window->m_monitor.lock(), CaptionMotion::Kind::Resize, frame->lastCaption, frame->captionBox(true), frame->icon);
 }
 
 static void maximizeChanged(PHLWINDOW window) {
@@ -845,7 +875,7 @@ static void maximizeChanged(PHLWINDOW window) {
             stackFocus(window);
         }
     }
-    // A transient unmaximize followed by recovery needs no caption animation.
+    // Coalesce transient unmaximize events during workspace transfers.
     if (!frame->pendingModeChange) {
         frame->pendingModeChange = g_pEventLoopManager->doLaterLock([weak = window->m_self, wasMaximized] {
             finishModeChange(weak.lock(), wasMaximized);
@@ -1020,12 +1050,14 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE plugin) {
         !HyprlandAPI::addLuaFunction(handle, "luna", "action", menuAction))
         throw std::runtime_error("Failed to register the Luna window menu");
     if (!HyprlandAPI::addLuaFunction(handle, "luna", "taskbar", taskbar) ||
+        !HyprlandAPI::addLuaFunction(handle, "luna", "anchor", anchor) ||
         !HyprlandAPI::addLuaFunction(handle, "luna", "previews", previews) ||
         !HyprlandAPI::addLuaFunction(handle, "luna", "minimize", [](lua_State*) {
             minimize(Desktop::focusState()->window());
             return 0;
         }))
         throw std::runtime_error("Failed to register the Luna taskbar");
+    animations.init();
     Snap::start();
     Touch::start();
     Sources::start();
@@ -1076,7 +1108,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE plugin) {
             frame->pendingArrival.reset();
             frame->pendingPlacement.reset();
         }
-        captions.cancel(window);
+        windowTransition(window, Zoom::Kind::Close);
         pointer.grab.windowClosed(window);
         if (const auto frame = Snap::gesture.owner.lock(); frame && frame->window() == window)
             Snap::gesture.cancel();
@@ -1088,6 +1120,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE plugin) {
         if (const auto frame = frameOf(window))
             finishArrival(frame);
     });
+    mapped = events.window.openLate.listen([](PHLWINDOW window) { windowTransition(window, Zoom::Kind::Open); });
     rules = events.window.updateRules.listen([](PHLWINDOW window) {
         if (const auto frame = frameOf(window))
             frame->updateWindow(window);
@@ -1120,6 +1153,8 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE plugin) {
             && g_layoutManager->dragController()->mode() == MBIND_MOVE)
             Snap::drag.release();
         pointer.button(event, info);
+        if (press && !info.cancelled && event.button == BTN_LEFT)
+            animations.press(g_pInputManager->getMouseCoordsInternal());
         if (!info.cancelled && press && !g_pInputManager->hasHeldButtons())
             focusAtPress(g_pInputManager->getMouseCoordsInternal(), false);
     });
@@ -1129,6 +1164,8 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE plugin) {
     });
     touchDown = events.input.touch.down.listen([](ITouch::SDownEvent event, Event::SCallbackInfo& info) {
         pointer.touchDown(event, info);
+        if (!info.cancelled && pointer.contacts.size() == 1 && pointer.contacts.contains(event.touchID))
+            animations.press(pointer.touchPoint);
         Selection::touchDown(event, info);
     });
     touchMove = events.input.touch.motion.listen([](ITouch::SMotionEvent event, Event::SCallbackInfo& info) {
@@ -1166,7 +1203,8 @@ APICALL EXPORT void PLUGIN_EXIT() {
     Sources::stop();
     Touch::stop();
     Snap::stop();
-    captions.clear();
+    animations.clear();
+    mapped.reset();
     opened.reset();
     rules.reset();
     title.reset();

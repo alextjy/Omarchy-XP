@@ -5,9 +5,9 @@
 #include <QDialog>
 #include <QElapsedTimer>
 #include <QFutureWatcher>
-#include <QPixmap>
 #include <memory>
 
+namespace K1 { class Transfer; }
 class QLabel;
 class QProgressBar;
 class QPushButton;
@@ -31,7 +31,7 @@ private:
     const bool emptyBin;
     const bool animate;
     const std::shared_ptr<std::atomic_bool> stopped = std::make_shared<std::atomic_bool>(false);
-    QLabel *clip;
+    K1::Transfer *clip;
     QLabel *name;
     QLabel *location;
     QLabel *status;
@@ -44,7 +44,6 @@ private:
     qint64 startBytes = 0;
     QPushButton *pause = nullptr;
     QPushButton *cancel;
-    QPixmap sheet;
     int index = -1;
     int frame = 0;
 };

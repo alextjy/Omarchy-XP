@@ -342,6 +342,22 @@ def native(context, name, args):
     if name == "files.open":
         path = Path(args["path"])
         require(path.is_file() or path.is_dir())
+        layout = args.get("layout")
+        if layout == "split":
+            count = args.get("panes", 2)
+            width = args.get("perRow", 2)
+            require(width <= count, key="perRow")
+            layout = f"split:{count}:{width}"
+        else:
+            require("panes" not in args and "perRow" not in args)
+        if layout:
+            require("app" not in args and path.is_dir() and os.access(path, os.R_OK | os.X_OK))
+            program = context.desktop.state / "luna-files/luna-files"
+            context.session(True)
+            subprocess.Popen([program, "--layout", layout, "--", str(path)], env=context.env,
+                             start_new_session=True, stdin=subprocess.DEVNULL,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return {"requested": args["path"]}
         command = ["gio", "open", path.as_uri()]
         if "app" in args:
             app = native(context, "apps.properties", {"id": args["app"]})

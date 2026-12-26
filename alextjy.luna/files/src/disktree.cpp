@@ -1,4 +1,5 @@
 #include "explorer.h"
+#include "k1.h"
 #include "language.h"
 #include "treemap.h"
 
@@ -49,7 +50,7 @@ public:
         if (role == Qt::ToolTipRole || (role == Qt::AccessibleDescriptionRole && index.column() == 0))
             return tree->path(id);
         if (role == Qt::ForegroundRole && tree->markedAncestor(id, marks) >= 0)
-            return QColor("#bb2412");
+            return QColor(K1::danger);
         if (role == Qt::DecorationRole && !index.column())
             return art(node.directory() ? locationIcon(tree->path(id), icons) : "file");
         if (role == Qt::TextAlignmentRole && index.column())
@@ -81,12 +82,10 @@ public:
         setWindowIcon(art("drive"));
         setWindowTitle(tr("DiskTree — Disk usage"));
         resizeForScreen(this, {1000, 630});
-        auto *layout = new QVBoxLayout(this);
-        layout->setContentsMargins(7, 4, 7, 6);
-        layout->setSpacing(5);
-
-        auto *navigation = new QHBoxLayout;
-        navigation->setSpacing(3);
+        auto *layout = K1::toolLayout(this);
+        auto *banner = new QFrame;
+        auto *navigation = K1::header(banner);
+        navigation->setSpacing(K1::tight);
         auto button = [navigation](const QString &icon, const QString &tip) {
             auto *item = new QToolButton;
             item->setIcon(art(icon));
@@ -123,9 +122,10 @@ public:
             else
                 rescan();
         });
-        layout->addLayout(navigation);
+        layout->addWidget(banner);
 
         auto *options = new QHBoxLayout;
+        options->setContentsMargins(K1::pad, K1::gap, K1::pad, K1::gap);
         mode->setObjectName("diskMetric");
         mode->setAccessibleName(tr("View"));
         mode->addItems({tr("Size"), tr("Files"), tr("Age")});
@@ -175,13 +175,14 @@ public:
         auto *right = new QWidget;
         right->setMinimumWidth(220);
         auto *side = new QVBoxLayout(right);
-        side->setContentsMargins(3, 0, 0, 0);
-        side->setSpacing(5);
-        name->setStyleSheet("background: #245edb; color: white; font-weight: bold; padding: 5px;");
+        side->setContentsMargins(K1::tight, 0, 0, 0);
+        side->setSpacing(K1::tight);
+        name->setStyleSheet(QString("background: %1; color: %2; font-weight: 600; padding: 8px;")
+                                .arg(K1::active, K1::activeText));
         name->setTextFormat(Qt::PlainText);
         name->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
         side->addWidget(name);
-        size->setStyleSheet("color: #123d83; font-weight: bold; font-size: 21px;");
+        K1::headingLabel(size);
         side->addWidget(size);
         side->addWidget(info);
         auto *actions = new QHBoxLayout;
@@ -200,6 +201,7 @@ public:
         list->setRootIsDecorated(false);
         list->setUniformRowHeights(true);
         list->setEditTriggers(QAbstractItemView::NoEditTriggers);
+        K1::rows(list, K1::navHeight);
         list->setTextElideMode(Qt::ElideMiddle);
         list->header()->setStretchLastSection(false);
         list->header()->setSectionResizeMode(0, QHeaderView::Stretch);
@@ -217,22 +219,19 @@ public:
         meter->setTextVisible(false);
         meter->setAccessibleName(tr("Disk usage"));
         meter->setFixedHeight(13);
-        meter->setStyleSheet("QProgressBar { border: 1px solid #7f9db9; background: white; padding: 1px; }"
-                            "QProgressBar::chunk { background: #69b745; width: 7px; margin-right: 1px; }");
         side->addWidget(meter);
         splitter->addWidget(right);
         splitter->setSizes({720, 260});
         splitter->setStretchFactor(0, 1);
         layout->addWidget(splitter, 1);
 
-        auto *bottom = new QHBoxLayout;
+        auto *bottom = K1::footer(layout);
         status->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
         status->setTextFormat(Qt::PlainText);
         bottom->addWidget(status, 1);
         review->setObjectName("reviewMarks");
         bottom->addWidget(review);
         connect(review, &QPushButton::clicked, this, &DiskTreeWindow::reviewMarks);
-        layout->addLayout(bottom);
         for (auto *button : findChildren<QPushButton *>())
             button->setAutoDefault(false);
         map->setFocus();
@@ -502,6 +501,7 @@ private:
         rows->header()->setStretchLastSection(false);
         rows->header()->setSectionResizeMode(0, QHeaderView::Stretch);
         rows->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+        K1::rows(rows, K1::row);
         rows->setTextElideMode(Qt::ElideMiddle);
         for (int id : std::as_const(model->marks)) {
             const auto path = tree->path(id);

@@ -14,8 +14,8 @@ hl.config({
   },
 })
 
--- XP changes the window itself immediately. The native frame paints the
--- moving caption, and Luna's menus handle their own fades on the shell side.
+-- The native frame projects the fully laid-out window in one pass. Avoid
+-- stacking compositor resize or opacity transitions on top of that motion.
 -- Leave animations.enabled as the user's master switch.
 for _, leaf in ipairs({
   "windows", "windowsIn", "windowsOut", "windowsMove", "border", "borderangle",
@@ -155,7 +155,7 @@ end)
 local default_fonts = "/etc/fonts/fonts.conf"
 local fonts = os.getenv("FONTCONFIG_FILE") or default_fonts
 if fonts == default_fonts then
-  hl.env("FONTCONFIG_FILE", plugin .. "/fonts.conf")
+  hl.env("FONTCONFIG_FILE", plugin .. "/k1/fonts/fonts.conf")
   hl.on("config.unload", function() hl.env("FONTCONFIG_FILE", fonts) end)
 end
 
@@ -300,6 +300,11 @@ if installed then
 end
 
 if native then
+  for _, effect in ipairs({ "motion_blur", "wobble" }) do
+    if hl.get_config("decoration." .. effect .. ".enabled") ~= nil then
+      hl.config({ decoration = { [effect] = { enabled = false } } })
+    end
+  end
   -- The Luna frame already has a four-pixel resize border. Keep the
   -- extra grab area close to it so nearby desktop clicks reach the icons.
   hl.config({ general = { extend_border_grab_area = 2 } })
@@ -325,17 +330,18 @@ hl.on("config.reloaded", function()
       hl.config({ plugin = { hyprbars = { enabled = false } } })
       return
     end
+    local k1 = dofile(plugin .. "/k1/tokens.lua")
+    local function rgb(hex) return "rgb(" .. hex:sub(2) .. ")" end
     local has_app_icon = hl.get_config("plugin.hyprbars.bar_app_icon") ~= nil
     hl.config({
       plugin = {
         hyprbars = {
-          bar_color = "rgb(0058ee)",
-          bar_color_inactive = "rgb(7a96df)",
-          col = { text = "rgb(ffffff)" },
-          bar_text_font = "SF Pro Text, SF Pro, Inter, Adwaita Sans, Noto Sans, "
-            .. "Noto Sans Arabic UI, Noto Sans Bengali UI, Noto Sans Devanagari UI, sans-serif",
-          bar_text_size = 13,
-          bar_text_weight = "semibold",
+          bar_color = rgb(k1.frameBlue),
+          bar_color_inactive = rgb(k1.frameInactive),
+          col = { text = rgb(k1.paper) },
+          bar_text_font = k1.captionFamily,
+          bar_text_size = k1.title,
+          bar_text_weight = "bold",
           bar_text_align = "left",
           bar_app_icon = has_app_icon or nil,
           bar_title_enabled = true,

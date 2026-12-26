@@ -4,13 +4,14 @@ import Quickshell
 import qs.Commons
 import "ResourceStats.js" as Resources
 import "ApplicationSearch.js" as Applications
+import "../k1/qml/Tokens.js" as K1
 
 Column {
     id: panel
     required property var preferences
     required property var strings
     readonly property var resourceOptions: preferences.resourceOptions
-    spacing: Style.space(7)
+    spacing: Style.space(K1.gap)
 
     function reveal(metric) {
         return resourceItems.reveal(metric) ? resourceItems : null
@@ -23,7 +24,7 @@ Column {
         onPicked: value => panel.preferences.setResourceOptions({[option]: option === "interval" ? Number(value) : value})
     }
 
-    component ResourceCheck: LunaCheck {
+    component ResourceCheck: SettingsCheck {
         required property string option
         width: parent.width
         text: panel.strings.t("resource." + option)
@@ -32,11 +33,9 @@ Column {
     }
 
     SettingsSection {
-        dense: true
         title: panel.strings.t("resource.title")
-        art: "desktop"
         contentItem: Column {
-            spacing: Style.space(3)
+            spacing: Style.space(K1.tight)
             ResourceCheck { option: "enabled" }
             ResourceItems {
                 id: resourceItems
@@ -48,7 +47,7 @@ Column {
             Image {
                 width: parent.width
                 height: Style.bar.sizeHorizontal
-                source: "art/bar.png"
+                source: "../k1/controls/bar.png"
                 Loader {
                     anchors.centerIn: parent
                     active: panel.resourceOptions.enabled
@@ -68,9 +67,7 @@ Column {
         }
     }
     SettingsSection {
-        dense: true
         title: panel.strings.t("resource.format")
-        art: "internet"
         contentItem: Column {
             enabled: panel.resourceOptions.enabled
             ResourceChoice {
@@ -103,9 +100,7 @@ Column {
         }
     }
     SettingsSection {
-        dense: true
         title: panel.strings.t("resource.mouse")
-        art: "mouse"
         contentItem: Column {
             enabled: panel.resourceOptions.enabled
             ResourceCheck { option: "tooltip" }

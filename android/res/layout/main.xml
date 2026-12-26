@@ -1,22 +1,22 @@
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
-    android:fillViewport="true">
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:orientation="vertical">
-        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:text="@string/app_name" android:textColor="#ffffff" android:textStyle="bold"
-            android:textSize="26sp" android:gravity="center_vertical" android:padding="24dp"
-            android:drawableStart="@drawable/omarchy" android:drawablePadding="16dp"
-            android:accessibilityHeading="true" android:background="@drawable/titlebar" />
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:orientation="vertical" android:background="#ffffff" android:elevation="2dp"
-            android:showDividers="middle" android:divider="?android:attr/listDivider">
-            <Button style="@style/Destination" android:id="@+id/nearby"
-                android:drawableStart="@drawable/luna" android:text="@string/nearby" />
-            <Button style="@style/Destination" android:id="@+id/shelf"
-                android:drawableStart="@drawable/clipboard" android:text="@string/shelf" />
-            <Button style="@style/Destination" android:id="@+id/remote"
-                android:drawableStart="@drawable/computer" android:text="@string/remote" />
-        </LinearLayout>
+    android:orientation="vertical">
+    <LinearLayout style="@style/K1Header">
+        <TextView style="@style/K1BarTitle" android:text="@string/home" android:paddingStart="@dimen/k1_inset" />
     </LinearLayout>
-</ScrollView>
+    <ScrollView android:layout_width="match_parent" android:layout_height="match_parent"
+        android:fillViewport="true">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" android:paddingHorizontal="@dimen/k1_inset" android:paddingVertical="@dimen/k1_pad">
+            <ImageView style="@style/K1Brand" android:src="@drawable/omarchy" />
+            <TextView style="@style/K1Heading" android:text="@string/app_name" />
+            <TextView style="@style/K1Caption" android:id="@+id/phone_name" android:gravity="center"
+                android:layout_marginBottom="@dimen/k1_pad" />
+            <Button style="@style/K1Destination" android:id="@+id/nearby" android:text="@string/nearby" />
+            <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/k1_rule" />
+            <Button style="@style/K1Destination" android:id="@+id/shelf" android:text="@string/shelf" />
+            <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/k1_rule" />
+            <Button style="@style/K1Destination" android:id="@+id/remote" android:text="@string/remote" />
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>

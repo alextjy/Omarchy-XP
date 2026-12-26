@@ -19,13 +19,21 @@ for script in install.sh luna-bar luna-lock alextjy.luna/{capture,frame,files}/b
   bash -n "$script"
 done
 ./tools/check-version
+./tools/k1 --check
 ./luna --help >/dev/null
 omarchy plugin validate alextjy.luna
 python3 -B -m unittest discover -s tests
 python3 -B -m unittest discover -s alextjy.luna/tests -p '*_tests.py'
 /usr/lib/qt6/bin/qmltestrunner -input alextjy.luna/tests
+python3 -B k1/tests/test_lint.py
+QT_QUICK_BACKEND=software /usr/lib/qt6/bin/qmltestrunner -input k1/tests
 bash alextjy.luna/lock/proximity/build /tmp/luna-nearby
 timeout 30 dbus-run-session -- python3 -B alextjy.luna/lock/proximity/test.py /tmp/luna-nearby
+g++ -std=c++23 k1/tests/zoom.cpp -lhyprutils -o /tmp/zoom
+/tmp/zoom
+cmake -S k1/qt -B /tmp/kit -DBUILD_TESTING=ON
+cmake --build /tmp/kit --parallel 2
+ctest --test-dir /tmp/kit --no-tests=error --output-on-failure
 g++ -std=c++23 alextjy.luna/frame/tests/snap.cpp -lhyprutils -o /tmp/snap
 /tmp/snap
 bash alextjy.luna/frame/build

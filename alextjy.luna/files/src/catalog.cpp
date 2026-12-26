@@ -35,6 +35,11 @@ int savedView(const QSettings &settings, const Location &location) {
     return qBound(0, settings.value(key, settings.value("view", int(mode))).toInt(), int(View::Details));
 }
 
+bool toolbarVisible(const QSettings &settings) {
+    // Keep a previously arranged toolbar visible unless the user hid it.
+    return settings.value("toolbar", settings.contains("toolOrder")).toBool();
+}
+
 QStringList toolbarOrder(const QSettings &settings) {
     const QStringList tools{"archives", "compressor", "formatConverter", "imageUpload", "localSend",
                             "syncthing", "diskTree", "mole", "privacy"};

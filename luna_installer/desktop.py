@@ -14,7 +14,7 @@ from . import copy_file, digest, read_json, run, write_json, tr
 
 terminal_configs = ("ghostty.conf", "kitty.conf", "foot.ini", "alacritty.toml")
 skill_name = "omarchy-xp-computer-use"
-payload = ("alextjy.luna", "colors.toml", "shell.toml", "chromium.theme",
+payload = ("k1", "alextjy.luna", "colors.toml", "shell.toml", "chromium.theme",
            *terminal_configs, "backgrounds", "preview.png", "luna-bar", "luna-lock",
            "luna_installer", "luna", "skills", "install.sh", "VERSION", "LICENSE", "THIRD_PARTY.md")
 
@@ -91,7 +91,15 @@ class Desktop:
         if not re.fullmatch(pattern, installed):
             raise RuntimeError(tr("Invalid theme resource at {0}", current))
         frame = self.plugin / "frame"
-        for source in [frame / "build", frame / "frame.cpp", *frame.glob("*.hpp")]:
+        inputs = [frame / "build", frame / "frame.cpp", *frame.glob("*.hpp")]
+        # Existing installations may still have the pre-K1 self-contained frame.
+        kit = self.plugin / "k1/qt"
+        assets = kit.parent / "controls"
+        for path in (kit / "k1.h", kit / "zoom.hpp", assets / "frame.png",
+                     assets / "buttons.png", assets / "gesture-buttons.png"):
+            if path.exists() or journal.relative(path) in tracked:
+                inputs.append(path)
+        for source in inputs:
             if not source.is_file() or source.resolve() != source or digest(source) != tracked.get(journal.relative(source)):
                 raise RuntimeError(tr("Kept user change at {0}", source))
         cache = journal.directory / "frames" / installed

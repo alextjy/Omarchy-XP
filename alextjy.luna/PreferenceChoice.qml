@@ -1,37 +1,33 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Controls
 import qs.Commons
+import "../k1/qml/Tokens.js" as K1
 
-Item {
-    id: inputRow
-    required property string caption
+SettingsField {
+    id: row
     required property string selection
     required property var choices
     signal picked(string value)
-    width: parent.width
-    height: Style.space(29)
-    Text {
-        id: inputLabel
-        Accessible.ignored: true
-        textFormat: Text.PlainText
+    preferredWidth: Math.max(Style.space(74), Math.ceil(measure.advanceWidth) + Style.space(42))
+
+    TextMetrics {
+        id: measure
         font.family: Style.font.family
         font.pixelSize: Style.font.body
-        color: enabled ? "black" : "#77776d"
-        verticalAlignment: Text.AlignVCenter
-        height: parent.height
-        width: parent.width - inputChoice.width - Style.space(6)
-        text: inputRow.caption
-        elide: Text.ElideRight
+        text: picker.currentLabel()
     }
     InputPicker {
-        id: inputChoice
-        anchors.right: parent.right
-        anchors.verticalCenter: parent.verticalCenter
-        width: parent.width * 0.55
-        Accessible.name: inputLabel.text
-        selection: inputRow.selection
-        options: inputRow.choices
-        onChanged: value => inputRow.picked(value)
+        id: picker
+        x: row.fieldX
+        y: row.fieldY
+        width: row.fieldWidth
+        rowHeight: Style.space(K1.buttonHeight)
+        foreground: row.enabled ? K1.text : K1.disabled
+        background: K1.paper
+        accent: K1.blue
+        Accessible.name: row.caption
+        selection: row.selection
+        options: row.choices
+        onChanged: value => row.picked(value)
     }
 }

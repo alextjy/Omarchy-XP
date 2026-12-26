@@ -140,6 +140,7 @@ prepare_bar() {
   bash "$source_plugin/files/build" "$binaries/luna-files" "$cache"
   mkdir -p "$target"
   cp -R "$source_plugin/." "$target/"
+  python3 -B "${script%/*}/luna_installer/stage_k1.py" "$target"
   translate --manifest <"$source_plugin/manifest.json" >"$target/manifest.json"
   find "$target" -type d -name __pycache__ -prune -exec rm -rf -- {} +
   bash "$target/capture/build"

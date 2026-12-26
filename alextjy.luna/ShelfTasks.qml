@@ -3,10 +3,14 @@ import QtQuick
 import QtQuick.Controls
 import qs.Commons
 import "ShelfOptions.js" as Shelf
+import "../k1/qml/Tokens.js" as K1
 
 FocusScope {
     id: checklist
     required property var strings
+    required property int rowHeight
+    required property int textSize
+    required property color rule
     signal changed()
     readonly property bool editing: activeFocus && Window.activeFocusItem instanceof TextField
     readonly property int count: rows.count + (entry.text.trim() ? 1 : 0)
@@ -52,12 +56,35 @@ FocusScope {
         changed()
     }
 
+    ShelfField {
+        id: entry
+        anchors { left: parent.left; right: add.left; top: parent.top; rightMargin: Style.space(K1.tight) }
+        placeholderText: checklist.strings.t("shelf.addTask")
+        font.pixelSize: checklist.textSize
+        onTextEdited: checklist.changed()
+        onAccepted: if (add.enabled) add.click()
+    }
+    LunaButton {
+        id: add
+        anchors { right: parent.right; verticalCenter: entry.verticalCenter }
+        width: Style.space(K1.buttonHeight)
+        height: entry.height
+        text: "+"
+        Accessible.name: entry.placeholderText
+        enabled: !!entry.text.trim()
+        onClicked: {
+            checklist.appendText("")
+            checklist.focusInput()
+        }
+        LunaTip { visible: add.hovered; text: add.Accessible.name }
+    }
+
     ListModel { id: rows }
     ListView {
         id: list
         Accessible.role: Accessible.List
         Accessible.name: checklist.strings.t("shelf.tasks")
-        anchors { top: parent.top; left: parent.left; right: parent.right; bottom: entry.top; bottomMargin: Style.space(5) }
+        anchors { top: entry.bottom; left: parent.left; right: parent.right; bottom: parent.bottom; topMargin: Style.space(K1.gap) }
         model: rows
         clip: true
         boundsBehavior: Flickable.StopAtBounds
@@ -73,12 +100,14 @@ FocusScope {
             required property string label
             readonly property string taskName: checklist.strings.t("shelf.tasks") + " " + I18n.formatNumber(index + 1)
             width: list.width - (bar.visible ? bar.width : 0)
-            height: Style.space(32)
-            color: index % 2 ? "#f5f8fe" : "white"
+            height: checklist.rowHeight
+            color: field.activeFocus || check.visualFocus ? K1.mark : "transparent"
+            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: checklist.rule }
             LunaCheck {
                 id: check
-                anchors { left: parent.left; leftMargin: Style.space(8); verticalCenter: parent.verticalCenter }
-                width: Style.space(18)
+                anchors { left: parent.left; leftMargin: Style.space(K1.tight); verticalCenter: parent.verticalCenter }
+                width: Style.space(20)
+                height: parent.height
                 checked: task.done
                 Accessible.name: task.label.trim() || task.taskName
                 onPicked: value => {
@@ -88,12 +117,14 @@ FocusScope {
                 }
             }
             ShelfField {
+                id: field
                 anchors { left: check.right; right: remove.left; verticalCenter: parent.verticalCenter }
                 text: task.label
+                inlineEdit: true
+                font.pixelSize: checklist.textSize
                 font.strikeout: task.done
-                color: task.done ? "#6b7a8c" : "#142744"
+                color: task.done ? K1.muted : K1.text
                 Accessible.name: task.taskName
-                background: Rectangle { color: "transparent"; border.color: parent.activeFocus ? "#6796c9" : "transparent" }
                 onTextEdited: {
                     checklist.lines[task.line].label = text
                     rows.setProperty(task.index, "label", text)
@@ -104,8 +135,9 @@ FocusScope {
             }
             ShelfButton {
                 id: remove
-                anchors { right: parent.right; rightMargin: Style.space(3); verticalCenter: parent.verticalCenter }
-                image: "art/remove.png"
+                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                glyph: "×"
+                ink: hovered ? K1.danger : K1.muted
                 text: checklist.strings.t("delete")
                 Accessible.name: text + " " + (task.label.trim() || task.taskName)
                 onClicked: {
@@ -114,24 +146,6 @@ FocusScope {
                     checklist.changed()
                 }
             }
-        }
-    }
-    ShelfField {
-        id: entry
-        anchors { left: parent.left; right: add.left; bottom: parent.bottom; margins: Style.space(6) }
-        placeholderText: checklist.strings.t("shelf.addTask")
-        onTextEdited: checklist.changed()
-        onAccepted: if (add.enabled) add.click()
-    }
-    ShelfButton {
-        id: add
-        anchors { right: parent.right; rightMargin: Style.space(4); verticalCenter: entry.verticalCenter }
-        glyph: "+"
-        text: entry.placeholderText
-        enabled: !!entry.text.trim()
-        onClicked: {
-            checklist.appendText("")
-            checklist.focusInput()
         }
     }
 }

@@ -1,4 +1,7 @@
 <resources>
+    <string name="home">Home</string>
+    <string name="bluetooth_name">Bluetooth</string>
+    <string name="tailscale">Tailscale</string>
     <string name="remote">Remote desktop</string>
     <string name="remote_help">On your PC, open Theme settings → Android phone and allow remote control. Connect both devices to Tailscale.</string>
     <string name="remote_address">PC Tailscale IPv4</string>

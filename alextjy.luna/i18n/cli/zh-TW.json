@@ -266,6 +266,7 @@
   "The XP browser profile is already in use at {0}": "XP 瀏覽器設定目錄已被使用：{0}",
   "Could not read the current Hyprland window state.": "無法讀取目前的 Hyprland 視窗狀態。",
   "The target changed. Refresh the window list.": "目標已變更。請重新整理視窗清單。",
+  "Open a folder in a new window. For split, set panes and perRow. Omit app.": "在新視窗開啟資料夾。分割時可設定 panes 和 perRow。請省略 app。",
   "Windows on the same workspace can stay maximized independently.": "同一工作區內的多個視窗可以各自保持最大化。",
   "Choose a normal, inactive window.": "請選擇未啟用的一般視窗。",
   "Choose a positive workspace number.": "請選擇正整數工作區編號。",

@@ -5,6 +5,8 @@ import QtQml.Models
 import Quickshell
 import qs.Commons
 import qs.Ui
+import "../k1/qml" as Kit
+import "../k1/qml/Tokens.js" as K1
 
 // Attach the four Luna bitmap states to the existing control. The trigger
 // and popup continue to own focus, keyboard selection and command providers.
@@ -35,31 +37,30 @@ Item {
     }
     readonly property bool pressed: slider ? !!control?.dragging : !!popup?.visible || !!input?.pressed
     readonly property bool hot: slider ? !!control?._hot : !!trigger?._hot
-    readonly property int stateIndex: !control?.enabled ? (slider ? 4 : 3) : pressed ? 2 : hot ? 1 : 0
     readonly property bool selected: !!trigger?.activeFocus && !pressed
     parent: slider ? control : trigger
     anchors.fill: parent
     z: 2
 
     Binding { target: skin.trigger; property: "radius"; value: 0 }
-    Binding { target: skin.trigger; property: "color"; value: skin.enabled ? "#ffffff" : "#ece9d8" }
-    Binding { target: skin.trigger; property: "borderSpec"; value: Border.flat(skin.enabled ? "#7f9db9" : "#c9c7ba", 1) }
+    Binding { target: skin.trigger; property: "color"; value: skin.enabled ? K1.paper : K1.dialog }
+    Binding { target: skin.trigger; property: "borderSpec"; value: Border.flat(skin.enabled ? K1.field : K1.line, 1) }
     Binding { target: skin.arrow ?? null; property: "opacity"; value: 0 }
-    Binding { target: skin.dropdown ? skin.label ?? null : null; property: "anchors.leftMargin"; value: Style.space(4) }
-    Binding { target: skin.label ?? null; property: "color"; value: skin.enabled ? "#000000" : "#808080" }
+    Binding { target: skin.dropdown ? skin.label ?? null : null; property: "anchors.leftMargin"; value: Style.space(K1.tight) }
+    Binding { target: skin.label ?? null; property: "color"; value: skin.enabled ? K1.text : K1.disabled }
     LunaTip {
         visible: skin.hot && !skin.pressed && !!skin.label?.truncated
         text: skin.label?.text ?? ""
     }
-    Binding { target: skin.popup?.background ?? null; property: "color"; value: "#ffffff" }
+    Binding { target: skin.popup?.background ?? null; property: "color"; value: K1.paper }
     Binding { target: skin.popup?.background ?? null; property: "radius"; value: 0 }
-    Binding { target: skin.popup?.background ?? null; property: "borderSpec"; value: Border.flat("#7f9db9", 1) }
+    Binding { target: skin.popup?.background ?? null; property: "borderSpec"; value: Border.flat(K1.field, 1) }
     Binding { target: skin.list; property: "spacing"; value: 0 }
     Binding { target: skin.dropdown ? skin.list : null; property: "snapMode"; value: ListView.SnapToItem }
     Binding {
         target: skin.slider ? null : skin.control
         property: "popupRowHeight"
-        value: Math.max(Style.space(19), Style.font.body + Style.space(5))
+        value: Math.max(Style.space(K1.buttonHeight), Style.font.body + Style.space(K1.gap))
     }
     FontMetrics {
         id: menuFont
@@ -102,8 +103,8 @@ Item {
 
     Rectangle {
         visible: skin.selected
-        anchors { fill: parent; margins: 2; rightMargin: Style.space(20) }
-        color: "#316ac5"
+        anchors { fill: parent; margins: 2; rightMargin: Style.space(K1.group + K1.tight) }
+        color: K1.mark
         Text {
             anchors.fill: parent
             anchors.leftMargin: Math.max(0, (skin.label?.x ?? 0) - 2)
@@ -113,24 +114,16 @@ Item {
             font.family: Style.font.family
             font.pixelSize: Style.font.body
             elide: Text.ElideRight
-            color: "white"
+            color: K1.selectedText
         }
-        LunaFocus { anchors.fill: parent; ink: "white" }
+        LunaFocus { anchors.fill: parent; ink: K1.focus }
     }
-    Image {
+    Kit.DropArrow {
         visible: !skin.slider
+        metrics: Style
         anchors { right: parent.right; top: parent.top; bottom: parent.bottom; margins: 1 }
-        width: Style.space(17)
-        source: "art/combo.png"
-        sourceClipRect: Qt.rect(0, Math.min(skin.stateIndex, 3) * 16, 15, 16)
-        Image {
-            anchors.centerIn: parent
-            source: "art/combo-arrow.png"
-            sourceClipRect: Qt.rect(0, Math.min(skin.stateIndex, 3) * 7, 10, 7)
-            width: Style.space(10)
-            height: Style.space(7)
-            smooth: false
-        }
+        down: skin.pressed
+        hot: skin.hot
     }
     readonly property var list: popup?.visible ? find(popup.contentItem, item => item instanceof ListView) : null
     // The first scroll can use Omarchy's original row spacing. Position
@@ -219,8 +212,8 @@ Item {
                 }
             }
             readonly property var caption: skin.dropdown ? modelData?.children.find(item => item instanceof Text) ?? null : null
-            property Binding left: Binding { target: row.caption; property: "anchors.leftMargin"; value: Style.space(3) }
-            property Binding right: Binding { target: row.caption; property: "anchors.rightMargin"; value: Style.space(3) }
+            property Binding left: Binding { target: row.caption; property: "anchors.leftMargin"; value: Style.space(K1.tight) }
+            property Binding right: Binding { target: row.caption; property: "anchors.rightMargin"; value: Style.space(K1.tight) }
             property LunaTip hint: LunaTip {
                 parent: row.caption
                 visible: !!row.caption?.truncated && !!row.modelData?.children.find(item => item instanceof MouseArea)?.containsMouse
@@ -237,7 +230,7 @@ Item {
             property Binding fill: Binding {
                 target: row.modelData
                 property: "color"
-                value: row.current ? "#316ac5" : "#ffffff"
+                value: row.current ? K1.mark : K1.paper
             }
             function texts(item, result) {
                 if (!item || item === check) return
@@ -254,17 +247,15 @@ Item {
                     required property var modelData
                     target: modelData
                     property: "color"
-                    value: row.current ? "#ffffff" : "#000000"
+                    value: row.current ? K1.selectedText : K1.text
                 }
             }
-            property Image mark: Image {
+            property Kit.CheckMark mark: Kit.CheckMark {
                 parent: row.check
                 visible: !!row.check
+                metrics: Style
                 anchors.centerIn: parent
-                width: Style.space(13)
-                height: width
-                source: "art/checkbox.png"
-                sourceClipRect: Qt.rect(0, (row.modelData?.selected ? 4 : 0) * 13, 13, 13)
+                checked: !!row.modelData?.selected
                 z: 2
             }
         }
@@ -279,24 +270,13 @@ Item {
             value: 0
         }
     }
-    Rectangle {
+    Kit.SliderFace {
         visible: skin.slider
-        anchors.verticalCenter: parent.verticalCenter
-        x: Style.space(5)
-        width: parent ? parent.width - 2 * x : 0
-        height: Style.space(4)
-        color: "#f3f1e7"
-        border.color: "#9d9c99"
-        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: "white" }
-    }
-    Image {
-        visible: skin.slider
-        anchors.verticalCenter: parent.verticalCenter
-        width: Style.space(11)
-        height: Style.space(21)
-        x: skin.slider ? Math.round(skin.control.trackX(skin.control.progress) - width / 2) : 0
-        source: "art/thumb.png"
-        sourceClipRect: Qt.rect(0, skin.stateIndex * 21, 11, 21)
-        smooth: false
+        anchors.fill: parent
+        metrics: Style
+        down: skin.pressed
+        hot: skin.hot
+        focused: !!skin.control?.activeFocus
+        centerX: skin.slider ? skin.control.trackX(skin.control.progress) : 0
     }
 }

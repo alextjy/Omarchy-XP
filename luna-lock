@@ -56,11 +56,11 @@ prepare_lock() {
   cp "$luna/Omarchy.LICENSE" "$stage/"
   jq --arg id "$id" '.id = $id | .omarchy.clonedFrom = "omarchy.lock"' \
     "$stock/manifest.json" | python3 -B "$luna/luna_i18n.py" --manifest >"$stage/manifest.json"
-  cp "$luna/lock/"{Luna,LunaWelcome}.qml "$stage/"
-  cp "$luna/lock/"{NearbyLock.qml,NearbyRadio.qml,Nearby.js} "$stage/"
+  cp "$luna/lock/"{Luna.qml,LunaWelcome.qml,NearbyLock.qml,NearbyRadio.qml,Nearby.js} "$stage/"
   bash "$luna/lock/proximity/build" "$stage/luna-nearby"
   cp "$luna/"{Avatar,BalloonTail,LunaFonts,LunaTranslations}.qml "$stage/"
-  cp -R "$luna/lock/i18n" "$luna/avatars" "$luna/fonts" "$stage/"
+  cp -R "$luna/lock/i18n" "$luna/avatars" "$stage/"
+  python3 -B "$theme/luna_installer/stage_k1.py" "$stage"
   mkdir -p "$stage/art"
   cp "$luna/art/"{omarchy,power}.png "$luna/lock/"{shine,submit,help}.png "$stage/art/"
 

@@ -4,6 +4,7 @@ import QtQuick.Controls
 import Quickshell
 import qs.Commons
 import "ResourceStats.js" as Stats
+import "../k1/qml/Tokens.js" as K1
 
 Rectangle {
     id: inspector
@@ -31,7 +32,7 @@ Rectangle {
         // A reused row still contributes a new point to the trace.
         function onReadingChanged() { if (inspector.entry) Qt.callLater(inspector.record) }
     }
-    readonly property int pad: Style.space(10)
+    readonly property int pad: Style.space(K1.inset)
     readonly property bool wide: width > Style.space(410)
     readonly property var elapsed: monitor.details.ticksPerSecond && entry?.start != null
         ? Math.max(0, monitor.details.uptime - entry.start / monitor.details.ticksPerSecond) : null
@@ -56,8 +57,8 @@ Rectangle {
         trace = trace.filter(sample => point.time - sample.time <= 900000).concat(point)
     }
 
-    color: "#f5f8ff"
-    border.color: "#b3c6df"
+    color: K1.railStart
+    border.color: K1.line
     AppIcon {
         id: icon
         x: inspector.pad
@@ -72,10 +73,10 @@ Rectangle {
         height: Style.space(49)
         x: icon.x + icon.width + inspector.pad
         width: Math.max(0, close.x - x)
-        bottomPadding: Style.space(15)
+        bottomPadding: Style.space(K1.group)
         font.bold: true
         font.pixelSize: Style.font.title
-        color: "#153f91"
+        color: K1.activeText
         text: inspector.entry?.name ?? inspector.monitor.t("exited")
         HoverHandler { id: nameHover }
         LunaTip { visible: nameHover.hovered && title.truncated; text: title.text }
@@ -85,7 +86,7 @@ Rectangle {
         x: title.x
         y: Style.space(24)
         width: title.width
-        color: "#476181"
+        color: K1.muted
         text: !inspector.entry ? "" : (inspector.entry.members ? inspector.monitor.countText("members", inspector.entry.count)
             : "PID " + inspector.entry.pid) + "   ·   " + inspector.entry.user
     }
@@ -98,8 +99,8 @@ Rectangle {
         Accessible.name: inspector.monitor.strings.t("close")
         contentItem: ResourceLabel {
             text: "×"
-            font.pixelSize: Style.space(18)
-            color: close.hovered || close.visualFocus ? "#c43d16" : "#153f91"
+            font.pixelSize: Style.space(K1.heading)
+            color: close.hovered || close.visualFocus ? K1.danger : K1.activeText
             horizontalAlignment: Text.AlignHCenter
         }
         onClicked: inspector.dismiss()
@@ -118,7 +119,7 @@ Rectangle {
             width: parent.width - field.width - Style.space(5)
             height: parent.height
             text: parent.caption
-            color: "#4c637d"
+            color: K1.muted
         }
         ResourceLabel {
             id: field
@@ -127,7 +128,7 @@ Rectangle {
             height: parent.height
             text: parent.value
             horizontalAlignment: Text.AlignRight
-            color: parent.alert || "#172e4e"
+            color: parent.alert || K1.text
             font.bold: parent.strong || !!parent.alert
         }
     }
@@ -169,8 +170,8 @@ Rectangle {
                 columns: inspector.wide ? 2 : 1
                 width: fields.width
                 columnSpacing: inspector.pad
-                topPadding: Style.space(5)
-                bottomPadding: Style.space(7)
+                topPadding: Style.space(K1.tight)
+                bottomPadding: Style.space(K1.gap)
                 Repeater {
                     model: inspector.visible ? ["cpu", "memory"] : []
                     delegate: Column {
@@ -195,7 +196,7 @@ Rectangle {
                     }
                 }
             }
-            Rectangle { width: fields.width; height: 1; color: "#c0d1e5" }
+            Rectangle { width: fields.width; height: 1; color: K1.railBorder }
             ValueRow {
                 visible: !fields.row.members
                 caption: fields.host.t("state")
@@ -221,7 +222,7 @@ Rectangle {
             }
             Column {
                 visible: !!actions.commandLine
-                topPadding: Style.space(6)
+                topPadding: Style.space(K1.gap)
                 width: fields.width
                 Item {
                     width: fields.width
@@ -231,7 +232,7 @@ Rectangle {
                         height: parent.height
                         text: fields.host.t("command")
                         font.bold: true
-                        color: "#153f91"
+                        color: K1.activeText
                     }
                     LunaButton {
                         id: copy
@@ -246,8 +247,8 @@ Rectangle {
                     }
                 }
                 Rectangle {
-                    color: "#ffffff"
-                    border.color: "#c0d1e5"
+                    color: K1.paper
+                    border.color: K1.railBorder
                     width: fields.width
                     height: command.implicitHeight + Style.space(12)
                     ResourceLabel {
@@ -259,7 +260,7 @@ Rectangle {
                         text: actions.commandLine + (actions.truncated ? "…" : "")
                         wrapMode: Text.Wrap
                         elide: Text.ElideNone
-                        font.family: "monospace"
+                        font.family: K1.mono
                         font.pixelSize: Style.font.bodySmall
                     }
                 }
@@ -268,7 +269,7 @@ Rectangle {
                 visible: inspector.relatives.length > 0
                 height: Style.space(30)
                 font.bold: true
-                color: "#153f91"
+                color: K1.activeText
                 text: fields.host.t(fields.row.members ? "processes" : "related")
                 Accessible.role: Accessible.Heading
                 Accessible.name: text
@@ -289,10 +290,10 @@ Rectangle {
                     Accessible.onShowOnScreenAction: if (visible) fields.host.reveal(scroll, relation)
                     contentItem: Item {
                         ResourceLabel {
-                            width: parent.width - pid.width - Style.space(4)
+                            width: parent.width - pid.width - Style.space(K1.tight)
                             height: parent.height
                             text: relation.text
-                            color: "#154da5"
+                            color: K1.link
                             font.underline: relation.hovered || relation.visualFocus
                         }
                         ResourceLabel {
@@ -300,7 +301,7 @@ Rectangle {
                             anchors.right: parent.right
                             height: parent.height
                             text: "PID " + (relation.row?.pid ?? "")
-                            color: "#4c637d"
+                            color: K1.muted
                         }
                     }
                     onPressed: pressedRow = row

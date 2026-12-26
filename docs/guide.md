@@ -104,7 +104,7 @@ bash install.sh --version 1.6.0-rc.2 --desktop-only
 | 管理网络与软件 | [网上邻居](#网上邻居)管理 Tailscale，[宽带连接](#宽带连接)管理 Mihomo。应用和更新见[软件包管理器](#软件包管理器) |
 | 调整输入方式 | 在「触控和输入」中设置[输入法自动切换](#输入法自动切换)和快捷键 |
 
-[首页预览图](../preview.png)截自 Omarchy 4.6.1 和 Hyprland 0.57.2 的隔离会话。工作区 1 的文件管理器正在浏览 Azul，工作区 2 打开了「我的电脑」。左上角的快捷方式用于演示。
+[首页预览图](../preview.png)截自 Omarchy 4.6.3 和 Hyprland 0.57.2 的隔离会话。图中展开了双栏开始菜单，「我的电脑」正在浏览示例照片。
 
 ## 使用
 
@@ -128,7 +128,7 @@ bash install.sh --version 1.6.0-rc.2 --desktop-only
 - 桌面启动时自动创建并显示 `~/Desktop`，图片和视频显示缩略图。把本地文件或文件夹拖到桌面可复制进去，同名项自动加序号。双击打开文件或应用。左键拖动空白区域框选，按住 Ctrl 可逐项切换。
 - 鼠标停在桌面文件上可查看完整名称、类型、大小和修改时间。单击桌面后，键入文件名前几个字符即可定位，重复按同一个首字母可轮选。Shift+F10 或菜单键打开右键菜单。
 - 右键桌面文件可剪切、复制、删除、重命名和查看属性。Ctrl+X 剪切，Ctrl+C 复制，Ctrl+V 粘贴到桌面，也可右键文件夹粘贴。F2 重命名，Alt+Enter 查看属性。按 Delete 删除文件时会先确认，再移入回收站。单独选中应用快捷方式时，Delete 移除快捷方式，Ctrl+Z 撤销上一次移除。
-- 首次使用时，「我的电脑」在左上角，回收站在右下角。已有布局会优先采用保存的位置。图标默认大小为 32 像素，间距为 75 像素，按桌面可用高度从左上角向下逐列排列。在「主题设置 → 桌面 → 桌面图标」中可分别选择图标列数和行数，例如 8 列 × 5 行。「自动」根据屏幕可用空间和图标大小计算。可按名称、大小、类型或修改时间排序，勾选「降序排列」可反向排序。也可右键选择「排列图标」，再次选择同一项可反向排序。
+- 首次使用时，「我的电脑」在左上角，回收站在右下角。已有布局会优先采用保存的位置。默认缩放下，图标为 32 像素，自动列宽为 96 像素。行高根据字体为文件名预留两行，从左上角向下逐列排列。在「主题设置 → 桌面 → 桌面图标」中可分别选择图标列数和行数，例如 8 列 × 5 行。「自动」根据屏幕可用空间和图标大小计算。可按名称、大小、类型或修改时间排序，勾选「降序排列」可反向排序。也可右键选择「排列图标」，再次选择同一项可反向排序。
 - 「对齐到网格」默认开启，拖放可留下空位。关闭后可按像素摆放。「自动排列」可收拢图标，拖动可调整顺序，关闭后从当前排列继续摆放。屏幕变小时，超出边界的图标会临时移到可见位置，换回大屏后恢复原位。图标超出屏幕时用滚轮横向浏览。
 - 按住 Shift 点击可按行连续选择，Ctrl 点击或框选可切换选中状态。多选后拖动任一图标或文件名可整组移动，松手时才吸附到网格，按 Esc 取消拖动。拖到桌面文件夹可移动文件，按住 Ctrl 拖动可复制文件，拖到回收站会先请求确认。
 - 复制桌面文件后，在桌面空白处右键选择「粘贴快捷方式」，可一次为多个文件创建快捷方式。也可以按住 Ctrl+Shift 拖动文件，或用右键拖动后选择复制、移动、创建快捷方式或取消。桌面上的快捷方式保存在主题的快捷方式列表里，放入文件夹的快捷方式使用文件系统链接。
@@ -312,7 +312,7 @@ XP MCP 用 `omarchy-xp mcp --allow files --allow desktop` 启动。用 `list_cap
 
 ## 任务栏资源监控
 
-![资源监控设置页和任务栏双行读数预览，使用示例数据](../alextjy.luna/resource-monitor.png)
+![选择并排序任务栏指标，预览双行布局](../alextjy.luna/resource-monitor.png)
 
 深蓝色任务栏的最右端默认分两行显示上传、下载速度和 CPU、内存使用率，每秒刷新。停留半秒显示分区预览，使用率与容量并排显示，网速和累计流量分列显示。单击默认打开或切回内置「资源查看器」。右键也能打开查看器、勾选显示项目、打开设置或隐藏监控。
 
@@ -328,7 +328,7 @@ XP MCP 用 `omarchy-xp mcp --allow files --allow desktop` 启动。用 `list_cap
 
 ### 资源管理器
 
-![资源管理器的总览、历史曲线与进程排行，使用模拟数据](../alextjy.luna/resource-viewer.png)
+![资源查看器总览中的历史曲线与进程排行](../alextjy.luna/resource-viewer.png)
 
 任务栏与资源管理器共用一个采样进程、刷新间隔、网卡和网速单位。在「网络」页切换网卡，任务栏同步切换。暂停后，查看器和 `resources.history` 一起冻结，可见的任务栏继续刷新。暂停、最小化、切到其他工作区或关闭窗口时，采样器停止读取进程列表。
 
@@ -338,7 +338,7 @@ XP MCP 用 `omarchy-xp mcp --allow files --allow desktop` 启动。用 `list_cap
 - 点击总览中的 CPU、内存、GPU、磁盘、网络或电源与温度，查看各核心负载、交换空间、磁盘余量、各网卡收发量和电池等详情。可切换最近 1、5、15 分钟的曲线，查看平均值、峰值，或悬停查看采样值。历史只保存在内存中。
 - CPU、内存、交换空间、GPU 和磁盘占用达到 70% 时标橙色，达到 90% 时标红色。温度阈值为 80°C 和 90°C。进程表按单核负载的 50% 和 90%、物理内存的 5% 和 15%、读写速率的 10 和 100 MiB/s 分别标色。
 
-![CPU 页面用示例数据展示各核心负载、温度、平均值、峰值和指针所在位置的历史读数](media/resource-cpu-zh-CN.png)
+![CPU 历史曲线、各核心负载与进程排行](media/resource-cpu-zh-CN.png)
 
 #### 跟踪进程
 
@@ -346,7 +346,7 @@ XP MCP 用 `omarchy-xp mcp --allow files --allow desktop` 启动。用 `list_cap
 - 可筛选当前用户、其他用户或活动进程。选中进程后开始记录它的 CPU 和内存曲线。排名变化时继续跟踪同一进程。点击父进程、子进程或分组成员可跳转。
 - 对有权限的进程可查看并复制命令行，确认后请求退出或强制退出。按 Esc 依次收起详情、清空搜索、返回总览和关闭窗口。
 
-![进程列表右侧显示所选浏览器进程的曲线、累计读写和父子关系，使用示例数据](media/resource-process-zh-CN.png)
+![可搜索的进程列表，显示 CPU、内存和磁盘读写](media/resource-process-zh-CN.png)
 
 ## 网上邻居
 
@@ -369,7 +369,7 @@ XP MCP 用 `omarchy-xp mcp --allow files --allow desktop` 启动。用 `list_cap
 
 ## 宽带连接
 
-![桌面上的宽带连接图标和 Mihomo 控制面板的常规选项卡](../alextjy.luna/files/broadband.png)
+![宽带连接中的代理组、节点延迟与测速操作，使用示例数据](../alextjy.luna/files/broadband.png)
 
 双击桌面上的「宽带连接」，或右键选择「属性」，打开 Mihomo 控制面板。面板连接本机正在运行的 Mihomo，默认使用 `127.0.0.1:9090`。如果连接失败，在「控制器」里按 Mihomo 的 `external-controller` 选择回环地址和端口。配置了 `secret` 时，填写 API 密钥再点「连接」。密钥仅在当前窗口使用。
 
@@ -385,7 +385,7 @@ XP MCP 用 `omarchy-xp mcp --allow files --allow desktop` 启动。用 `list_cap
 
 ## 软件包管理器
 
-![软件包管理器中展开的 curl 依赖关系，部分来源与更新版本为模拟数据](../alextjy.luna/files/updates.png)
+![已安装的软件包、来源、当前版本与可用更新，使用示例数据](../alextjy.luna/files/updates.png)
 
 点击开始菜单左下角的「软件包管理器」或待更新提示，也可以从「开始 → 更新 → Omarchy」打开。左栏显示各来源在当前筛选条件下的包数。支持 Omarchy、Pacman、AUR / 本地、mise 和用户安装的 Omarchy 插件，并自动识别可用的全局 npm、uv 工具和 Flatpak。Pacman 在同步仓库中找不到的包统一列入「AUR / 本地」。
 
@@ -531,7 +531,7 @@ omarchy-xp snapshot delete before-layout
 | 随手栏剪贴板来源 | 在已解锁的 XP 会话中启用随手栏的剪贴板和 Omarchy 历史。运行 `omarchy-xp clipboard sources` 或用 MCP 的 `run_action` 调用 `clipboard.sources`，需要 desktop 和 files。按 Omarchy 历史从新到旧返回 index（从 0 起）、type、source（inferred 或 unknown）、appId 和 app。结果只含来源信息和条目类型、顺序。 |
 | 开始菜单 | `menu.list` 列出当前可见项。用返回的 submenu 作为下一次的 parent。`menu.activate` 需要 parent、id、revision 和 `confirm: true`，执行前会重新检查菜单项。 |
 | 设备与资源 | `system.about`、`input.list`、`devices.list`、`cables.list`。罗技设备先读当前值，再提交 before 和 draft。`resources.snapshot` 用 `{"mode":"viewer"}` 读取详细采样。`resources.processes` 支持搜索、分组和排序。`resources.history` 可读最近 1、5、15 分钟已有采样。`resources.pause` 冻结或恢复已打开的查看器。 |
-| 文件 | `files.settings`、`files.configure`、`files.search`、`files.usage`、`files.properties`、`files.help`。使用绝对路径。目录视图按 path 或 location（`computer`、`trash`、`search`）设置。关闭 rememberViews 后统一读写全局视图。用 `files.open` 选择应用打开文件，`files.terminal` 在指定目录打开终端。 |
+| 文件 | `files.settings`、`files.configure`、`files.search`、`files.usage`、`files.properties`、`files.help`。使用绝对路径。目录视图按 path 或 location（`computer`、`trash`、`search`）设置。关闭 rememberViews 后统一读写全局视图。`files.open` 可传 `app` 选择应用，也可为目录传临时 `layout`（`list`、`tiles`、`columns`、`split`），两者互斥。仅 `split` 接受 `panes`（2–64）和 `perRow`（1 到窗格数），默认各为 2。运行 `omarchy-xp files open '{"path":"/tmp","layout":"split","panes":5,"perRow":3}'` 按每行 3 个打开 5 个窗格。MCP 的 `files.open` 用相同参数，需 desktop、files 和已解锁的 XP 会话。本次布局独立于已保存的视图。`files.terminal` 在指定目录打开终端。 |
 | 预览与压缩 | `files.preview` 和 `archive.preview` 可读取文本、图片、PDF 页和音视频分块。图片用 step 选上一张或下一张，压缩包用 member 选成员。`files.compressImage` 指定输出路径，`files.compressImages` 批量在原图旁生成副本，maxEdge 为 0 时保留原尺寸。 |
 | 回收与撤销 | `trash.properties` 按文件系统显示数量和剩余空间。清空前调用无筛选的 `trash.list`，核对 items，将返回的 expected 原样连同 `confirm: true` 交给 `trash.empty`。只清理清单中身份相符的项目。把可逆操作返回的 undo 数组作为 `files.undo` 的 steps。永久删除和替换文件前用 `files.properties` 核对 identity。 |
 | 服务 | `tailscale.status` 可传 filter 搜索设备或用户，state 可选 all、online、offline、exit。用 `tailscale.settings` 查设置。`mihomo.groups`、`mihomo.connections`、`mihomo.rules` 和 `mihomo.providers` 支持 filter。修改规则使用返回的原始 index。Mihomo 从进程环境读取 MIHOMO_HOST、MIHOMO_PORT、MIHOMO_SECRET。用 `syncthing.folders` 读取本机同步目录，`localsend.discover` 发现接收设备。 |
@@ -712,10 +712,10 @@ Luna 列表和通知区会自动校正触控板双指纵向滚动。通过 XP �
 
 ## 窗口装饰与动画
 
-![实录，单击图片收藏任务按钮，渐变标题栏移向任务栏，再次单击后返回窗口位置](../alextjy.luna/frame/taskbar.webp)
+![单击任务按钮，窗口与蓝色边框一起等比缩到任务栏，再次单击后展开到原位置](../alextjy.luna/frame/taskbar.webp)
 
 - Luna 读取 Wayland 的窗口装饰协商结果。协商为服务端装饰的平铺和浮动窗口使用 Luna 标题栏，浮动窗口使用完整的蓝色边框。平铺窗口保留 4 像素外间距、2 像素内间距和 3 像素渐变边框。全屏、画中画和客户端自行绘制的控件由各自程序控制。部分 Chromium 窗口会保留标签栏内的关闭按钮。
-- 单击当前窗口的任务按钮、标题栏最小化按钮或按 Super+M，渐变标题栏会移向当前显示器上对应的按钮。恢复时按窗口最终位置反向移动。最大化和还原也使用移动标题栏。关闭 Hyprland 动画后，窗口和菜单直接切换。
+- 单击当前窗口的任务按钮、标题栏最小化按钮或按 Super+M，窗口与边框会一起等比缩向该任务按钮。还原时从按钮展开到实际窗口位置。中途反向会从当前帧接续。开始菜单从底边滑入，随手栏从顶边滑入。关闭动画后直接切换。
 - Luna 使用单击聚焦。前台窗口标题栏为蓝色，后台窗口为 XP 的蓝灰色。从任务栏激活普通窗口后，指针经过下方的最大化窗口时，普通窗口仍留在前台。
 - 在同一工作区依次最大化多个窗口，从任务栏来回切换，每个窗口都保持最大化。选择「还原」只恢复目标窗口的大小。
 - 新开、移入或激活普通浮动窗口时，它会显示在最大化窗口上方。将最大化窗口移入已有最大化窗口的工作区后，两个窗口都保持最大化。
@@ -765,7 +765,7 @@ XP 默认使用云风的[智能 ABC·改](https://github.com/cloudwu/abcm)输入
 
 ## XP 文件管理器
 
-![文件管理器中打开两个标签页，在图片目录筛选 WebP 文件并用幻灯片视图浏览壁纸](../alextjy.luna/files/preview.png)
+![「我的电脑」用幻灯片视图浏览照片，下方显示缩略图和文件操作](../alextjy.luna/files/preview.png)
 
 切到 XP 后，「我的电脑」成为打开文件夹的默认程序。可从系统应用列表打开，桌面快捷方式选择器会略过已有的「我的电脑」入口。按 Super+Shift+F 打开主目录，按 Super+Alt+Shift+F 打开当前终端所在的目录。双击桌面上的「我的电脑」，上方显示收藏的路径，下方按物理硬盘显示设备和容量。
 
@@ -778,7 +778,8 @@ XP 默认使用云风的[智能 ABC·改](https://github.com/cloudwu/abcm)输入
 - 开始菜单、桌面和资源管理器使用文件夹的原名。文档、下载、图片等目录优先按 XDG 路径匹配图标，其他目录按名称识别，例如 Projects、代码、Templates 和备份。
 - 工具栏上的压缩包、LocalSend、Syncthing、DiskTree、Mole 和「加密与隐私」可左右拖动排序，重新打开窗口时沿用上次的顺序。窗口较窄时会收起部分文字，保留图标。
 - 压缩包管理器、LocalSend 和 DiskTree 已内置。打开缺少的外部组件时，选择「是」会在窗口内安装并继续操作，选择「否」返回文件列表。Syncthing、age 和 VeraCrypt 通过 Pacman 安装，按提示输入管理员密码。Mole 使用独立的用户目录。
-- 在「查看」菜单或工具栏切换平铺、图标、列表、详细信息、缩略图和幻灯片。每个文件夹会记住自己的视图，也可以在「工具 → 文件夹选项」中统一设置。
+- 在顶部切换列表、平铺、分栏或分屏。分栏中单击目录，右侧新列展示下一级，左右方向键可沿目录层级移动。按 F10 查看完整菜单，或按 Alt 加菜单访问键直达相应菜单。右上角齿轮可展开和收起标准工具栏，已有的按钮顺序与显示偏好会保留。
+- 「查看」菜单提供平铺、图标、列表、详细信息、缩略图和幻灯片。每个文件夹会记住自己的视图，也可以在「工具 → 文件夹选项」中统一设置。
 - 在工具栏点「DiskTree」分析当前目录，也可以右键文件夹、收藏路径或硬盘。多卷硬盘会先让你选择挂载点。内置树图移植了 [DiskTree](https://github.com/tobi/disktree) 的布局算法，随文件管理器一起编译。默认按磁盘块统计，硬链接只计算一次占用，符号链接只计链接本身。可切换表观大小、文件数量和修改时间，或勾选「值得检查」查找缓存、同步历史和项目构建目录。
 - 在树图中双击目录进入，Backspace 返回上层，右键在文件管理器中定位。按 / 筛选名称，按 [ 或 ] 调整层数，Ctrl 加滚轮缩放，中键拖动平移，Ctrl+0 复位。按空格标记，C 检查清单，确认后可移到回收站或永久删除。移到回收站后可在文件管理器中按 Ctrl+Z 撤销。
 - 工具栏和右键菜单中的「Mole」调用 [Mole Linux 版](https://github.com/tw93/Mole/tree/linux#readme)，从 `PATH`、`~/.local/bin` 和 `~/.local/state/omarchy/luna-mole` 查找 `mole` 或 `mo`。清理、优化和项目清理的预演结果及操作历史直接显示在窗口内。目录分析、系统监视、应用卸载和其他交互命令在默认终端中运行。只有 `mo analyze` 接收所选目录或挂载点，清理范围由 Mole 自身的配置决定。
@@ -795,7 +796,7 @@ XP 默认使用云风的[智能 ABC·改](https://github.com/cloudwu/abcm)输入
 
 ### 网络驱动器和文件选择器
 
-「我的电脑」工具栏的「布局」支持单窗格、两到四列、两到四排和 2×2 四格。单击窗格切换操作目标，按 F6 或 Shift+F6 在窗格间前后移动。跨窗格拖放默认移动，按住 Ctrl 拖动可复制。遇到同名文件按提示处理，Ctrl+Z 撤销可恢复的操作。
+点「分屏」可选左右、上下、两到四列、两到四排或四宫格。点「自定义分屏」可指定 2–64 个窗格，以及每行的窗格数。最后一行按剩余数量排列。单击窗格切换操作目标，按 F6 或 Shift+F6 在窗格间前后移动。跨窗格拖放默认移动，按住 Ctrl 拖动可复制。遇到同名文件按提示处理，Ctrl+Z 撤销可恢复的操作。
 
 点左侧「网络驱动器 → 连接到服务器…」，选择 FTP、SFTP、WebDAV（HTTP 或 HTTPS）并输入服务器和路径。按提示输入密码。需安装相应的 GVfs 后端及 FUSE 服务。SFTP 需要 OpenSSH，Arch Linux 上的 WebDAV 后端由 `gvfs-dnssd` 提供。
 
@@ -1004,13 +1005,13 @@ CLI 运行 `omarchy-xp phoneShelf syncClipboard '{"enabled":true}'`，配对时�
 
 | 界面 | 配色 |
 | --- | --- |
-| 文档和列表 | 白底黑字，编辑器选区用浅蓝底深色字 |
-| 面板和对话框 | XP 的米灰色 `#ECE9D8`，深蓝描边，悬停时用琥珀色 |
-| 开始菜单 | 左列白底黑字，右列浅蓝底海军蓝字，选中时为 `#316AC5` 蓝底白字 |
+| 文档和列表 | 白底深色字，选中行用浅蓝底，左边的蓝线指示当前位置 |
+| 面板和对话框 | 随手栏与辅助面板用米黄底，主窗口用蓝色窗框和白色内容区 |
+| 开始菜单 | 左列显示 Omarchy 菜单，浅蓝右列显示「我的电脑」收藏路径 |
 | 任务栏 | 蓝色任务按钮配白字，浅蓝通知区配白色状态图标，米黄色弹窗配黑字 |
 | 提示和通知 | `#FFFFE1` 淡黄底黑字 |
 
-Luna 正文默认 13 像素，菜单、任务栏、窗口标题、锁屏和「我的电脑」按语言选用系统已有的字体。简中优先选微软雅黑 UI、微软雅黑和苹方，繁中优先选苹方和微软正黑体。拉丁文字依次尝试 SF Pro、Inter、Adwaita Sans 等字体。中文可回退到 Noto Sans CJK 或思源黑体，其他文字匹配相应的 Noto 字体。主题只提供[匹配顺序](../alextjy.luna/fonts/families.json)，商业字体由用户自行安装。通知区的插件弹窗使用 Luna 的按钮和复选框位图。插件管理器的下拉选择器和滑块使用蓝色 Luna 的原始控件位图。
+K1 正文默认 15 像素。拉丁文字用 Inter，简繁中文优先匹配对应地区的 Noto Sans CJK。地址和等宽数据使用 JetBrains Mono，长文使用 Noto Serif 与 Noto Serif CJK。组件库内附 Inter、JetBrains Mono 和 Noto Serif。地区字体、Liberation、Carlito、Caladea、Noto Color Emoji、Noto Sans Symbols、Noto Sans Math 与 Symbols Nerd Font 按本机可用性匹配。[字体顺序](../k1/fonts/families.json) · [字体许可](../k1/NOTICE.md)
 
 在默认 Fontconfig 环境中，Hyprland 启动的新程序会继承主题字体配置，切换主题时恢复。已有进程、自带字体的界面、使用独立启动环境的应用和第三方自绘控件由各自程序控制。
 
@@ -1034,6 +1035,8 @@ Luna 在桌面图层中用 Qt Quick 实时渲染当前场景，按场景以每�
 
 ## 开发与验证
 
+在仓库根目录运行 `qml6 k1/Gallery.qml -- --zh-CN` 可单独审阅图标、控件、文字、间距和动效。在 [K1 组件库](../k1/README.md) 查看各端接入方法，修改后用 `./tools/k1 --check` 核对组件与应用。
+
 在仓库根目录运行 `./tools/check`。除上述编译依赖外，需要 Bubblewrap、Qt 6 测试工具和本机 Omarchy。脚本在仓库内建立隔离环境，检查安装与恢复逻辑、Shell 插件、窗口管理和文件管理器。模块入口、状态流转及并行开发边界见 [架构说明](../ARCHITECTURE.md) 和 [开发约定](../AGENTS.md)。
 
 ## 许可与再分发
@@ -1054,16 +1057,14 @@ MITNC 排除 Anthropic 及第 2 条定义的相关方，因此属于源码可用
 - 任务栏资源监控的布局与交互参考 [TrafficMonitor](https://trafficmonitor.org/) 的[任务栏窗口设置](https://github.com/zhongyang219/TrafficMonitor/wiki/选项设置)。
 - 资源管理器的总览、硬件详情和进程检查界面参考 [Pulse](https://pulse.egoist.dev/)。
 - 默认鼠标指针和四向滚动指针由 TaglesMalsto 从 Windows XP 的 `user32.dll` 提取，本项目将其转换为 Xcursor 格式。[Original Classic Win2000/XP Cursors](https://www.rw-designer.com/cursor-set/classic-1)
-- 「罗技设备」的指针图标取自主题自带的 XP 指针，鼠标和键盘图标取自 [WinXpIcons](https://github.com/holylance98/WinXpIcons/tree/271a1dd1363d6f8338b1320509854ea8c42430a9)。
+- 系统与文件图标、罗技设置入口、网络设备和代理节点图形使用 [K1 珍珠母版](../k1/icons/pearl.js)。应用保留[文件名映射](../alextjy.luna/icons.json)，外部应用和用户指定的图标沿用各自资源。
 - 压缩包管理器静态链接 7-Zip 26.06 的部分代码（GNU LGPL 2.1 或后续版本，部分文件采用 BSD 等许可）。RAR 解码器另受 unRAR 条款约束，禁止用它开发兼容 RAR 的压缩程序。随附的源码包包含 7-Zip 的 `DOC/License.txt`、`DOC/copying.txt`、libarchive 3.8.11、zlib、bzip2、XZ、LZ4 和 Zstandard 的库源码及各自许可。可用仓库中的 CMake 构建文件重新编译和链接。[7-Zip](https://www.7-zip.org/) · [源码包](../alextjy.luna/files/vendor/sources.tar.xz) · [上游版本和校验值](../alextjy.luna/files/vendor/bundle.py)
-- Windows XP 的 Shell32 图标、文件操作动画和文件管理器工具栏位图取自 [Windows UI Assets](https://github.com/bartekl1/windows-ui-assets/tree/21970f48b8f66b4d44742cb30388c1454512d681)。
-- 「宽带连接」图标和拨号横幅根据 `Remote Access Service` 和 `Computer to Computer connection` 两张图标改绘，布局参考 XP 拨号窗口。[WinXpIcons](https://github.com/holylance98/WinXpIcons/tree/271a1dd1363d6f8338b1320509854ea8c42430a9) · [中国海洋大学拨号教程（第 7 页）](https://nic.ouc.edu.cn/_upload/article/files/03/6d/55104a4c44fc96aec2c8ec632e33/3168efe5-a1d5-47be-b001-ebd63783fd71.pdf#page=7)
+- 文件传输由 [K1 Widgets](../k1/qt/widgets.cpp) 绘制。Luna 控件位图的部分素材来自 [Windows UI Assets](https://github.com/bartekl1/windows-ui-assets/tree/21970f48b8f66b4d44742cb30388c1454512d681)。
 - 系统音效取自 [BrycesPix 的 Windows XP 音效存档](https://lelegofrog.github.io/winwavxp.html)，按桌面事件命名，保留原始 WAV 数据。
-- Luna 标准蓝的颜色、字号和控件位图取自 [luna.msstyles](https://github.com/jewalky/lunatic/blob/2602b6c2e51e284a53a27ff21420ed5bc56012e5/luna.msstyles)。
+- Luna 标准蓝的窗框与控件位图参考 [luna.msstyles](https://github.com/jewalky/lunatic/blob/2602b6c2e51e284a53a27ff21420ed5bc56012e5/luna.msstyles)。
 - [24 张 Windows XP 原始账户图片](https://archive.org/details/WindowsXPUserAccountPictures) 从 48 × 48 BMP 无损转换为 PNG。
-- 记事本图标来自 [winXP](https://github.com/ShizukuIchi/winXP/tree/856bb554b3667f62078010b4cee10cc2645761e1/src/assets/windowsIcons)。
 - 开始按钮和锁屏共用以 Omarchy 自带的 `icon.png` 为轮廓的四色图标，渐变和立体光影参考 [Windows XP Logo](https://commons.wikimedia.org/wiki/File:Windows_XP_Logo.svg)。
 - 锁屏布局和配色参考 [Windows XP 欢迎屏幕截图（第 3 页）](https://people.stfx.ca/igondra/csci235/lectures/WinXP_new.pdf#page=3) 和 [ReactOS 的 NT5 登录界面](https://github.com/reactos/reactos/tree/master/base/system/logonui)。
-- 开始菜单打开、命令选中后淡出和托盘展开收起的参考片段来自 [XP 桌面录屏 1:57](https://www.youtube.com/watch?v=BildRNS7M84&t=117s)、[菜单操作 18:11](https://www.youtube.com/watch?v=BildRNS7M84&t=1091s) 和 [通知区演示 1:22](https://www.youtube.com/watch?v=c8cXYXOeW-0&t=82s)。
+- 早期菜单和托盘动效的参考片段来自 [XP 桌面录屏 1:57](https://www.youtube.com/watch?v=BildRNS7M84&t=117s)、[菜单操作 18:11](https://www.youtube.com/watch?v=BildRNS7M84&t=1091s) 和 [通知区演示 1:22](https://www.youtube.com/watch?v=c8cXYXOeW-0&t=82s)。
 - 标题栏移动和菜单效果参考微软的 [DrawAnimatedRects](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-drawanimatedrects)、[AnimateWindow](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-animatewindow) 和 [SystemParametersInfoW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-systemparametersinfow)。
 - 中文候选框参考 [智能 ABC 输入法教材截图（第 16 页）](https://www.ecsponline.com/yz/B73232A7A27294A2A82E6133D054B84F6000.pdf#page=16)，皮肤配置依据 [Fcitx5 ClassicUI 的主题定义](https://github.com/fcitx/fcitx5/blob/master/src/ui/classic/theme.h)。

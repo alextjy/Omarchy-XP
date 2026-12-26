@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "../../k1/qml/Tokens.js" as K1
 
 Column {
     id: calendar
@@ -47,7 +48,7 @@ Column {
             width: parent.width - api.dp(64)
             text: calendar.first.toLocaleDateString(api.locale, api.language.startsWith("zh") ? "yyyy年M月" : "MMMM yyyy")
             font.bold: true
-            pixels: 16
+            pixels: K1.title
             TapHandler { onTapped: { calendar.offset = 0; calendar.selected = 0 } }
         }
         WidgetButton {
@@ -75,16 +76,16 @@ Column {
                 width: days.width / 7
                 height: days.height / 7
                 radius: 3
-                color: current ? "#1967c9" : "transparent"
+                color: current ? K1.blue : "transparent"
                 border.width: valid && !calendar.offset && d === calendar.today.getDate() ? 1 : 0
-                border.color: "#ffa534"
+                border.color: K1.hot
                 WidgetText {
                     api: calendar.api
                     anchors.fill: parent
-                    pixels: cell.index < 7 ? 12 : 14
+                    pixels: cell.index < 7 ? K1.fine : K1.small
                     text: cell.index < 7 ? api.locale.dayName((cell.index + api.locale.firstDayOfWeek) % 7, Locale.ShortFormat)
                         : cell.valid ? String(cell.d) : ""
-                    color: cell.current ? "white" : cell.valid && calendar.holiday(cell.d) ? "#d34815"
+                    color: cell.current ? K1.paper : cell.valid && calendar.holiday(cell.d) ? K1.danger
                         : cell.index < 7 ? api.accent : api.ink
                     font.bold: cell.current
                 }

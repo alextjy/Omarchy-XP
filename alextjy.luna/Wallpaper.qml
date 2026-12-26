@@ -6,6 +6,7 @@ import Quickshell.Io
 import Quickshell.Services.UPower
 import qs.Commons
 import "wallpaper"
+import "../k1/qml/Tokens.js" as K1
 
 Item {
     id: wallpaper
@@ -111,7 +112,11 @@ Item {
         opacity: wallpaper.animate ? 1 : 0
         Behavior on opacity {
             enabled: !wallpaper.paused && !wallpaper.animate
-            NumberAnimation { duration: Style.duration(240); easing.type: Easing.OutCubic }
+            NumberAnimation {
+                duration: Style.duration(K1.localMs)
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: K1.closeCurve.concat([1, 1])
+            }
         }
         layer.enabled: opacity > 0 && opacity < 1
         active: opacity > 0 && wallpaper.capable && wallpaper.path !== "" && !!wallpaper.output

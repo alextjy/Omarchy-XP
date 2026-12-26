@@ -1,6 +1,7 @@
 #include <gio/gio.h>
 
 #include "remotedrives.h"
+#include "k1.h"
 #include "skin.h"
 
 #include <QCheckBox>
@@ -154,7 +155,10 @@ ConnectDialog::ConnectDialog(QWidget *parent) : QDialog(parent) {
     setObjectName("connectServer");
     setWindowIcon(art("networkdrive"));
     setWindowTitle(tr("Connect to Server…"));
-    auto *layout = new QVBoxLayout(this);
+    auto *layout = K1::toolLayout(this);
+    form->setContentsMargins(K1::pad, K1::pad, K1::pad, K1::gap);
+    form->setRowWrapPolicy(QFormLayout::WrapLongRows);
+    form->setVerticalSpacing(K1::row - K1::buttonHeight);
     protocol->setObjectName("protocol");
     protocol->addItem("SFTP", "sftp");
     protocol->addItem("FTP", "ftp");
@@ -171,6 +175,7 @@ ConnectDialog::ConnectDialog(QWidget *parent) : QDialog(parent) {
     form->addRow(tr("Address"), address);
     layout->addLayout(form);
     status->setObjectName("connectionStatus");
+    status->setContentsMargins(K1::pad, 0, K1::pad, K1::tight);
     status->setWordWrap(true);
     status->setTextFormat(Qt::PlainText);
     layout->addWidget(status);
@@ -178,7 +183,7 @@ ConnectDialog::ConnectDialog(QWidget *parent) : QDialog(parent) {
     buttons->addButton(submit, QDialogButtonBox::AcceptRole);
     submit->setObjectName("connectButton");
     submit->setDefault(true);
-    layout->addWidget(buttons);
+    K1::footer(layout)->addWidget(buttons);
     connect(buttons, &QDialogButtonBox::accepted, this, &ConnectDialog::start);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
     connect(protocol, &QComboBox::currentIndexChanged, this, &ConnectDialog::selectProtocol);

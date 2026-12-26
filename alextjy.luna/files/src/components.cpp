@@ -106,7 +106,7 @@ public:
         setWindowTitle(tr("Install %1").arg(info.name));
         setWindowIcon(art(info.icon));
         resizeForScreen(this, {650, 370});
-        auto *layout = new QVBoxLayout(this);
+        auto *layout = K1::dialogLayout(this);
         auto *content = new QWidget;
         auto *page = new QVBoxLayout(content);
         page->setContentsMargins(0, 0, 0, 0);

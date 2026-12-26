@@ -1,4 +1,5 @@
 #include "package_browser.h"
+#include "k1.h"
 #include "skin.h"
 
 #include <QBuffer>
@@ -21,12 +22,13 @@ namespace {
 QFormLayout *optionsPage(QTabWidget *tabs, const QString &title) {
     auto *page = new QWidget;
     auto *form = new QFormLayout(page);
-    form->setContentsMargins(14, 14, 14, 14);
-    form->setVerticalSpacing(7);
+    form->setContentsMargins(K1::pad, K1::group, K1::pad, K1::group);
+    form->setVerticalSpacing(K1::gap);
     form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
     form->setRowWrapPolicy(QFormLayout::WrapLongRows);
     form->setFormAlignment(Qt::AlignTop);
-    tabs->addTab(scrollPage(page), title);
+    const QStringList icons{"programs", "play", "settings"};
+    tabs->addTab(scrollPage(page), art(icons.value(tabs->count())), title);
     return form;
 }
 
@@ -51,8 +53,8 @@ bool PackageBrowser::configureAppImage(const QJsonObject &installed, const QStri
     QDialog dialog(this);
     dialog.setWindowTitle(editing ? tr("AppImage settings") : tr("Install AppImage"));
     dialog.setWindowIcon(art("programs"));
-    auto *layout = new QVBoxLayout(&dialog);
-    auto *tabs = new QTabWidget;
+    auto *layout = K1::toolLayout(&dialog);
+    auto *tabs = K1::pages();
     layout->addWidget(tabs);
 
     auto *general = optionsPage(tabs, tr("General"));
@@ -140,14 +142,15 @@ bool PackageBrowser::configureAppImage(const QJsonObject &installed, const QStri
         button->setAutoDefault(false);
 
     auto *status = note(tr("Reading AppImage…"));
-    status->setStyleSheet("color: #003399;");
+    status->setProperty("k1", "caption");
+    status->setContentsMargins(K1::pad, K1::tight, K1::pad, K1::tight);
     status->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     layout->addWidget(status);
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
     auto *confirm = buttons->button(QDialogButtonBox::Ok);
     confirm->setText(editing ? tr("Save") : tr("Install"));
     confirm->setDefault(true);
-    layout->addWidget(buttons);
+    K1::footer(layout, tabs)->addWidget(buttons);
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     connect(save, &QCheckBox::toggled, include, &QCheckBox::setEnabled);
     connect(browse, &QPushButton::clicked, &dialog, [&] {
@@ -323,7 +326,7 @@ bool PackageBrowser::configureAppImage(const QJsonObject &installed, const QStri
         run({"settings", installed["name"].toString(), installed["version"].toString()});
     else
         run({"preview", path, QString::fromLatin1(identity)});
-    resizeForScreen(&dialog, {470, 440});
+    resizeForScreen(&dialog, {800, 540});
     const auto result = dialog.exec();
     helper.disconnect(&dialog);
     if (helper.state() != QProcess::NotRunning)

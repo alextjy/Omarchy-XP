@@ -13,7 +13,7 @@ class QuickshellTest(unittest.TestCase):
         self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.shell = self.home / "shell"
         (self.shell / "Commons").mkdir(parents=True)
-        self.stage("CommandProcess.qml", "LunaScrollInput.qml", "lock/Nearby.js", "Settings.js")
+        self.stage("LunaField.qml", "LunaRail.qml", "LunaSelection.qml", "CommandProcess.qml", "LunaScrollInput.qml", "lock/Nearby.js", "Settings.js")
         (self.shell / "Commons/Util.qml").write_text("""pragma Singleton
 import QtQml
 QtObject {
@@ -24,7 +24,7 @@ QtObject {
         (self.shell / "Commons/Style.qml").write_text("""pragma Singleton
 import QtQml
 QtObject {
-    property var font: ({family: "sans-serif", body: 12, title: 14})
+    property var font: ({family: "sans-serif", body: 15, title: 16, caption: 13, bodySmall: 14, heading: 18})
     property bool reduceMotion: false
     function space(n) { return n }
     function duration(n) { return n }
@@ -47,6 +47,8 @@ QtObject { readonly property string configHome: Quickshell.env("HOME") + "/.conf
                 shutil.copyfile(path, target)
 
     def launch(self, source, **environment):
+        stage = Path(__file__).resolve().parents[2] / "luna_installer/stage_k1.py"
+        subprocess.run(["python3", "-B", stage, self.shell], check=True)
         config = self.shell / "shell.qml"
         config.write_text(source)
         result = subprocess.run(["quickshell", "-p", config], cwd=self.home, timeout=12, text=True,

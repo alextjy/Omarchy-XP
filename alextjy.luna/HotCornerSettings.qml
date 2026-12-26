@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Commons
+import "../k1/qml/Tokens.js" as K1
 import "HotCornerOptions.js" as Corners
 
 SettingsSection {
@@ -8,15 +9,14 @@ SettingsSection {
     required property var preferences
     required property var strings
     readonly property var choices: Corners.actions.map(id => ({value: id, label: strings.t(id)}))
+    showHeading: false
     title: strings.t("hotCorners")
-    art: "pointer"
 
     function setOption(key, value) {
         preferences.update({hotCorners: Object.assign({}, preferences.values.hotCorners, {[key]: value})})
     }
 
     contentItem: Column {
-        spacing: Style.space(4)
         Text {
             width: parent.width
             text: panel.strings.t("hotCornerHint")
@@ -24,7 +24,8 @@ SettingsSection {
             wrapMode: Text.Wrap
             font.family: Style.font.family
             font.pixelSize: Style.font.body
-            color: "black"
+            color: K1.muted
+            bottomPadding: Style.space(K1.gap)
         }
         Repeater {
             model: Corners.corners

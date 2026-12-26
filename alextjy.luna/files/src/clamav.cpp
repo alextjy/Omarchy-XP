@@ -1,4 +1,5 @@
 #include "language.h"
+#include "k1.h"
 #include "clamav.h"
 #include "control.h"
 #include "components.h"
@@ -298,25 +299,17 @@ public:
     Panel() : QDialog(nullptr, Qt::Window) {
         setWindowTitle(tr("ClamAV Control Panel"));
         setWindowIcon(art("clamav"));
-        resizeForScreen(this, {795, 538});
-        auto *layout = new QVBoxLayout(this);
-        layout->setContentsMargins(0, 0, 0, 0);
-        layout->setSpacing(0);
+        resizeForScreen(this, {900, 610});
+        auto *layout = K1::toolLayout(this);
         auto *banner = new QFrame;
         banner->setObjectName("banner");
-        banner->setStyleSheet(R"(
-            QFrame#banner { background: qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 white,stop:0.65 white,stop:1 #d6e7ff);
-                            border-bottom: 1px solid #7ba2e7; }
-            QLabel { color: #215dc6; }
-            QLabel#headline { color: #003399; font-size: 17px; font-weight: bold; }
-        )");
-        auto *top = new QHBoxLayout(banner);
-        top->setContentsMargins(16, 10, 16, 10);
+        auto *top = K1::header(banner);
         auto *icon = new QLabel;
-        icon->setPixmap(windowIcon().pixmap(48));
+        icon->setPixmap(windowIcon().pixmap(32));
         top->addWidget(icon);
         auto *title = new QVBoxLayout;
         headline->setObjectName("headline");
+        K1::headingLabel(headline);
         headline->setWordWrap(true);
         headline->setText(tr("Reading ClamAV status…"));
         title->addWidget(headline);
@@ -325,28 +318,25 @@ public:
         top->addLayout(title, 1);
         top->addWidget(review);
         top->addWidget(quick);
-        layout->addWidget(banner);
+        K1::band(layout, banner, tabs, "ClamAV");
 
-        auto *body = new QVBoxLayout;
-        body->setContentsMargins(12, 10, 12, 10);
-        body->setSpacing(9);
-        layout->addLayout(body, 1);
-        body->addWidget(tabs, 1);
+        layout->addWidget(tabs, 1);
         setupProtection();
-        tabs->addTab(scrollPage(protection), tr("Protection"));
-        const int scanPage = tabs->addTab(scrollPage(scan), tr("Scan"));
-        const int threatsPage = tabs->addTab(scrollPage(threats), tr("Threats"));
-        const int virusTotalPage = tabs->addTab(scrollPage(virusTotal), "VirusTotal");
-        tabs->addTab(journal, tr("Service log"));
+        tabs->addTab(scrollPage(protection), art("clamav"), tr("Protection"));
+        const int scanPage = tabs->addTab(scrollPage(scan), art("find"), tr("Scan"));
+        const int threatsPage = tabs->addTab(scrollPage(threats), art("lock"), tr("Threats"));
+        const int virusTotalPage = tabs->addTab(scrollPage(virusTotal), art("network-places"), "VirusTotal");
+        tabs->addTab(journal, art("text"), tr("Service log"));
         journal->setAccessibleName(tr("Service log"));
         tabs->setFocus();
         journal->setReadOnly(true);
+        journal->setFont(K1::monoFont(K1::small));
         journal->setPlaceholderText(tr("No service log entries available."));
-        auto *bottom = new QHBoxLayout;
+        auto *bottom = K1::footer(layout, tabs);
+        lastRead->setWordWrap(true);
         bottom->addWidget(lastRead, 1);
         bottom->addWidget(refresh);
         bottom->addWidget(closeButton);
-        body->addLayout(bottom);
         for (auto *button : findChildren<QPushButton *>())
             button->setAutoDefault(false);
         auto showThreats = [this, threatsPage] {
@@ -587,8 +577,8 @@ private:
             const bool running = state == State::Running || state == State::Starting;
             const auto startup = report.startup.value(service.unit);
             service.state->setText(description(state));
-            service.state->setStyleSheet(state == State::Running ? "color: #217323" :
-                                        state == State::Failed ? "color: #ad1c10" : "");
+            const auto color = state == State::Running ? K1::success : state == State::Failed ? K1::danger : K1::muted;
+            service.state->setStyleSheet(QString("color: %1").arg(color));
             service.start->setEnabled(!running && state != State::Missing);
             service.stop->setEnabled(running);
             service.restart->setEnabled(state == State::Running);
@@ -614,7 +604,7 @@ private:
             updated->setText(unknown);
         const int count = report.history.recentDetections(QDateTime::currentDateTime());
         review->setText(count ? tr("Review threats (%1)").arg(count) : tr("Review threats"));
-        review->setStyleSheet(count ? "color: #b21e15; font-weight: bold" : "");
+        review->setStyleSheet(count ? QString("color: %1; font-weight: bold").arg(K1::danger) : QString());
         threats->display(report.history, report.readable, report.partial);
         if (journal->toPlainText() != report.journal) {
             journal->setPlainText(report.journal);
@@ -632,7 +622,7 @@ private:
     QPushButton *refresh = new QPushButton(tr("&Refresh")), *closeButton = new QPushButton(tr("&Close"));
     QPushButton *quick = new QPushButton(tr("Quick scan")), *review = new QPushButton(tr("Review threats"));
     QPushButton *update = new QPushButton(tr("Update now")), *reload = new QPushButton(tr("Reload database"));
-    QTabWidget *tabs = new QTabWidget;
+    QTabWidget *tabs = K1::pages();
     QWidget *protection = new QWidget;
     Scan *scan = new Scan;
     Threats *threats = new Threats;

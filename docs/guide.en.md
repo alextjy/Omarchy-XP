@@ -10,7 +10,7 @@
 
 ## Requirements
 
-Use an unlocked Omarchy 4.x session with Omarchy Shell. The [desktop preview](media/preview-en.png) was captured on Omarchy 4.6.1 with Hyprland 0.57.2. The installer checks local dependencies and suggests a pacman command for missing packages.
+Use an unlocked Omarchy 4.x session with Omarchy Shell. The [desktop preview](media/preview-en.png) shows the two-column Start menu and the photo browser in an isolated Omarchy 4.6.3 session running Hyprland 0.57.2. The installer checks local dependencies and suggests a pacman command for missing packages.
 
 - **Build tools** include GCC with C++23 support, pkg-config, CMake 3.21 or later, Make or Ninja, Hyprland development files matching your running compositor, libei (`libeis-1.0`) and GLib (`gio-unix-2.0`).
 - **My Computer** uses Qt 6.8 or later with Widgets, Concurrent, D-Bus, Network, Multimedia Widgets and PDF Widgets, plus llhttp, libtsm 4.1 or later and OpenSSL 3 or later. Archive codecs build from bundled sources.
@@ -79,7 +79,7 @@ To uninstall from settings, press Ctrl+F, search for **uninstall** and confirm i
 - Press either Super key or click Start. Type an app name, use the arrow keys to select a result and press Enter. Esc clears the query, then closes the menu. Tab and Shift+Tab cycle between menu sections. Use Page Up and Page Down for long lists.
 - Click the portrait to choose a built-in avatar or browse for an image. The lock screen shares this portrait. Enter submits your password, Esc or Ctrl+U clears it. Switching themes restores Omarchy's lock screen.
 - Hover over a workspace number to preview its windows, including minimized ones. Click the number to switch. Drag a task button horizontally to move its whole workspace group and reassign the occupied workspace numbers.
-- Click an active task to minimize it and click again to restore. Right-click a task or title bar for window commands. Hovering leaves keyboard focus where it is.
+- Click an active task to minimize it and click again to restore. The window and frame scale together toward the task button. Start slides from the bottom edge and the shelf slides from the top. Reduced motion switches directly to the final state. Right-click a task or title bar for window commands. Hovering leaves keyboard focus where it is.
 - Click the arrow by the clock to expand the tray. Right-click to pin or hide icons. Hover over a notification to expand it.
 - Right-click the desktop to create shortcuts. Toggle apps with Space and confirm the selection. Drag local files onto the desktop to copy them into `~/Desktop`. Press F2 to rename, Alt+Enter for properties or Shift+F10 for the context menu. Press F5 or choose **Refresh** to reload the desktop. Icons briefly dim unless reduced motion is enabled. Right-click a file or folder for **Encryption and Privacy**.
 
@@ -306,7 +306,7 @@ Under **Omarchy plugins**, search by name, inspect sources and install from a Gi
 
 ### Fonts
 
-Luna uses a 13 px base size and picks installed fonts for each script. The Latin preferences include SF Pro, Inter and Adwaita Sans. Chinese uses available Microsoft YaHei, JhengHei, PingFang, Noto Sans CJK or Source Han Sans fonts. The package ships the [family preferences](../alextjy.luna/fonts/families.json). Commercial fonts come from your system.
+K1 uses a 15 px base size. Inter, JetBrains Mono and Noto Serif ship with the component library. Chinese uses the regional Noto Sans CJK and Noto Serif CJK families. The system supplies other scripts, Liberation, Carlito, Caladea, emoji, symbols and math fonts. [Font preferences](../k1/fonts/families.json) · [Component library](../k1/README.md)
 ### Smart ABC
 
 XP includes [cloudwu's Smart ABC · Mod](https://github.com/cloudwu/abcm) as its default Chinese input method. It adds Rime to the current Fcitx5 group and places `luna_abcm` first in the Rime menu. The direct keyboard and other input sources stay available. A default engine for another language, such as Japanese, keeps its priority. Use Super+I or the taskbar language button to select Rime.
@@ -392,7 +392,7 @@ Use `run OPERATION 'JSON'` or `run OPERATION -` for input over stdin. MCP accept
 | Edge shelf clipboard sources | Enable the Clipboard panel and Omarchy history in an unlocked XP session. Run `omarchy-xp clipboard sources` or call `clipboard.sources` with MCP `run_action`. Requires desktop and files. Results contain only the zero-based index in Omarchy history (newest first), type, source (inferred or unknown), appId and app. |
 | Start menu | `menu.list` returns visible entries. Use a returned submenu as the next parent. Pass parent, id, revision and `confirm: true` to `menu.activate`. XP refreshes the menu before activating a selection. |
 | Devices and resources | `system.about`, `input.list`, `devices.list`, `cables.list`. Read device settings before submitting before and draft. Use `resources.snapshot` with mode viewer for details and `resources.processes` to search, group and sort. Read available samples over 1, 5 or 15 minutes with `resources.history`. Freeze or resume the open viewer with `resources.pause`. |
-| Explorer | `files.settings`, `files.configure`, `files.search`, `files.usage`, `files.help`. Use absolute paths. Configure a folder by path or a location of `computer`, `trash` or `search`. With rememberViews off, all locations use the global view. `files.open` supports an application id. `files.terminal` opens a terminal in the selected directory. |
+| Explorer | `files.settings`, `files.configure`, `files.search`, `files.usage`, `files.help`. Use absolute paths. Configure a folder by path or a location of `computer`, `trash` or `search`. With rememberViews off, all locations use the global view. `files.open` accepts an app ID or a temporary folder layout. Choose `list`, `tiles`, `columns` or `split`. Only `split` takes `panes` (2–64) and `perRow` (1 to the pane count). Both default to 2. For five panes in rows of three, run `omarchy-xp files open '{"path":"/tmp","layout":"split","panes":5,"perRow":3}'`. MCP uses the same arguments with `files.open` and the `desktop` and `files` scopes. This leaves saved folder settings intact. `files.terminal` opens a terminal in the selected directory. |
 | Preview and compression | `files.preview` and `archive.preview` read text, images, PDF pages and media chunks. Use step for the previous or next picture and member to select an archive entry. `files.compressImage` writes to a chosen destination. `files.compressImages` saves copies next to the originals. A maxEdge of 0 keeps the original dimensions. |
 | Recycle Bin and undo | `trash.properties` returns counts and free space per volume. Review the unfiltered `trash.list` and pass its expected array with `confirm: true` to `trash.empty`. Only confirmed items with matching identities are removed. Pass undo items as steps to `files.undo`. Read `files.properties` for the file identity before replacing or erasing an item. |
 | Services | Use filter with `tailscale.status` to find devices or users. Set state to all, online, offline or exit. Read preferences with `tailscale.settings`. Use filter with `mihomo.groups`, `mihomo.connections`, `mihomo.rules` or `mihomo.providers`. Pass the original index from the result when editing a rule. Mihomo reads MIHOMO_HOST, MIHOMO_PORT and MIHOMO_SECRET from the environment. Use `syncthing.folders` to list local sync folders and `localsend.discover` to find receivers. |
@@ -553,6 +553,7 @@ Double-click **My Computer** for favorites and drives, or press Super+Shift+F fo
 
 | Task | Controls |
 | --- | --- |
+| Commands | F10 opens the menu. Alt plus a menu access key opens that submenu. The gear shows or hides the standard toolbar and keeps your saved button order. |
 | Navigate | Ctrl+L edits the path, Backspace goes up, Alt+Left goes back. F9 toggles the sidebar and Ctrl+H shows hidden files. |
 | Manage tabs | Ctrl+T opens a tab, Ctrl+W closes it and Ctrl+Shift+T reopens the last closed tab. Middle-click a folder to open it in a tab. |
 | Find files | Use / or Ctrl+K to filter by name, including patterns like `*.webp`. F3 or Ctrl+F searches names and contents. Esc stops a running search. |
@@ -579,7 +580,7 @@ Select files and right-click **Image Hosting**, **Reduce File Size** or **Format
 
 ### Network drives and file chooser
 
-Choose **Layout** for one pane, two to four columns or rows, or a 2 × 2 grid. Click a pane or use F6 and Shift+F6 to change focus. Drag between panes to move files or hold Ctrl to copy. Ctrl+Z undoes recoverable operations.
+Use the top bar to switch between List, Tiles, Columns and Split. In Columns, select a folder to open the next level on the right. Use the arrow keys to move between levels. In Split, choose columns, rows, a 2 × 2 grid or **Custom split** for 2–64 panes. The last row holds any remaining panes. Click a pane or use F6 and Shift+F6 to change focus. Drag between panes to move files or hold Ctrl to copy. Ctrl+Z undoes recoverable operations.
 
 Under **Network Drives**, choose **Connect to Server…** and select FTP, SFTP or WebDAV over HTTP or HTTPS. Enter the address and path, then supply credentials when prompted. Install the appropriate GVfs backend and the GVfs FUSE service. SFTP uses OpenSSH. On Arch Linux, `gvfs-dnssd` provides the WebDAV backend.
 

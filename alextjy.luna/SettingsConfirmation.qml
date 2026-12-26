@@ -1,5 +1,6 @@
 import QtQuick
 import qs.Commons
+import "../k1/qml/Tokens.js" as K1
 
 Item {
     id: prompt
@@ -70,7 +71,7 @@ Item {
         textFormat: Text.PlainText
         font.family: Style.font.family
         font.pixelSize: Style.font.body
-        color: "black"
+        color: K1.text
         text: {
             if (prompt.resetting) return prompt.strings.t("settingsResetPrompt")
             if (prompt.uninstalling) return prompt.strings.t(prompt.modified
@@ -81,9 +82,10 @@ Item {
     Row {
         id: buttons
         anchors { right: parent.right; bottom: parent.bottom }
-        spacing: Style.space(7)
+        spacing: Style.space(K1.gap)
         LunaButton {
             id: confirmButton
+            width: Math.min(implicitWidth, prompt.width - buttons.spacing - cancelButton.width)
             enabled: prompt.resetting || !prompt.saving
             text: prompt.strings.t(prompt.resetting ? "settingsReset"
                 : prompt.uninstalling ? "settingsUninstallConfirm" : "discardChanges")
@@ -92,6 +94,7 @@ Item {
         }
         LunaButton {
             id: cancelButton
+            width: Math.min(implicitWidth, prompt.width * 0.4)
             text: prompt.strings.t("cancel")
             primary: true
             Accessible.description: message.text

@@ -1,27 +1,17 @@
 import QtQuick
-import QtQuick.Controls
+import "../../k1/qml" as Kit
+import "../../k1/qml/Tokens.js" as K1
 
-AbstractButton {
+Kit.ActionButton {
     id: button
     required property var api
     implicitWidth: api.dp(56)
-    implicitHeight: api.dp(27)
-    focusPolicy: Qt.StrongFocus
-    hoverEnabled: true
-    background: Rectangle {
-        radius: button.api.dp(4)
-        border.color: button.visualFocus || button.hovered ? "#ff9d13" : "#35649a"
-        border.width: button.visualFocus ? 2 : 1
-        gradient: Gradient {
-            GradientStop { position: 0; color: button.down ? "#bed4ef" : "white" }
-            GradientStop { position: 1; color: button.hovered ? "#d6eaff" : "#e4e1d7" }
-        }
-    }
+    implicitHeight: api.dp(K1.buttonHeight)
     contentItem: WidgetText {
         api: button.api
         text: button.text
-        pixels: 13
-        color: button.enabled ? "#113769" : "#8890a1"
+        pixels: K1.caption
+        color: button.enabled ? K1.railText : K1.disabled
         style: Text.Normal
     }
 }

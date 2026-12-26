@@ -3,6 +3,7 @@
 #include "localsend.h"
 #include "control.h"
 #include "catalog.h"
+#include "k1.h"
 #include "clamav.h"
 #include "diskusage.h"
 #include "explorer.h"
@@ -74,11 +75,12 @@ QJsonObject options(const QJsonObject &args) {
     else if (location.isEmpty() && !path.isEmpty()) path = QDir::cleanPath(path);
     const Location folder{path, location == "search" ? "*" : ""};
     const auto order = toolbarOrder(settings);
-    QJsonObject values{{"sidebarWidth", settings.value("sidebarWidth", 208).toInt()},
+    QJsonObject values{{"sidebarWidth", settings.value("sidebarWidth", K1::rail).toInt()},
+                       {"toolbar", toolbarVisible(settings)},
                        {"view", savedView(settings, folder)},
                        {"toolOrder", QJsonArray::fromStringList(order)},
                        {"favorites", QJsonArray::fromStringList(current)}};
-    for (auto name : {"rememberViews", "tasks", "toolbar", "addressBar", "status", "hidden"})
+    for (auto name : {"rememberViews", "tasks", "addressBar", "status", "hidden"})
         values.insert(name, settings.value(name, QString(name) != "hidden").toBool());
     if (settings.status() != QSettings::NoError)
         return failure("corrupt");

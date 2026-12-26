@@ -1,13 +1,14 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Commons
+import "../k1/qml/Tokens.js" as K1
 
 SettingsSection {
     id: panel
     required property var host
     visible: host.page === "omarchySettings"
+    showHeading: false
     title: host.strings.t("omarchySettings")
-    dense: true
 
     function optionLabel(key, value) {
         if (key === "textSize" && value !== "reset")
@@ -27,15 +28,16 @@ SettingsSection {
         Accessible.role: Accessible.Heading
         Accessible.name: text
         width: parent.width
-        topPadding: Style.space(5)
-        bottomPadding: Style.space(2)
+        topPadding: Style.space(K1.tight)
+        bottomPadding: Style.space(K1.tight)
         textFormat: Text.PlainText
         text: panel.host.strings.t("omarchy." + heading)
         wrapMode: Text.Wrap
-        color: "#0046d5"
+        color: K1.link
         font.family: Style.font.family
-        font.pixelSize: Style.font.body
-        font.bold: true
+        font.pixelSize: Style.space(K1.small)
+        font.weight: Font.DemiBold
+        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: K1.line }
     }
 
     component Options: Column {
@@ -43,35 +45,26 @@ SettingsSection {
         required property string heading
         required property var keys
         width: parent.width
-        spacing: Style.space(5)
         Heading { heading: options.heading }
         Repeater {
             model: panel.visible ? options.keys : []
-            delegate: Flow {
+            delegate: SettingsField {
                 id: row
                 required property string modelData
                 readonly property var option: control.snapshot?.[modelData]
-                readonly property bool stacked: width < Style.space(345)
                 width: options.width
-                spacing: Style.space(4)
-                Text {
-                    id: caption
-                    Accessible.ignored: true
-                    width: row.stacked ? parent.width : parent.width - picker.width - parent.spacing
-                    height: row.stacked ? implicitHeight : Math.max(implicitHeight, picker.height)
-                    verticalAlignment: Text.AlignVCenter
-                    wrapMode: Text.Wrap
-                    textFormat: Text.PlainText
-                    font.family: Style.font.family
-                    font.pixelSize: Style.font.body
-                    color: row.option ? "black" : "#77776d"
-                    text: panel.host.strings.t("omarchy." + row.modelData)
-                }
+                available: !!option
+                caption: panel.host.strings.t("omarchy." + modelData)
                 InputPicker {
-                    id: picker
-                    width: row.stacked ? parent.width : Math.round(parent.width * 0.53)
+                    x: row.fieldX
+                    y: row.fieldY
+                    width: row.fieldWidth
+                    rowHeight: Style.space(K1.buttonHeight)
+                    foreground: enabled ? K1.text : K1.disabled
+                    background: K1.paper
+                    accent: K1.blue
                     enabled: !!row.option && control.ready && !(panel.host.modified && row.modelData === "barPosition")
-                    Accessible.name: caption.text
+                    Accessible.name: row.caption
                     selection: row.option?.current ?? ""
                     options: row.option
                         ? row.option.choices.map(value => ({value, label: panel.optionLabel(row.modelData, value)}))
@@ -92,7 +85,7 @@ SettingsSection {
     }
 
     contentItem: Column {
-        spacing: Style.space(8)
+        spacing: Style.space(K1.gap)
         OmarchyControl {
             id: control
             host: panel.host
@@ -121,7 +114,7 @@ SettingsSection {
         Heading { heading: "more" }
         Flow {
             width: parent.width
-            spacing: Style.space(6)
+            spacing: Style.space(K1.gap)
             Repeater {
                 model: ["setup.region", "setup.keyboard", "setup.network", "setup.security", "setup.default",
                         "setup.config", "appearance.font", "appearance", "setup"]

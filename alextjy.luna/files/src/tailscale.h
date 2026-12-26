@@ -19,7 +19,7 @@ class QPushButton;
 class QToolButton;
 class QTreeWidget;
 class QTreeWidgetItem;
-class NetworkField;
+namespace K1 { class ValueLabel; }
 
 class NetworkPlaces final : public QWidget {
     Q_OBJECT
@@ -44,7 +44,6 @@ private:
     QWidget *taskPane();
     QWidget *devicePane();
     QWidget *localOverview();
-    QWidget *selectionBar();
     QWidget *statusBar();
     void refreshIfVisible();
     void setStatus(const QJsonObject &next);
@@ -72,33 +71,29 @@ private:
 
     QWidget *taskPanel;
     QWidget *devicePanel;
-    QLabel *logo;
     QToolButton *paneSwitch;
     QLabel *headline;
-    NetworkField *identity;
+    K1::ValueLabel *identity;
     QWidget *overview;
-    NetworkField *computer;
-    NetworkField *addresses;
-    NetworkField *tailnet;
-    NetworkField *dns;
+    K1::ValueLabel *computer;
+    K1::ValueLabel *addresses;
+    K1::ValueLabel *tailnet;
+    K1::ValueLabel *dns;
     QLabel *dnsTitle;
-    NetworkField *exitNode;
-    NetworkField *expiry;
-    QLabel *count;
+    K1::ValueLabel *exitNode;
+    K1::ValueLabel *expiry;
     QLabel *totals;
     QWidget *networkDetails;
     QWidget *placeholder;
     QLabel *empty;
     QPushButton *resetFilter;
-    QWidget *deviceActions;
-    NetworkField *selection;
     QToolButton *copyDevice;
     QToolButton *test;
     QToolButton *details;
-    NetworkField *message;
+    K1::ValueLabel *message;
     QLabel *hint;
     QPushButton *showNotice;
-    QLabel *version;
+    K1::ValueLabel *version;
     QPushButton *toggle;
     QPushButton *reload;
     QToolButton *properties;

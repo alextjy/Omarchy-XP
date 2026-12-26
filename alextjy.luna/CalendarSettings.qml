@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import qs.Commons
+import "../k1/qml/Tokens.js" as K1
 import qs.Ui as Ui
 import "CalendarOptions.js" as Options
 
@@ -11,7 +12,7 @@ Column {
     readonly property var strings: host.strings
     readonly property var options: host.calendar
     readonly property var subscription: host.calendarSubscription
-    spacing: Style.space(12)
+    spacing: Style.space(K1.inset)
 
     CalendarRequest {
         id: countries
@@ -29,7 +30,7 @@ Column {
         wrapMode: Text.Wrap
         font.family: Style.font.family
         font.pixelSize: Style.font.body
-        color: "#384964"
+        color: K1.muted
     }
 
     component Subscription: Item {
@@ -37,14 +38,15 @@ Column {
         required property string label
         signal remove()
         width: parent.width
-        height: Math.max(name.implicitHeight, removeButton.height)
+        height: Math.max(Style.space(K1.row), name.implicitHeight + Style.space(12))
+        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: K1.rule }
         Label {
             id: name
             Accessible.ignored: true
             width: Math.max(0, parent.width - removeButton.width - Style.space(8))
             anchors.verticalCenter: parent.verticalCenter
             text: row.label
-            color: "black"
+            color: K1.text
         }
         LunaButton {
             id: removeButton
@@ -59,7 +61,7 @@ Column {
 
     SettingsSection {
         title: panel.strings.t("calendar.display")
-        contentItem: LunaCheck {
+        contentItem: SettingsCheck {
             text: panel.strings.t("calendar.lunar")
             checked: panel.options.lunar
             onPicked: next => panel.host.setCalendar("lunar", next)
@@ -69,16 +71,16 @@ Column {
     SettingsSection {
         title: panel.strings.t("calendar.holidays")
         contentItem: Column {
-            spacing: Style.space(7)
+            spacing: Style.space(K1.gap)
             Label { text: panel.strings.t("calendar.countryHint") }
             Ui.SearchableDropdown {
                 id: picker
                 width: parent.width
-                rowHeight: Style.space(26)
-                popupRowHeight: Style.space(26)
-                foreground: "black"
-                background: "white"
-                accent: "#316ac5"
+                rowHeight: Style.space(K1.buttonHeight)
+                popupRowHeight: Style.space(K1.buttonHeight)
+                foreground: K1.text
+                background: K1.paper
+                accent: K1.blue
                 triggerLabel: panel.strings.t("calendar.country")
                 Accessible.role: Accessible.ComboBox
                 Accessible.name: triggerLabel
@@ -115,35 +117,23 @@ Column {
         title: panel.strings.t("calendar.url")
         contentItem: Column {
             enabled: !panel.subscription.saving
-            spacing: Style.space(7)
+            spacing: Style.space(K1.gap)
             Label { text: panel.strings.t("calendar.urlHint") }
             Subscription {
                 visible: !!panel.options.url
                 label: panel.options.url.split("/")[2] ?? ""
                 onRemove: panel.host.setCalendar("url", "")
             }
-            TextField {
+            LunaField {
                 id: address
-                property bool invalid: false
                 width: parent.width
-                height: Style.space(27)
-                leftPadding: Style.space(5)
-                rightPadding: leftPadding
+                height: Style.space(K1.buttonHeight)
                 placeholderText: "https://…  /  webcal://…"
                 Accessible.passwordEdit: true
                 echoMode: TextInput.Password
                 Accessible.name: panel.strings.t("calendar.url")
                 Accessible.description: panel.strings.t("calendar.urlHint")
                 inputMethodHints: Qt.ImhUrlCharactersOnly | Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
-                font.family: Style.font.family
-                font.pixelSize: Style.font.body
-                color: "black"
-                placeholderTextColor: "#555f72"
-                selectionColor: "#316ac5"
-                selectedTextColor: "white"
-                background: Rectangle {
-                    border.color: address.invalid ? "#b32313" : address.activeFocus ? "#003c74" : "#7f9db9"
-                }
                 onTextChanged: invalid = false
                 onAccepted: if (submit.enabled) subscribe()
                 Keys.onEscapePressed: event => {
@@ -165,13 +155,13 @@ Column {
             Label {
                 visible: address.invalid || panel.subscription.failed
                 text: panel.strings.t(address.invalid ? "calendar.invalid" : "settingsError")
-                color: "#923300"
+                color: K1.danger
                 Accessible.role: Accessible.AlertMessage
                 Accessible.name: text
             }
             Flow {
                 width: parent.width
-                spacing: Style.space(7)
+                spacing: Style.space(K1.gap)
                 LunaButton {
                     id: submit
                     width: Math.min(implicitWidth, parent.width)

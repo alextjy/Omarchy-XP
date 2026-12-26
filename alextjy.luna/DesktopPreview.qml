@@ -3,6 +3,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import qs.Commons
+import "../k1/qml/Tokens.js" as K1
 
 Rectangle {
     id: preview
@@ -14,8 +15,8 @@ Rectangle {
                                            (height - 4) / Math.max(1, desktop.height + Style.bar.sizeHorizontal))
     readonly property int taskbarHeight: bar.height
     property bool showIcons: true
-    color: "#335674"
-    border.color: "#123552"
+    color: K1.railText
+    border.color: K1.ink
     border.width: 1
 
     // Omarchy atomically replaces the link, even when the shell service is unavailable.
@@ -72,7 +73,7 @@ Rectangle {
                 height: width
                 x: Math.round(((point?.x ?? 0) + preview.desktop.margin - preview.desktop.scrollX
                               + preview.desktop.cellWidth / 2) * screen.width / Math.max(1, preview.desktop.width) - width / 2)
-                y: Math.round(((point?.y ?? 0) + preview.desktop.margin + Style.space(2))
+                y: Math.round(((point?.y ?? 0) + preview.desktop.margin + Style.space(K1.tight))
                               * bar.y / Math.max(1, preview.desktop.height))
                 Loader {
                     anchors.fill: parent
@@ -94,7 +95,7 @@ Rectangle {
                     anchors.horizontalCenter: parent.horizontalCenter
                     width: parent.width * 1.4
                     height: 1
-                    color: "white"
+                    color: K1.paper
                 }
             }
         }
@@ -103,17 +104,17 @@ Rectangle {
             width: parent.width
             anchors.bottom: parent.bottom
             height: Math.max(5, Math.round(Style.bar.sizeHorizontal * preview.ratio))
-            source: "art/bar.png"
+            source: "../k1/controls/bar.png"
             Image {
                 height: parent.height
                 width: height * 3
-                source: "art/start-normal.png"
+                source: "../k1/controls/start-normal.png"
                 Text {
                     Accessible.ignored: true
                     anchors.centerIn: parent
                     font.pixelSize: Math.max(4, parent.height * 0.6)
                     font.bold: true
-                    color: "white"
+                    color: K1.paper
                     text: preview.desktop.preferences.strings.t("start")
                 }
             }
@@ -121,7 +122,7 @@ Rectangle {
                 anchors.right: parent.right
                 height: parent.height
                 width: height * 4
-                source: "art/tray.png"
+                source: "../k1/controls/tray.png"
             }
         }
     }

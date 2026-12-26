@@ -149,6 +149,11 @@ private slots:
         QVERIFY(std::ranges::any_of(menus->actions(), [tool](QAction *action) {
             return action->text() == tr("&Tools") && action->menu()->actions().contains(tool->defaultAction());
         }));
+        auto *toggle = window.findChild<QToolButton *>("toggleToolbar");
+        QVERIFY(toggle && toggle->isVisible());
+        if (!toggle->isChecked())
+            QTest::mouseClick(toggle, Qt::LeftButton);
+        QTRY_VERIFY(tool->isVisible());
         snapshot(&window, "toolbar");
         window.resize(480, 300);
         auto *toolbar = window.findChild<QWidget *>("commands");

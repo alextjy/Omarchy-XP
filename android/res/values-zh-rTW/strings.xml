@@ -1,4 +1,7 @@
 <resources>
+    <string name="home">首頁</string>
+    <string name="bluetooth_name">藍牙</string>
+    <string name="tailscale">Tailscale</string>
     <string name="remote">遠端桌面</string>
     <string name="remote_help">在電腦「佈景主題設定 → Android 手機」中允許手機遙控。兩台裝置都需連上 Tailscale。</string>
     <string name="remote_address">電腦的 Tailscale IPv4 位址</string>

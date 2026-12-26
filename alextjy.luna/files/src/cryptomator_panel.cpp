@@ -1,4 +1,5 @@
 #include "cryptomator.h"
+#include "k1.h"
 #include "components.h"
 #include "language.h"
 #include "skin.h"
@@ -38,30 +39,26 @@ public:
         setWindowTitle(tr("Cryptomator Control Panel"));
         setWindowIcon(art("cryptomator"));
         resizeForScreen(this, {730, 535});
-        auto *layout = new QVBoxLayout(this);
-        layout->setContentsMargins(0, 0, 0, 0);
-        layout->setSpacing(0);
+        auto *layout = K1::toolLayout(this);
         auto *body = new QVBoxLayout(content);
         body->setContentsMargins(0, 0, 0, 0);
         body->setSpacing(0);
         buildHeader(body);
         auto *controls = new QVBoxLayout;
-        controls->setContentsMargins(12, 9, 12, 9);
-        controls->setSpacing(8);
+        controls->setContentsMargins(K1::inset, K1::gap, K1::inset, K1::gap);
+        controls->setSpacing(K1::gap);
         buildList(controls);
         buildForm(controls);
         body->addLayout(controls, 1);
         auto *page = scrollPage(content);
         layout->addWidget(page, 1);
-        auto *footer = new QHBoxLayout;
-        footer->setContentsMargins(12, 2, 12, 10);
+        auto *footer = K1::footer(layout);
         status->setTextFormat(Qt::PlainText);
         status->setWordWrap(true);
         status->setTextInteractionFlags(Qt::TextSelectableByMouse | Qt::TextSelectableByKeyboard);
         status->setAccessibleName(tr("Vault status"));
         footer->addWidget(status, 1);
         footer->addWidget(closeButton);
-        layout->addLayout(footer);
         connect(closeButton, &QPushButton::clicked, this, &Panel::reject);
         connect(&watcher, &QFutureWatcher<Result>::finished, this, &Panel::finished);
         new QShortcut(QKeySequence::Refresh, this, [this] {
@@ -161,20 +158,14 @@ private:
     void buildHeader(QVBoxLayout *body) {
         auto *banner = new QWidget;
         banner->setObjectName("vaultBanner");
-        banner->setStyleSheet(R"(
-            #vaultBanner { background: qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 white,stop:0.6 white,stop:1 #d6e7ff);
-                           border-bottom: 1px solid #7ba2e7; }
-            QLabel { color: #215dc6; }
-            QLabel#vaultTitle { color: #003399; font-size: 17px; font-weight: bold; }
-        )");
-        auto *header = new QHBoxLayout(banner);
-        header->setContentsMargins(14, 9, 14, 9);
+        auto *header = K1::header(banner);
         auto *icon = new QLabel;
         icon->setPixmap(windowIcon().pixmap(40));
         header->addWidget(icon);
         auto *text = new QVBoxLayout;
         auto *title = new QLabel(tr("Cryptomator vaults"));
         title->setObjectName("vaultTitle");
+        K1::headingLabel(title);
         title->setWordWrap(true);
         text->addWidget(title);
         notice->setWordWrap(true);
@@ -191,6 +182,7 @@ private:
     void buildList(QVBoxLayout *body) {
         list->setObjectName("cryptomatorSessions");
         list->setAccessibleName(tr("Vaults unlocked by Luna"));
+        K1::rows(list, K1::row);
         list->setRootIsDecorated(false);
         list->setAlternatingRowColors(true);
         list->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Ignored);

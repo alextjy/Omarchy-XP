@@ -1,6 +1,8 @@
 package io.github.alextjy.luna.nearby;
 
-import android.app.AlertDialog;
+import design.k1.K1Tokens;
+
+import android.graphics.Paint;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
@@ -77,6 +79,11 @@ final class ShelfEditor {
         ((TextView) editor.findViewById(R.id.editor_heading)).setText(activity.label(kind));
         title.setVisibility(kind.document() ? View.VISIBLE : View.GONE);
         title.setText(value.title);
+        int font = kind == Kind.notes ? R.font.k1_serif : kind == Kind.tasks ? R.font.k1_mono : R.font.k1_sans;
+        body.setTypeface(activity.getResources().getFont(font));
+        body.setBackgroundTintList(null);
+        body.setBackgroundResource(kind == Kind.notes ? R.color.k1_note_paper : R.color.k1_paper);
+        body.setForeground(activity.getDrawable(R.drawable.k1_focus));
         body.setHint(kind.clip() ? R.string.clip_body : kind == Kind.tasks ? R.string.edit_markdown : R.string.note_body);
         body.setText(value.body);
         task.setText(value.task);
@@ -102,12 +109,13 @@ final class ShelfEditor {
 
     private void renderTasks() {
         List<Task> rows = ShelfStore.tasks(body.getText().toString());
-        checklist.setAdapter(new ArrayAdapter<Task>(activity, android.R.layout.simple_list_item_multiple_choice, rows) {
+        checklist.setAdapter(new ArrayAdapter<Task>(activity, R.layout.choice, rows) {
             @Override public View getView(int position, View recycled, ViewGroup parent) {
                 CheckedTextView row = (CheckedTextView) super.getView(position, recycled, parent);
                 Task entry = rows.get(position);
                 row.setText(entry.label.isEmpty() ? activity.getString(R.string.task) : entry.label);
-                row.setChecked(body.getText().charAt(entry.mark) != ' ');
+                row.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.k1_check, 0, 0, 0);
+                check(row, body.getText().charAt(entry.mark) != ' ');
                 return row;
             }
         });
@@ -115,8 +123,15 @@ final class ShelfEditor {
             Task entry = rows.get(position);
             boolean done = body.getText().charAt(entry.mark) == ' ';
             body.getText().replace(entry.mark, entry.mark + 1, done ? "x" : " ");
-            ((CheckedTextView) view).setChecked(done);
+            check((CheckedTextView) view, done);
         });
+    }
+
+    private static void check(CheckedTextView row, boolean done) {
+        row.setChecked(done);
+        row.setTextColor(done ? K1Tokens.muted : K1Tokens.text);
+        row.setPaintFlags(done ? row.getPaintFlags() | Paint.STRIKE_THRU_TEXT_FLAG
+                : row.getPaintFlags() & ~Paint.STRIKE_THRU_TEXT_FLAG);
     }
 
     private void append() {
@@ -145,7 +160,7 @@ final class ShelfEditor {
                 && draft.task.isEmpty()) {
             close();
         } else {
-            new AlertDialog.Builder(activity).setMessage(R.string.discard_prompt)
+            K1.dialog(activity, R.string.discard, R.drawable.trash).setMessage(R.string.discard_prompt)
                     .setNegativeButton(android.R.string.cancel, null)
                     .setPositiveButton(R.string.discard, (dialog, which) -> close()).show();
         }
@@ -162,7 +177,7 @@ final class ShelfEditor {
     }
 
     void conflict() {
-        new AlertDialog.Builder(activity).setMessage(R.string.conflict)
+        K1.dialog(activity, R.string.save_copy, R.drawable.copy).setMessage(R.string.conflict)
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.save_copy, (dialog, which) -> save(null)).show();
     }

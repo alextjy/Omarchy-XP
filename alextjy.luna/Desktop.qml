@@ -4,7 +4,10 @@ import Quickshell
 import Quickshell.Wayland
 import qs.Commons
 import "DesktopShortcuts.js" as Shortcuts
+import "WindowAnchor.js" as WindowAnchor
 import "Settings.js" as Settings
+import "../k1/qml" as Kit
+import "../k1/qml/Tokens.js" as K1
 
 PanelWindow {
     id: desktop
@@ -29,8 +32,8 @@ PanelWindow {
     readonly property string mode: route?.mode ?? ""
     readonly property var target: route?.target ?? null
     readonly property bool settingsPicker: !!route?.fromSettings
-    readonly property bool pickerBusy: !!shortcutsPicker.item?.modified || !!picturePicker.item?.modified
-        || !!picturePicker.item?.saving
+    readonly property bool pickerBusy: (shortcutsPicker.opened && !!shortcutsPicker.item?.modified)
+        || (picturePicker.opened && (!!picturePicker.item?.modified || !!picturePicker.item?.saving))
     readonly property var shortcuts: [...new Set(file.values.filter(id => typeof id === "string" && id.length > 0))]
     readonly property alias iconGrid: grid
     readonly property string filePrefix: Shortcuts.filePrefix
@@ -133,6 +136,7 @@ PanelWindow {
     }
 
     function activate(item) {
+        if (!locked && !Style.reduceMotion) WindowAnchor.desktop(screen, grid, item)
         if (item.system) locations.open(item.system)
         else if (item.art === "archive" && item.path)
             Util.execArgv([locations.explorer, "--desktop-action", "archiveOpen", "--", item.path])
@@ -188,7 +192,7 @@ PanelWindow {
         append("QT_PLUGIN_PATH", ":", plugin + "/capture/qt")
         append("QT_QPA_GENERIC_PLUGINS", ",", "luna-scroll")
         if (!Quickshell.env("FONTCONFIG_FILE")) {
-            const fonts = decodeURIComponent(Qt.resolvedUrl("fonts.conf").toString().slice(7))
+            const fonts = decodeURIComponent(Qt.resolvedUrl("../k1/fonts/fonts.conf").toString().slice(7))
             launch.push("FONTCONFIG_FILE=" + fonts)
         }
         Util.execArgv(launch.concat(["gtk-launch", "--", entry.id + ".desktop"]))
@@ -213,10 +217,14 @@ PanelWindow {
         }
     }
 
-    function openPage(name, point = null, entry = null) {
+    function openPage(name, point = null, entry = null, bounds = null, fromSettings = false) {
         if (locked || pickerBusy) return false
         context.trim(0)
-        route = {mode: name, point, target: entry}
+        if (name === "picker" || name === "avatar") {
+            const picker = name === "picker" ? shortcutsPicker : picturePicker
+            picker.sourceBounds = bounds ?? Qt.rect(0, 0, 0, 0)
+        }
+        route = {mode: name, point, target: entry, fromSettings}
         return true
     }
 
@@ -235,10 +243,10 @@ PanelWindow {
         return settingsWindow?.present(desktop, page) ?? {error: "unavailable"}
     }
 
-    function configure(action) {
+    function configure(action, bounds = null) {
         if (locked || pickerBusy) return
         if (action === "add" || action === "avatar")
-            route = {mode: action === "add" ? "picker" : "avatar", fromSettings: true}
+            openPage(action === "add" ? "picker" : "avatar", null, null, bounds, true)
         else invoke(action)
     }
 
@@ -432,7 +440,7 @@ PanelWindow {
         showSettings("widget.tab")
     }
 
-    function invoke(action) {
+    function invoke(action, bounds = null) {
         if (action.startsWith("widget.")) {
             const item = target
             dismiss()
@@ -554,8 +562,8 @@ PanelWindow {
         case "show": preferences.update({showIcons: !preferences.showIcons}); break
         case "autoArrange": preferences.update({autoArrange: !preferences.autoArrange}); break
         case "alignToGrid": preferences.update({alignToGrid: !preferences.alignToGrid}); break
-        case "add": openPage("picker", point); break
-        case "avatar": openPage("avatar"); break
+        case "add": openPage("picker", point, null, bounds); break
+        case "avatar": openPage("avatar", null, null, bounds); break
         case "language": Util.execArgv(["omarchy-menu", "summon", "setup.region.language"]); break
         case "wallpaper": Util.execArgv(["omarchy-theme-bg-switcher"]); break
         case "updates": openUpdates(); break
@@ -654,7 +662,7 @@ PanelWindow {
     Timer { id: repaint; interval: 60 }
     Rectangle {
         anchors.fill: parent
-        color: "#12000000"
+        color: Qt.alpha(K1.black, 0.07)
         visible: repaint.running && (!desktop.preferences.showIcons || desktop.icons.length === 0)
     }
     SelectionFade { id: command; screen: desktop.screen; locked: desktop.locked }
@@ -662,17 +670,20 @@ PanelWindow {
     PanelWindow {
         id: overlay
         screen: desktop.screen
-        visible: desktop.mode !== "" && !desktop.locked
+        visible: !desktop.locked && (desktop.mode !== "" || shortcutsPicker.active || picturePicker.active)
         anchors { left: true; right: true; top: true; bottom: true }
         color: "transparent"
         exclusionMode: ExclusionMode.Ignore
         WlrLayershell.namespace: "luna-menu"
         WlrLayershell.layer: WlrLayer.Overlay
-        WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
+        WlrLayershell.keyboardFocus: desktop.mode ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+        mask: desktop.mode ? null : closingMask
+        Region { id: closingMask }
 
         MenuBackdrop {
             id: outside
             panel: overlay
+            enabled: !!desktop.mode
             onOutsidePress: {
                 if (desktop.pickerBusy) return
                 if (!desktop.settingsPicker) focusBehind()
@@ -702,13 +713,15 @@ PanelWindow {
             rowsFor: desktop.actions
             onPicked: (row, rect) => {
                 command.play(row, rect)
-                desktop.invoke(row.id)
+                desktop.invoke(row.id, row.iconBounds ?? rect)
             }
         }
 
-        Loader {
+        Kit.WindowZoom {
             id: shortcutsPicker
-            active: desktop.mode === "picker"
+            metrics: Style
+            suspended: desktop.locked
+            opened: desktop.mode === "picker"
             anchors.centerIn: parent
             sourceComponent: ShortcutPicker {
                 workHeight: desktop.height
@@ -716,8 +729,8 @@ PanelWindow {
                 strings: desktop.strings
                 pinned: desktop.shortcuts
                 saveError: !file.ready || file.writeFailed
-                width: Math.min(overlay.width - 12, preferredWidth)
-                height: Math.min(desktop.height - 12, preferredHeight)
+                width: Math.min(overlay.width - Style.space(K1.group), preferredWidth)
+                height: Math.min(desktop.height - Style.space(K1.group), preferredHeight)
                 onChosen: (additions, removals) => {
                     const point = desktop.route?.point ?? null
                     if (desktop.editShortcuts(additions, removals, point)) desktop.closePicker()
@@ -726,15 +739,17 @@ PanelWindow {
             }
         }
 
-        Loader {
+        Kit.WindowZoom {
             id: picturePicker
-            active: desktop.mode === "avatar"
+            metrics: Style
+            suspended: desktop.locked
+            opened: desktop.mode === "avatar"
             anchors.centerIn: parent
             sourceComponent: AvatarPicker {
                 workHeight: desktop.height
                 locations: desktop.locations
-                width: Math.min(overlay.width - 12, Style.space(468))
-                height: Math.min(desktop.height - 12, Style.space(414))
+                width: Math.min(overlay.width - Style.space(K1.group), Style.space(468))
+                height: Math.min(desktop.height - Style.space(K1.group), Style.space(414))
                 strings: desktop.strings
                 onDismiss: desktop.closePicker()
             }

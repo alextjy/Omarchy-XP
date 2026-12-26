@@ -1,0 +1,4 @@
+<CheckedTextView xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/K1Body" android:gravity="center_vertical" android:minHeight="@dimen/k1_touch"
+    android:paddingHorizontal="@dimen/k1_group" android:paddingVertical="@dimen/k1_gap"
+    android:drawablePadding="@dimen/k1_gap" android:foreground="@drawable/k1_focus" />

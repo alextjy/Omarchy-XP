@@ -4,6 +4,19 @@
 
 互斥阶段由一处枚举、请求或当前对象表示。视图从它推导可见性和可用操作。可独立变化的条件分别记录，例如总览的映射确认、进程的退出结果、文件的写入错误。异步完成时核对发起请求的对象、版本或目标身份。持久化状态沿用既有文件格式，先判断阶段再执行恢复。
 
+## K1 组件与宿主
+
+[独立组件库](k1/README.md) 维护布局、控件、字体、图标和过渡。宿主向组件提供已经过校验的状态、翻译、权限与命令。样式适配层把 Shell 提供的缩放和减少动画状态传入 `metrics`，原有键盘与无障碍入口继续由原控件处理。
+
+| 入口与状态持有者 | 事件和恢复条件 |
+| --- | --- |
+| `k1/build.py`、`k1/lint.py`、`tools/k1` | 从 `tokens.json`、字体匹配表与 QML 类型生成各端绑定。图标母版经映射生成应用资源和 Qt 标准提示图。检查阶段只读比对，缺失资源、宿主反向引用、绑定过期或样式越界时返回失败。 |
+| `luna_installer/stage_k1.py` | 构建时在暂存插件内部复制运行资源并改写本地导入，生成兼容旧进程的 Fontconfig 入口。独立锁屏插件使用同样的暂存逻辑。复制品随各插件生命周期更新与恢复。 |
+| `k1/qml`、`ThemeSettings.qml`、`ResourceViewer.qml` | 窗口内 `Page` 根据导航宽度和覆盖状态定位，页首与底部动作共用内容边界。窄窗收起导航，表单字段换行。复选项发出请求，草稿或写入回执决定选中状态。 |
+| `SettingsWindow.qml`、`BarWidget.qml`、`k1/qml/WindowZoom.qml` | 打开子窗口前按来源地址查询实际位置，按屏幕坐标换算到目标图层。用请求序号丢弃迟到结果，超时回退到窗口已知位置。关闭时回到来源，完成后卸载。 |
+| `k1/qt`、`files/src/skin.cpp` | `K1::install` 注册样式和字体，宿主补充无障碍和文件图标。选页、结果与导航宽度由实际控件驱动。长值通过工具提示和无障碍名称保留全文。 |
+| `k1/android`、`android/build.sh`、`K1.java` | 构建时注入资源、字体与九宫格。应用提供资源 ID，`K1Views.launch` 保存来源屏幕坐标，目标根视图接收系统安全边距与返回转场。禁用动画时立即切换。 |
+
 ## 安装、切换和卸载
 
 | 入口与状态持有者 | 事件和恢复条件 |
@@ -73,7 +86,7 @@ XP 的每个内置功能和设置都需要对应的 CLI 与 MCP 调用。新增�
 | 入口与状态持有者 | 事件和恢复条件 |
 | --- | --- |
 | `ThemeSettings.qml`、`Desktop.qml`、`files/src/language.cpp`、`luna_i18n.py` | 经草稿确认进入 Omarchy 语言选择器。Shell 监听 `OMARCHY_LANGUAGE_FILE` 或用户配置目录的 `omarchy/language`，界面绑定随语言重算。原生常驻进程在没有可见窗口时重载词典与字体，文件替换或删除后重新监听。脚本启动时读一次，卸载后仍可输出结果。 |
-| `LunaTranslations.qml`、`LunaFonts.qml`、`fonts/families.json` | 显示语言变更后重选语言目录与系统字体。桌面和锁屏共用地区回退逻辑和匹配顺序。原生窗口和命令行识别 POSIX 语言别名，回退到基础语言，再回退到英文。 |
+| `LunaTranslations.qml`、`LunaFonts.qml`、`k1/fonts/families.json` | 显示语言变更后重选语言目录与系统字体。桌面和锁屏共用地区回退逻辑和匹配顺序。原生窗口和命令行识别 POSIX 语言别名，回退到基础语言，再回退到英文。 |
 | `OmarchySettings.qml`、`OmarchyPlugins.qml`、`OmarchyControl.qml`、`omarchy_control.py` | 无 `job` 时允许读取或确认写入。进入 `reading` 或 `running`，隐藏时转 `retiring`。取消读取，已确认的写入继续。过期回调只释放请求，重新显示后回读。后端在锁内复核目标。 |
 | `DesktopShortcuts.js`、`DesktopDrop.js`、`StartNavigation.js` | 分别计算快捷方式次序与撤销、拖放目标与操作、开始菜单键盘移动与激活。对应 QML 入口负责焦点、文件操作和持久化。 |
 | `SettingsNavigation.qml`、`SettingsSection.qml`、`ResourceSettings.qml` | 导航维护分类与搜索，分区组件管理页面可见性，资源页绑定预览和选择。主设置页统一提交偏好。 |
@@ -147,7 +160,7 @@ XP 的每个内置功能和设置都需要对应的 CLI 与 MCP 调用。新增�
 | `LunaScrollInput.qml`、`capture/Scroll.qml`、`capture/capture.cpp` | Luna 滚动条所附视图、级联菜单和通知区按 Qt Quick 行距换算双指纵向位移。手势内累计小数像素，开始和结束时清零。 |
 | `luna.lua`、`Desktop.qml`、`capture/scroll.cpp`、`capture/scroll.hpp` | Hyprland 与桌面启动入口追加 Qt 插件路径和通用插件名。Qt 6 Wayland 插件在手势开始时检查主题开关，仅为标准 Qt Quick 视图换算符合原始轴比例的纵向更新。已挂载本地过滤器的视图跳过通用过滤器。配置卸载时恢复仍由主题管理的环境值。 |
 | `luna.lua`、`workspaces.lua` | 配置载入按版本选择原生装饰或 Hyprbars，卸载恢复环境并取消总览。工作区重排先验证槽位、借用空编号、轮转，再重标最小化窗口。编号失败逆序恢复。 |
-| `frame/frame.cpp`、`frame/decoration.hpp`、`frame/animation.hpp` | `DecorationMode` 记录装饰协商。映射、浮动及全屏决定 Hidden、Normal 或 Maximized。Minimize、Restore、Resize 动画在抵达、取消或销毁时清理遮罩。菜单关闭等 Shell 和图层确认再恢复焦点。 |
+| `frame/frame.cpp`、`frame/decoration.hpp`、`frame/animation.hpp` | `DecorationMode` 记录装饰协商。映射、浮动及全屏决定 Hidden、Normal 或 Maximized。`WindowAnchor.js` 记录触发来源，`k1/qt/zoom.hpp` 用同一进度把真实窗口帧与装饰等比投影到目标。最小化与还原跟随当前任务按钮。反向操作继承当前矩形，结束、取消或销毁时释放资源。菜单关闭等 Shell 和图层确认再恢复焦点。 |
 | `frame/frame.cpp`、`frame/windowActions.hpp`、`frame/gestures.hpp` | 同工作区各窗口独立保留 Hyprland 最大化模式。任务栏切换同步焦点、层级和输入，滚动布局保留各列宽度。打开和移入窗口后按布局结果恢复被自动解除的最大化状态。CLI 和 MCP 的 `windows.action` 复核目标地址、PID 和最大化状态。 |
 | `frame/pointer.hpp` | `FrameGrab::Phase` 从 Idle 到 Pressed、Dragging 或 MenuDrag，按 Commit 或 Cancel 结束。菜单移动或缩放可撤销并恢复相邻分隔线。首指确定接收方，多指取消按钮，长按打开菜单，设备移除清空接触序列。 |
 | `FrameControls.qml`、`MenuBackdrop.qml` | 接收窗口或任务按钮事件后，按输出、窗口地址和操作能力生成菜单。标题图标首击显示菜单，双击关闭窗口。键盘触发移动和缩放等待松键，目标销毁或锁屏清空待执行操作。 |
@@ -164,7 +177,7 @@ XP 的每个内置功能和设置都需要对应的 CLI 与 MCP 调用。新增�
 | `commands.cpp`、`Explorer::keyPressEvent` | 后台文件视图在处理方向键前匹配本窗口已启用的动作。子控件未消费的快捷键交给当前窗口的绑定。编辑器、弹出层、模态窗口和前台仍由 Qt 分派。 |
 | `skin.cpp`、`navigation.cpp` | 启动时为使用 Qt 默认 QWidget 接口的独立主窗口提供 Window 角色。AT-SPI 读取当前窗口标题，Cua 据此匹配同一进程的 Hyprland 窗口。同进程重名时匹配仍有歧义。工厂随进程退出释放。 |
 | `toolbar.cpp`、`navigation.cpp`、`addressedit.cpp`、`sidebar.cpp` | 标签页打开、切换、关闭、恢复。各页保存历史、选择、滚动、筛选和视图。面包屑和可编辑路径互换。侧栏切换收藏、目录树和搜索。 |
-| `filepane.cpp`、`explorer.cpp` | 在一至四个窗格之间切换，按活动窗格绑定导航与文件命令。待选路径随标签页历史保存。属性请求在首轮扫描完成时仅处理命中的原路径。跨窗格操作和撤销按实际完成的项目刷新相关搜索，已停止的搜索保持停止。 |
+| `filepane.cpp`、`explorer.cpp` | 单视图、逐级分栏和 2–64 个分屏窗格共用活动窗格的导航与文件命令。分栏保留祖先路径，进入子目录时更新右侧列。分屏按每行数量组织，F6 在实际窗格间切换。图形入口与 `files.open` 复用布局选择，传入的临时视图仅用于本次打开。待选路径随标签页历史保存。属性请求在首轮扫描完成时仅处理命中的原路径。跨窗格操作和撤销按实际完成的项目刷新相关搜索，已停止的搜索保持停止。 |
 | `remotedrives.cpp`、`sidebar.cpp` | 选择协议 → 校验地址 → 异步挂载或取消 → 核验本地路径 → 刷新侧栏。GVfs 管理连接，S3 复用已配置的 rclone 远端。断开前重新核验挂载身份。 |
 | `files/integration.py`、`fileportal.cpp`、`filechooser.cpp` | XDG 门户请求分别持有模式 Open、Save 或 SaveFiles。历史栈顶是当前目录，后退验证可访问后出栈。完成、取消或调用方离开时取消扫描，创建目录和替换确认回调须核对窗口与当前目录，覆盖前再核对文件身份。 |
 | `reorderbuttons.cpp`、`commands.cpp` | 按下 → 越阈值 → 插入预览 → 重排或取消。保存收藏前核对外部列表，避免覆盖另一窗口的调整。 |

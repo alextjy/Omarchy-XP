@@ -1,4 +1,6 @@
 #include "clamav.h"
+#include "k1.h"
+#include "skin.h"
 
 #include <span>
 #include <QCheckBox>
@@ -136,6 +138,7 @@ Scan::Scan() {
     process = new QProcess(this);
     process->setProcessChannelMode(QProcess::MergedChannels);
     auto *layout = new QVBoxLayout(this);
+    layout->setContentsMargins(K1::pad, K1::inset, K1::pad, K1::pad);
     settings = new QGroupBox(tr("Scan target"));
     auto *grid = new QGridLayout(settings);
     mode = new QComboBox;
@@ -144,10 +147,10 @@ Scan::Scan() {
     mode->setAccessibleName(tr("Scan target"));
     auto *browse = new QPushButton(tr("Browse…"));
     auto *optionsButton = new QPushButton(tr("Scan options…"));
-    grid->addWidget(mode, 0, 0);
-    grid->addWidget(path, 0, 1);
-    grid->addWidget(browse, 0, 2);
-    grid->addWidget(optionsButton, 0, 3);
+    grid->addWidget(mode, 0, 0, 1, 2);
+    grid->addWidget(path, 1, 0, 1, 2);
+    grid->addWidget(browse, 1, 2);
+    grid->addWidget(optionsButton, 0, 2);
     grid->setColumnStretch(1, 1);
     layout->addWidget(settings);
     connect(mode, &QComboBox::currentIndexChanged, this, &Scan::targets);
@@ -165,9 +168,11 @@ Scan::Scan() {
 
     auto *buttons = new QHBoxLayout;
     start = new QPushButton(tr("Start scan"));
+    start->setIcon(art("play"));
     cancel = new QPushButton(tr("Stop scan"));
     cancel->setEnabled(false);
     summary = new QLabel(tr("Ready to scan"));
+    summary->setWordWrap(true);
     results = new QPushButton(tr("Review threats"));
     results->setEnabled(false);
     buttons->addWidget(start);
@@ -182,6 +187,7 @@ Scan::Scan() {
     output = new QPlainTextEdit;
     output->setAccessibleName(tr("Detections, errors and the scan summary appear here."));
     output->setReadOnly(true);
+    output->setFont(K1::monoFont(K1::small));
     output->setPlaceholderText(tr("Detections, errors and the scan summary appear here."));
     layout->addWidget(output, 1);
     auto *footer = new QHBoxLayout;
@@ -194,7 +200,10 @@ Scan::Scan() {
     connect(virusTotal, &QPushButton::clicked, this, [this] { emit checkFile(path->text()); });
     agent = new QPushButton(tr("Ask Agent…"));
     agent->setEnabled(false);
-    footer->addWidget(new QLabel(tr("Files are scanned with your account permissions.")), 1);
+    auto *permissions = new QLabel(tr("Files are scanned with your account permissions."));
+    permissions->setWordWrap(true);
+    permissions->setProperty("k1", "caption");
+    footer->addWidget(permissions, 1);
     footer->addWidget(virusTotal);
     footer->addWidget(agent);
     footer->addWidget(save);
@@ -251,8 +260,9 @@ void Scan::targets() {
 void Scan::options() {
     QDialog dialog(this);
     dialog.setWindowTitle(tr("Scan options"));
-    auto *body = new QVBoxLayout(&dialog);
-    auto *tabs = new QTabWidget;
+    auto *body = K1::toolLayout(&dialog);
+    resizeForScreen(&dialog, {810, 500});
+    auto *tabs = K1::pages();
     body->addWidget(tabs);
     auto prefs = preferences();
     QHash<QCheckBox *, bool> defaults;
@@ -272,13 +282,15 @@ void Scan::options() {
             });
         }
         grid->setRowStretch((i + 1) / 2, 1);
-        tabs->addTab(page, title);
+        tabs->addTab(scrollPage(page), art(tabs->count() ? "file" : "find"), title);
     };
     addChecks(tr("Detection"), checks);
     addChecks(tr("File types"), formats);
     auto *page = new QWidget;
     auto *form = new QFormLayout(page);
-    tabs->addTab(page, tr("Limits"));
+    form->setRowWrapPolicy(QFormLayout::WrapLongRows);
+    form->setVerticalSpacing(K1::row - K1::buttonHeight);
+    tabs->addTab(scrollPage(page), art("settings"), tr("Limits"));
     for (const auto &limit : limits) {
         auto *value = new QSpinBox;
         value->setRange(0, 10000000);
@@ -293,7 +305,7 @@ void Scan::options() {
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel |
                                           QDialogButtonBox::RestoreDefaults);
     buttons->button(QDialogButtonBox::RestoreDefaults)->setText(tr("Restore defaults"));
-    body->addWidget(buttons);
+    K1::footer(body, tabs)->addWidget(buttons);
     connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     connect(buttons->button(QDialogButtonBox::RestoreDefaults), &QPushButton::clicked, &dialog, [&] {

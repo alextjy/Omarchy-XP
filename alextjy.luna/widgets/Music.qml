@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "../../k1/qml/Tokens.js" as K1
 
 Item {
     id: music
@@ -11,14 +12,14 @@ Item {
         id: cover
         width: Math.min(parent.width * .28, parent.height * .6)
         height: width
-        color: "#2468be"
+        color: K1.blue
         radius: api.dp(5)
         WidgetText {
             anchors.fill: parent
             api: music.api
             text: "♫"
             font.pixelSize: height * .67
-            color: "white"
+            color: K1.paper
         }
         Image {
             anchors.fill: parent
@@ -37,7 +38,7 @@ Item {
             width: parent.width
             horizontalAlignment: Text.AlignLeft
             font.bold: true
-            pixels: 16
+            pixels: K1.title
             text: music.player?.trackTitle || music.player?.identity || api.t("idle")
         }
         WidgetText {
@@ -48,7 +49,7 @@ Item {
         }
     }
     Row {
-        spacing: music.api.dp(6)
+        spacing: music.api.dp(K1.gap)
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
         component Control: WidgetButton {

@@ -3,6 +3,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import qs.Commons
+import "../k1/qml/Tokens.js" as K1
 
 Column {
     id: panel
@@ -11,7 +12,7 @@ Column {
     readonly property string language: strings.requestedLanguage
     property string report: ""
     property string status: "reportRunning"
-    spacing: Style.space(12)
+    spacing: Style.space(K1.inset)
 
     FileView {
         id: release
@@ -113,24 +114,33 @@ Column {
 
     SettingsSection {
         title: panel.strings.t("aboutVersion")
-        art: "omarchy"
-        contentItem: Text {
-            Accessible.role: Accessible.StaticText
-            Accessible.name: text
-            textFormat: Text.PlainText
-            wrapMode: Text.Wrap
-            font.family: Style.font.family
-            font.pixelSize: Style.font.body
-            font.bold: true
-            padding: Style.space(7)
-            text: {
-                let version
-                try {
-                    version = release.text().trim() || JSON.parse(manifest.text()).version
-                } catch (error) {
-                    version = ""
+        showHeading: false
+        contentItem: Column {
+            spacing: Style.space(K1.gap)
+            topPadding: Style.space(K1.inset)
+            Image {
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: Style.space(64)
+                height: width
+                source: "art/omarchy.png"
+                mipmap: true
+            }
+            Label {
+                horizontalAlignment: Text.AlignHCenter
+                color: K1.ink
+                font.pixelSize: Style.space(K1.heading)
+                font.weight: Font.DemiBold
+                Accessible.role: Accessible.StaticText
+                Accessible.name: text
+                text: {
+                    let version
+                    try {
+                        version = release.text().trim() || JSON.parse(manifest.text()).version
+                    } catch (error) {
+                        version = ""
+                    }
+                    return "Omarchy XP · Luna " + (version || "—")
                 }
-                return "Omarchy XP · Luna " + (version || "—")
             }
         }
     }
@@ -138,10 +148,10 @@ Column {
     SettingsSection {
         title: panel.strings.t("diagnostics")
         contentItem: Column {
-            spacing: Style.space(9)
+            spacing: Style.space(K1.gap)
             Flow {
                 width: parent.width
-                spacing: Style.space(7)
+                spacing: Style.space(K1.gap)
                 LunaButton {
                     width: Math.min(implicitWidth, parent.width)
                     text: panel.strings.t("refreshReport")
@@ -162,21 +172,24 @@ Column {
             Timer { id: copied; interval: 2000 }
             Label {
                 text: panel.strings.t(copied.running ? "reportCopied" : panel.status)
-                color: copied.running || request.active || panel.status === "reportOk" ? "#153f91" : "#923300"
+                color: copied.running || request.active || panel.status === "reportOk" ? K1.activeText : K1.danger
                 Accessible.role: Accessible.StaticText
                 Accessible.name: text
             }
             Label {
                 visible: !!panel.report
                 text: panel.report
-                padding: Style.space(9)
+                color: K1.text
+                font.family: K1.mono
+                font.pixelSize: Style.space(K1.small)
+                padding: Style.space(K1.gap)
                 Accessible.role: Accessible.StaticText
                 Accessible.name: text
                 Rectangle {
                     anchors.fill: parent
                     z: -1
-                    color: "white"
-                    border.color: "#7f9db9"
+                    color: K1.paper
+                    border.color: K1.field
                 }
             }
         }

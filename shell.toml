@@ -2,26 +2,27 @@
 background = "#245edc"
 background-alpha = 1.0
 # The panel body inherits this ink. Luna sets the bar buttons separately.
-text = "#000000"
+text = "#152440"
 active = "#781800"
-size-horizontal = 36
-size-vertical = 36
+size-horizontal = 32
+size-vertical = 32
 icon-size = 14
 scale-with-font = true
 
 [font]
-base-size = 13
+base-size = 15
 
 [spacing]
-scale = 1.0
+# Style.space scales against a 12 px root. Normalize the K1 grid at 15 px.
+scale = 0.8
 scale-with-font = true
-control-height = 25
+control-height = 32
 control-padding-y = 4
-popup-row-height = 25
-row-padding-x = 9
+popup-row-height = 36
+row-padding-x = 8
 row-gap = 4
 panel-padding = 12
-popup-padding = 10
+popup-padding = 12
 
 [hyprland]
 active-border = "rgb(3d95ff) rgb(0054e3) rgb(003cba) 90deg"
@@ -46,7 +47,7 @@ focus-border-width = 2
 focus-border-alpha = 1.0
 selected-color = "#316ac5"
 selected-fill-alpha = 0.20
-selected-border = "#316ac5"
+selected-border = "#3477cf"
 selected-border-width = 1
 selected-border-alpha = 1.0
 pressed-color = "#0a246a"
@@ -57,7 +58,7 @@ selection-fill-alpha = 0.32
 [popups]
 background = "#ece9d8"
 background-alpha = 1.0
-text = "#000000"
+text = "#152440"
 border = "hyprland.active-border"
 border-width = "4 3 3"
 border-alpha = 1.0
@@ -65,7 +66,7 @@ border-alpha = 1.0
 [tooltip]
 background = "#ffffe1"
 background-alpha = 1.0
-text = "#000000"
+text = "#152440"
 border = "#000000"
 border-alpha = 1.0
 border-width = 1
@@ -73,7 +74,7 @@ border-width = 1
 [notifications]
 background = "#ffffe1"
 background-alpha = 1.0
-text = "#000000"
+text = "#152440"
 border = "#716f64"
 border-width = 1
 border-alpha = 1.0
@@ -82,16 +83,16 @@ countdown = "#258321"
 [menu]
 background = "#ffffff"
 background-alpha = 1.0
-text = "#000000"
+text = "#152440"
 border = "hyprland.active-border"
 border-width = "4 3 3"
 border-alpha = 1.0
 scrim = "#001b48"
 scrim-alpha = 0.16
-selected-background = "#316ac5"
+selected-background = "#deedff"
 selected-background-alpha = 1.0
-selected-text = "#ffffff"
-selected-border = "#316ac5"
+selected-text = "#0d419f"
+selected-border = "#3477cf"
 selected-border-alpha = 1.0
 
 [launcher]
@@ -103,16 +104,16 @@ border-width = 3
 border-alpha = 1.0
 scrim = "#001b48"
 scrim-alpha = 0.16
-selected-background = "#316ac5"
+selected-background = "#deedff"
 selected-background-alpha = 1.0
-selected-text = "#ffffff"
-selected-border = "#316ac5"
+selected-text = "#0d419f"
+selected-border = "#3477cf"
 selected-border-alpha = 1.0
 
 [polkit]
 background = "#ece9d8"
 background-alpha = 1.0
-text = "#000000"
+text = "#152440"
 text-error = "#b52113"
 border = "hyprland.active-border"
 border-error = "#b52113"
@@ -126,7 +127,7 @@ accent = "#0054e3"
 layout = "alextjy.luna"
 background = "#ffffff"
 background-alpha = 1.0
-text = "#000000"
+text = "#152440"
 placeholder = "#505e76"
 text-error = "#b52113"
 border = "#7a96df"

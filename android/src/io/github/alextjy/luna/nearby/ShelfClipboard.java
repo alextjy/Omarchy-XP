@@ -55,12 +55,13 @@ final class ShelfClipboard implements ClipboardManager.OnPrimaryClipChangedListe
         View form = activity.getLayoutInflater().inflate(R.layout.clipboard_pair, null);
         EditText address = form.findViewById(R.id.clipboard_address);
         EditText code = form.findViewById(R.id.clipboard_code);
-        dialog = new AlertDialog.Builder(activity).setTitle(R.string.sync_clipboard)
+        dialog = K1.dialog(activity, R.string.sync_clipboard, R.drawable.clipboard)
                 .setView(form).setNegativeButton(android.R.string.cancel, (d, which) -> stop())
                 .setPositiveButton(R.string.clipboard_connect, null).setOnCancelListener(d -> stop()).create();
         dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         dialog.show();
         Button connect = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        connect.setActivated(true);
         connect.setFilterTouchesWhenObscured(true);
         connect.setOnClickListener(view -> {
             String host = Tailnet.address(address.getText());

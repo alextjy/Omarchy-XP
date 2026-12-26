@@ -107,7 +107,7 @@ public:
     Console(QWidget *parent, const QString &title, const QStringList &arguments) : QDialog(parent) {
         setWindowTitle(title);
         resizeForScreen(this, {660, 360});
-        auto *layout = new QVBoxLayout(this);
+        auto *layout = K1::dialogLayout(this);
         const bool changing = arguments.contains("--change");
         auto *status = new QLabel(changing
             ? tr("At a prompt, press Ctrl+C to cancel. After the final prompt, wait for VeraCrypt to finish updating the volume.")
@@ -153,8 +153,9 @@ public:
     Create(QWidget *parent, const QString &folder, const QStringList &sources) : QDialog(parent), sources(sources) {
         setWindowTitle(tr("New VeraCrypt Volume"));
         setObjectName("createVolume");
-        auto *layout = new QVBoxLayout(this);
+        auto *layout = K1::dialogLayout(this);
         auto *form = new QFormLayout;
+        form->setSpacing(K1::gap);
         layout->addLayout(form);
         const auto name = sources.size() == 1 ? QFileInfo(sources.first()).completeBaseName() : tr("Encrypted disk");
         path->setText(Files::availableName(QDir(folder).filePath(name + ".hc")));

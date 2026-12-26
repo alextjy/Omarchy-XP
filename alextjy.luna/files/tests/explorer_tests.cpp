@@ -2,6 +2,7 @@
 #include "clamav.h"
 #include "components.h"
 #include "fileprogress.h"
+#include "k1.h"
 #include "language.h"
 #include "scanjob.h"
 
@@ -22,6 +23,7 @@
 #include <QSaveFile>
 #include <QSemaphore>
 #include <QSplitter>
+#include <QSpinBox>
 #include <QTemporaryDir>
 #include <QTextLayout>
 #include <QThreadPool>
@@ -523,6 +525,76 @@ private slots:
         QVERIFY(QFileInfo::exists(root + "/sample.txt"));
     }
 
+    void columnNavigationAndCustomSplit() {
+        const auto root = sandbox.filePath("columns");
+        const auto child = root + "/Design & art";
+        const auto leaf = child + "/2026";
+        QVERIFY(QDir().mkpath(leaf));
+        save(leaf + "/design.txt", "K1");
+        Explorer window(root);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        auto *menu = window.findChild<QToolButton *>("mainMenu");
+        auto *columns = window.findChild<QToolButton *>("columnButton");
+        auto *split = window.findChild<QToolButton *>("layoutButton");
+        auto *address = window.findChild<AddressEdit *>();
+        auto *catalog = window.findChild<Catalog *>();
+        QVERIFY(menu && columns && split && address && catalog);
+        QCOMPARE(menu->menu()->actions(), window.findChild<QMenuBar *>()->actions());
+        QTest::keyClick(&window, Qt::Key_F10);
+        QTRY_VERIFY(menu->menu()->isVisible());
+        QCOMPARE(menu->menu()->activeAction(), menu->menu()->actions().first());
+        QTest::keyClick(menu->menu(), Qt::Key_Escape);
+        QTRY_VERIFY(!menu->menu()->isVisible());
+        QTRY_VERIFY(catalog->find(child).isValid());
+        QTest::mouseClick(columns, Qt::LeftButton);
+        auto *files = window.findChild<QListView *>("columnFiles");
+        QVERIFY(files && files->isVisible() && files->hasFocus());
+        files->setCurrentIndex(catalog->find(child));
+        QTest::keyClick(files, Qt::Key_Right);
+        QTRY_COMPARE(address->text(), child);
+        QTRY_VERIFY(catalog->find(leaf).isValid());
+        QTest::mouseClick(files->viewport(), Qt::LeftButton, {}, files->visualRect(catalog->find(leaf)).center());
+        QTRY_COMPARE(address->text(), leaf);
+        QTRY_COMPARE(catalog->rowCount(), 1);
+        QTest::keyClick(files, Qt::Key_Left);
+        QTRY_COMPARE(address->text(), child);
+        QTRY_VERIFY(catalog->find(leaf).isValid());
+        QTRY_COMPARE(files->currentIndex(), catalog->find(leaf));
+        auto *custom = split->defaultAction()->menu()->findChild<QAction *>("customSplit");
+        QVERIFY(custom);
+        auto configure = [custom](bool accept) {
+            QTimer::singleShot(0, [accept] {
+                auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+                QVERIFY(dialog);
+                const auto fields = dialog->findChildren<QSpinBox *>();
+                if (fields.size() != 2)
+                    dialog->reject();
+                QCOMPARE(fields.size(), 2);
+                fields.first()->setValue(5);
+                fields.last()->setValue(3);
+                dialog->done(accept ? QDialog::Accepted : QDialog::Rejected);
+            });
+            custom->trigger();
+        };
+        configure(false);
+        QVERIFY(columns->isChecked());
+        QCOMPARE(window.findChildren<Catalog *>().size(), 1);
+        configure(true);
+        QVERIFY(split->isChecked() && !columns->isChecked());
+        const auto panes = window.findChildren<QWidget *>("fileArea");
+        QCOMPARE(panes.size(), 5);
+        QTRY_VERIFY(panes[3]->width() > panes[2]->width());
+        QVERIFY(qAbs(panes[3]->width() - panes[4]->width()) <= 1);
+        window.resize(480, 300);
+        for (int i = 0; i < panes.size(); ++i)
+            QTest::keyClick(window.focusWidget(), Qt::Key_F6);
+        QTRY_VERIFY(window.rect().contains(split->mapTo(&window, split->rect().bottomRight())));
+        QTest::mouseClick(columns, Qt::LeftButton);
+        QTRY_COMPARE(window.findChildren<Catalog *>().size(), 1);
+        QVERIFY(columns->isChecked());
+    }
+
     void paneLayouts() {
         const auto root = sandbox.filePath("panes");
         const auto child = root + "/Design & art";
@@ -628,6 +700,59 @@ private slots:
             QVERIFY(area->height() > 0);
         }
         snapshot(window, "panes-small");
+    }
+
+    void folderLayouts() {
+        const auto root = sandbox.filePath("layout");
+        const auto child = root + "/child";
+        QVERIFY(QDir().mkpath(child));
+        Explorer window(root);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        auto *model = window.findChild<Catalog *>();
+        QTRY_VERIFY(model->find(child).isValid());
+        auto *icons = window.findChild<IconView *>();
+        auto *address = window.findChild<AddressEdit *>();
+        const auto initial = icons->mode;
+        QVERIFY(window.showLayout("list"));
+        QCOMPARE(icons->mode, View::List);
+        QVERIFY(window.showLayout("tiles"));
+        QCOMPARE(icons->mode, View::Tiles);
+        QVERIFY(window.showLayout("columns"));
+        auto *column = window.findChild<QListView *>("columnFiles");
+        QVERIFY(column && column->isVisible() && column->model() == model);
+        column->setCurrentIndex(model->find(child));
+        QTest::keyClick(column, Qt::Key_Right);
+        QTRY_COMPARE(address->text(), child);
+        QTest::keyClick(column, Qt::Key_Left);
+        QTRY_COMPARE(address->text(), root);
+        QTRY_COMPARE(column->currentIndex(), model->find(child));
+        QVERIFY(window.showLayout("split:5:3"));
+        const auto panes = window.findChildren<QWidget *>("fileArea");
+        QCOMPARE(panes.size(), 5);
+        auto *rows = qobject_cast<QSplitter *>(panes.first()->parentWidget()->parentWidget());
+        QVERIFY(rows);
+        QCOMPARE(rows->orientation(), Qt::Vertical);
+        QCOMPARE(rows->count(), 2);
+        QCOMPARE(rows->widget(0)->findChildren<QWidget *>("fileArea").size(), 3);
+        QCOMPARE(rows->widget(1)->findChildren<QWidget *>("fileArea").size(), 2);
+        for (const auto *layout : {"split", "split:2:3", "split:65:2", "split:1:1", "split:3:0", "unknown"}) {
+            QVERIFY(!window.showLayout(layout));
+            QCOMPARE(window.findChildren<QWidget *>("fileArea"), panes);
+        }
+        window.resize(1060, 660);
+        QVERIFY(window.showLayout("split:4:1"));
+        const auto stacked = window.findChildren<IconView *>();
+        QCOMPARE(stacked.size(), 4);
+        for (auto *view : stacked) {
+            QTRY_VERIFY(view->horizontalTiles());
+            QTRY_VERIFY(view->gridSize().height() <= view->viewport()->height());
+        }
+        QVERIFY(window.showLayout("split:4:2"));
+        for (auto *view : stacked)
+            QTRY_VERIFY(!view->horizontalTiles());
+        Explorer another(root);
+        QCOMPARE(another.findChild<IconView *>()->mode, initial);
     }
 
     void searchTracksOtherPaneRename() {
@@ -1794,7 +1919,7 @@ printf '%s\n' "$@" > "$XDG_RUNTIME_DIR/unmount"
         const struct {
             QString code, family, text;
         } samples[] = {
-            {"en", "Adwaita Sans", "My Computer"},
+            {"en", "Inter", "My Computer"},
             {"zh-CN", "Noto Sans CJK SC", "我的电脑"},
             {"zh-TW", "Noto Sans CJK TC", "我的電腦"},
             {"ar", "Noto Sans Arabic UI", "الإعدادات"},
@@ -1804,8 +1929,9 @@ printf '%s\n' "$@" > "$XDG_RUNTIME_DIR/unmount"
         };
         for (const auto &sample : samples) {
             QLocale::setDefault(QLocale(sample.code));
-            auto font = lunaFont(14);
+            auto font = K1::font(14);
             QCOMPARE(font.pixelSize(), 14);
+            QCOMPARE(font.families().first(), QString("Inter"));
             QCOMPARE(font.families().last(), QString("sans-serif"));
             // Minimal CI images may have only DejaVu. Check actual shaping
             // wherever the script's system fonts are available.
@@ -1839,7 +1965,7 @@ printf '%s\n' "$@" > "$XDG_RUNTIME_DIR/unmount"
                 qputenv("OMARCHY_LANGUAGE_FILE", previous);
             QLocale::setDefault(locale);
             qApp->setApplicationDisplayName(title);
-            applySkinFont();
+            K1::applyFont();
         });
         qunsetenv("OMARCHY_LANGUAGE_FILE");
         save(path, "zh-CN\n");
@@ -1878,7 +2004,7 @@ printf '%s\n' "$@" > "$XDG_RUNTIME_DIR/unmount"
             }
             QVERIFY(QFile::remove(path));
             QTRY_COMPARE(locationName(computer), QString("My Computer"));
-            QCOMPARE(qApp->font().pixelSize(), 13);
+            QCOMPARE(qApp->font().pixelSize(), K1::body);
             QCOMPARE(fileCount(1), QString("1 file"));
             QCOMPARE(fileCount(0), QString("0 files"));
             save(path, "pt-AO\n");

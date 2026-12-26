@@ -291,8 +291,8 @@ void recycleProperties() {
     QDialog dialog;
     dialog.setWindowTitle(QObject::tr("Recycle Bin Properties"));
     dialog.setWindowIcon(art(hasTrash() ? "full" : "trash"));
-    auto *layout = new QVBoxLayout(&dialog);
-    auto *tabs = new QTabWidget;
+    auto *layout = K1::toolLayout(&dialog);
+    auto *tabs = K1::pages();
     layout->addWidget(tabs);
     for (const auto &[root, mount, count, free] : trashVolumes()) {
         auto *page = new QWidget;
@@ -310,7 +310,7 @@ void recycleProperties() {
     }
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok);
     QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-    layout->addWidget(buttons);
+    K1::footer(layout, tabs)->addWidget(buttons);
     resizeForScreen(&dialog, {390, 260});
     dialog.exec();
 }

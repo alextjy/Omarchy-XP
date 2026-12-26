@@ -3,7 +3,9 @@ import QtQuick
 import QtQuick.Controls
 import Quickshell
 import qs.Commons
+import "../k1/qml" as Kit
 import "ResourceStats.js" as Stats
+import "../k1/qml/Tokens.js" as K1
 
 FloatingWindow {
     id: viewer
@@ -13,7 +15,7 @@ FloatingWindow {
     signal dismiss()
     signal settings()
     title: strings.t("resource.viewer")
-    color: "#ece9d8"
+    color: K1.paper
     implicitWidth: Math.min(Style.space(1100), (screen?.width ?? 1280) - Style.space(24))
     implicitHeight: Math.min(Style.space(730), (screen?.height ?? 800) - Style.space(102))
     minimumSize: Qt.size(Math.min(implicitWidth, Style.space(540)), Math.min(implicitHeight, Style.space(390)))
@@ -49,8 +51,13 @@ FloatingWindow {
     readonly property bool inspecting: page === "processes"
     readonly property var hardware: ["cpu", "memory", "gpu", "disk", "network", "power"]
     readonly property var pages: ["overview", "processes", ...hardware]
-    readonly property var inks: ({cpu: "#1968ce", memory: "#188341", gpu: "#8842b5",
-        disk: "#bc6308", network: "#008288", power: "#c63e31"})
+    readonly property var inks: ({cpu: K1.cpu, memory: K1.memory, gpu: K1.gpu,
+        disk: K1.disk, network: K1.network, power: K1.power})
+    readonly property var artwork: ({
+        overview: "art/resources.png", processes: "art/apps.png", cpu: "art/cpu.png",
+        memory: "art/memory.png", gpu: "art/gpu.png", disk: "files/art/drive.png",
+        network: "art/network.png", power: "art/energy.png"
+    })
     readonly property var metrics: ({
         cpu: "cpu", memory: "memory",
         gpu: reading.gpu == null && reading.frequency != null ? "frequency" : "gpu",
@@ -58,7 +65,7 @@ FloatingWindow {
     })
     readonly property var samples: (reading.timeline ?? []).filter(point => reading.time - point.time <= minutes * 60000)
     readonly property int coreCount: Object.keys(details.cores ?? {}).length
-    readonly property int padding: Style.space(compact ? 8 : 14)
+    readonly property int padding: surface.inset
 
     function t(key) {
         return strings.t("resource." + key)
@@ -119,110 +126,45 @@ FloatingWindow {
         id: group
         required property var entries
         required property string caption
-        readonly property bool selected: entries.includes(viewer.page)
         width: navigation.width
-        Image {
+        ResourceLabel {
             width: parent.width
-            height: Style.space(26)
-            source: group.selected ? "files/art/specialgrouphead.png" : "files/art/normalgrouphead.png"
-            ResourceLabel {
-                anchors.fill: parent
-                leftPadding: Style.space(10)
-                text: group.caption
-                color: group.selected ? "white" : "#153f91"
-                font.bold: true
-            }
+            height: Style.space(K1.buttonHeight)
+            leftPadding: Style.space(K1.inset)
+            text: group.caption
+            color: K1.muted
+            font.bold: true
+            font.pixelSize: Style.font.caption
+            Accessible.role: Accessible.Heading
         }
-        Rectangle {
+        Column {
+            id: entriesList
             width: parent.width
-            height: entriesList.height + Style.space(8)
-            color: group.selected ? "#eff3ff" : "#d6dff7"
-            border.color: "white"
-            Column {
-                id: entriesList
-                x: Style.space(4)
-                y: x
-                width: parent.width - 2 * x
-                Repeater {
-                    model: group.entries
-                    delegate: AbstractButton {
-                        id: link
-                        required property string modelData
-                        readonly property bool selected: viewer.page === modelData
-                        readonly property color ink: selected || down ? "white" : "#153f91"
-                        width: entriesList.width
-                        height: Style.space(viewer.height < Style.space(435) ? 29 : 34)
-                        focusPolicy: Qt.NoFocus
-                        hoverEnabled: true
-                        Accessible.role: Accessible.PageTab
-                        Accessible.id: "resource.page." + modelData
-                        Accessible.name: text
-                        Accessible.description: navValue.visible ? navValue.text : ""
-                        Accessible.selectable: true
-                        Accessible.selected: selected
-                        Accessible.focused: selected && navigation.activeFocus
-                        Accessible.onPressAction: if (visible && enabled) click()
-                        Accessible.onShowOnScreenAction: if (visible) viewer.reveal(navView, link)
-                        text: viewer.pageName(modelData)
-                        onSelectedChanged: if (selected) Qt.callLater(viewer.reveal, navView, link)
-                        onClicked: {
-                            navigation.forceActiveFocus(Qt.MouseFocusReason)
-                            viewer.navigate(modelData)
-                        }
-                        background: Rectangle {
-                            color: link.selected || link.down ? "#316ac5" : link.hovered ? "#ffffff" : "transparent"
-                            LunaFocus {
-                                anchors.fill: parent
-                                anchors.margins: 2
-                                ink: "white"
-                                visible: link.selected && navigation.activeFocus
-                            }
-                        }
-                        contentItem: Item {
-                            Image {
-                                visible: !viewer.hardware.includes(link.modelData)
-                                x: Style.space(5)
-                                width: Style.space(20)
-                                height: width
-                                anchors.verticalCenter: parent.verticalCenter
-                                source: link.modelData === "overview" ? "art/computer.png" : "art/apps.png"
-                                mipmap: true
-                            }
-                            Rectangle {
-                                visible: viewer.hardware.includes(link.modelData)
-                                x: Style.space(10)
-                                width: Style.space(10)
-                                height: width
-                                anchors.verticalCenter: parent.verticalCenter
-                                color: viewer.inks[link.modelData] ?? "transparent"
-                                border.color: link.selected ? "white" : Qt.darker(color, 1.2)
-                            }
-                            ResourceLabel {
-                                x: Style.space(29)
-                                width: Math.max(0, parent.width - x - (navValue.visible ? navValue.width + Style.space(8) : 0))
-                                height: parent.height
-                                text: link.text
-                                color: link.ink
-                                font.bold: link.selected
-                                fontSizeMode: Text.HorizontalFit
-                                minimumPixelSize: Style.font.bodySmall
-                            }
-                            ResourceLabel {
-                                id: navValue
-                                visible: !viewer.compact
-                                readonly property string metric: viewer.metrics[link.modelData] ?? ""
-                                readonly property string alert: Stats.loadColor(metric, viewer.reading[metric])
-                                width: Math.min(implicitWidth, parent.width * 0.49)
-                                anchors.right: parent.right
-                                rightPadding: Style.space(7)
-                                height: parent.height
-                                color: link.selected || link.down ? "white" : alert || link.ink
-                                font.bold: !!alert
-                                horizontalAlignment: Text.AlignRight
-                                text: link.modelData === "overview" ? "" : link.modelData === "processes"
-                                    ? I18n.formatNumber(viewer.processes.length) : viewer.value(metric)
-                            }
-                        }
+            Repeater {
+                model: group.entries
+                delegate: Kit.NavigationItem {
+                    id: link
+                    required property string modelData
+                    readonly property string metric: viewer.metrics[modelData] ?? ""
+                    readonly property string alert: Stats.loadColor(metric, viewer.reading[metric])
+                    metrics: Style
+                    selected: viewer.page === modelData
+                    width: entriesList.width
+                    focusPolicy: Qt.NoFocus
+                    focusCue: selected && navigation.activeFocus
+                    Accessible.id: "resource.page." + modelData
+                    Accessible.focused: focusCue
+                    Accessible.onShowOnScreenAction: if (visible) viewer.reveal(navView, link)
+                    text: viewer.pageName(modelData)
+                    artwork: Qt.resolvedUrl(viewer.artwork[modelData])
+                    detail: viewer.compact || modelData === "overview" ? "" : modelData === "processes"
+                        ? I18n.formatNumber(viewer.processes.length) : viewer.value(metric)
+                    detailInk: alert || ink
+                    emphasizeDetail: !!alert
+                    onSelectedChanged: if (selected) Qt.callLater(viewer.reveal, navView, link)
+                    onClicked: {
+                        navigation.forceActiveFocus(Qt.MouseFocusReason)
+                        viewer.navigate(modelData)
                     }
                 }
             }
@@ -248,16 +190,18 @@ FloatingWindow {
             else return
             event.accepted = true
         }
-        Rectangle {
+        Kit.Page {
+            id: surface
+            metrics: Style
+            navigation: sidebar
+            overlay: viewer.narrow
+        }
+        LunaRail {
             id: sidebar
             visible: !viewer.narrow
-            width: Style.space(viewer.compact ? 140 : 202)
+            width: Style.space(viewer.compact ? 144 : K1.rail)
             x: visible ? 0 : -width
-            anchors { top: parent.top; bottom: status.top }
-            gradient: Gradient {
-                GradientStop { position: 0; color: "#7ba2e7" }
-                GradientStop { position: 1; color: "#6375d6" }
-            }
+            anchors { top: parent.top; bottom: parent.bottom }
             Flickable {
                 id: navView
                 anchors.fill: parent
@@ -270,10 +214,9 @@ FloatingWindow {
                 }
                 Column {
                     id: navigation
-                    x: viewer.padding
-                    y: x
-                    spacing: x
-                    width: parent.width - 2 * x - (navScroll.visible ? navScroll.width : 0)
+                    y: Style.space(K1.gap)
+                    spacing: Style.space(K1.group)
+                    width: navView.width - 1 - (navScroll.visible ? navScroll.width : 0)
                     activeFocusOnTab: true
                     Accessible.role: Accessible.PageTabList
                     Accessible.name: viewer.title
@@ -284,7 +227,8 @@ FloatingWindow {
                     LunaButton {
                         text: viewer.compact || settingsText.implicitWidth + viewer.padding * 2 > width
                             ? viewer.t("configure") : settingsText.text
-                        width: parent.width
+                        x: Style.space(K1.gap)
+                        width: parent.width - 2 * x
                         onClicked: viewer.settings()
                         ResourceLabel { id: settingsText; visible: false; text: viewer.t("settings") }
                     }
@@ -292,17 +236,16 @@ FloatingWindow {
             }
         }
 
-        Item {
+        Kit.PageHeader {
             id: toolbar
-            anchors { top: parent.top; right: parent.right; left: sidebar.right }
-            height: Style.space(viewer.narrow ? 37 : 47)
-            ResourceLabel {
+            page: surface
+            metrics: Style
+            compact: viewer.narrow
+            Kit.Heading {
+                metrics: Style
                 visible: !viewer.narrow
                 anchors { left: parent.left; leftMargin: viewer.padding; right: actions.left; rightMargin: viewer.padding; verticalCenter: parent.verticalCenter }
                 text: viewer.pageName(viewer.page)
-                font.pixelSize: Style.space(18)
-                font.bold: true
-                color: "#17468d"
             }
             InputPicker {
                 visible: viewer.narrow
@@ -315,7 +258,7 @@ FloatingWindow {
             Row {
                 id: actions
                 anchors { right: parent.right; rightMargin: viewer.padding; verticalCenter: parent.verticalCenter }
-                spacing: Style.space(3)
+                spacing: Style.space(K1.tight)
                 readonly property var periods: [1, 5, 15]
                 InputPicker {
                     visible: viewer.narrow
@@ -343,8 +286,8 @@ FloatingWindow {
                         onClicked: viewer.minutes = modelData
                         background: BorderImage {
                             visible: period.hovered || period.selected || period.down || period.visualFocus
-                            source: period.down ? "files/art/tool-down.png" : period.selected
-                                ? "files/art/tool-checked.png" : "files/art/tool-hot.png"
+                            source: period.down ? "../k1/controls/tool-down.png" : period.selected
+                                ? "../k1/controls/tool-checked.png" : "../k1/controls/tool-hot.png"
                             border { left: 4; right: 4; top: 4; bottom: 4 }
                         }
                         contentItem: ResourceLabel {
@@ -369,9 +312,8 @@ FloatingWindow {
             }
         }
         Rectangle {
-            anchors { top: toolbar.bottom; left: sidebar.right; bottom: status.top; right: parent.right }
-            color: "white"
-            border.color: "#7f9db9"
+            anchors { top: toolbar.bottom; left: surface.left; bottom: status.top; right: parent.right }
+            color: K1.paper
             Flickable {
                 id: scroll
                 anchors.fill: parent
@@ -388,7 +330,7 @@ FloatingWindow {
                     id: body
                     x: viewer.padding
                     y: x
-                    width: scroll.width - x * 2 - (bar.visible ? bar.width : 0)
+                    width: scroll.width - x - Math.max(x, bar.visible ? bar.width + Style.space(K1.tight) : 0)
                     spacing: viewer.padding
                     ResourceDashboard {
                         id: dashboard
@@ -413,9 +355,9 @@ FloatingWindow {
             id: status
             Accessible.role: Accessible.StatusBar
             Accessible.name: labels.join(", ")
-            anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-            height: Style.space(24)
-            spacing: 2
+            anchors { left: surface.left; right: parent.right; bottom: parent.bottom }
+            height: Style.space(K1.navHeight)
+            spacing: 0
             readonly property var labels: [
                 viewer.inspecting && table.filtered ? viewer.t("matches")
                     .arg(I18n.formatNumber(table.matchedCount)).arg(viewer.countText("members", viewer.processes.length))
@@ -430,15 +372,14 @@ FloatingWindow {
                 delegate: Rectangle {
                     id: statusField
                     required property int index
-                    width: Math.floor((status.width - 4) / 3)
-                    y: 2
-                    height: parent.height - 3
-                    color: "#ece9d8"
-                    border.color: "#c7c4b5"
+                    width: Math.round((index + 1) * status.width / 3) - Math.round(index * status.width / 3)
+                    height: parent.height
+                    color: K1.railStart
+                    Rectangle { width: parent.width; height: 1; color: K1.line }
                     ResourceLabel {
                         anchors.fill: parent
-                        leftPadding: Style.space(7)
-                        rightPadding: Style.space(3)
+                        leftPadding: Style.space(K1.gap)
+                        rightPadding: Style.space(K1.tight)
                         fontSizeMode: Text.HorizontalFit
                         minimumPixelSize: Style.font.caption
                         text: status.labels[statusField.index]

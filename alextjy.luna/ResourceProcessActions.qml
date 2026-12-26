@@ -5,6 +5,7 @@ import Quickshell.Io
 import qs.Commons
 import "ResourceStats.js" as Stats
 import "PythonHelper.js" as Helper
+import "../k1/qml/Tokens.js" as K1
 
 Column {
     id: actions
@@ -17,7 +18,7 @@ Column {
     property var details: null
     readonly property string commandLine: details?.command ?? ""
     readonly property bool truncated: !!details?.truncated
-    spacing: Style.space(5)
+    spacing: Style.space(K1.tight)
     visible: !!entry?.canSignal
     onIdentityChanged: {
         prompt.close()
@@ -73,7 +74,7 @@ Column {
 
     Row {
         width: parent.width
-        spacing: Style.space(7)
+        spacing: Style.space(K1.gap)
         Repeater {
             model: ["quit", "forceQuit"]
             delegate: LunaButton {
@@ -92,7 +93,7 @@ Column {
     ResourceLabel {
         visible: !!actions.feedback
         width: parent.width
-        color: actions.feedback === "sent" ? "#176232" : Stats.red
+        color: actions.feedback === "sent" ? K1.success : Stats.red
         text: visible ? actions.monitor.t(actions.feedback) : ""
         Accessible.role: Accessible.StatusBar
         Accessible.name: text
@@ -103,13 +104,13 @@ Column {
         parent: Overlay.overlay
         anchors.centerIn: parent
         width: Math.min(Style.space(384), (parent?.width ?? 420) - Style.space(24))
-        padding: Style.space(15)
+        padding: Style.space(K1.group)
         modal: true
         focus: true
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
         onOpened: cancel.forceActiveFocus(Qt.TabFocusReason)
         onClosed: request = null
-        background: Rectangle { color: "#ece9d8"; border.color: "#164696"; border.width: 2 }
+        background: Rectangle { color: K1.dialog; border.color: K1.accent; border.width: 2 }
         contentItem: Column {
             // The popup's visual item already exposes the dialog role.
             Binding {
@@ -117,7 +118,7 @@ Column {
                 property: "Accessible.name"
                 value: question.text
             }
-            spacing: Style.space(16)
+            spacing: Style.space(K1.group)
             ResourceLabel {
                 id: question
                 width: parent.width
@@ -128,7 +129,7 @@ Column {
             }
             Row {
                 anchors.right: parent.right
-                spacing: Style.space(8)
+                spacing: Style.space(K1.gap)
                 LunaButton {
                     text: prompt.request ? actions.monitor.t(prompt.request.action) : ""
                     width: Math.min(implicitWidth, (question.width - parent.spacing) / 2)

@@ -1,4 +1,5 @@
 #include "preview.h"
+#include "k1.h"
 #include "skin.h"
 
 #include <QApplication>
@@ -10,7 +11,6 @@
 #include <QComboBox>
 #include <QDialog>
 #include <QDir>
-#include <QFontDatabase>
 #include <QHeaderView>
 #include <QImageReader>
 #include <QJsonObject>
@@ -58,16 +58,6 @@ QStringList pictureSequence(const QString &path) {
     return result;
 }
 
-QFont readingFont(int pixels) {
-    auto face = QApplication::font();
-    auto families = face.families();
-    families.prepend("Noto Sans");
-    families.removeDuplicates();
-    face.setFamilies(families);
-    face.setPixelSize(pixels);
-    return face;
-}
-
 void setPreviewText(QPlainTextEdit *view, const QString &text) {
     // Word wrapping repeatedly scans to the end of an unbroken token (for
     // example a data URL). Break such content at the viewport edge instead.
@@ -88,9 +78,6 @@ QToolButton *tool(QHBoxLayout *row, const QString &icon, const QString &label, Q
     control->setAccessibleName(label);
     control->setToolTip(label + " (" + key.toString(QKeySequence::NativeText) + ")");
     control->setFocusPolicy(Qt::TabFocus);
-    control->setStyleSheet("QToolButton:checked { border-image: none; border: 1px solid #7f9db9;"
-                           " background: #dceaff; color: #003399; }"
-                           "QToolButton:focus { border: 1px dotted #003399; }");
     row->addWidget(control);
     QObject::connect(control, &QToolButton::clicked, control, action);
     new QShortcut(key, control, action);
@@ -153,11 +140,10 @@ public:
     PictureViewer(QWidget *parent, const QString &path) : QDialog(parent) {
         setWindowIcon(art("pictures"));
         resizeForScreen(this, {820, 590});
-        auto *layout = new QVBoxLayout(this);
-        layout->setContentsMargins(5, 5, 5, 3);
-        layout->setSpacing(2);
+        auto *layout = K1::toolLayout(this);
         canvas->setAlignment(Qt::AlignCenter);
-        canvas->setBackgroundRole(QPalette::Base);
+        canvas->setFrameShape(QFrame::NoFrame);
+        canvas->setBackgroundRole(QPalette::AlternateBase);
         canvas->setFocusPolicy(Qt::NoFocus);
         picture->setObjectName("picture");
         picture->setAttribute(Qt::WA_TransparentForMouseEvents);
@@ -165,14 +151,19 @@ public:
         picture->setAutoFillBackground(false);
         canvas->viewport()->installEventFilter(this);
         layout->addWidget(canvas, 1);
-        layout->addLayout(controls);
+        auto *bottom = new QFrame;
+        bottom->setProperty("k1", "footer");
+        controls->setContentsMargins(K1::tight, K1::tight, K1::tight, K1::tight);
+        bottom->setLayout(controls);
+        layout->addWidget(bottom);
         controls->addLayout(row, 1);
         controls->addLayout(tools);
-        controls->setSpacing(2);
-        row->setSpacing(2);
-        tools->setSpacing(2);
+        controls->setSpacing(K1::tight);
+        row->setSpacing(K1::tight);
+        tools->setSpacing(K1::tight);
         previous = tool(row, "back", tr("Previous picture"), Qt::Key_Left, [this] { step(-1); });
         counter->setAlignment(Qt::AlignCenter);
+        counter->setFont(K1::monoFont(K1::caption));
         counter->setMinimumWidth(counter->fontMetrics().horizontalAdvance("9999 / 9999"));
         row->addWidget(counter);
         next = tool(row, "forward", tr("Next picture"), Qt::Key_Right, [this] { step(1); });
@@ -182,7 +173,7 @@ public:
         compress = tool(row, "image", tr("Reduce File Size"), Qt::CTRL | Qt::SHIFT | Qt::Key_S, [this] {
             Preview::compress(this, {files.at(index)});
         });
-        tools->addSpacing(8);
+        tools->addSpacing(K1::gap);
         fitButton = tool(tools, {}, tr("Fit to window"), Qt::CTRL | Qt::Key_0, [this] {
             fit = true;
             render();
@@ -196,8 +187,8 @@ public:
             files = list->result();
             index = files.indexOf(path);
             listed = true;
-            if (queuedSteps)
-                step(queuedSteps % files.size());
+            if (const int delta = queuedSteps % files.size())
+                step(delta);
             else
                 updateCounter();
             list->deleteLater();
@@ -323,7 +314,7 @@ private:
         const bool ready = !picture->pixmap().isNull();
         amount->setText(ready ? QString::number(qMax(1, qRound(scale * 100))) + "%" : QString());
         fitButton->setChecked(ready && fit);
-        for (auto *control : findChildren<QToolButton *>(Qt::FindDirectChildrenOnly))
+        for (auto *control : controls->parentWidget()->findChildren<QToolButton *>(Qt::FindDirectChildrenOnly))
             control->setEnabled(control == previous || control == next ? !listed || files.size() > 1 : ready);
     }
 
@@ -419,15 +410,15 @@ public:
         setReadOnly(true);
         setUndoRedoEnabled(false);
         setPlaceholderText(tr("Loading…"));
-        document()->setDocumentMargin(18);
+        document()->setDocumentMargin(K1::pad);
         auto colors = palette();
         colors.setColor(QPalette::Window, colors.color(QPalette::Base));
-        colors.setColor(QPalette::PlaceholderText, QColor("#40556e"));
+        colors.setColor(QPalette::PlaceholderText, QColor(K1::muted));
         setPalette(colors);
-        setFont(readingFont(16));
+        setFont(K1::readingFont(K1::title));
         if (mime.startsWith("text/x-") || mime.endsWith("json") || mime.endsWith("xml") ||
             mime == "text/html" || mime == "text/css" || mime == "text/javascript")
-            setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+            setFont(K1::monoFont(K1::body));
     }
 
     void display(const Preview::Document &content) {
@@ -436,7 +427,7 @@ public:
             return;
         QTextCharFormat heading;
         heading.setFontWeight(QFont::Bold);
-        heading.setForeground(QColor("#003399"));
+        heading.setForeground(QColor(K1::activeText));
         heading.setProperty(QTextFormat::FontSizeAdjustment, 1);
         QTextCursor cursor(document());
         cursor.beginEditBlock();
@@ -543,10 +534,11 @@ public:
     DocumentViewer(QWidget *parent, const QString &path, const QString &mime) : QDialog(parent) {
         resizeForScreen(this, {860, 680});
         setMinimumSize(300, 180);
-        layout->setContentsMargins(5, 5, 5, 3);
-        layout->setSpacing(2);
-        bar->setSpacing(2);
-        layout->addLayout(bar);
+        auto *banner = new QFrame;
+        bar = K1::header(banner);
+        bar->setContentsMargins(K1::tight, K1::tight, K1::tight, K1::tight);
+        bar->setSpacing(K1::tight);
+        layout->addWidget(banner);
         if (mime == "application/pdf") {
             auto *document = new QPdfDocument(this);
             if (document->load(path) != QPdfDocument::Error::None || !document->pageCount()) {
@@ -562,7 +554,7 @@ public:
             wrap->setShortcut(Qt::ALT | Qt::Key_Z);
             wrap->setToolTip(wrap->text() + " (Alt+Z)");
             new QShortcut(Qt::Key_Return, wrap, wrap, &QCheckBox::click, Qt::WidgetShortcut);
-            bar->addSpacing(8);
+            bar->addSpacing(K1::gap);
             bar->addWidget(wrap);
             bar->addStretch();
             connect(wrap, &QCheckBox::toggled, this, [this] { applyFont(); });
@@ -654,8 +646,8 @@ private:
         table = new QTableView;
         table->setAccessibleName(text->accessibleName());
         table->setAlternatingRowColors(true);
-        table->setStyleSheet("QTableView { gridline-color: #c8d6e6; alternate-background-color: #f2f7ff; }"
-                             "QTableView::item { padding: 0 6px; }");
+        table->setStyleSheet(QString("QTableView { gridline-color: %1; alternate-background-color: %2; }"
+                                     "QTableView::item { padding: 0 8px; }").arg(K1::rule, K1::railStart));
         table->setSelectionMode(QAbstractItemView::ContiguousSelection);
         table->setEditTriggers(QAbstractItemView::NoEditTriggers);
         table->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
@@ -726,7 +718,7 @@ private:
             updateScale();
         };
         connect(pages->pageNavigator(), &QPdfPageNavigator::currentPageChanged, this, update);
-        bar->addSpacing(8);
+        bar->addSpacing(K1::gap);
         bar->addWidget(counter);
         bar->addStretch();
         fitWidth = tool(bar, {}, tr("Fit width"), Qt::CTRL | Qt::Key_0, [this] { setZoom(0); });
@@ -757,7 +749,7 @@ private:
             text->reflow(pixels, wrap->isChecked());
             return;
         }
-        const auto face = readingFont(pixels);
+        const auto face = K1::readingFont(pixels);
         table->setFont(face);
         cell->setFont(face);
         cell->setFixedHeight(qMin(height() / 3, table->fontMetrics().height() * 3 + 12));
@@ -799,8 +791,8 @@ private:
         updateScale();
     }
 
-    QVBoxLayout *layout = new QVBoxLayout(this);
-    QHBoxLayout *bar = new QHBoxLayout;
+    QVBoxLayout *layout = K1::toolLayout(this);
+    QHBoxLayout *bar;
     QAbstractScrollArea *content = nullptr;
     ReadingPane *text = nullptr;
     QCheckBox *wrap = nullptr;
@@ -820,8 +812,7 @@ QString mediaTime(qint64 milliseconds) {
 
 void playMedia(QDialog *window, const QString &path, bool video) {
     resizeForScreen(window, video ? QSize(820, 520) : QSize(520, 64));
-    auto *layout = new QVBoxLayout(window);
-    layout->setContentsMargins(8, 6, 8, 6);
+    auto *layout = K1::toolLayout(window);
     auto *player = new QMediaPlayer(window);
     auto *audio = new QAudioOutput(player);
     player->setAudioOutput(audio);
@@ -837,8 +828,7 @@ void playMedia(QDialog *window, const QString &path, bool video) {
     status->setWordWrap(true);
     status->hide();
     layout->addWidget(status);
-    auto *row = new QHBoxLayout;
-    layout->addLayout(row);
+    auto *row = K1::footer(layout);
     auto *toggle = new QPushButton(QObject::tr("Play"));
     toggle->setAutoDefault(false);
     toggle->setMinimumHeight(32);
@@ -852,7 +842,7 @@ void playMedia(QDialog *window, const QString &path, bool video) {
     slider->setEnabled(false);
     row->addWidget(slider, 1);
     auto *time = new QLabel("0:00 / 0:00");
-    time->setFont(readingFont(qMax(14, window->fontInfo().pixelSize())));
+    time->setFont(K1::monoFont(K1::small));
     time->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
     row->addWidget(time);
     QObject::connect(toggle, &QPushButton::clicked, player, [player] {

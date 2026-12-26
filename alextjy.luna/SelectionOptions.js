@@ -13,7 +13,7 @@ var engines = {
 }
 var icons = {
     copy: "files/art/copy.png", cut: "files/art/cut.png", paste: "files/art/paste.png",
-    link: "art/internet.png", folder: "art/folder.png", search: "art/search.png",
+    mail: "art/mail.png", link: "art/internet.png", folder: "art/folder.png", search: "art/search.png",
     custom: "art/shortcut.png", settings: "art/settings.png"
 }
 var glyphs = {mail: "@", translate: "文A", upper: "AA", lower: "aa", join: "↵"}

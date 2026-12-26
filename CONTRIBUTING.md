@@ -6,6 +6,10 @@
 
 请在 [Issues](https://github.com/alextjy/Omarchy-XP/issues/new/choose) 选择故障或功能建议模板。故障报告请写明版本、安装方式、复现步骤和实际结果。可在「关于与诊断」复制检查结果，或运行 `omarchy-xp doctor`。删除个人信息后再附上相关部分。安全问题请走[私下报告流程](SECURITY.md)。
 
+## 界面改动
+
+先在 [K1 手册](k1/README.md) 找到组件与状态，在 [设计规范](k1/DESIGN.md) 核对间距、字体、图标和动效。用 `qml6 k1/Gallery.qml -- --zh-CN` 在桌面程序外审阅。业务状态与翻译放在使用方。改动共享变量、类型或图标时运行 `./tools/k1` 更新生成物，提交前运行 `./tools/k1 --check`。图标导出依赖 Node.js 和 librsvg 的 `rsvg-convert`，可用 `node tools/k1-icons.cjs --check` 比较实际像素文件。
+
 ## 提交改动
 
 1. 阅读开发约定和相关模块的状态表，检查工作树，保留其他人的改动和未跟踪文件。把一次改动集中在一个用户任务上。
@@ -18,6 +22,10 @@
 ## Report a problem
 
 Choose a [bug or feature template](https://github.com/alextjy/Omarchy-XP/issues/new/choose). Include the version, installation method, steps and actual result. Copy relevant checks from **About and diagnostics** or run `omarchy-xp doctor`. Remove personal information before posting. [Report security issues privately](SECURITY.md).
+
+## Interface changes
+
+Use the [K1 components](k1/README.md) and [design rules](k1/DESIGN.md). Run `qml6 k1/Gallery.qml -- --en` to review them independently. Keep application data, commands and translations in the host. Run `./tools/k1` after changing shared tokens, types or icons. Include generated assets in the change and run `./tools/k1 --check`. For artwork, use Node.js and librsvg's `rsvg-convert` to run `node tools/k1-icons.cjs --check`.
 
 ## Submit a change
 

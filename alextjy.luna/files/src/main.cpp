@@ -117,6 +117,7 @@ int main(int argc, char **argv) {
     parser.addOption({"app-properties", QObject::tr("Show properties of an application shortcut"), QObject::tr("desktop-id")});
     parser.addOption({"empty-trash", QObject::tr("Confirm emptying the Recycle Bin")});
     parser.addOption({"trash-properties", QObject::tr("Show Recycle Bin properties")});
+    parser.addOption({"layout", QObject::tr("Layout"), "list|tiles|columns|split:N:M"});
     parser.addOption({"explore", QObject::tr("Show the folder tree")});
     parser.addOption({"computer", QObject::tr("Open My Computer")});
     parser.addOption({"trash", QObject::tr("Open the Recycle Bin")});
@@ -188,6 +189,10 @@ int main(int argc, char **argv) {
         if (path.startsWith("file:"))
             path = QUrl(path).toLocalFile();
         auto *window = new Explorer(path);
+        if (parser.isSet("layout") && !window->showLayout(parser.value("layout"))) {
+            delete window;
+            parser.showHelp(2);
+        }
         if (parser.isSet("explore"))
             window->showFolders();
         window->setAttribute(Qt::WA_DeleteOnClose);

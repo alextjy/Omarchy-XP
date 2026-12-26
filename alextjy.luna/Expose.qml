@@ -6,6 +6,7 @@ import Quickshell.Wayland
 import qs.Commons
 import qs.Ui
 import "TaskModel.js" as TaskModel
+import "../k1/qml/Tokens.js" as K1
 
 PanelWindow {
     id: overview
@@ -26,7 +27,7 @@ PanelWindow {
     // During Super+Tab the compositor already routes the keys. Taking focus
     // too would restore the previous window when the layer disappears.
     WlrLayershell.keyboardFocus: session.phase === OverviewSession.Browsing ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
-    color: "#3357ad"
+    color: K1.bar
     ShortcutInhibitor { window: overview; enabled: overview.visible && !overview.held }
 
     property alias mapped: session.mapped
@@ -114,9 +115,9 @@ PanelWindow {
     Rectangle {
         anchors.fill: parent
         gradient: Gradient {
-            GradientStop { position: 0; color: "#cc042578" }
-            GradientStop { position: 0.55; color: "#99001c55" }
-            GradientStop { position: 1; color: "#c8001856" }
+            GradientStop { position: 0; color: Qt.alpha(K1.deepBlue, 0.8) }
+            GradientStop { position: 0.55; color: Qt.alpha(K1.deepBlue, 0.6) }
+            GradientStop { position: 1; color: Qt.alpha(K1.deepBlue, 0.78) }
         }
     }
     MouseArea {
@@ -212,7 +213,7 @@ PanelWindow {
                     width: Style.space(22)
                     height: width
                     rotation: -90
-                    source: "art/task-scroll.png"
+                    source: "../k1/controls/task-scroll.png"
                     sourceClipRect: Qt.rect(0, (4 * arrow.index + (!arrow.enabled ? 3 : arrow.containsPress ? 2 : arrow.containsMouse ? 1 : 0)) * 17, 17, 17)
                     opacity: arrow.enabled ? 1 : 0.45
                 }
@@ -298,6 +299,7 @@ PanelWindow {
                 limitHeight: Math.max(1, program.height - Style.space(52))
                 task: overview.visible ? program.task : null
                 entry: overview.taskbar.entryFor(window)
+                iconId: overview.taskbar.iconId(window)
                 appLibrary: overview.taskbar.appLibrary
                 selected: overview.windowIndex === program.position
                 captionActive: selected
@@ -325,7 +327,7 @@ PanelWindow {
         anchors.centerIn: programs
         text: overview.strings.t("exposeEmpty")
         textFormat: Text.PlainText
-        color: "white"
+        color: K1.paper
         font.family: Style.font.family
         font.pixelSize: Style.font.heading
     }
@@ -339,9 +341,9 @@ PanelWindow {
         minimumPixelSize: Style.font.caption
         font.family: Style.font.family
         font.pixelSize: Style.font.subtitle
-        color: "white"
+        color: K1.paper
         style: Text.Raised
-        styleColor: "#001354"
+        styleColor: K1.deepBlue
     }
     Item {
         id: hint
@@ -352,8 +354,8 @@ PanelWindow {
         Grid {
             id: legend
             anchors.centerIn: parent
-            columnSpacing: Style.space(20)
-            rowSpacing: Style.space(6)
+            columnSpacing: Style.space(K1.group + K1.tight)
+            rowSpacing: Style.space(K1.gap)
             columns: windowsKey.implicitWidth + spacesKey.implicitWidth + confirmKey.implicitWidth
                 + cancelKey.implicitWidth + 3 * columnSpacing <= hint.width ? 4 : 2
             Hint { id: windowsKey; text: overview.strings.t("exposeWindows"); Accessible.ignored: true }

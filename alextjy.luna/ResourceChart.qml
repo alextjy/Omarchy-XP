@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Commons
 import "ResourceStats.js" as Stats
+import "../k1/qml/Tokens.js" as K1
 
 Rectangle {
     id: chart
@@ -9,7 +10,7 @@ Rectangle {
     required property string metric
     required property color ink
     property string second: ""
-    property color secondInk: "#95501b"
+    property color secondInk: K1.warning
     property var samples: viewer.samples
     readonly property bool compact: height < Style.space(90)
     readonly property var values: Stats.series(metric, samples, viewer.adapter)
@@ -27,8 +28,8 @@ Rectangle {
         return 2 + (width - 4) * (1 - (end - samples[i].time) / span)
     }
 
-    color: "#f9fcff"
-    border.color: "#b4c7dc"
+    color: K1.railStart
+    border.color: K1.line
     onValuesChanged: plot.requestPaint()
     onOtherChanged: plot.requestPaint()
     onSpanChanged: plot.requestPaint()
@@ -40,7 +41,7 @@ Rectangle {
         onPaint: {
             const ctx = getContext("2d")
             ctx.reset()
-            ctx.fillStyle = "#e1ebf4"
+            ctx.fillStyle = K1.rule
             const columns = chart.compact ? 8 : 20
             const rows = chart.compact ? 3 : 6
             for (let x = 1; x < columns; ++x) ctx.fillRect(Math.round(width * x / columns), 1, 1, height - 2)
@@ -94,13 +95,13 @@ Rectangle {
         y: 1
         width: 1
         height: parent.height - 2
-        color: "#708cae"
+        color: K1.field
         Rectangle {
             x: Math.max(-parent.x, Math.min(chart.width - width - parent.x,
                 parent.x + width + 6 > chart.width ? -width - 5 : 5))
             y: Math.min(Style.space(4), chart.height - height - 2)
-            color: "#ffffe1"
-            border.color: "#111111"
+            color: K1.tooltip
+            border.color: K1.text
             width: Math.min(chart.width, hint.implicitWidth + Style.space(12))
             height: hint.implicitHeight + Style.space(6)
             ResourceLabel {

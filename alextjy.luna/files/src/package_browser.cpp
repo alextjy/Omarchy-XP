@@ -1,4 +1,5 @@
 #include "package_browser.h"
+#include "k1.h"
 #include "operations.h"
 #include "skin.h"
 
@@ -91,13 +92,15 @@ QToolButton *filterButton(QVBoxLayout *group, const QString &text, const QIcon &
     auto *button = Sidebar::link(group, text, "", std::move(action));
     button->setIcon(icon);
     button->setCheckable(true);
-    button->setStyleSheet("QToolButton#link:checked { color: #003399; font-weight: bold; "
-                          "background: #c6dcff; border-image: none; }");
+    button->setMinimumHeight(K1::navHeight);
+    button->setStyleSheet(QStringLiteral("QToolButton#link:checked { color: %1; font-weight: 600;"
+                                         " background: %2; border: none; border-left: %3px solid %4; }")
+                              .arg(K1::activeText, K1::active, QString::number(K1::stripe), K1::accent));
     auto *row = new QHBoxLayout(button);
-    row->setContentsMargins(0, 0, 5, 0);
+    row->setContentsMargins(0, 0, K1::inset, 0);
     auto *count = new QLabel;
     count->setAttribute(Qt::WA_TransparentForMouseEvents);
-    count->setStyleSheet("color: #365888;");
+    count->setProperty("k1", "caption");
     row->addWidget(count, 0, Qt::AlignRight);
     return button;
 }
@@ -105,7 +108,11 @@ QToolButton *filterButton(QVBoxLayout *group, const QString &text, const QIcon &
 void setCount(QToolButton *button, int count) {
     auto *label = button->findChild<QLabel *>();
     label->setText(count < 0 ? QString() : QString::number(count));
-    button->setMinimumWidth(button->sizeHint().width() + label->sizeHint().width() + 10);
+    button->ensurePolished();
+    const int text = button->fontMetrics().horizontalAdvance(K1::buttonLabel(button->text()));
+    const int leading = K1::inset + button->iconSize().width() + K1::gap;
+    button->setMinimumWidth(leading + text + K1::gap + label->sizeHint().width() + K1::inset);
+    button->setAccessibleDescription(label->text());
 }
 
 // libalpm links packages across all three Arch groups. Other managers have
@@ -138,8 +145,8 @@ QString updateSummary(const QJsonObject &pkg, bool multiple) {
     if (!repository.isEmpty())
         origin += " / " + repository;
     const auto heading = multiple ? pkg["name"].toString() : QObject::tr("Update details");
-    QString html = "<b style='color:#003399'>" + heading.toHtmlEscaped() + "</b> &nbsp; "
-                   + pkg["current"].toString().toHtmlEscaped() + " → <b style='color:#17601d'>"
+    QString html = QString("<b style='color:%1'>").arg(K1::link) + heading.toHtmlEscaped() + "</b> &nbsp; "
+                   + pkg["current"].toString().toHtmlEscaped() + QString(" → <b style='color:%1'>").arg(K1::success)
                    + pkg["available"].toString().toHtmlEscaped() + "</b>";
     if (multiple)
         return html + " &nbsp; · &nbsp; " + origin.toHtmlEscaped();
@@ -195,6 +202,7 @@ public:
     }
     void display(const QString &value) {
         full = value;
+        setAccessibleName(value);
         setToolTip(Qt::convertFromPlainText(value));
         updateText();
     }
@@ -208,17 +216,27 @@ private:
     QString full;
 };
 
+QWidget *PackageBrowser::navigation() const { return sidebar; }
+
 PackageBrowser::PackageBrowser() {
     icons = {{"", art("computer")}, {"Omarchy", art("omarchy")}, {"Pacman", art("archive")},
              {"AUR", art("programs")}, {"mise", art("settings")}, {"Plugins", art("config")},
              {"npm", art("folder")}, {"uv", art("app")}, {"Flatpak", art("download")},
              {"AppImage", art("programs")}};
+    setAutoFillBackground(true);
+    setBackgroundRole(QPalette::Base);
     auto *body = new QHBoxLayout(this);
     body->setContentsMargins(0, 0, 0, 0);
     body->setSpacing(0);
-    sidebar = Sidebar::bluePane();
-    auto *panel = Sidebar::panel(sidebar);
-    auto *group = Sidebar::groupBox(panel, tr("Sources"), nullptr, true);
+    sidebar = K1::railArea();
+    auto *panel = K1::railLayout(sidebar);
+    tabs = K1::navigation();
+    tabs->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    tabs->addTab(art("programs"), tr("Installed packages"));
+    tabs->addTab(art("updates"), tr("Updates"));
+    tabs->addTab(art("find"), tr("Find packages"));
+    panel->addWidget(tabs);
+    auto *group = K1::railGroup(panel, tr("Sources"));
     for (const auto &source : QStringList{""} + packageSources) {
         const auto label = source.isEmpty() ? tr("All sources") : sourceTitle(source);
         filters[source] = filterButton(group, label, icons[source], [this, source] { selectSource(source); });
@@ -227,7 +245,7 @@ PackageBrowser::PackageBrowser() {
     panel->addWidget(reasonPane);
     auto *reasonLayout = new QVBoxLayout(reasonPane);
     reasonLayout->setContentsMargins(0, 0, 0, 0);
-    group = Sidebar::groupBox(reasonLayout, tr("Installation type"));
+    group = K1::railGroup(reasonLayout, tr("Installation type"));
     auto addReason = [&](Reason type, const QString &text, const QString &icon) {
         reasons[type] = filterButton(group, text, art(icon), [this, type] {
             reason = type;
@@ -244,10 +262,13 @@ PackageBrowser::PackageBrowser() {
 
     auto *right = new QVBoxLayout;
     body->addLayout(right, 1);
-    auto *toolbar = new QHBoxLayout;
-    toolbar->setContentsMargins(8, 6, 8, 0);
-    toolbar->setSpacing(8);
-    right->addLayout(toolbar);
+    auto *banner = new QFrame;
+    toolbar = K1::header(banner);
+    right->addWidget(banner);
+    pageTitle = new QLabel;
+    pageTitle->setWordWrap(true);
+    K1::headingLabel(pageTitle);
+    toolbar->addWidget(pageTitle, 1);
     filterMenu = new QToolButton;
     filterMenu->setPopupMode(QToolButton::InstantPopup);
     filterMenu->setText(tr("Filter") + "  ▾");
@@ -276,17 +297,12 @@ PackageBrowser::PackageBrowser() {
         }
     });
     toolbar->addWidget(filterMenu);
-    tabs = new QTabBar;
-    tabs->setExpanding(false);
-    tabs->addTab(tr("Installed packages"));
-    tabs->addTab(tr("Updates"));
-    tabs->addTab(tr("Find packages"));
-    toolbar->addWidget(tabs, 0, Qt::AlignBottom);
     term = new QLineEdit;
     term->addAction(art("find"), QLineEdit::LeadingPosition);
     term->setMaxLength(256);
     term->setClearButtonEnabled(true);
     term->setMinimumWidth(105);
+    term->setMaximumWidth(245);
     term->setAccessibleName(tr("Search"));
     toolbar->addWidget(term, 1, Qt::AlignVCenter);
     search = new QPushButton(tr("Search"));
@@ -323,16 +339,16 @@ PackageBrowser::PackageBrowser() {
     table->header()->setSectionResizeMode(Source, QHeaderView::ResizeToContents);
     table->setColumnWidth(Version, 112);
     table->setColumnWidth(Available, 112);
-    table->setColumnWidth(Size, 92);
+    table->setColumnWidth(Size, 112);
     table->headerItem()->setData(Size, Qt::InitialSortOrderRole, Qt::DescendingOrder);
     table->header()->setSectionResizeMode(Description, QHeaderView::Stretch);
-    table->setStyleSheet("QTreeView::item { padding: 3px 2px; }");
+    K1::rows(table, K1::row);
     table->setMinimumHeight(95);
     table->sortByColumn(0, Qt::AscendingOrder);
     table->setSortingEnabled(true);
     listLayout->addWidget(table);
     auto *blank = new QFrame;
-    blank->setStyleSheet("QFrame { background: white; color: #385a86; }");
+    blank->setBackgroundRole(QPalette::Base);
     listLayout->addWidget(blank, 1);
     auto *message = new QVBoxLayout(blank);
     message->addStretch();
@@ -347,11 +363,11 @@ PackageBrowser::PackageBrowser() {
 
     details = new QFrame;
     details->setObjectName("packageDetails");
-    details->setStyleSheet("QFrame#packageDetails { background: #f5f8ff; border-top: 1px solid #7ba2e7; }");
+    details->setProperty("k1", "footer");
     split->addWidget(details);
     auto *detail = new QVBoxLayout(details);
-    detail->setContentsMargins(10, 6, 10, 9);
-    detail->setSpacing(4);
+    detail->setContentsMargins(K1::inset, K1::gap, K1::inset, K1::gap);
+    detail->setSpacing(K1::tight);
     detailHeader = new QBoxLayout(QBoxLayout::LeftToRight);
     detail->addLayout(detailHeader);
     auto *row = new QHBoxLayout;
@@ -365,7 +381,7 @@ PackageBrowser::PackageBrowser() {
     back = new QPushButton(art("back"), tr("Back"));
     row->addWidget(back);
     title = new DetailLabel;
-    title->setStyleSheet("font-weight: bold; color: #003399; font-size: 14px;");
+    K1::headingLabel(title);
     row->addWidget(title, 1);
     metadata = new QLabel;
     metadata->setTextFormat(Qt::PlainText);
@@ -382,7 +398,7 @@ PackageBrowser::PackageBrowser() {
     detailContent = new QWidget;
     auto *bodyLayout = new QVBoxLayout(detailContent);
     bodyLayout->setContentsMargins(0, 0, 0, 0);
-    bodyLayout->setSpacing(4);
+    bodyLayout->setSpacing(K1::tight);
     description = new DetailLabel;
     bodyLayout->addWidget(description);
     updateDetails = new QTextEdit;
@@ -390,11 +406,10 @@ PackageBrowser::PackageBrowser() {
     updateDetails->setAccessibleName(tr("Update details"));
     updateDetails->setReadOnly(true);
     updateDetails->setTabChangesFocus(true);
-    updateDetails->setStyleSheet("QTextEdit { background: white; border: 1px solid #7f9db9; }");
     bodyLayout->addWidget(updateDetails, 1);
 
     auto *trees = new QHBoxLayout;
-    trees->setSpacing(8);
+    trees->setSpacing(K1::gap);
     bodyLayout->addLayout(trees, 1);
     dependencies = new QTreeWidget;
     dependents = new QTreeWidget;
@@ -405,8 +420,7 @@ PackageBrowser::PackageBrowser() {
         tree->setUniformRowHeights(true);
         tree->setIndentation(15);
         tree->setExpandsOnDoubleClick(false);
-        tree->setStyleSheet("QTreeView { border: 1px solid #7f9db9; background: white; }"
-                            "QTreeView::item { padding: 2px 0; }");
+        K1::rows(tree, K1::buttonHeight);
         tree->setHeaderLabels({{}, tr("Version")});
         tree->header()->setStretchLastSection(false);
         tree->header()->setSectionResizeMode(0, QHeaderView::Stretch);
@@ -521,24 +535,26 @@ PackageBrowser::~PackageBrowser() {
 void PackageBrowser::resizeEvent(QResizeEvent *event) {
     QWidget::resizeEvent(event);
     fitPanes();
-    const bool compact = height() < 450;
-    if (event->oldSize().isValid() && compact == (event->oldSize().height() < 450))
-        return;
-    auto *panel = sidebar->widget()->layout();
-    panel->setSpacing(compact ? 7 : 12);
-    panel->setContentsMargins(12, compact ? 7 : 12, 12, compact ? 7 : 12);
-    for (auto *button : {filters.value(""), reasons.value(All)}) {
-        auto *group = button->parentWidget()->layout();
-        group->setContentsMargins(10, compact ? 4 : 9, 6, compact ? 4 : 10);
-        group->setSpacing(compact ? 0 : 2);
-        for (int i = 0; i < group->count(); ++i)
-            group->itemAt(i)->widget()->setFixedHeight(compact ? 20 : 23);
-    }
 }
 
 void PackageBrowser::fitPanes() {
     const bool narrow = width() < 700;
+    const auto shape = narrow ? QTabBar::RoundedNorth : QTabBar::RoundedWest;
+    if (tabs->shape() != shape) {
+        const bool focused = tabs->hasFocus();
+        tabs->setShape(shape);
+        if (narrow)
+            toolbar->insertWidget(0, tabs, 1);
+        else
+            static_cast<QVBoxLayout *>(sidebar->widget()->layout())->insertWidget(0, tabs);
+        tabs->show();
+        if (focused)
+            tabs->setFocus();
+    }
+    toolbar->setContentsMargins(narrow ? K1::tight : K1::pad, narrow ? K1::tight : K1::inset, narrow ? K1::tight : K1::pad, narrow ? K1::tight : K1::inset);
+    toolbar->setSpacing(narrow ? K1::tight : K1::gap);
     sidebar->setVisible(!narrow);
+    pageTitle->setVisible(!narrow);
     filterMenu->setVisible(narrow);
     filterMenu->setToolButtonStyle(width() < 560 ? Qt::ToolButtonTextOnly : Qt::ToolButtonTextBesideIcon);
     const bool filePicker = channel == "AppImage" && page == Discover;
@@ -663,6 +679,7 @@ void PackageBrowser::selectPage(int index) {
     rememberList();
     toggleDetails->setChecked(false);
     page = Page(index);
+    pageTitle->setText(tabs->tabText(index));
     const auto &state = views[page];
     term->setText(state.text);
     if (page == Discover && channel == "Omarchy")
@@ -788,7 +805,7 @@ void PackageBrowser::populate(bool restore) {
         if (pkg["sizeBytes"].isDouble())
             row->setData(Size, Qt::UserRole, pkg["sizeBytes"].toInteger());
         if (!available.isEmpty() && !pkg["candidate"].toBool()) {
-            row->setForeground(Available, QColor("#17601d"));
+            row->setForeground(Available, QColor(K1::success));
             row->setIcon(Available, art("updates"));
         }
         for (int i = 0; i < row->columnCount(); ++i)
@@ -918,7 +935,7 @@ void PackageBrowser::filter(bool matchName) {
     filterMenu->setAccessibleDescription(filterText);
     table->setColumnHidden(Available, page == Installed && updates.isEmpty());
     const int width = sidebar->widget()->layout()->minimumSize().width();
-    sidebar->setFixedWidth(qMax(188, width + sidebar->verticalScrollBar()->sizeHint().width()));
+    sidebar->setFixedWidth(qMax(K1::rail, width + sidebar->verticalScrollBar()->sizeHint().width()));
     if (best && (table->selectedItems().isEmpty() || (matchName && bestRank < 2))) {
         table->setCurrentItem(best, Name, QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
         table->scrollToItem(best);
@@ -1122,7 +1139,7 @@ void PackageBrowser::addDependencies(QTreeWidgetItem *parent, const QString &fie
             item->setData(0, Qt::UserRole, linked);
             item->setIcon(0, icons[linked["source"].toString()]);
             item->setText(1, linked["version"].toString());
-            item->setForeground(1, QColor("#465d7c"));
+            item->setForeground(1, QColor(K1::muted));
             item->setToolTip(1, Qt::convertFromPlainText(item->text(1)));
             // Expand one level at a time. Stop only cycles in this branch,
             // so shared dependencies remain visible under every parent.
@@ -1261,7 +1278,7 @@ bool PackageBrowser::confirm(const QList<QJsonObject> &plan, const QString &acti
     prompt->setTextFormat(Qt::PlainText);
     prompt->setWordWrap(true);
     prompt->setText(tr("%1?").arg(heading));
-    prompt->setStyleSheet("font-weight: bold; color: #003399; font-size: 14px;");
+    K1::headingLabel(prompt);
     layout->addWidget(prompt);
 
     if (repository) {
@@ -1278,7 +1295,7 @@ bool PackageBrowser::confirm(const QList<QJsonObject> &plan, const QString &acti
     list->header()->setSectionResizeMode(Name, QHeaderView::Stretch);
     list->header()->setSectionResizeMode(Source, QHeaderView::ResizeToContents);
     list->setColumnWidth(Version, 165);
-    list->setStyleSheet("QTreeView::item { padding: 2px; }");
+    K1::rows(list, K1::navHeight);
     for (const auto &pkg : plan) {
         const auto source = pkg["source"].toString();
         auto version = action == "update" ? pkg["current"].toString() : pkg["version"].toString();
@@ -1309,7 +1326,7 @@ bool PackageBrowser::confirm(const QList<QJsonObject> &plan, const QString &acti
             affected->setAccessibleName(warning->text());
             affected->setReadOnly(true);
             affected->setPlainText(impact);
-            affected->setStyleSheet("background: #ffffe1; border: 1px solid #aca899; padding: 3px;");
+            affected->setStyleSheet(QString("background: %1; border: 1px solid %2; padding: 4px;").arg(K1::tooltip, K1::field));
             affected->setMaximumHeight(126);
             layout->addWidget(affected);
         }

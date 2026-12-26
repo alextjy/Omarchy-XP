@@ -4,6 +4,7 @@ import QtQuick.Controls
 import Quickshell
 import qs.Commons
 import "ResourceStats.js" as Stats
+import "../k1/qml/Tokens.js" as K1
 
 Item {
     id: table
@@ -12,8 +13,8 @@ Item {
     readonly property bool inspecting: full && !!selection
     readonly property bool side: width >= Style.space(700)
     readonly property bool detailOnly: inspecting && !side && height < Style.space(410)
-    readonly property int rowHeight: Style.space(full ? 27 : 26)
-    readonly property int gap: Style.space(9)
+    readonly property int rowHeight: Style.space(full ? K1.navHeight : K1.buttonHeight)
+    readonly property int gap: Style.space(K1.gap)
     property string column: "cpu"
     property string scope: "allUsers"
     property bool descending: true
@@ -124,14 +125,14 @@ Item {
         id: tools
         visible: !table.detailOnly
         width: parent.width
-        height: Style.space(table.full ? 37 : 32)
+        height: Style.space(table.full ? K1.row : K1.navHeight)
         ResourceLabel {
             visible: !table.full
             width: Math.max(0, showAll.x - table.gap)
             height: parent.height
             font.bold: true
             font.pixelSize: Style.font.subtitle
-            color: "#16499e"
+            color: K1.ink
             text: table.monitor.t("top")
         }
         AbstractButton {
@@ -143,7 +144,7 @@ Item {
             text: table.monitor.t("all")
             contentItem: ResourceLabel {
                 text: showAll.text + "  ›"
-                color: "#154da5"
+                color: K1.link
                 font.underline: showAll.hovered || showAll.visualFocus
             }
             onClicked: table.monitor.navigate("processes")
@@ -199,13 +200,13 @@ Item {
         y: tools.height
         width: table.width - (table.inspecting && table.side ? inspector.width + table.gap : 0)
         height: table.height - y - (table.inspecting && !table.side && !table.detailOnly ? inspector.height + table.gap : 0)
-        border.color: "#7f9db9"
-        color: "white"
+        border.color: K1.railBorder
+        color: K1.paper
         Row {
             id: headings
             x: 1
             y: 1
-            height: Style.space(24)
+            height: Style.space(K1.buttonHeight)
             Repeater {
                 model: table.columns
                 delegate: AbstractButton {
@@ -230,18 +231,18 @@ Item {
                         list.positionViewAtBeginning()
                     }
                     background: BorderImage {
-                        source: heading.down ? "files/art/column-down.png" : heading.hovered || heading.visualFocus
-                            ? "files/art/column-hot.png" : "files/art/column.png"
+                        source: heading.down ? "../k1/controls/column-down.png" : heading.hovered || heading.visualFocus
+                            ? "../k1/controls/column-hot.png" : "../k1/controls/column.png"
                         border { left: 3; right: 3; top: 3; bottom: 4 }
                     }
                     contentItem: ResourceLabel {
                         text: heading.text + (heading.sorted ? (table.descending ? " ▼" : " ▲") : "")
-                        leftPadding: Style.space(6)
-                        rightPadding: Style.space(5)
+                        leftPadding: Style.space(K1.gap)
+                        rightPadding: Style.space(K1.tight)
                         fontSizeMode: Text.HorizontalFit
                         minimumPixelSize: Style.font.bodySmall
                         horizontalAlignment: ["name", "user"].includes(heading.modelData) ? Text.AlignLeft : Text.AlignRight
-                        color: "#1c2631"
+                        color: K1.text
                     }
                 }
             }
@@ -304,8 +305,12 @@ Item {
                 Accessible.onShowOnScreenAction: if (visible && index >= 0) list.positionViewAtIndex(index, ListView.Contain)
                 onPressed: pressedEntry = entry
                 onClicked: table.inspect(pressedEntry ?? entry)
-                background: Rectangle {
-                    color: line.selected ? "#316ac5" : line.hovered ? "#e0edff" : line.index % 2 ? "#f5f8fc" : "white"
+                background: LunaSelection {
+                    selected: line.selected
+                    hovered: line.hovered
+                    pressed: line.down
+                    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: K1.rule }
+                    LunaFocus { anchors.fill: parent; visible: line.selected && list.activeFocus; ink: K1.focus }
                 }
                 contentItem: Row {
                     Repeater {
@@ -316,15 +321,18 @@ Item {
                             readonly property string alert: table.monitor.processColor(modelData, line.entry)
                             width: table.columnWidth(modelData)
                             height: line.height
-                            color: line.selected || !alert ? "transparent" : alert === Stats.red ? "#ffe1d9" : "#fff1c7"
+                            color: line.selected || !alert ? "transparent" : alert === Stats.red ? K1.alertFill : K1.warningFill
                             ResourceLabel {
                                 id: label
                                 anchors.fill: parent
                                 text: table.cell(line.entry, cell.modelData)
-                                leftPadding: Style.space(cell.modelData === "name" ? 29 : 6)
-                                rightPadding: Style.space(6)
+                                leftPadding: Style.space(cell.modelData === "name" ? K1.pad + K1.tight : K1.gap)
+                                rightPadding: Style.space(K1.gap)
                                 font.bold: !!cell.alert
-                                color: line.selected ? "white" : cell.alert || (cell.modelData === table.column ? "#134a96" : "#14263c")
+                                readonly property bool numeric: !["name", "user"].includes(cell.modelData)
+                                font.family: numeric ? K1.mono : Style.font.family
+                                font.pixelSize: numeric ? Style.font.caption : Style.font.body
+                                color: cell.alert || (line.selected || cell.modelData === table.column ? K1.selectedText : K1.text)
                                 horizontalAlignment: ["name", "user"].includes(cell.modelData) ? Text.AlignLeft : Text.AlignRight
                             }
                             Loader {
@@ -338,7 +346,7 @@ Item {
                             Loader {
                                 active: parent.modelData === "name"
                                 anchors.verticalCenter: parent.verticalCenter
-                                x: Style.space(6)
+                                x: Style.space(K1.tight)
                                 sourceComponent: AppIcon {
                                     width: Style.space(16)
                                     appLibrary: table.monitor.appLibrary

@@ -8,6 +8,11 @@ set(CMAKE_AUTOMOC ON)
 find_package(Qt6 6.8 REQUIRED COMPONENTS Widgets Concurrent DBus Network MultimediaWidgets PdfWidgets)
 find_package(OpenSSL 3 REQUIRED COMPONENTS Crypto)
 add_subdirectory(vendor)
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../k1/qt/CMakeLists.txt")
+    add_subdirectory(../k1/qt k1)
+else()
+    add_subdirectory(../../k1/qt k1)
+endif()
 add_compile_options(-Wall -Wextra)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(LLHTTP REQUIRED IMPORTED_TARGET libllhttp)
@@ -77,7 +82,7 @@ add_library(explorer STATIC
     src/send.cpp
 )
 target_include_directories(explorer PUBLIC src)
-target_link_libraries(explorer PUBLIC Qt6::Widgets Qt6::Concurrent Qt6::DBus Qt6::Network
+target_link_libraries(explorer PUBLIC K1::Widgets Qt6::Widgets Qt6::Concurrent Qt6::DBus Qt6::Network
     Qt6::MultimediaWidgets Qt6::PdfWidgets OpenSSL::Crypto PkgConfig::LLHTTP
     PkgConfig::TSM PRIVATE PkgConfig::GIO archive_static
     # The archive and codec registries are populated by static constructors.
@@ -103,10 +108,8 @@ file(GLOB artwork CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" art/*
 file(GLOB catalogs CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" i18n/*.json)
 qt_add_resources(explorer "luna" PREFIX "/" FILES ${artwork} ${catalogs} src/upload.mjs src/localsend.html)
 qt_add_resources(explorer "shared" PREFIX "/" BASE ".." FILES
-    ../art/lock.png ../art/download.png ../art/app.png ../art/desktop.png ../art/button-normal.png ../art/button-down.png
-    ../art/button-hot.png ../art/button-default.png ../art/button-disabled.png
-    ../art/checkbox.png ../art/shortcut.png ../art/omarchy.png ../art/updates.png ../art/config.png
-    ../fonts/families.json)
+    ../art/lock.png ../art/download.png ../art/app.png ../art/desktop.png
+    ../art/shortcut.png ../art/omarchy.png ../art/updates.png ../art/config.png)
 add_executable(luna-qt-keys src/qt_keys.cpp)
 target_link_libraries(luna-qt-keys PRIVATE Qt6::Widgets)
 

@@ -1,4 +1,5 @@
 #include "filechooser.h"
+#include "k1.h"
 #include "addressedit.h"
 #include "operations.h"
 #include "skin.h"
@@ -91,15 +92,17 @@ FileChooser::FileChooser(Mode mode, const QString &title, const QVariantMap &opt
     const auto action = mode == Open ? (folders ? tr("Select folder") : tr("Open")) : tr("Save");
     setWindowTitle(title.isEmpty() ? action : title);
     setWindowIcon(art(folders ? "folder" : "opened"));
-    auto *layout = new QVBoxLayout(this);
-    layout->setSpacing(7);
+    auto *layout = K1::toolLayout(this);
     buildBrowser(layout, mode == Open && options.value("multiple").toBool());
     addChoices(layout, options.value("choices"));
 
-    auto *fields = new QGridLayout;
-    layout->addLayout(fields);
+    auto *bottom = new QFrame;
+    bottom->setProperty("k1", "footer");
+    auto *fields = new QGridLayout(bottom);
+    fields->setContentsMargins(K1::pad, K1::inset, K1::pad, K1::inset);
+    layout->addWidget(bottom);
     fields->setColumnStretch(1, 1);
-    fields->setHorizontalSpacing(10);
+    fields->setHorizontalSpacing(K1::gap);
     name = new QLineEdit;
     name->setObjectName("fileName");
     name->setClearButtonEnabled(true);
@@ -177,16 +180,18 @@ FileChooser::FileChooser(Mode mode, const QString &title, const QVariantMap &opt
         name->setFocus();
         name->setSelection(0, QFileInfo(name->text()).completeBaseName().size());
     }
-    resizeForScreen(this, {780, 510});
+    resizeForScreen(this, {900, 610});
 }
 
 void FileChooser::buildBrowser(QVBoxLayout *layout, bool multiple) {
-    auto *bar = new QHBoxLayout;
-    layout->addLayout(bar);
+    auto *banner = new QFrame;
+    auto *bar = K1::header(banner);
+    layout->addWidget(banner);
     auto tool = [bar](const QString &title, const QString &icon, const QKeySequence &key) {
         auto *button = new QToolButton;
         button->setIcon(art(icon));
         button->setIconSize({20, 20});
+        button->setMinimumHeight(K1::buttonHeight);
         button->setAccessibleName(title);
         button->setToolTip(title + " (" + key.toString() + ")");
         button->setShortcut(key);
@@ -224,25 +229,28 @@ void FileChooser::buildBrowser(QVBoxLayout *layout, bool multiple) {
     connect(refreshKey, &QShortcut::activated, this, &FileChooser::refresh);
 
     auto *browser = new QHBoxLayout;
+    browser->setSpacing(0);
     layout->addLayout(browser, 1);
-    places = Sidebar::bluePane();
-    places->setFixedWidth(172);
-    auto *panel = Sidebar::panel(places);
+    places = K1::railArea();
+    places->setFixedWidth(K1::rail);
+    auto *panel = K1::railLayout(places);
     const auto icons = folderIcons();
     const auto addPlace = [this, &icons](QVBoxLayout *group, const QString &path) {
         auto *link = Sidebar::link(group, locationName(path), locationIcon(path, icons),
                                    [this, path] { navigate(path); });
         link->setToolTip(Qt::convertFromPlainText(path));
+        link->setAccessibleName(locationName(path));
+        link->setIconSize({20, 20});
         link->setAccessibleDescription(path);
     };
     const auto paths = favoritePaths();
     if (!paths.isEmpty()) {
-        auto *favorites = Sidebar::groupBox(panel, tr("Favorites"), nullptr, true);
+        auto *favorites = K1::railGroup(panel, tr("Favorites"));
         for (const auto &path : paths)
             if (path.startsWith('/'))
                 addPlace(favorites, path);
     }
-    auto *local = Sidebar::groupBox(panel, locationName(computer));
+    auto *local = K1::railGroup(panel, locationName(computer));
     if (!paths.contains(QDir::homePath()))
         addPlace(local, QDir::homePath());
     addPlace(local, "/");
@@ -264,9 +272,9 @@ void FileChooser::buildBrowser(QVBoxLayout *layout, bool multiple) {
     view->header()->setSectionResizeMode(Catalog::Name, QHeaderView::Stretch);
     view->setColumnWidth(Catalog::Size, 84);
     view->setColumnWidth(Catalog::Type, 118);
-    view->setColumnWidth(Catalog::Modified, 146);
+    view->setColumnWidth(Catalog::Modified, 172);
     view->header()->setMinimumSectionSize(72);
-    view->setStyleSheet("QTreeView { border: 1px solid #7f9db9; } QTreeView::item { min-height: 22px; }");
+    K1::rows(view, K1::row);
     browser->addWidget(view, 1);
     connect(view->selectionModel(), &QItemSelectionModel::selectionChanged, this, &FileChooser::selected);
     // Return also triggers the dialog's default button. Handle it only once,
@@ -282,9 +290,12 @@ void FileChooser::buildBrowser(QVBoxLayout *layout, bool multiple) {
     });
 
     auto *strip = new QHBoxLayout;
+    strip->setContentsMargins(K1::pad, K1::tight, K1::pad, K1::tight);
     layout->addLayout(strip);
     status = new QLabel;
     status->setTextFormat(Qt::PlainText);
+    status->setProperty("k1", "caption");
+    status->setWordWrap(true);
     status->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     strip->addWidget(status, 1);
     if (mode == Open) {
@@ -304,9 +315,9 @@ void FileChooser::resizeEvent(QResizeEvent *event) {
     const bool showPlaces = width() >= 590;
     places->setVisible(showPlaces);
     const auto available = contentsRect().width() - (showPlaces ? places->width() : 0) - 40;
-    view->setColumnHidden(Catalog::Type, folders || available < 530);
+    view->setColumnHidden(Catalog::Type, folders || available < 560);
     view->setColumnHidden(Catalog::Size, folders || available < 290);
-    view->setColumnHidden(Catalog::Modified, available < (folders ? 320 : 410));
+    view->setColumnHidden(Catalog::Modified, available < (folders ? 345 : 435));
 }
 
 void FileChooser::addChoices(QVBoxLayout *layout, const QVariant &value) {

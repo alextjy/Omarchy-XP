@@ -4,6 +4,8 @@
 set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 state=${1:-"$HOME/.local/state/omarchy/luna-frame"}
+kit=../k1/qt
+[[ -f $kit/k1.h ]] || kit=../../k1/qt
 deps=(hyprland hyprgraphics libdrm libinput libudev libeis-1.0 pixman-1 wayland-server xkbcommon gio-unix-2.0 lua)
 version=$(pkg-config --modversion hyprland)
 flags=$(pkg-config --cflags "${deps[@]}")
@@ -12,7 +14,12 @@ read -ra includes <<< "$flags"
 read -ra libraries <<< "$libs"
 key=$({
   pkg-config --modversion "${deps[@]}"
-  sha256sum build frame.cpp ./*.hpp frame.png buttons.png gesture-buttons.png /usr/include/hyprland/src/version.h
+  sha256sum <"$kit/k1.h"
+  sha256sum <"$kit/zoom.hpp"
+  for asset in frame.png buttons.png gesture-buttons.png; do
+    sha256sum <"$kit/../controls/$asset"
+  done
+  sha256sum build frame.cpp ./*.hpp /usr/include/hyprland/src/version.h
 } | sha256sum)
 name="luna-$version-${key:0:16}.so"
 if [[ $state == --name ]]; then
@@ -23,7 +30,7 @@ mkdir -p "$state"
 if [[ ! -f $state/$name ]]; then
   temp=$(mktemp "$state/build.XXXXXXXX")
   trap 'rm -f -- "$temp"' EXIT
-  g++ -std=c++23 -shared -fPIC -fno-gnu-unique -O1 "${includes[@]}" frame.cpp "${libraries[@]}" -o "$temp"
+  g++ -I"$kit" -std=c++23 -shared -fPIC -fno-gnu-unique -O1 "${includes[@]}" frame.cpp "${libraries[@]}" -o "$temp"
   mv -- "$temp" "$state/$name"
 fi
 temp=$(mktemp "$state/current.XXXXXXXX")

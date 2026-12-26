@@ -171,7 +171,7 @@
     font-size:15px; text-shadow:1px 1px 1px #063482;
 }
 .start-bar {
-    margin:0 -3px; padding:6px 10px; background:url(../../alextjy.luna/art/header.png) center/100% 100%;
+    margin:0 -3px; padding:6px 10px; background:url(../../k1/controls/header.png) center/100% 100%;
     border-bottom:2px solid #ffbd58;
 }
 .start-bar b,.shelf-bar b { margin-right:auto; font-weight:600 }
@@ -191,7 +191,7 @@
 .places .entry,.omarchy-menu [data-cmd="page:start:apps"] { font-weight:600 }
 .entry span small { font-weight:400 }
 .places>.entry { border-top:1px solid #96b7e4; font-weight:600; flex:none }
-.start-footer { margin:0 -3px -3px; padding:4px 8px; background:url(../../alextjy.luna/art/footer.png) center/100% 100% }
+.start-footer { margin:0 -3px -3px; padding:4px 8px; background:url(../../k1/controls/footer.png) center/100% 100% }
 .start-footer .text-action { color:white; font-size:13px; text-shadow:1px 1px 1px #063482 }
 .start-footer .small+.text-action { margin-left:auto }
 .start-footer .icon { width:22px; height:22px }

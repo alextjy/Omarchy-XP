@@ -5,6 +5,7 @@ import Quickshell.Hyprland
 import qs.Commons
 import "InputOptions.js" as Inputs
 import "TouchOptions.js" as Touch
+import "../k1/qml/Tokens.js" as K1
 
 RuleEditor {
     id: page
@@ -15,7 +16,7 @@ RuleEditor {
         const ids = Hyprland.toplevels.values.map(item => item.wayland?.appId || item.lastIpcObject?.class)
         return Array.from(new Set(ids.filter(id => id && Touch.validApp(id)))).sort()
     }
-    spacing: Style.space(availableHeight < Style.space(450) ? 5 : 8)
+    spacing: Style.space(availableHeight < Style.space(450) ? K1.tight : K1.gap)
 
     function name(rule) {
         if (rule.kind === "chord") return Touch.chord(rule.mods, Touch.keyName(rule.key, strings))
@@ -31,7 +32,7 @@ RuleEditor {
         textFormat: Text.PlainText
         font.family: Style.font.family
         font.pixelSize: Style.font.body
-        color: "black"
+        color: K1.text
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight
     }
@@ -39,8 +40,8 @@ RuleEditor {
     component Field: Row {
         required property string caption
         width: page.width
-        height: Style.space(24)
-        spacing: Style.space(6)
+        height: Style.space(K1.buttonHeight)
+        spacing: Style.space(K1.gap)
         readonly property int spaceLeft: width - label.width - spacing
         LabelText {
             id: label
@@ -63,7 +64,7 @@ RuleEditor {
         headings: [page.shortcut ? "touchInput" : "inputScope", page.shortcut ? "sendKeys" : "inputMatch", "inputSource"]
         fields: rule => [page.strings.t("input." + rule.kind), page.name(rule), page.sourceName(rule.source)]
     }
-    Rectangle { width: page.width; height: 1; color: "#cbc8b8" }
+    Rectangle { width: page.width; height: 1; color: K1.rule }
     Field {
         id: kindRow
         caption: page.shortcut ? "touchInput" : "inputScope"
@@ -83,20 +84,15 @@ RuleEditor {
         id: matchRow
         visible: !page.shortcut
         caption: "inputMatch"
-        TextField {
+        LunaField {
             width: matchRow.spaceLeft - (runningApps.visible ? runningApps.width + matchRow.spacing : 0)
             height: matchRow.height
-            font.family: Style.font.family
-            font.pixelSize: Style.font.body
-            color: "black"
-            padding: Style.space(4)
             maximumLength: 192
             Accessible.name: page.strings.t("inputMatch")
             Accessible.description: placeholderText
             placeholderText: page.shortcut ? "" : page.strings.t("inputExample." + page.draft.kind)
             text: page.draft.match ?? ""
             onTextEdited: page.edit({match: text})
-            background: Rectangle { color: "white"; border.color: parent.activeFocus ? "#316ac5" : "#7f9db9" }
         }
         InputPicker {
             id: runningApps
@@ -167,7 +163,7 @@ RuleEditor {
         onPicked: next => page.edit({punctuation: next})
     }
     Row {
-        spacing: Style.space(6)
+        spacing: Style.space(K1.gap)
         LunaButton {
             text: page.strings.t("saveTouch")
             enabled: page.canSave
@@ -183,7 +179,7 @@ RuleEditor {
     LabelText {
         width: page.width
         wrapMode: Text.Wrap
-        color: page.problem ? "#aa1500" : "#464638"
+        color: page.problem ? K1.danger : K1.muted
         Accessible.role: page.problem ? Accessible.AlertMessage : Accessible.StaticText
         Accessible.name: text
         text: page.strings.t(page.problem || "inputHint." + page.draft.kind)

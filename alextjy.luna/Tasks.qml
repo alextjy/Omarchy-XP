@@ -5,6 +5,7 @@ import Quickshell.Hyprland
 import Quickshell.Wayland
 import qs.Commons
 import "TaskModel.js" as TaskModel
+import "../k1/qml/Tokens.js" as K1
 
 Item {
     id: tasks
@@ -32,11 +33,20 @@ Item {
             || DesktopEntries.heuristicLookup(id)
     }
 
+    function iconId(window) {
+        const id = window?.appId ?? ""
+        if (id === "org.quickshell") {
+            if (window.title === strings.t("themeSettings")) return "luna-settings"
+            if (window.title === strings.t("resource.viewer")) return "luna-resources"
+        }
+        return id
+    }
+
     function buttonImage(pressed, active, hot, flashing = false) {
-        if (pressed) return "art/task-active.png"
-        if (flashing) return "art/task-flash.png"
-        if (active) return hot ? "art/task-active-hot.png" : "art/task-active.png"
-        return hot ? "art/task-hot.png" : "art/task-normal.png"
+        if (pressed) return "../k1/controls/task-active.png"
+        if (flashing) return "../k1/controls/task-flash.png"
+        if (active) return hot ? "../k1/controls/task-active-hot.png" : "../k1/controls/task-active.png"
+        return hot ? "../k1/controls/task-hot.png" : "../k1/controls/task-normal.png"
     }
 
     // Freeze the slots only while a numbered workspace can be dragged.
@@ -47,7 +57,7 @@ Item {
         ? TaskModel.ordered(ToplevelManager.toplevels.values, Hyprland.toplevels.values) : []
     readonly property var liveOrder: primaryTasks?.localOrder ?? []
 
-    // Painting, hit testing and native captions share the same button slots.
+    // Painting, hit testing and whole-window motion share the same button slots.
     // Leave room for multi-digit workspace buttons even in icon-only mode.
     readonly property var groups: {
         const result = []
@@ -64,7 +74,7 @@ Item {
         }
         return result
     }
-    readonly property int padding: Style.space(6)
+    readonly property int padding: Style.space(K1.gap)
     readonly property int buttonTop: Style.space(3)
     readonly property int buttonHeight: height - buttonTop - Style.space(2)
     readonly property int overhead: groups.reduce((sum, group) => sum + group.column + padding, 0)
@@ -151,7 +161,8 @@ Item {
         }
         return '"' + output.name + '",' + Math.round(height) + ',{' + entries.join(",") + '},'
             + [Math.round(parent.x), available, contentWidth, Math.round(parent.x + available),
-               Math.round(width - available) + languageWidth].join(",") + ',{' + ranges.join(",") + '}'
+               Math.round(width - available) + languageWidth].join(",") + ',{' + ranges.join(",") + '},'
+            + buttonTop + ',' + buttonHeight
     }
     onSlotsChanged: if (!publish.running) publish.start()
     // The frame stores global rectangles. Moving an output can leave all
@@ -336,9 +347,9 @@ Item {
                 font.family: Style.font.family
                 font.pixelSize: Style.font.body
                 font.bold: true
-                color: numberButton.active ? "#ffcc6d" : "#ffffff"
+                color: numberButton.active ? K1.hot : K1.paper
                 style: Text.Raised
-                styleColor: "#103880"
+                styleColor: K1.titleShade
             }
         }
     }
@@ -419,7 +430,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 width: Style.space(16)
                 entry: task.entry
-                appId: task.window?.appId || ""
+                appId: tasks.iconId(task.window)
             }
 
             Text {
@@ -427,19 +438,19 @@ Item {
                 Accessible.ignored: true
                 visible: !task.compact
                 anchors.left: icon.right
-                anchors.leftMargin: Style.space(4)
+                anchors.leftMargin: Style.space(K1.tight)
                 anchors.right: parent.right
-                anchors.rightMargin: Style.space(8)
+                anchors.rightMargin: Style.space(K1.gap)
                 anchors.verticalCenter: parent.verticalCenter
                 text: task.window?.title || task.entry?.name || task.window?.appId || ""
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
-                color: "#ffffff"
+                color: K1.paper
                 font.family: Style.font.family
                 font.pixelSize: Style.font.body
                 font.bold: task.current
                 style: Text.Raised
-                styleColor: "#183978"
+                styleColor: K1.titleShade
             }
         }
     }
@@ -491,8 +502,8 @@ Item {
             anchors.fill: cards
             visible: preview.windows.length > 1
             radius: Style.space(8)
-            color: "#e6072666"
-            border.color: "#82b7ff"
+            color: Qt.alpha(K1.deepBlue, 0.9)
+            border.color: K1.railBorder
         }
         Grid {
             id: cards
@@ -501,7 +512,7 @@ Item {
             // Balance the grid for the output's aspect ratio, then fit each card.
             readonly property int rowCount: Math.max(1, Math.round(Math.sqrt(preview.windows.length * screenHeight / screenWidth)))
             columns: Math.max(1, Math.ceil(preview.windows.length / rowCount))
-            spacing: Style.space(6)
+            spacing: Style.space(K1.gap)
             padding: preview.windows.length > 1 ? spacing : 0
             horizontalItemAlignment: Grid.AlignHCenter
             verticalItemAlignment: Grid.AlignVCenter
@@ -516,6 +527,7 @@ Item {
                     required property int index
                     task: preview.windows[index]
                     entry: tasks.entryFor(window)
+                    iconId: tasks.iconId(window)
                     appLibrary: tasks.appLibrary
                     limitWidth: cards.cardWidth
                     limitHeight: cards.cardHeight
@@ -610,7 +622,7 @@ Item {
         width: Style.space(18)
         height: parent.height
         z: 6
-        Image { anchors.fill: parent; source: "art/bar.png" }
+        Image { anchors.fill: parent; source: "../k1/controls/bar.png" }
         Repeater {
             model: 2
             delegate: Image {
@@ -619,7 +631,7 @@ Item {
                 width: Style.space(17)
                 height: Math.floor((parent.height - 2) / 2)
                 y: 1 + index * height
-                source: "art/task-scroll.png"
+                source: "../k1/controls/task-scroll.png"
                 enabled: index === 0 ? tasks.contentX > 0 : tasks.contentX < tasks.scrollEnd
                 sourceClipRect: Qt.rect(0, (4 * index + (!enabled ? 3 : press.pressed ? 2 : press.containsMouse ? 1 : 0)) * 17, 17, 17)
                 smooth: false

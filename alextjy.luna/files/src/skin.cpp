@@ -1,283 +1,20 @@
 #include "skin.h"
+#include "k1.h"
 
 #include <QAccessibleWidget>
 #include <QApplication>
-#include <QAbstractSpinBox>
 #include <QDir>
 #include <QFile>
-#include <QFontDatabase>
 #include <QImageReader>
-#include <QJsonDocument>
-#include <QJsonObject>
 #include <QLineEdit>
 #include <QPainter>
 #include <QPixmapCache>
-#include <QProgressBar>
-#include <QProxyStyle>
-#include <QPushButton>
 #include <QScreen>
 #include <QScrollArea>
 #include <QScrollBar>
-#include <QSlider>
-#include <QStyleOptionSlider>
-#include <QTabBar>
 #include <QTextLayout>
 #include <QTimer>
 #include <QtConcurrentRun>
-#include <qdrawutil.h>
-
-// Luna stores each control's normal, hot, pressed and disabled states vertically.
-class LunaStyle final : public QProxyStyle {
-    static int frame(State state) {
-        if (!(state & State_Enabled))
-            return 3;
-        if (state & State_Sunken)
-            return 2;
-        return state & State_MouseOver ? 1 : 0;
-    }
-
-    static void progressChunks(const QStyleOptionProgressBar &bar, QPainter *painter) {
-        // The Windows base style already insets the contents by three pixels.
-        const auto area = bar.rect.adjusted(1, 0, -1, 0);
-        if (area.isEmpty())
-            return;
-        const bool busy = bar.minimum == 0 && bar.maximum == 0;
-        const int chunks = (area.width() + 7) / 8;
-        int first = 0;
-        int last = chunks;
-        if (busy) {
-            // Three green blocks travel across the trough during unmetered work.
-            first = qMax(0, bar.progress) % (chunks + 2) - 2;
-            last = qMin(chunks, first + 3);
-        } else if (bar.maximum > bar.minimum) {
-            const auto fraction = (double(bar.progress) - bar.minimum) / (double(bar.maximum) - bar.minimum);
-            last = qCeil(chunks * qBound(0.0, fraction, 1.0));
-        } else if (bar.progress < bar.minimum) {
-            last = 0;
-        }
-        painter->save();
-        painter->setClipRect(area, Qt::IntersectClip);
-        const QPixmap chunk(":/art/progresschunk.png");
-        const bool reverse = bar.invertedAppearance != (bar.direction == Qt::RightToLeft);
-        for (int n = qMax(first, 0); n < last; ++n) {
-            const int left = reverse ? area.right() - 5 - 8 * n : area.left() + 8 * n;
-            painter->drawPixmap(QRect(left, area.y(), 6, area.height()), chunk, QRect(0, 0, 8, 12));
-        }
-        painter->restore();
-    }
-
-    void spinBox(const QStyleOptionSpinBox &spin, QPainter *painter, const QWidget *widget) const {
-        if (spin.subControls & SC_SpinBoxFrame) {
-            painter->fillRect(spin.rect, QColor("#7f9db9"));
-            painter->fillRect(spin.rect.adjusted(1, 1, -1, -1), spin.palette.base());
-        }
-        for (auto sub : {SC_SpinBoxUp, SC_SpinBoxDown}) {
-            if (!(spin.subControls & sub))
-                continue;
-            const bool up = sub == SC_SpinBoxUp;
-            const auto step = up ? QAbstractSpinBox::StepUpEnabled : QAbstractSpinBox::StepDownEnabled;
-            int index = spin.activeSubControls & sub ? frame(spin.state) : 0;
-            if (!(spin.state & State_Enabled) || !(spin.stepEnabled & step))
-                index = 3;
-            const QString direction = up ? "up" : "down";
-            const auto button = subControlRect(CC_SpinBox, &spin, sub, widget);
-            const QPixmap background(":/art/spinbuttonbackground" + direction + ".png");
-            painter->drawPixmap(button, background, QRect(0, index * 16, 15, 16));
-            painter->drawPixmap(button.center() - QPoint(3, 2), QPixmap(":/art/spin" + direction + "glyph.png"),
-                                QRect(0, index * 6, 7, 6));
-        }
-    }
-
-    void slider(const QStyleOptionSlider &bar, QPainter *painter, const QWidget *widget) const {
-        const auto handle = subControlRect(CC_Slider, &bar, SC_SliderHandle, widget);
-        if (bar.subControls & SC_SliderGroove) {
-            const auto groove = subControlRect(CC_Slider, &bar, SC_SliderGroove, widget);
-            const QPixmap track(":/art/slidertrack.png");
-            const QMargins margins(2, 2, 2, 2);
-            const QRect rail(groove.x(), handle.center().y() - 2, groove.width(), 5);
-            qDrawBorderPixmap(painter, rail, margins, track, track.rect(), margins);
-        }
-        if (bar.subControls & SC_SliderHandle) {
-            int index = bar.activeSubControls & SC_SliderHandle ? frame(bar.state) : 0;
-            if (!(bar.state & State_Enabled))
-                index = 4;
-            else if (index == 0 && bar.state & State_HasFocus)
-                index = 3;
-            painter->drawPixmap(handle.center() - QPoint(5, 10), QPixmap(":/art/trackbarhorizontal.png"),
-                                QRect(0, index * 21, 11, 21));
-        }
-    }
-
-public:
-    LunaStyle() : QProxyStyle("Windows") {}
-
-    void polish(QWidget *widget) override {
-        QProxyStyle::polish(widget);
-        if (qobject_cast<QPushButton *>(widget) || qobject_cast<QAbstractSpinBox *>(widget)
-            || qobject_cast<QTabBar *>(widget) || qobject_cast<QSlider *>(widget))
-            widget->setAttribute(Qt::WA_Hover);
-    }
-
-    QSize sizeFromContents(ContentsType type, const QStyleOption *option, const QSize &size,
-                           const QWidget *widget) const override {
-        if (type == CT_PushButton)
-            return (size + QSize(20, 3)).expandedTo(QSize(75, 23));
-        if (type == CT_TabBarTab)
-            return QProxyStyle::sizeFromContents(type, option, size, widget).expandedTo(QSize(0, 23));
-        return QProxyStyle::sizeFromContents(type, option, size, widget);
-    }
-
-    void drawControl(ControlElement element, const QStyleOption *option, QPainter *painter,
-                     const QWidget *widget) const override {
-        if (element == CE_ProgressBarGroove || element == CE_ProgressBarContents) {
-            const auto *bar = qstyleoption_cast<const QStyleOptionProgressBar *>(option);
-            const auto *meter = qobject_cast<const QProgressBar *>(widget);
-            if (bar && meter && meter->orientation() == Qt::Horizontal) {
-                if (element == CE_ProgressBarContents)
-                    return progressChunks(*bar, painter);
-                const QPixmap border(":/art/progresstrack.png");
-                const QMargins edges(4, 3, 4, 3);
-                qDrawBorderPixmap(painter, bar->rect, edges, border, border.rect(), edges);
-                return;
-            }
-        }
-        if (element == CE_TabBarTabShape) {
-            const auto *tab = qstyleoption_cast<const QStyleOptionTab *>(option);
-            if (tab && tab->shape == QTabBar::RoundedNorth) {
-                const bool selected = tab->state & State_Selected;
-                const int index = selected ? 2 : frame(tab->state & ~State_Sunken);
-                const auto rect = selected ? tab->rect : tab->rect.adjusted(0, 2, 0, -2);
-                const QMargins edges(6, 6, 6, 6);
-                qDrawBorderPixmap(painter, rect, edges, QPixmap(":/art/tabitem.png"),
-                                  QRect(0, 18 * index, 18, 18), edges);
-                return;
-            }
-        }
-        const auto *button = qstyleoption_cast<const QStyleOptionButton *>(option);
-        if (element != CE_PushButton || !button)
-            return QProxyStyle::drawControl(element, option, painter, widget);
-
-        static const QStringList faces{"normal", "hot", "down", "disabled", "default"};
-        int index = frame(button->state);
-        if (index == 0 && button->features.testFlag(QStyleOptionButton::DefaultButton))
-            index = 4;
-
-        // Keep the two-pixel highlight inside the fixed slices, including its corners.
-        const QPixmap face(":/art/button-" + faces.at(index) + ".png");
-        const QMargins slices(8, 9, 8, 9);
-        painter->save();
-        painter->setRenderHint(QPainter::SmoothPixmapTransform, false);
-        qDrawBorderPixmap(painter, button->rect, slices, face, face.rect(), slices);
-        QStyleOptionButton label(*button);
-        label.rect.adjust(4, 1, -4, -1);
-        label.palette.setColor(QPalette::ButtonText, index == 3 ? QColor("#a1a192") : QColor(Qt::black));
-        QProxyStyle::drawControl(CE_PushButtonLabel, &label, painter, widget);
-        if (button->state & State_HasFocus) {
-            painter->setRenderHint(QPainter::Antialiasing, false);
-            QPen focus(Qt::black, 1, Qt::SolidLine, Qt::FlatCap);
-            focus.setDashPattern({1, 1});
-            painter->setPen(focus);
-            painter->setBrush(Qt::NoBrush);
-            painter->drawRect(button->rect.adjusted(4, 4, -5, -5));
-        }
-        painter->restore();
-    }
-
-    int pixelMetric(PixelMetric metric, const QStyleOption *option, const QWidget *widget) const override {
-        if (metric == PM_ScrollBarExtent)
-            return 17;
-        if (metric == PM_TabBarTabHSpace)
-            return 20;
-        if (metric == PM_SliderLength)
-            return 11;
-        if (metric == PM_SliderThickness || metric == PM_SliderControlThickness)
-            return 21;
-        return QProxyStyle::pixelMetric(metric, option, widget);
-    }
-
-    void drawPrimitive(PrimitiveElement element, const QStyleOption *option, QPainter *painter,
-                       const QWidget *widget) const override {
-        if (element == PE_FrameTabWidget || element == PE_FrameGroupBox) {
-            const bool tabs = element == PE_FrameTabWidget;
-            const QPixmap border(tabs ? ":/art/tabpaneedge.png" : ":/art/groupbox.png");
-            const auto edges = tabs ? QMargins(2, 2, 4, 4) : QMargins(6, 6, 6, 6);
-            qDrawBorderPixmap(painter, option->rect, edges, border, border.rect(), edges);
-            return;
-        }
-        if (element != PE_IndicatorCheckBox)
-            return QProxyStyle::drawPrimitive(element, option, painter, widget);
-        const auto state = option->state;
-        const int base = state & State_NoChange ? 8 : state & State_On ? 4 : 0;
-        const QPoint top = option->rect.center() - QPoint(6, 6);
-        painter->drawPixmap(top, QPixmap(":/art/checkbox.png"), QRect(0, 13 * (base + frame(state)), 13, 13));
-    }
-
-    void drawComplexControl(ComplexControl control, const QStyleOptionComplex *option,
-                            QPainter *painter, const QWidget *widget) const override {
-        if (control == CC_SpinBox) {
-            const auto *spin = qstyleoption_cast<const QStyleOptionSpinBox *>(option);
-            if (spin && spin->buttonSymbols == QAbstractSpinBox::UpDownArrows)
-                return spinBox(*spin, painter, widget);
-        }
-        const auto *bar = qstyleoption_cast<const QStyleOptionSlider *>(option);
-        if (control == CC_Slider && bar && bar->orientation == Qt::Horizontal
-            && bar->tickPosition == QSlider::NoTicks)
-            return slider(*bar, painter, widget);
-        if (control != CC_ScrollBar || !bar)
-            return QProxyStyle::drawComplexControl(control, option, painter, widget);
-        const bool vertical = bar->orientation == Qt::Vertical;
-        const QString axis = vertical ? "vertical" : "horizontal";
-        const auto part = [&](SubControl sub) { return subControlRect(control, option, sub, widget); };
-        const auto state = [&](SubControl sub) {
-            if (!(bar->state & State_Enabled) || bar->minimum == bar->maximum
-                || (sub == SC_ScrollBarSubLine && bar->sliderPosition == bar->minimum)
-                || (sub == SC_ScrollBarAddLine && bar->sliderPosition == bar->maximum))
-                return 3;
-            return bar->activeSubControls & sub ? frame(bar->state) : 0;
-        };
-        painter->drawPixmap(bar->rect, QPixmap(":/art/scrollshaft" + axis + ".png"), QRect(0, 0, 17, 17));
-        for (const auto sub : {SC_ScrollBarSubLine, SC_ScrollBarAddLine}) {
-            const int direction = (vertical ? 0 : 2) + (sub == SC_ScrollBarAddLine);
-            const int index = direction * 4 + state(sub);
-            const QRect button = part(sub);
-            painter->drawPixmap(button, QPixmap(":/art/scrollarrows.png"), QRect(0, 17 * index, 17, 17));
-            painter->drawPixmap(button.center() - QPoint(4, 4), QPixmap(":/art/scrollarrowglyphs.png"),
-                                QRect(0, 9 * index, 9, 9));
-        }
-        if (bar->minimum == bar->maximum)
-            return;
-        const int index = state(SC_ScrollBarSlider);
-        const QRect slider = vertical ? part(SC_ScrollBarSlider).adjusted(1, 0, -1, 0)
-                                      : part(SC_ScrollBarSlider).adjusted(0, 1, 0, -1);
-        const QPixmap thumb(":/art/scrollthumb" + axis + ".png");
-        const QMargins border(3, 3, 3, 3);
-        const int h = thumb.height() / 4;
-        qDrawBorderPixmap(painter, slider, border, thumb, QRect(0, index * h, thumb.width(), h), border);
-        if ((vertical ? slider.height() : slider.width()) >= 20)
-            painter->drawPixmap(slider.center() - QPoint(3, 3), QPixmap(":/art/scrollthumbgripper" + axis + ".png"),
-                                QRect(0, 8 * index, 8, 8));
-    }
-};
-
-QFont lunaFont(int pixelSize) {
-    static const auto families = [] {
-        QFile preferences(":/fonts/families.json");
-        if (!preferences.open(QIODevice::ReadOnly))
-            return QJsonObject{};
-        return QJsonDocument::fromJson(preferences.readAll()).object();
-    }();
-    // Re-evaluate the region when a resident file manager changes language.
-    const auto code = QLocale().name().replace('_', '-');
-    auto names = families.value(families.contains(code) ? code : code.section('-', 0, 0)).toVariant().toStringList();
-    names += families.value("default").toVariant().toStringList();
-    names.removeIf([](const QString &name) { return !QFontDatabase::hasFamily(name); });
-    names.append("sans-serif");
-
-    QFont font;
-    font.setFamilies(names);
-    font.setPixelSize(pixelSize);
-    return font;
-}
 
 void applySkin() {
     // Plain QWidget windows default to AT-SPI "filler". Let clients such as
@@ -294,56 +31,7 @@ void applySkin() {
         return new QAccessibleWidget(widget, QAccessible::Window);
 #endif
     });
-    QApplication::setStyle(new LunaStyle);
-    QPalette colors(QColor("#ece9d8"));
-    colors.setColor(QPalette::Window, QColor("#ece9d8"));
-    colors.setColor(QPalette::Base, Qt::white);
-    colors.setColor(QPalette::Highlight, QColor("#316ac5"));
-    colors.setColor(QPalette::HighlightedText, Qt::white);
-    colors.setColor(QPalette::ToolTipBase, QColor("#ffffe1"));
-    QApplication::setPalette(colors);
-    applySkinFont();
-}
-
-void applySkinFont() {
-    const auto font = lunaFont(13);
-    QApplication::setFont(font);
-    // Qt may reapply the platform font after a Wayland dialog is measured.
-    // Keep its text metrics stable when the surface gets keyboard focus.
-    qApp->setStyleSheet(QStringLiteral(R"(
-QPushButton, QMessageBox QLabel, QInputDialog QLabel, QInputDialog QLineEdit {
-    font-family: "%1"; font-size: %2px;
-}
-QMenuBar { background: #ece9d8; padding-left: 4px; }
-QMenuBar::item { background: transparent; padding: 2px 6px; }
-QMenuBar::item:selected, QMenu::item:selected { color: white; background: #316ac5; }
-QMenu { background: #fff; border: 1px solid #aca899; padding: 2px; }
-QMenu::item { padding: 3px 22px 3px 24px; }
-QMenu::item:disabled { color: #aca899; }
-QMenu::separator { height: 1px; background: #aca899; margin: 3px; }
-QDialog#archiveManager QToolButton { font-size: 12px; }
-QToolButton { border: 1px solid transparent; padding: 2px 4px; }
-QToolButton:hover { border-image: url(:/art/tool-hot.png) 3; border: 3px solid transparent; padding: 0 2px; }
-QToolButton:checked { border-image: url(:/art/tool-checked.png) 3; }
-QToolButton:pressed { border-image: url(:/art/tool-down.png) 3; }
-QToolButton::menu-indicator { image: none; }
-QToolButton#closePane { border: none; padding: 0; image: url(:/art/x.png); }
-QToolButton#closePane:hover { border-image: none; image: url(:/art/x-hot.png); }
-QToolButton#closePane:pressed { image: url(:/art/x-down.png); }
-QComboBox, QLineEdit { background: white; border: 1px solid #7f9db9; padding: 1px 2px; min-height: 17px; }
-QAbstractSpinBox QLineEdit { border: none; padding: 0; min-height: 0; }
-QComboBox::drop-down { width: 17px; border: none; }
-QComboBox::down-arrow { image: url(:/art/dropdown.png); width: 15px; height: 17px; }
-QComboBox::down-arrow:hover { image: url(:/art/dropdown-hot.png); }
-QComboBox QAbstractItemView { background: white; border: 1px solid #7f9db9; }
-QTreeView::branch:has-children:closed { image: url(:/art/plus.png); }
-QTreeView::branch:has-children:open { image: url(:/art/minus.png); }
-QHeaderView::section { border-image: url(:/art/column.png) 3; border: 3px solid transparent;
-                       min-height: 13px; padding: 0 3px; }
-QHeaderView::section:hover { border-image: url(:/art/column-hot.png) 3; }
-QHeaderView::section:pressed { border-image: url(:/art/column-down.png) 3; }
-QToolTip { color: black; background: #ffffe1; border: 1px solid black; padding: 2px; }
-)").arg(font.families().join("\", \"")).arg(font.pixelSize()));
+    K1::install();
 }
 
 void resizeForScreen(QWidget *window, QSize preferred) {
@@ -358,6 +46,7 @@ QWidget *scrollPage(QWidget *content) {
     auto *scroll = new QScrollArea;
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setBackgroundRole(QPalette::Base);
     scroll->setWidget(content);
     content->setAutoFillBackground(false);
     return scroll;
@@ -366,10 +55,6 @@ QWidget *scrollPage(QWidget *content) {
 QIcon art(const QString &name) {
     if (name == "age")
         return art("lock");
-    if (name == "cryptomator")
-        return QIcon::fromTheme("org.cryptomator.Cryptomator", art("folder"));
-    if (name == "veracrypt")
-        return QIcon::fromTheme("veracrypt", art("drive"));
     static QHash<QString, QIcon> icons;
     if (!icons.contains(name)) {
         QIcon icon(":/art/" + name + ".png");
@@ -378,7 +63,12 @@ QIcon art(const QString &name) {
             icon.addFile(small, {16, 16});
         icons.insert(name, icon);
     }
-    return icons.value(name);
+    const auto icon = icons.value(name);
+    if (name == "cryptomator")
+        return QIcon::fromTheme("org.cryptomator.Cryptomator", icon);
+    if (name == "veracrypt")
+        return QIcon::fromTheme("veracrypt", icon);
+    return icon;
 }
 
 QIcon fileIcon(const Entry &entry) {
@@ -387,10 +77,10 @@ QIcon fileIcon(const Entry &entry) {
         return icon;
 
     QIcon link;
-    for (int size : {16, 32, 48}) {
+    for (int size : {16, 32, 48, 96}) {
         auto pixmap = icon.pixmap(size);
         QPainter painter(&pixmap);
-        const int side = size == 16 ? 7 : 12;
+        const int side = qBound(7, size / 3, 24);
         QRect rect(0, pixmap.height() - side, side, side);
         painter.drawPixmap(rect, art("shortcut").pixmap(side));
         painter.end();
@@ -451,12 +141,24 @@ void IconView::resizeEvent(QResizeEvent *event) {
     fitGrid();
 }
 
+int IconView::tileImageHeight() const {
+    // The viewport can change when the scrollbar appears. Keep the
+    // artwork size stable at that boundary, especially in split panes.
+    return maximumViewportSize().width() < 496 ? K1::touch + K1::gap : K1::thumb;
+}
+
+bool IconView::horizontalTiles() const {
+    // Four stacked panes can be shorter than a single portrait tile.
+    // Keep the name and metadata beside the artwork in this case.
+    return mode == View::Tiles && (grouped || maximumViewportSize().height() < K1::thumb + K1::item + K1::group);
+}
+
 void IconView::fitGrid() {
     const int line = qMax(16, fontMetrics().height());
     // In left-to-right flow QListView reserves room for a vertical scrollbar
     // before deciding how many cells fit, even if the final row fits onscreen.
     const int gutter = style()->pixelMetric(QStyle::PM_ScrollBarExtent, nullptr, this);
-    const int available = grouped ? viewport()->width() - 16
+    const int available = grouped ? viewport()->width() - K1::group
                         : mode == View::List ? viewport()->width() : maximumViewportSize().width() - gutter;
     const int width = qMax(1, available - 1);
     const auto column = [width](int ideal) {
@@ -464,15 +166,29 @@ void IconView::fitGrid() {
     };
     QSize grid;
     switch (mode) {
-    case View::Tiles: grid = {column(220), qMax(68, line * 3 + 14)}; break;
+    case View::Tiles: {
+        if (horizontalTiles()) {
+            int height = qMax(K1::item, line * (grouped ? 3 : 2) + K1::inset);
+            grid = {column(220), (height + 3) / 4 * 4};
+            break;
+        }
+        auto caption = font();
+        caption.setPixelSize(K1::caption);
+        const int image = tileImageHeight();
+        const int cell = image < K1::thumb ? 128 : 156;
+        // Allow two lines for a name and a third for file metadata.
+        const int height = image + 3 * QFontMetrics(caption).height() + K1::pad;
+        grid = {column(cell), (height + 3) / 4 * 4};
+        break;
+    }
     case View::Icons: grid = {column(100), 52 + line * 2}; break;
-    case View::Thumbnails: grid = {column(138), 116 + line * 2}; break;
+    case View::Thumbnails: grid = {column(185), K1::thumb + 42 + line * 2}; break;
     case View::Filmstrip: {
         const int row = qBound(36, height() - gutter, 116 + line * 2);
         grid = {qMin(132, row + 20), row};
         break;
     }
-    case View::List: grid = {column(204), qMax(25, line + 6)}; break;
+    case View::List: grid = {width, qMax(K1::item, line * 2 + K1::inset)}; break;
     case View::Details: return;
     }
     if (grid != gridSize()) {
@@ -499,7 +215,7 @@ void IconView::doItemsLayout() {
             left = 8;
             if (entry.group != previous) {
                 headings.append({top, entry.group});
-                top += 36;
+                top += K1::navHeight;
                 previous = entry.group;
             }
         }
@@ -523,21 +239,22 @@ void IconView::paintEvent(QPaintEvent *event) {
         return;
     QPainter p(viewport());
     auto heading = font();
-    heading.setBold(true);
-    heading.setPixelSize(qMax(14, font().pixelSize()));
+    heading.setWeight(QFont::DemiBold);
+    heading.setPixelSize(K1::body);
     p.setFont(heading);
     for (const auto &[y, label] : std::as_const(headings)) {
         const int top = y - verticalOffset();
-        p.setPen(QColor("#21538b"));
-        p.drawText(QRect(17, top + 8, width() - 30, 24), Qt::AlignVCenter, label);
-        const int start = 30 + p.fontMetrics().horizontalAdvance(label);
-        p.fillRect(start, top + 20, viewport()->width() - start - 18, 1, QColor("#cedff1"));
+        p.setPen(QColor(K1::link));
+        const QRect area(K1::pad, top, viewport()->width() - 2 * K1::pad, K1::navHeight);
+        p.drawText(area, Qt::AlignVCenter, p.fontMetrics().elidedText(label, Qt::ElideRight, area.width()));
+        p.fillRect(area.left(), area.bottom(), area.width(), 1, QColor(K1::line));
     }
 }
 
 QPixmap FileDelegate::thumbnail(const Entry &entry) const {
     const auto path = entry.path();
-    const QString key = path + ":" + QString::number(entry.size) + ":"
+    const auto scale = view->devicePixelRatioF();
+    const QString key = path + ":" + QString::number(scale) + ":" + QString::number(entry.size) + ":"
                       + QString::number(entry.file.lastModified().toMSecsSinceEpoch());
     QPixmap pix;
     // Only launch work from a visible paint. Completion requests another paint,
@@ -546,14 +263,15 @@ QPixmap FileDelegate::thumbnail(const Entry &entry) const {
         return pix;
     loading.insert(key);
     auto *job = new QFutureWatcher<QImage>(view);
-    connect(job, &QFutureWatcher<QImage>::finished, this, [this, job, key] {
+    connect(job, &QFutureWatcher<QImage>::finished, this, [this, job, key, scale] {
         loading.remove(key);
-        const auto image = job->future().takeResult();
+        auto image = job->future().takeResult();
+        image.setDevicePixelRatio(scale);
         QPixmapCache::insert(key, image.isNull() ? art("image").pixmap(48) : QPixmap::fromImage(image));
         view->viewport()->update();
         job->deleteLater();
     });
-    job->setFuture(QtConcurrent::run(readImage, path, QSize(116, 96)));
+    job->setFuture(QtConcurrent::run(readImage, path, QSize(205, 116) * scale));
     return {};
 }
 
@@ -586,36 +304,62 @@ void FileDelegate::paint(QPainter *p, const QStyleOptionViewItem &option, const 
     const bool focused = option.state.testFlag(QStyle::State_HasFocus);
     const bool hovered = option.state.testFlag(QStyle::State_MouseOver);
     const bool tile = view->mode == View::Tiles;
-    const bool list = view->mode == View::List;
+    const bool list = view->mode == View::List || view->horizontalTiles();
     const bool preview = view->mode == View::Thumbnails || view->mode == View::Filmstrip;
-    const int line = qMax(16, option.fontMetrics.height());
+    const bool picture = (tile || list || preview) && entry.icon == "image";
+    auto font = option.font;
+    if (tile && !list)
+        font.setPixelSize(K1::caption);
+    const QFontMetrics metrics(font);
+    const int line = metrics.height();
     const auto rect = option.rect;
-    const auto surface = rect.adjusted(3, list ? 0 : 2, -3, list ? -1 : -2);
+    const auto surface = list ? rect.adjusted(0, 0, 0, -1) : rect.adjusted(4, 4, -4, -4);
 
     p->save();
     p->setClipRect(rect, Qt::IntersectClip);
-    p->setFont(option.font);
-    if (selected || hovered || focused) {
+    p->setFont(font);
+    if (list)
+        p->fillRect(rect.left(), rect.bottom(), rect.width(), 1, QColor(K1::rule));
+    if (selected || hovered) {
         p->setRenderHint(QPainter::Antialiasing);
-        p->setPen(focused ? QColor("#4381ce") : selected ? QColor("#9cc5f3") : QColor("#d9eaff"));
-        p->setBrush(selected ? QColor("#d3e8ff") : hovered ? QColor("#edf6ff") : QColor(Qt::transparent));
-        p->drawRoundedRect(surface.adjusted(0, 0, -1, -1), 4, 4);
+        p->setPen(Qt::NoPen);
+        p->setBrush(QColor(selected ? K1::mark : K1::hover));
+        const int radius = list ? 0 : K1::radius;
+        p->drawRoundedRect(surface, radius, radius);
         p->setRenderHint(QPainter::Antialiasing, false);
+        if (selected)
+            p->fillRect(surface.left(), surface.top(), K1::stripe, surface.height(), QColor(K1::accent));
+    }
+    if (focused) {
+        p->setPen(QPen(QColor(K1::focus), 1, Qt::DotLine));
+        p->setBrush(Qt::NoBrush);
+        p->drawRect(surface.adjusted(4, 1, -2, -2));
     }
 
     const bool compact = preview && rect.height() < 100;
-    const int iconSize = list ? 16 : tile || preview ? 48 : 32;
-    const int imageHeight = compact ? rect.height() - 10 : preview ? rect.height() - 2 * line - 18 : 32;
-    const QPoint center = list || tile ? QPoint(rect.left() + iconSize / 2 + 10, rect.center().y())
-                          : QPoint(rect.center().x(), rect.top() + (compact ? 5 : 9) + imageHeight / 2);
+    const int iconSize = list ? K1::navHeight : tile ? view->tileImageHeight() - K1::gap
+                         : preview ? K1::thumb - K1::gap : K1::buttonHeight;
+    const int imageHeight = compact ? rect.height() - 10 : preview ? rect.height() - 2 * line - 18
+                          : tile ? view->tileImageHeight() : K1::buttonHeight;
+    const int iconWidth = list && picture ? qMin(K1::thumb, rect.width() / 3) : iconSize;
+    const QPoint center = list ? QPoint(rect.left() + iconWidth / 2 + K1::gap, rect.center().y())
+                               : QPoint(rect.center().x(), rect.top() + (compact ? K1::tight : K1::gap) + imageHeight / 2);
     QPixmap icon;
-    if (preview && entry.icon == "image")
+    if (picture)
         icon = thumbnail(entry);
     if (icon.isNull())
-        icon = fileIcon(entry).pixmap(iconSize);
+        icon = fileIcon(entry).pixmap({iconSize, iconSize}, view->devicePixelRatioF());
     QSize size = icon.deviceIndependentSize().toSize();
-    if (preview && (size.height() > imageHeight || size.width() > rect.width() - 16))
-        size.scale(qMax(1, rect.width() - 16), qMax(1, imageHeight), Qt::KeepAspectRatio);
+    const auto available = list ? QSize(iconWidth, rect.height() - 12) : QSize(rect.width() - K1::pad, imageHeight);
+    if (picture && available.width() > 8 && available.height() > 8) {
+        QRect frame(QPoint(), available.boundedTo({205, 116}));
+        frame.moveCenter(center);
+        p->fillRect(frame, QColor(selected ? K1::blue : K1::railBorder));
+        p->fillRect(frame.adjusted(1, 1, -1, -1), QColor(K1::paper));
+        size.scale(frame.width() - 6, frame.height() - 6, Qt::KeepAspectRatio);
+    } else if (size.height() > available.height() || size.width() > available.width()) {
+        size.scale(available.expandedTo({1, 1}), Qt::KeepAspectRatio);
+    }
     QRect image(QPoint(), size);
     image.moveCenter(center);
     p->setRenderHint(QPainter::SmoothPixmapTransform, true);
@@ -625,58 +369,66 @@ void FileDelegate::paint(QPainter *p, const QStyleOptionViewItem &option, const 
         return;
     }
 
-    const int left = list || tile ? iconSize + 18 : 8;
-    const int width = qMax(1, rect.width() - left - 8);
-    auto lines = list ? QStringList{option.fontMetrics.elidedText(entry.name, Qt::ElideMiddle, width)}
-                      : nameLines(entry.name, option.font, width);
+    const int left = list ? iconWidth + K1::gap + K1::inset : K1::inset;
+    const int width = qMax(1, rect.width() - left - (list ? K1::gap : K1::inset));
+    auto lines = list ? QStringList{metrics.elidedText(entry.name, Qt::ElideMiddle, width)}
+                      : nameLines(entry.name, font, width);
+    auto caption = font;
+    caption.setPixelSize(K1::caption);
+    const QFontMetrics small(caption);
     QString info;
-    const bool meter = tile && entry.disk() && entry.free >= 0 && entry.size > 0;
-    if (tile && entry.disk()) {
-        lines = {option.fontMetrics.elidedText(entry.name, Qt::ElideMiddle, width)};
+    const bool meter = (list || tile) && entry.disk() && entry.free >= 0 && entry.size > 0;
+    if ((list || tile) && entry.disk()) {
+        lines = {metrics.elidedText(entry.name, Qt::ElideMiddle, width)};
         info = meter ? tr("%1 free of %2").arg(prettySize(entry.free), prettySize(entry.size))
                      : entry.type + " · " + prettySize(entry.capacity);
-        if (meter && option.fontMetrics.horizontalAdvance(info) > width)
+        if (meter && small.horizontalAdvance(info) > width)
             info = tr("Free Space: %1").arg(prettySize(entry.free));
-    } else if (tile && !entry.group.isEmpty()) {
+    } else if (list && !entry.group.isEmpty()) {
         const auto home = QDir::homePath();
         const auto path = entry.path();
         info = path == home || path.startsWith(home + "/") ? "~" + path.mid(home.size()) : path;
-    } else if (tile && !entry.file.isDir()) {
+    } else if ((tile || list) && !entry.file.isDir()) {
         const auto size = prettySize(entry.size);
         auto type = entry.type;
-        const int space = width - option.fontMetrics.horizontalAdvance(" · " + size);
-        if (option.fontMetrics.horizontalAdvance(type) > space)
+        const int space = width - small.horizontalAdvance(" · " + size);
+        if (small.horizontalAdvance(type) > space)
             type = entry.file.suffix().toUpper();
-        info = !type.isEmpty() && option.fontMetrics.horizontalAdvance(type) <= space ? type + " · " + size : size;
+        info = !type.isEmpty() && small.horizontalAdvance(type) <= space ? type + " · " + size : size;
     }
-    const int height = line * (lines.size() + !info.isEmpty()) + (meter ? 13 : 0);
-    int y = rect.top() + (list || tile ? (rect.height() - height) / 2 : imageHeight + 14);
+    const int height = line * lines.size() + (info.isEmpty() ? 0 : small.height() + K1::tight) + (meter ? 13 : 0);
+    int y = rect.top() + (list ? (rect.height() - height) / 2 : imageHeight + K1::inset);
     const int x = rect.left() + left;
-    const int flags = int(Qt::AlignVCenter | (list || tile ? Qt::AlignLeft : Qt::AlignHCenter)) | Qt::TextSingleLine;
-    p->setPen(selected ? QColor("#0b3875") : QColor("#172f4b"));
+    const int flags = int(Qt::AlignVCenter | (list ? Qt::AlignLeft : Qt::AlignHCenter)) | Qt::TextSingleLine;
+    p->setPen(QColor(selected ? K1::selectedText : K1::text));
     for (const auto &label : std::as_const(lines)) {
         p->drawText(QRect(x, y, width, line), flags, label);
         y += line;
     }
     if (meter) {
         const double used = qBound(0.0, 1.0 - double(entry.free) / entry.size, 1.0);
-        p->fillRect(x, y + 4, width, 6, QColor("#dde7f3"));
-        p->fillRect(x, y + 4, qRound(used * width), 6, used > 0.9 ? QColor("#c84b33") : QColor("#347ed5"));
+        p->fillRect(x, y + 4, width, 6, QColor(K1::tools));
+        p->fillRect(x, y + 4, qRound(used * width), 6, QColor(used > 0.9 ? K1::danger : K1::accent));
         y += 13;
     }
     if (!info.isEmpty()) {
-        p->setPen(selected ? QColor("#285987") : QColor("#506783"));
-        p->drawText(QRect(x, y, width, line), flags, option.fontMetrics.elidedText(info, Qt::ElideMiddle, width));
+        p->setFont(caption);
+        p->setPen(QColor(K1::muted));
+        p->drawText(QRect(x, y + K1::tight, width, small.height()), flags, small.elidedText(info, Qt::ElideMiddle, width));
     }
     p->restore();
 }
 
 void FileDelegate::updateEditorGeometry(QWidget *editor, const QStyleOptionViewItem &option,
-                                        const QModelIndex &) const {
+                                        const QModelIndex &index) const {
     const auto rect = option.rect;
-    const int left = view->mode == View::Tiles ? 62 : view->mode == View::List ? 30 : 0;
-    const int y = left ? rect.center().y() - 11 : rect.bottom() - 28;
-    editor->setGeometry(rect.left() + left, y, rect.width() - left, 23);
+    const auto &entry = static_cast<const Catalog *>(index.model())->at(index.row());
+    const bool list = view->mode == View::List || view->horizontalTiles();
+    const int icon = entry.icon == "image" ? qMin(K1::thumb, rect.width() / 3) : K1::navHeight;
+    const int left = list && rect.width() >= 150 ? icon + K1::group : 0;
+    const int height = qMax(K1::buttonHeight, editor->sizeHint().height());
+    const int y = list ? rect.center().y() - height / 2 : rect.bottom() - height - 4;
+    editor->setGeometry(rect.left() + left, y, rect.width() - left, height);
 }
 
 void NameDelegate::setEditorData(QWidget *editor, const QModelIndex &index) const {

@@ -1,4 +1,5 @@
 #include "privacy.h"
+#include "k1.h"
 #include "components.h"
 #include "explorer.h"
 #include "language.h"
@@ -35,23 +36,16 @@ public:
         setObjectName("privacyPanel");
         setWindowTitle(tr("Encryption and Privacy"));
         setWindowIcon(art("lock"));
-        auto *layout = new QVBoxLayout(this);
-        layout->setContentsMargins(0, 0, 0, 0);
-        layout->setSpacing(0);
+        auto *layout = K1::toolLayout(this);
         auto *header = new QWidget;
         header->setObjectName("privacyHeader");
-        header->setStyleSheet(R"(
-            #privacyHeader { background: qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 white,stop:0.6 white,stop:1 #d6e7ff);
-                             border-bottom: 1px solid #7ba2e7; }
-            QLabel { color: #003399; font-weight: bold; }
-        )");
-        auto *context = new QHBoxLayout(header);
-        context->setContentsMargins(14, 10, 14, 10);
+        auto *context = K1::header(header);
         auto *lock = new QLabel;
         lock->setPixmap(windowIcon().pixmap(24));
         context->addWidget(lock);
         auto *selection = new QLabel;
         selection->setTextFormat(Qt::PlainText);
+        K1::headingLabel(selection);
         selection->setWordWrap(true);
         selection->setMinimumWidth(0);
         selection->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
@@ -66,14 +60,12 @@ public:
 
         auto *content = new QWidget;
         content->setObjectName("privacyTools");
-        content->setStyleSheet(R"(
-            #privacyTools { background: white; }
-            QLabel { color: #454545; }
-            QLabel[heading="true"] { color: #003399; font-weight: bold; }
-            QFrame[divider="true"] { background: #d6e2f6; }
-        )");
+        content->setStyleSheet(QStringLiteral(R"(
+            QLabel[heading="true"] { color: %1; font-weight: 600; }
+            QFrame[divider="true"] { background: %2; }
+        )").arg(K1::activeText, K1::rule));
         tools = new QVBoxLayout(content);
-        tools->setContentsMargins(16, 9, 16, 9);
+        tools->setContentsMargins(K1::pad, K1::gap, K1::pad, K1::gap);
         const auto path = paths.size() == 1 ? paths.first() : QString();
         addTool(Component::Age, "file", tr("Files (age)"), Age::Action::Panel,
                 {tr("Encrypt…"), Age::Action::Encrypt}, {tr("Decrypt…"), Age::Action::Decrypt},
@@ -94,9 +86,8 @@ public:
         layout->addWidget(scrollPage(content), 1);
         auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close);
         buttons->button(QDialogButtonBox::Close)->setText(tr("&Close"));
-        buttons->setContentsMargins(10, 8, 10, 8);
         connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
-        layout->addWidget(buttons);
+        K1::footer(layout)->addWidget(buttons);
         resizeForScreen(this, {590, 315});
     }
 
@@ -130,7 +121,7 @@ private:
             tools->addWidget(line);
         }
         auto *row = new QHBoxLayout;
-        row->setSpacing(10);
+        row->setSpacing(K1::gap);
         rows.append(row);
         tools->addLayout(row, 1);
         auto *identity = new QHBoxLayout;
@@ -138,13 +129,14 @@ private:
         image->setPixmap(art(icon).pixmap(32));
         identity->addWidget(image);
         auto *info = new QVBoxLayout;
-        info->setSpacing(3);
+        info->setSpacing(K1::tight);
         auto *name = new QLabel(title);
         name->setProperty("heading", true);
         name->setWordWrap(true);
         info->addWidget(name);
         auto *status = new QLabel;
         status->setWordWrap(true);
+        status->setProperty("k1", "caption");
         const auto refresh = [component, status] {
             status->setText(componentExecutable(component).isEmpty() ? tr("Install on first use") : tr("Ready to use"));
         };
@@ -153,7 +145,7 @@ private:
         identity->addLayout(info, 1);
         row->addLayout(identity, 1);
         auto *controls = new QHBoxLayout;
-        controls->setSpacing(10);
+        controls->setSpacing(K1::gap);
         row->addLayout(controls);
         const auto button = [&](const QString &text, Action action) {
             auto *control = new QPushButton(text);

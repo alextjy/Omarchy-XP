@@ -28,14 +28,22 @@ class FontTests(unittest.TestCase):
                 ["fc-pattern", "-c", "-f", "%{family}", f":family={family}:lang={code}"],
                 env=dict(os.environ, FONTCONFIG_FILE=str(config)), text=True).split(",")
 
-        styles = json.loads((PLUGIN / "fonts/families.json").read_text())
-        config = PLUGIN / "fonts.conf"
+        styles = json.loads((PLUGIN.parent / "k1/fonts/families.json").read_text())
+        config = PLUGIN.parent / "k1/fonts/fonts.conf"
         for code in ("en", "zh-CN", "zh-TW", "ar", "ur", "bn", "hi"):
             with self.subTest(code=code):
-                expected = styles.get(code, []) + styles["default"]
+                expected = styles["default"][:1] + styles.get(code, []) + styles["default"][1:]
                 self.assertEqual(match("sans-serif", code, config)[:len(expected)], expected)
                 self.assertEqual(match("monospace", code, config),
                                  match("monospace", code, "/etc/fonts/fonts.conf"))
+
+        for role in ("code", "reading"):
+            expected = styles[role]
+            self.assertEqual(match(expected[0], "en", config)[:len(expected)], expected)
+
+        for code, region in (("zh-CN", "SC"), ("zh-TW", "TC"), ("zh-HK", "TC")):
+            with self.subTest(code=code):
+                self.assertEqual(match("Noto Serif", code, config)[:2], ["Noto Serif", "Noto Serif CJK " + region])
 
     def test_classicui_upgrade_preserves_edits_and_first_backup(self):
         abc = runpy.run_path(str(PLUGIN / "abc.py"))
@@ -47,7 +55,7 @@ class FontTests(unittest.TestCase):
         self.language.write_text("zh-CN")
         switch(True)
         current = config.read_bytes().decode()
-        self.assertIn("Microsoft YaHei UI", current)
+        self.assertIn("Inter", current)
         self.assertIn("Noto Sans CJK SC", current)
         menu = next(line for line in current.splitlines() if line.startswith("MenuFont="))
         config.write_bytes(current.replace(menu, "MenuFont=Custom").encode())

@@ -1,8 +1,10 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
+import "../k1/qml" as Kit
 import Quickshell.Io
 import qs.Commons
+import "../k1/qml/Tokens.js" as K1
 import "PythonHelper.js" as Helper
 
 Column {
@@ -22,7 +24,7 @@ Column {
     readonly property bool hasDrafts: !!draft && (editing || JSON.stringify(draft) !== JSON.stringify(snapshot.options))
     signal notice()
     signal ready(string key)
-    spacing: Style.space(10)
+    spacing: Style.space(K1.gap)
 
     function t(key) { return strings.t("abcm." + key) }
 
@@ -129,12 +131,11 @@ Column {
         wrapMode: Text.Wrap
         font.family: Style.font.family
         font.pixelSize: Style.font.body
-        color: "#464638"
+        color: K1.muted
     }
 
-    component Check: LunaCheck {
+    component Check: SettingsCheck {
         required property string key
-        wrapLabel: true
         property string group: "abcm"
         width: parent.width
         text: panel.t(key)
@@ -142,9 +143,8 @@ Column {
         onPicked: next => panel.update(group, {[key]: next})
     }
 
-    component Mode: LunaCheck {
+    component Mode: SettingsCheck {
         required property string key
-        wrapLabel: true
         readonly property var modes: panel.schema?.switches ?? []
         width: parent.width
         text: panel.t(key)
@@ -169,7 +169,7 @@ Column {
 
     Note {
         visible: !!text
-        color: panel.error ? "#aa1500" : "#164b94"
+        color: panel.error ? K1.danger : K1.activeText
         text: panel.error || (panel.busy ? panel.t(panel.saving ? "applying" : "loading") : "")
     }
     LunaButton {
@@ -185,12 +185,10 @@ Column {
         width: panel.width
         SettingsSection {
             title: panel.t("default")
-            art: "keyboard"
             contentItem: Column {
-                spacing: Style.space(3)
-                LunaCheck {
+                spacing: Style.space(K1.tight)
+                SettingsCheck {
                     width: parent.width
-                    wrapLabel: true
                     text: panel.t("enabled")
                     checked: !!panel.draft?.enabled
                     onPicked: next => panel.draft = Object.assign({}, panel.draft, {enabled: next})
@@ -228,21 +226,15 @@ Column {
             visible: !panel.section
             title: panel.t("english")
             contentItem: Column {
-                spacing: Style.space(3)
+                spacing: Style.space(K1.tight)
                 Check { key: "auto_ascii" }
                 Note { id: wordLabel; text: panel.t("keywords") }
-                TextField {
+                LunaField {
                     width: parent.width
-                    height: Style.space(26)
+                    height: Style.space(K1.buttonHeight)
                     Accessible.name: wordLabel.text
                     text: panel.schema?.abcm?.keywords ?? ""
                     onTextChanged: if (!activeFocus) cursorPosition = 0
-                    selectByMouse: true
-                    font.family: Style.font.family
-                    font.pixelSize: Style.font.body
-                    color: "black"
-                    selectionColor: "#316ac5"
-                    background: Rectangle { border.color: parent.activeFocus ? "#003c74" : "#5277b1" }
                     onTextEdited: panel.update("abcm", {keywords: text})
                 }
             }
@@ -264,7 +256,7 @@ Column {
             visible: !!panel.section
             title: panel.section ? panel.t(panel.section) : ""
             contentItem: Column {
-                spacing: Style.space(6)
+                spacing: Style.space(K1.gap)
                 Note { text: panel.t("jsonHint") }
                 ScrollView {
                     width: parent.width
@@ -272,19 +264,13 @@ Column {
                     clip: true
                     contentWidth: availableWidth
                     ScrollBar.vertical: LunaScrollBar {}
-                    background: Rectangle { border.color: raw.activeFocus ? "#003c74" : "#5277b1" }
-                    TextArea {
+                    background: Rectangle { border.color: raw.activeFocus ? K1.focus : K1.field }
+                    Kit.Editor {
+                        metrics: Style
                         id: raw
                         Accessible.name: panel.section ? panel.t(panel.section) : ""
-                        textFormat: TextEdit.PlainText
-                        wrapMode: TextEdit.Wrap
-                        selectByMouse: true
                         tabStopDistance: Style.space(24)
-                        font.family: "monospace"
-                        font.pixelSize: Style.font.body
-                        selectionColor: "#316ac5"
-                        color: "black"
-                        background: null
+                        font.family: K1.mono
                     }
                 }
             }

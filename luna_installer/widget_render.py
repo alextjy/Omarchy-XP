@@ -28,6 +28,11 @@ def sandbox(work, package, command, stdin="", timeout=10):
             "--setenv", "QT_QPA_PLATFORM", "offscreen", "--setenv", "QT_QUICK_BACKEND", "software",
             "--setenv", "QML_XHR_ALLOW_FILE_READ", "1", "--setenv", "QT_FORCE_STDERR_LOGGING", "1",
             "--setenv", "LANG", "C.UTF-8", "--setenv", "PATH", "/usr/bin",
+            "--ro-bind", PLUGIN.parent / "k1/qml", "/k1/qml",
+            "--ro-bind", PLUGIN.parent / "k1/fonts", "/k1/fonts",
+            "--ro-bind", PLUGIN.parent / "k1/controls", "/k1/controls",
+            "--ro-bind", PLUGIN.parent / "k1/icons", "/k1/icons",
+            "--setenv", "FONTCONFIG_FILE", "/k1/fonts/fonts.conf",
             "--ro-bind", LIBRARY, "/sdk/widgets", "--ro-bind", PLUGIN / "ResourceStats.js", "/sdk/ResourceStats.js",
             "--bind", work, "/work", "--chdir", "/work"]
     if package:

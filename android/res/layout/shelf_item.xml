@@ -1,14 +1,22 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="wrap_content"
-    android:gravity="center_vertical" android:paddingHorizontal="12dp">
-    <LinearLayout android:id="@+id/open_item" android:orientation="vertical"
-        android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
-        android:paddingVertical="12dp" android:minHeight="60dp" android:gravity="center_vertical"
-        android:background="?android:attr/selectableItemBackground" android:focusable="true">
-        <TextView style="@style/Body" android:id="@+id/item_title" android:layout_marginTop="0dp"
-            android:textStyle="bold" android:textSize="17sp" android:maxLines="2" android:ellipsize="end" />
-        <TextView style="@style/Body" android:id="@+id/preview" android:layout_marginTop="3dp"
-            android:textSize="14sp" android:maxLines="2" android:ellipsize="end" android:textColor="#49678d" />
+    android:gravity="center_vertical" android:paddingHorizontal="@dimen/k1_gap">
+    <LinearLayout android:id="@+id/open_item" android:layout_width="0dp" android:layout_weight="1"
+        android:layout_height="wrap_content" android:minHeight="@dimen/k1_item" android:gravity="center_vertical"
+        android:paddingHorizontal="@dimen/k1_gap" android:paddingVertical="@dimen/k1_gap" android:background="@drawable/k1_row"
+        android:foreground="@drawable/k1_focus" android:focusable="true">
+        <ImageView android:id="@+id/item_icon" android:layout_width="28dp" android:layout_height="28dp"
+            android:importantForAccessibility="no" android:layout_marginEnd="@dimen/k1_gap" />
+        <LinearLayout android:layout_width="0dp" android:layout_weight="1"
+            android:layout_height="wrap_content" android:orientation="vertical">
+            <TextView style="@style/K1Body" android:id="@+id/item_title" android:textColor="@color/k1_ink"
+                android:maxLines="2" android:ellipsize="end" />
+            <TextView style="@style/K1Caption" android:id="@+id/preview" android:maxLines="2" android:ellipsize="end" />
+        </LinearLayout>
+        <TextView style="@style/K1Caption" android:id="@+id/file_size" android:layout_width="wrap_content"
+            android:layout_marginStart="@dimen/k1_gap" android:layout_marginTop="0dp" android:maxWidth="92dp"
+            android:fontFamily="@font/k1_mono" android:visibility="gone" />
     </LinearLayout>
-    <Button style="@style/Compact" android:id="@+id/more" android:text="⋮" android:textSize="24sp" />
+    <Button style="@style/K1Compact" android:id="@+id/more" android:text="⋮"
+        android:paddingHorizontal="@dimen/k1_gap" android:textSize="@dimen/k1_glyph_size" />
 </LinearLayout>

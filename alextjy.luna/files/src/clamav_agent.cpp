@@ -76,7 +76,7 @@ void askAgent(QWidget *parent, const QJsonObject &report) {
     QDialog dialog(parent);
     dialog.setWindowTitle(title);
     resizeForScreen(&dialog, {590, 375});
-    auto *body = new QVBoxLayout(&dialog);
+    auto *body = K1::dialogLayout(&dialog);
     auto *label = new QLabel(QObject::tr("Send this text to %1 for analysis?").arg(agent));
     label->setTextFormat(Qt::PlainText);
     label->setWordWrap(true);

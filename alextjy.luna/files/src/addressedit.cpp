@@ -1,5 +1,6 @@
 #include "addressedit.h"
 #include "catalog.h"
+#include "k1.h"
 
 #include <QApplication>
 #include <QClipboard>
@@ -27,12 +28,13 @@ void addTerminalAction(QMenu &menu, const QString &path) {
 }
 
 AddressEdit::AddressEdit() : overflow(new QToolButton(this)), ancestors(new QMenu(this)) {
-    setStyleSheet(R"(
-        QToolButton { padding: 0; border: 1px solid transparent; border-radius: 3px; background: white; color: #34577b; }
-        QToolButton[current="true"] { color: #103d7a; font-weight: bold; }
-        QToolButton:hover { border-image: none; border-color: #b1cdef; background: #eaf2ff; }
-        QToolButton:pressed { border-image: none; background: #316ac5; color: white; }
-    )");
+    setStyleSheet(QString(R"(
+        QToolButton { padding: 0; border: 1px solid transparent; border-radius: %1px; background: %2; color: %3; }
+        QToolButton[current="true"] { color: %4; font-weight: 600; }
+        QToolButton:hover { border-color: %5; background: %6; }
+        QToolButton:pressed { background: %7; }
+    )").arg(QString::number(K1::radius), K1::paper, K1::muted, K1::activeText,
+             K1::line, K1::hover, K1::active));
     overflow->setText("«");
     overflow->setToolTip(tr("Parent folders"));
     overflow->setAccessibleName(overflow->toolTip());
@@ -189,7 +191,7 @@ void AddressEdit::paintEvent(QPaintEvent *event) {
         return QLineEdit::paintEvent(event);
     QPainter painter(this);
     painter.fillRect(rect(), palette().base());
-    painter.setPen(QColor("#526887"));
+    painter.setPen(QColor(K1::muted));
     for (auto *button : std::as_const(segments))
         if (button->isVisible() && button != segments.last())
             painter.drawText(QRect(button->geometry().right() + 1, 0, 11, height()), Qt::AlignCenter, "›");

@@ -3,6 +3,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 import qs.Commons
+import "../k1/qml/Tokens.js" as K1
 import "ShelfOptions.js" as Shelf
 
 PanelWindow {
@@ -26,13 +27,14 @@ PanelWindow {
     property bool awaitExit: false
     property bool desktopTarget: false
     property string target: ""
-    property real position: 0
     property ShelfPanel panel: null
     readonly property bool inside: edgeHover.hovered || panelHover.hovered || drops.containsDrag || desktopTarget
 
     visible: options.enabled && !blocked
     color: "transparent"
-    exclusionMode: ExclusionMode.Ignore
+    // Only a pinned shelf reserves space in the compositor's work area.
+    exclusionMode: pinned ? ExclusionMode.Normal : ExclusionMode.Ignore
+    exclusiveZone: pinned ? (vertical ? implicitWidth : implicitHeight) : 0
     WlrLayershell.namespace: "luna-shelf"
     WlrLayershell.layer: WlrLayer.Overlay
     // Hyprland can give an OnDemand layer focus on pointer entry. Request it
@@ -43,15 +45,19 @@ PanelWindow {
     anchors { left: window.edge !== "right"; right: window.edge !== "left"
         top: window.edge !== "bottom"; bottom: window.edge !== "top" }
     implicitWidth: vertical ? Math.min(Style.space(412), screen?.width ?? 0) : 0
-    implicitHeight: vertical ? 0 : Math.min(Style.space(388), (screen?.height ?? 0) - Style.space(12))
+    implicitHeight: {
+        if (vertical) return 0
+        const available = screen?.height ?? 0
+        const docked = Math.max(Style.space(135), Math.round(available * 0.41), available - Style.space(396))
+        return Math.min(Style.space(K1.shelfHeight), available, pinned ? docked : available)
+    }
     mask: Region {
         item: trigger
         Region { item: window.opened ? surface : null }
     }
 
-    function reveal(at) {
+    function reveal() {
         if (!visible || opened) return
-        position = at
         // A failed save or a long file copy can outlive a change of location.
         // Only resume a retained sheet with its original directory and panes.
         panel = surface.children.find(sheet => sheet instanceof ShelfPanel && sheet.session.root === options.root
@@ -80,7 +86,7 @@ PanelWindow {
     function toggle() {
         if (opened) dismiss()
         else {
-            reveal((vertical ? height : width) / 2)
+            reveal()
             keyboard = opened
             engage()
             surface.forceActiveFocus()
@@ -101,7 +107,7 @@ PanelWindow {
         const h = screen.height
         const at = vertical ? y : x
         const distance = edge === "top" ? y : edge === "bottom" ? h - y : edge === "left" ? x : w - x
-        if (distance <= 3 && at >= corner && at < (vertical ? h : w) - corner) reveal(at)
+        if (distance <= 3 && at >= corner && at < (vertical ? h : w) - corner) reveal()
         const start = vertical ? surface.y : surface.x
         desktopTarget = opened && at >= start && at < start + (vertical ? surface.height : surface.width)
             && distance <= (vertical ? surface.width : surface.height)
@@ -122,8 +128,7 @@ PanelWindow {
         id: dwell
         interval: window.options.delay
         running: window.visible && edgeHover.hovered && !window.awaitExit && !window.opened && !drops.containsDrag
-        onTriggered: window.reveal(window.vertical ? edgeHover.point.position.y + trigger.y
-                                                  : edgeHover.point.position.x + trigger.x)
+        onTriggered: window.reveal()
     }
     Timer {
         // A screen reader can open the shelf without moving the pointer or
@@ -152,24 +157,17 @@ PanelWindow {
             id: edgeHover
             onHoveredChanged: if (!hovered) window.awaitExit = false
         }
-        TapHandler { onTapped: event => window.reveal(window.vertical ? event.position.y + trigger.y : event.position.x + trigger.x) }
+        TapHandler { onTapped: window.reveal() }
     }
 
     Item {
         id: surface
-        readonly property int length: window.panel?.items.length ?? 1
-        width: window.vertical ? parent.width : Math.min(parent.width, Style.space(Math.max(448, 350 * length)))
-        height: window.vertical ? Math.min(parent.height, Style.space(660)) : parent.height
-        x: window.vertical ? 0 : Math.round(Math.max(0, Math.min(window.position - width / 2, parent.width - width)))
-        y: window.vertical ? Math.round(Math.max(0, Math.min(window.position - height / 2, parent.height - height))) : 0
-        visible: progress > 0
-        property real progress: window.opened ? 1 : 0
-        Behavior on progress {
-            NumberAnimation {
-                duration: Style.duration(window.opened ? 285 : 205)
-                easing.type: Easing.BezierSpline
-                easing.bezierCurve: window.opened ? [0.18, 0.84, 0.26, 1, 1, 1] : [0.46, 0, 0.78, 0.48, 1, 1]
-            }
+        anchors.fill: parent
+        visible: window.opened || slide.progress > 0
+        PanelSlide {
+            id: slide
+            opened: window.opened
+            suspended: !window.visible
         }
         Keys.onEscapePressed: window.dismiss()
         Window.onActiveChanged: if (!Window.active && !prime.running) window.engaged = false
@@ -195,12 +193,11 @@ PanelWindow {
             visible: window.panel === sheet
             width: surface.width
             height: surface.height
-            x: window.vertical ? window.direction * (1 - surface.progress) * width : 0
-            y: window.vertical ? 0 : window.direction * (1 - surface.progress) * height
-            opacity: Math.min(1, surface.progress * 1.45)
+            x: window.vertical ? window.direction * (1 - slide.progress) * width : 0
+            y: window.vertical ? 0 : window.direction * (1 - slide.progress) * height
             Timer {
                 interval: 50
-                running: !sheet.pending && (window.panel !== sheet || (!window.opened && surface.progress === 0))
+                running: !sheet.pending && (window.panel !== sheet || (!window.opened && slide.progress === 0))
                 onTriggered: {
                     if (window.panel === sheet) window.panel = null
                     sheet.destroy()
@@ -218,7 +215,11 @@ PanelWindow {
                 drag.accepted = false
                 return
             }
-            window.reveal(window.vertical ? drag.y : drag.x)
+            window.reveal()
+            if (!window.opened || !window.panel) {
+                drag.accepted = false
+                return
+            }
             const hit = window.panel.kindAt(drag.x - surface.x, drag.y - surface.y)
             window.target = Shelf.target(window.panel.items, hit, drag.hasUrls)
             if (!window.target && drag.hasText) window.target = Shelf.target(window.panel.items, hit, false)
@@ -229,6 +230,10 @@ PanelWindow {
         onPositionChanged: drag => route(drag)
         onExited: window.target = ""
         onDropped: drop => {
+            if (!window.opened || !window.panel) {
+                drop.accepted = false
+                return
+            }
             const urls = drop.hasUrls ? Array.from(drop.urls, String) : []
             const paths = Shelf.localPaths(urls)
             const local = urls.some(url => url.startsWith("file:"))

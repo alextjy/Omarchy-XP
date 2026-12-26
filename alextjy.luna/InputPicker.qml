@@ -1,14 +1,15 @@
 import QtQuick
 import qs.Commons
 import qs.Ui as Ui
+import "../k1/qml/Tokens.js" as K1
 
 Ui.Dropdown {
     id: picker
     required property string selection
-    rowHeight: Style.space(23)
-    foreground: "black"
-    background: "white"
-    accent: "#316ac5"
+    rowHeight: Style.space(K1.buttonHeight)
+    foreground: K1.text
+    background: K1.paper
+    accent: K1.blue
     Binding on value { value: picker.selection }
     Accessible.role: Accessible.ComboBox
     Accessible.name: label || currentLabel()

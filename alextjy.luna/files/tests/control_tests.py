@@ -73,6 +73,9 @@ class NativeControlTests(unittest.TestCase):
         shortcuts = self.mcp("files.help")["shortcuts"]
         self.assertTrue(any(row["action"] == "Quick View" and row["keys"] == "Space" for row in shortcuts))
         before = self.invoke("files.settings")
+        self.assertEqual(before["sidebarWidth"], 176)
+        self.assertFalse(before["toolbar"])
+        self.assertEqual(before, self.mcp("files.settings"))
         toolbar = (SOURCE / "toolbar.cpp").read_text().split("QAction *>> actions{")[1].split("};")[0]
         self.assertEqual(before["toolOrder"], re.findall(r'\{"(\w+)"', toolbar))
         self.invoke("files.configure", path=self.folder, changes={"view": 1})

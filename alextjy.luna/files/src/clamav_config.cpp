@@ -1,4 +1,5 @@
 #include "clamav.h"
+#include "k1.h"
 #include "skin.h"
 #include "control.h"
 
@@ -80,13 +81,15 @@ public:
     Settings(Configuration &config, bool daemon) : config(config) {
         setWindowTitle(daemon ? tr("Protection settings…") : tr("Update settings…"));
         setWindowIcon(art("clamav"));
-        auto *body = new QVBoxLayout(this);
+        auto *body = K1::toolLayout(this);
         auto *page = new QWidget;
         auto *form = new QFormLayout(page);
+        form->setRowWrapPolicy(QFormLayout::WrapLongRows);
+        form->setVerticalSpacing(K1::row - K1::buttonHeight);
+        auto *tabs = daemon ? K1::pages() : nullptr;
         if (daemon) {
-            auto *tabs = new QTabWidget;
-            tabs->addTab(folders(), tr("Monitored folders"));
-            tabs->addTab(page, tr("On-access scanning"));
+            tabs->addTab(scrollPage(folders()), art("folders"), tr("Monitored folders"));
+            tabs->addTab(scrollPage(page), art("find"), tr("On-access scanning"));
             body->addWidget(tabs);
             auto *prevention = check(form, "OnAccessPrevention", tr("Block access to infected files"));
             prevention->setEnabled(!config.original.contains("OnAccessMountPath"));
@@ -99,8 +102,10 @@ public:
             number(form, "OnAccessRetryAttempts", tr("Retries"), 100, 0);
             number(form, "OnAccessCurlTimeout", tr("Connection timeout (ms)"), 600000);
             auto *engine = new QWidget;
-            tabs->addTab(engine, tr("Scan engine (clamd)"));
             auto *options = new QFormLayout(engine);
+            options->setRowWrapPolicy(QFormLayout::WrapLongRows);
+            options->setVerticalSpacing(K1::row - K1::buttonHeight);
+            tabs->addTab(scrollPage(engine), art("settings"), tr("Scan engine (clamd)"));
             number(options, "MaxThreads", tr("Engine threads"), 512);
             number(options, "MaxQueue", tr("Queue size"), 100000);
             number(options, "SelfCheck", tr("Database check interval (s)"), 86400, 0);
@@ -111,7 +116,7 @@ public:
             check(options, "AlertOLE2Macros", tr("Office macros"));
             check(options, "LogTime", tr("Include timestamps in logs"));
         } else {
-            body->addWidget(page);
+            body->addWidget(scrollPage(page));
             number(form, "Checks", tr("Checks per day"), 50);
             number(form, "MaxAttempts", tr("Download attempts"), 100);
             number(form, "ConnectTimeout", tr("Connection timeout (s)"), 3600);
@@ -123,9 +128,11 @@ public:
             check(form, "LogVerbose", tr("Verbose logging"));
         }
         auto *hint = new QLabel(tr("Restart the affected services to apply changes."));
-        body->addWidget(hint);
+        hint->setWordWrap(true);
+        auto *footer = K1::footer(body, tabs);
+        footer->addWidget(hint, 1);
         auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel);
-        body->addWidget(buttons);
+        footer->addWidget(buttons);
         connect(buttons, &QDialogButtonBox::accepted, this, [this] {
             for (auto *edit : findChildren<QLineEdit *>()) {
                 if (!edit->hasAcceptableInput()) {
@@ -137,7 +144,7 @@ public:
             accept();
         });
         connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
-        resizeForScreen(this, {490, daemon ? 368 : 300});
+        resizeForScreen(this, {daemon ? 816 : 546, 490});
     }
 
 private:
@@ -185,6 +192,7 @@ private:
         auto *page = new QWidget;
         auto *layout = new QVBoxLayout(page);
         auto *list = new QListWidget;
+        K1::rows(list, K1::row);
         list->setAccessibleName(tr("Monitored folders"));
         const auto paths = config.original.value("OnAccessIncludePath");
         list->addItems(paths);

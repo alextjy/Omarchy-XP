@@ -2,12 +2,14 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import qs.Commons
+import "../k1/qml/Tokens.js" as K1
 
 Flickable {
     id: scroll
     required property Column form
-    readonly property real formWidth: width - (scrollbar.visible ? scrollbar.width + Style.space(6) : Style.space(12))
-    contentHeight: form.height
+    required property int rightInset
+    readonly property real formWidth: Math.max(1, width - Math.max(rightInset, scrollbar.width + Style.space(2)))
+    contentHeight: form.height + Style.space(K1.pad)
     clip: true
     Accessible.role: Accessible.PropertyPage
     Accessible.onScrollUpAction: scrollBy(-height)
@@ -21,18 +23,21 @@ Flickable {
     boundsBehavior: Flickable.StopAtBounds
     ScrollBar.vertical: LunaScrollBar {
         id: scrollbar
+        lineHeight: Style.space(K1.row)
         Accessible.name: scroll.Accessible.name
     }
 
     function reset() {
+        cancelFlick()
         contentY = 0
+        matchFade.stop()
         highlight.target = null
     }
 
     function keepInView(item) {
         const y = item.mapToItem(form, 0, 0).y
         const limit = Math.max(0, contentHeight - height)
-        if (y < contentY) contentY = Math.max(0, y)
+        if (item.height > height || y < contentY) contentY = Math.max(0, Math.min(limit, y))
         else if (y + item.height > contentY + height)
             contentY = Math.min(limit, y + item.height - height)
     }
@@ -40,7 +45,8 @@ Flickable {
     function findLabel(label) {
         function find(item) {
             if (!item.visible) return null
-            if (item.text === label || item.title === label) return item
+            if (item.text === label || item.title === label || item.caption === label
+                    || (item.activeFocusOnTab && item.Accessible.name === label)) return item
             for (const child of item.children) {
                 const result = find(child)
                 if (result) return result
@@ -66,12 +72,12 @@ Flickable {
         anchors.margins: -1
         z: 1
         visible: !!target && matchFade.running
-        border.color: "#e69719"
-        color: "#18ffcf54"
-        radius: 3
+        border.color: K1.accent
+        color: Qt.alpha(K1.mark, 0.24)
+        Rectangle { width: Style.space(K1.stripe); height: parent.height; color: K1.accent }
         function reveal() {
             if (!target) return
-            const y = target.mapToItem(scroll.form, 0, 0).y - Style.space(38)
+            const y = target.mapToItem(scroll.form, 0, 0).y - Style.space(K1.navHeight)
             scroll.contentY = Math.max(0, Math.min(scroll.contentHeight - scroll.height, y))
         }
         Connections {
@@ -86,7 +92,7 @@ Flickable {
             onFinished: highlight.target = null
             PropertyAction { value: 1 }
             PauseAnimation { duration: 1150 }
-            NumberAnimation { to: 0; duration: 350 }
+            NumberAnimation { to: 0; duration: Style.reduceMotion ? 0 : Style.duration(K1.localMs) }
         }
     }
 }

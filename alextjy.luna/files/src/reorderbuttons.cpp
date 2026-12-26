@@ -1,4 +1,5 @@
 #include "reorderbuttons.h"
+#include "k1.h"
 
 #include <QApplication>
 #include <QMouseEvent>
@@ -9,7 +10,7 @@ ReorderButtons::ReorderButtons(QBoxLayout *layout, const QList<QToolButton *> &b
     : QObject(layout), layout(layout), buttons(buttons), move(std::move(move)),
       marker(new QWidget(layout->parentWidget())) {
     marker->setAttribute(Qt::WA_TransparentForMouseEvents);
-    marker->setStyleSheet("background: #215dc6;");
+    marker->setStyleSheet(QString("background: %1;").arg(K1::accent));
     marker->hide();
     for (auto *button : buttons)
         button->installEventFilter(this);

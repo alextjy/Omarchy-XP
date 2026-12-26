@@ -1,18 +1,61 @@
 <!doctype html>
-<html>
+<html lang="@lang@">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LocalSend</title>
 <style>
-  body { margin: 0; background: #e7efff; color: #10285a; font: 1rem Tahoma, sans-serif; }
-  main { margin: 6vh auto; max-width: 32rem; padding: 1rem; }
-  h1 { font-size: 1.6rem; margin: .5rem 0; }
-  form { border: 1px solid #89a5d5; padding: 1rem; border-radius: .5rem; background: white; }
-  input, textarea, button { box-sizing: border-box; font: inherit; padding: .65rem; max-width: 100%; }
-  input, textarea, progress { width: 100%; margin: .5rem 0; }
-  button { background: #135bc4; color: white; border: 0; border-radius: .3rem; }
-  button:disabled { opacity: .6; }
-  a, output { display: block; overflow-wrap: anywhere; margin-top: 1rem; }
+  :root { /*K1*/ }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--mist); color: var(--text);
+    font: var(--body)/1.5 var(--sans), "Noto Sans CJK SC", "Noto Sans CJK TC", sans-serif;
+  }
+  :lang(zh-TW) body { font-family: var(--sans), "Noto Sans CJK TC", sans-serif; }
+  main {
+    margin: var(--touch) auto; width: min(36rem, 100%); overflow-wrap: anywhere;
+    border: var(--stripe) solid var(--blue); background: var(--paper); border-radius: var(--radius);
+  }
+  h1 {
+    margin: 0; padding: var(--tight) var(--inset); background: linear-gradient(var(--accent), var(--blue));
+    color: var(--paper); font-size: inherit; display: flex; align-items: center; gap: var(--gap);
+  }
+  h1::before { content: ""; width: 22px; height: 22px; background: var(--icon) center / contain no-repeat; }
+  h2 { font-size: var(--heading); color: var(--ink); margin: 0; border-bottom: 1px solid var(--line); }
+  h2, section, .pin, footer { padding: var(--inset) var(--pad); }
+  section { border-bottom: 1px solid var(--rule); }
+  label { display: block; }
+  label + label { margin-top: var(--group); }
+  input, textarea, button { font: inherit; color: inherit; max-width: 100%; }
+  input, textarea {
+    display: block; width: 100%; background: var(--paper); border: 1px solid var(--field);
+    padding: var(--gap); margin-top: var(--tight); resize: vertical;
+  }
+  input[type=file] { border: 1px solid var(--line); background: var(--start); padding: var(--tight); }
+  input[type=password] { font-family: var(--mono), monospace; }
+  input::file-selector-button, button {
+    border: 6px solid transparent; border-image: var(--normal) 8 fill;
+    background: var(--tools); min-height: var(--button); padding: 0 var(--inset); cursor: pointer;
+  }
+  input::file-selector-button { font: inherit; color: var(--text); margin-right: var(--gap); }
+  button[type=submit] { border-image-source: var(--default); }
+  button:hover:enabled, input:hover::file-selector-button { border-image-source: var(--hot); }
+  button:active:enabled { border-image-source: var(--down); }
+  button:disabled { opacity: .65; cursor: default; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  footer {
+    display: flex; justify-content: flex-end; gap: var(--gap); flex-wrap: wrap; border-top: 1px solid var(--line);
+    background: linear-gradient(var(--start), var(--mist));
+  }
+  progress { width: 100%; accent-color: var(--success); }
+  output:not(:empty) { display: block; padding: var(--tight) var(--pad) var(--inset); color: var(--muted); }
+  output[data-error] { color: var(--danger); }
+  a { display: block; padding: var(--gap); border-bottom: 1px solid var(--rule); color: var(--link); }
+  a:hover { background: var(--hover); }
+  @media (max-width: 38rem) {
+    main { --pad: var(--group); margin: 0; min-height: 100dvh; border: none; border-radius: 0; }
+    input, textarea { font-size: max(1rem, var(--body)); }
+    button, input::file-selector-button { min-height: var(--touch); }
+  }
 </style>
 <main>
   <h1>LocalSend</h1>
@@ -20,13 +63,15 @@
     <h2></h2>
     <section>
       <label><span></span><input type="file" multiple></label>
-      <textarea rows="4"></textarea>
+      <label><span id="message"></span><textarea rows="4"></textarea></label>
     </section>
-    <input type="password" autocomplete="off">
-    <button type="submit"></button>
-    <button type="button" hidden></button>
-    <progress hidden></progress>
+    <label class="pin"><span id="pin"></span><input type="password" autocomplete="off"></label>
     <output></output>
+    <footer>
+      <progress hidden></progress>
+      <button type="submit"></button>
+      <button type="button" hidden></button>
+    </footer>
   </form>
 </main>
 <script>
@@ -43,8 +88,9 @@ const api = '/api/localsend/v2/';
 element('h2').textContent = labels.download ? labels.share : labels.receive;
 element('section').hidden = labels.download;
 element('span').textContent = labels.choose;
-message.placeholder = labels.message;
-pin.placeholder = labels.pin;
+element('#message').textContent = labels.message;
+element('#pin').textContent = labels.pin;
+progress.setAttribute('aria-label', labels.send);
 submit.textContent = labels.download ? labels.get : labels.send;
 cancel.textContent = labels.cancel;
 window.ondragover = event => event.preventDefault();
@@ -75,6 +121,7 @@ element('form').onsubmit = async event => {
   cancel.onclick = () => controller.abort();
   submit.disabled = true;
   cancel.hidden = false;
+  statusLine.removeAttribute('data-error');
   statusLine.textContent = labels.wait;
   try {
     const action = labels.download ? 'prepare-download' : 'prepare-upload';
@@ -101,6 +148,7 @@ element('form').onsubmit = async event => {
     }
     if (!labels.download) statusLine.textContent = labels.done;
   } catch (error) {
+    statusLine.setAttribute('data-error', '');
     statusLine.textContent = error === 401 ? labels.retry : labels.error;
     if (!labels.download && sessionId)
       fetch(api + 'cancel?' + new URLSearchParams({sessionId}), {method: 'POST'}).catch(() => {});

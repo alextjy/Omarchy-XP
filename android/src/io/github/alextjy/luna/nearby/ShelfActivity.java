@@ -1,13 +1,13 @@
 package io.github.alextjy.luna.nearby;
 
+import design.k1.K1Views;
+
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.app.KeyguardManager;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
 import android.database.Cursor;
-import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -24,7 +24,7 @@ import android.view.WindowInsetsController;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
-import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.PopupMenu;
@@ -78,26 +78,19 @@ public final class ShelfActivity extends Activity {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
-        getWindow().setDecorFitsSystemWindows(false);
-        setContentView(R.layout.shelf);
-        findViewById(R.id.root).setOnApplyWindowInsetsListener((view, window) -> {
-            Insets bars = window.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout()
-                    | WindowInsets.Type.ime());
-            view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
-            return window;
-        });
+        K1.page(this, R.layout.shelf);
+        findViewById(R.id.create_item).setActivated(true);
         tabs = findViewById(R.id.tabs);
         clipboard = new ShelfClipboard(this);
         items = findViewById(R.id.items);
         search = findViewById(R.id.search);
         empty = findViewById(R.id.empty);
-        items.setEmptyView(empty);
+        items.setEmptyView(findViewById(R.id.empty_state));
+        items.setItemsCanFocus(true);
         editor = new ShelfEditor(this);
-        findViewById(R.id.back).setOnClickListener(v -> finish());
+        findViewById(R.id.back).setOnClickListener(v -> finishAfterTransition());
         for (Kind tab : Kind.values()) {
-            Button button = new Button(this, null, 0, R.style.Compact);
-            button.setTextSize(15);
-            button.setText(label(tab));
+            Button button = K1Views.stackedTab(this, R.style.K1StackedTab, label(tab), icon(tab));
             button.setOnClickListener(v -> select(tab));
             int wrap = ViewGroup.LayoutParams.WRAP_CONTENT;
             tabs.addView(button, new LinearLayout.LayoutParams(wrap, wrap, 1));
@@ -161,12 +154,22 @@ public final class ShelfActivity extends Activity {
 
     private void back() {
         if (editor.active()) editor.cancel();
-        else if (!busy) finish();
+        else if (!busy) finishAfterTransition();
     }
 
     void hideKeyboard() {
         WindowInsetsController controller = getWindow().getInsetsController();
         if (controller != null) controller.hide(WindowInsets.Type.ime());
+    }
+
+    private int icon(Kind tab) {
+        return switch (tab) {
+            case notes -> R.drawable.editor;
+            case tasks -> R.drawable.tasks;
+            case files -> R.drawable.folder;
+            case clipboard -> R.drawable.clipboard;
+            case favorites -> R.drawable.favorite;
+        };
     }
 
     private void select(Kind next) {
@@ -176,16 +179,10 @@ public final class ShelfActivity extends Activity {
         findViewById(R.id.create_item).setVisibility(kind == Kind.files ? View.GONE : View.VISIBLE);
         for (int i = 0; i < tabs.getChildCount(); i++) {
             Button tab = (Button) tabs.getChildAt(i);
-            boolean selected = i == kind.ordinal();
-            tab.setSelected(selected);
-            tab.setTextColor(selected ? 0xffffffff : 0xff144991);
-            tab.setBackgroundResource(selected ? R.drawable.button : android.R.color.transparent);
-            int space = Math.round(8 * getResources().getDisplayMetrics().density);
-            tab.setPadding(space, 0, space, 0);
+            K1.select(tab, i == kind.ordinal());
         }
-        View target = tabs.getChildAt(kind.ordinal());
-        HorizontalScrollView scroll = findViewById(R.id.tab_scroll);
-        scroll.post(() -> scroll.scrollTo(target.getLeft() - (scroll.getWidth() - target.getWidth()) / 2, 0));
+        K1Views.emptyIcon(empty, icon(kind));
+        K1Views.reveal(findViewById(R.id.tab_scroll), tabs.getChildAt(kind.ordinal()));
         search.setText("");
     }
 
@@ -223,7 +220,12 @@ public final class ShelfActivity extends Activity {
     private void bind(View row, Item item) {
         ((TextView) row.findViewById(R.id.item_title)).setText(item.title);
         TextView preview = row.findViewById(R.id.preview);
-        preview.setText(item.kind == Kind.files ? Formatter.formatFileSize(this, item.size) : item.preview);
+        boolean file = item.kind == Kind.files;
+        ((ImageView) row.findViewById(R.id.item_icon)).setImageResource(file ? R.drawable.file : icon(item.kind));
+        TextView size = row.findViewById(R.id.file_size);
+        size.setVisibility(file ? View.VISIBLE : View.GONE);
+        if (file) size.setText(Formatter.formatFileSize(this, item.size));
+        preview.setText(item.preview);
         preview.setVisibility(preview.length() == 0 ? View.GONE : View.VISIBLE);
         View more = row.findViewById(R.id.more);
         more.setContentDescription(getString(R.string.more, item.title));
@@ -236,12 +238,17 @@ public final class ShelfActivity extends Activity {
 
     private void menu(View anchor, Item item) {
         PopupMenu popup = new PopupMenu(this, anchor);
-        if (item.kind != Kind.files) popup.getMenu().add(0, android.R.id.copy, 0, android.R.string.copy);
-        if (item.kind.clip()) popup.getMenu().add(0, R.string.favorite, 0,
-                item.kind == Kind.favorites ? R.string.unfavorite : R.string.favorite);
-        popup.getMenu().add(0, R.string.share, 0, R.string.share);
-        popup.getMenu().add(0, R.string.export_item, 0, R.string.export_item);
-        popup.getMenu().add(0, R.string.remove, 0, R.string.remove);
+        popup.setForceShowIcon(true);
+        if (item.kind != Kind.files)
+            popup.getMenu().add(0, android.R.id.copy, 0, android.R.string.copy).setIcon(R.drawable.copy);
+        if (item.kind.clip()) {
+            boolean pinned = item.kind == Kind.favorites;
+            popup.getMenu().add(0, R.string.favorite, 0, pinned ? R.string.unfavorite : R.string.favorite)
+                    .setIcon(pinned ? R.drawable.clipboard : R.drawable.favorite);
+        }
+        popup.getMenu().add(0, R.string.share, 0, R.string.share).setIcon(R.drawable.shared);
+        popup.getMenu().add(0, R.string.export_item, 0, R.string.export_item).setIcon(R.drawable.download);
+        popup.getMenu().add(0, R.string.remove, 0, R.string.remove).setIcon(R.drawable.trash);
         popup.setOnMenuItemClickListener(choice -> {
             switch (choice.getItemId()) {
                 case android.R.id.copy:
@@ -262,7 +269,8 @@ public final class ShelfActivity extends Activity {
                             .putExtra(Intent.EXTRA_TITLE, item.name), CREATE);
                     break;
                 case R.string.remove:
-                    new AlertDialog.Builder(this).setMessage(getString(R.string.remove_prompt, item.title))
+                    K1.dialog(this, R.string.remove, R.drawable.trash)
+                            .setMessage(getString(R.string.remove_prompt, item.title))
                             .setNegativeButton(android.R.string.cancel, null)
                             .setPositiveButton(R.string.remove, (dialog, which) -> run(() -> {
                                 store.delete(item);
@@ -380,8 +388,15 @@ public final class ShelfActivity extends Activity {
                 : new Kind[]{Kind.notes, Kind.tasks, Kind.clipboard, Kind.favorites};
         String[] labels = new String[choices.length];
         for (int i = 0; i < choices.length; i++) labels[i] = getString(label(choices[i]));
-        new AlertDialog.Builder(this).setTitle(R.string.receive)
-                .setItems(labels, (dialog, which) -> {
+        ArrayAdapter<String> destinations = new ArrayAdapter<>(this, R.layout.choice, labels) {
+            @Override public View getView(int position, View recycled, ViewGroup parent) {
+                TextView row = (TextView) super.getView(position, recycled, parent);
+                K1Views.icon(row, icon(choices[position]), 24);
+                return row;
+            }
+        };
+        K1.dialog(this, R.string.receive, R.drawable.shelf)
+                .setAdapter(destinations, (dialog, which) -> {
                     select(choices[which]);
                     if (uri != null) load(uri);
                     else edit(null, "", kind == Kind.tasks ? ShelfStore.appendTasks("", text) : text);

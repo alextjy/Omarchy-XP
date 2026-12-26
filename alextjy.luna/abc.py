@@ -26,10 +26,13 @@ font_sizes = {"Font": "11", "MenuFont": "10", "TrayFont": "Bold 10"}
 
 
 def font_settings():
-    families = json.loads((source.parent / "fonts/families.json").read_text())
+    kit = source.parent / "k1"
+    if not kit.is_dir():
+        kit = source.parents[1] / "k1"
+    families = json.loads((kit / "fonts/families.json").read_text())
     code = language()
     local = families.get(code, families.get(code.split("-")[0], []))
-    stack = ",".join(local + families["default"] + ["sans"])
+    stack = ",".join(families["default"][:1] + local + families["default"][1:] + ["sans"])
     return {key: f'"{stack} {size}"' for key, size in font_sizes.items()}
 
 

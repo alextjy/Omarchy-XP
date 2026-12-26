@@ -10,8 +10,7 @@ class InputUiTests(QuickshellTest):
         super().setUp()
         self.stage("LunaButton.qml", "ButtonFace.qml", "LunaFocus.qml", "LunaTip.qml",
                    "LunaScrollBar.qml", "PythonHelper.js", "TouchOptions.js", "WindowOptions.js",
-                   "ApplicationSearch.js", "InputOptions.js", "art/button-*.png", "art/scroll-*.png",
-                   "files/art/scroll*.png")
+                   "ApplicationSearch.js", "InputOptions.js")
 
     def launch_window(self, contents):
         return self.launch("""import QtQuick
@@ -74,7 +73,7 @@ ShellRoot {
         self.assertTrue(all(128 <= index <= 0xffffffff for index in active))
 
     def test_scan_after_save_retries_read_for_the_selected_device(self):
-        self.stage("OpenLogi.qml", "art/mouse.png", "files/art/usb.png", "files/art/progress*.png")
+        self.stage("OpenLogi.qml", "art/mouse.png", "files/art/usb.png")
         (self.shell / "openlogi.py").write_text("""import json, sys
 request = json.loads(sys.argv[1])
 with open("requests", "a") as log:
@@ -122,7 +121,7 @@ else:
         self.assertEqual([r["draft"] for r in requests if "draft" in r], [{"dpi": 1800}])
 
     def test_failed_device_launch_releases_settings_for_retry(self):
-        self.stage("OpenLogi.qml", "art/mouse.png", "files/art/usb.png", "files/art/progress*.png")
+        self.stage("OpenLogi.qml", "art/mouse.png", "files/art/usb.png")
         (self.shell / "openlogi.py").write_text('print("{}")')
         log = self.launch_window("""
     OpenLogi { id: panel; active: false; strings: labels; width: 500 }

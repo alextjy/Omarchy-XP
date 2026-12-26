@@ -4,6 +4,7 @@ import QtQml.Models
 import Quickshell
 import qs.Commons
 import qs.Ui
+import "../k1/qml/Tokens.js" as K1
 
 // Move the native deck as one unit so its input region, hover geometry,
 // keyboard selection and action buttons travel with it.
@@ -134,14 +135,14 @@ Item {
     Rectangle {
         parent: skin.surface?.contentItem ?? null
         visible: skin.scrolling
-        x: (skin.clipper?.x ?? 0) + viewport.x - Style.space(6)
+        x: (skin.clipper?.x ?? 0) + viewport.x - width - Style.space(K1.tight)
         width: Style.space(4)
         radius: width / 2
         height: Math.min(viewport.height, Math.max(Style.space(15),
             viewport.height * viewport.height / Math.max(1, viewport.height + skin.overflow)))
         y: (skin.clipper?.y ?? 0) + (viewport.height - height) * skin.offset / Math.max(1, skin.overflow)
-        color: "#316ac5"
-        border.color: "#d3e5fa"
+        color: K1.blue
+        border.color: K1.active
     }
 
     Instantiator {
@@ -188,7 +189,7 @@ Item {
                 const cross = skin.find(modelData, item => item instanceof Text && item.text === "✕" && "hot" in item.parent)
                 close = cross?.parent ?? null
             }
-            property Binding rounding: Binding { target: toast.face; property: "radius"; value: Style.space(9) }
+            property Binding rounding: Binding { target: toast.face; property: "radius"; value: Style.space(K1.radius) }
             property Binding titleFont: Binding { target: toast.heading; property: "font.family"; value: Style.font.family }
             property Binding bodyFont: Binding { target: toast.body; property: "font.family"; value: Style.font.family }
             property Binding bodySize: Binding { target: toast.body; property: "font.pixelSize"; value: Style.font.body }
@@ -218,7 +219,7 @@ Item {
                 radius: toast.face?.radius ?? 0
                 width: toast.face?.width ?? 0
                 height: toast.face?.height ?? 0
-                color: "#38000000"
+                color: Qt.alpha(K1.black, 0.22)
             }
             property BalloonTail tail: BalloonTail {
                 // The surface mask still covers just the original notification.

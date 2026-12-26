@@ -1,4 +1,5 @@
 #include "language.h"
+#include "k1_widgets.h"
 #include "virustotal.h"
 #include "control.h"
 #include <QEventLoop>
@@ -219,7 +220,9 @@ QJsonObject virusControl(const QString &operation, const QJsonObject &args) {
 VirusTotal::VirusTotal(QNetworkAccessManager *manager)
     : network(manager ? manager : new QNetworkAccessManager(this)) {
     auto *body = new QVBoxLayout(this);
+    body->setSpacing(K1::group);
     auto *inputs = new QGridLayout;
+    inputs->setSpacing(K1::gap);
     inputs->setColumnStretch(1, 1);
     key = new QLineEdit;
     key->setAccessibleName(tr("API key"));
@@ -240,6 +243,7 @@ VirusTotal::VirusTotal(QNetworkAccessManager *manager)
     inputs->addWidget(recent, 1, 3);
     body->addLayout(inputs);
     auto *actions = new QHBoxLayout;
+    actions->setSpacing(K1::gap);
     lookup = new QPushButton(tr("Look up SHA-256…"));
     upload = new QPushButton(tr("Upload and scan…"));
     cancel = new QPushButton(tr("Cancel"));
@@ -257,9 +261,11 @@ VirusTotal::VirusTotal(QNetworkAccessManager *manager)
     details = new QPlainTextEdit;
     details->setAccessibleName(tr("Engine results will appear here."));
     details->setReadOnly(true);
+    details->setFont(K1::monoFont());
     details->setPlaceholderText(tr("Engine results will appear here."));
     body->addWidget(details, 1);
     auto *bottom = new QHBoxLayout;
+    bottom->setSpacing(K1::gap);
     auto *notice = new QLabel(tr("VirusTotal may share submissions with its community and partners."));
     notice->setWordWrap(true);
     bottom->addWidget(notice, 1);

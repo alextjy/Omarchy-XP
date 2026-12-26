@@ -1,4 +1,4 @@
-package io.github.alextjy.luna.nearby;
+package io.github.alextjy.omarchyxp;
 
 import design.k1.K1Views;
 
@@ -43,8 +43,8 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
-import io.github.alextjy.luna.nearby.ShelfStore.Item;
-import io.github.alextjy.luna.nearby.ShelfStore.Kind;
+import io.github.alextjy.omarchyxp.ShelfStore.Item;
+import io.github.alextjy.omarchyxp.ShelfStore.Kind;
 
 public final class ShelfActivity extends Activity {
     private static final int OPEN = 1;

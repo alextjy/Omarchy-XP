@@ -3,7 +3,7 @@ from contextlib import nullcontext
 import subprocess
 
 from . import actions, network, phone_shelf, preferences, system
-from .catalog import CONDITIONAL_SCOPES, OPERATIONS, authorized
+from .catalog import ANDROID_PACKAGE, CONDITIONAL_SCOPES, OPERATIONS, authorized
 from .common import Context, ControlError, require, same_json
 
 
@@ -36,7 +36,7 @@ def capabilities(context, name=None):
         if key in CONDITIONAL_SCOPES:
             entries[key]["conditionalScopes"] = CONDITIONAL_SCOPES[key]
         if key.startswith("phoneShelf."):
-            entries[key]["android"] = {"unlocked": True, "foreground": "ShelfActivity"}
+            entries[key]["android"] = {"package": ANDROID_PACKAGE, "unlocked": True, "foreground": "ShelfActivity"}
             if key in ("phoneShelf.syncClipboard", "phoneShelf.clipboardStatus"):
                 entries[key]["android"].update(transport="tailscale", clipboardOptIn=True, textLimitBytes=131072)
                 entries[key]["requires"] = ["shelf.clipboard", "omarchy.clipboard", "tailscale"]
@@ -48,7 +48,7 @@ def capabilities(context, name=None):
             if "network" in spec.scopes:
                 entries[key]["remote"].update(transport="tailscale", modes=["tailscale0", "userspace"], tcp=47931)
             if phone:
-                entries[key]["android"] = {"unlocked": True, "foreground": "RemoteActivity"}
+                entries[key]["android"] = {"package": ANDROID_PACKAGE, "unlocked": True, "foreground": "RemoteActivity"}
                 entries[key]["requires"] = ["tailscale", "wayland.capture"]
             if key == "remote.pointer":
                 entries[key]["requires"].append("wayland.virtualPointer")

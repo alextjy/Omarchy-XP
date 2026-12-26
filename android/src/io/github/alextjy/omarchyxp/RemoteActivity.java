@@ -1,4 +1,4 @@
-package io.github.alextjy.luna.nearby;
+package io.github.alextjy.omarchyxp;
 
 import design.k1.K1Tokens;
 import design.k1.K1Views;

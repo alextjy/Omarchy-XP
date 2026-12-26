@@ -1,4 +1,4 @@
-package io.github.alextjy.luna.nearby;
+package io.github.alextjy.omarchyxp;
 
 import android.net.ConnectivityManager;
 import android.net.InetAddresses;

@@ -5,13 +5,15 @@ import re
 import subprocess
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 
-from luna_installer.control.catalog import OPERATIONS
+from luna_installer.control.catalog import ANDROID_PACKAGE, OPERATIONS
 
 
 ROOT = Path(__file__).resolve().parents[1]
 PLUGIN = ROOT / "alextjy.luna"
 NATIVE = PLUGIN / "files/src"
+PHONE = ROOT / "android/src" / ANDROID_PACKAGE.replace(".", "/")
 
 
 def source(name):
@@ -446,10 +448,18 @@ class GuiParityTests(unittest.TestCase):
                 self.assertTrue(spec.live)
                 self.assertEqual(set(spec.scopes), {"security", "devices"})
 
+    def test_android_package_matches_shelf_provider_and_remote_view(self):
+        manifest = ET.parse(ROOT / "android/AndroidManifest.xml").getroot()
+        self.assertEqual(manifest.get("package"), ANDROID_PACKAGE)
+        authority = manifest.find("application/provider").get("{http://schemas.android.com/apk/res/android}authorities")
+        self.assertEqual(authority, ANDROID_PACKAGE + ".shelf")
+        self.assertIn(f'AUTHORITY = "{authority}"', (PHONE / "ShelfProvider.java").read_text())
+        layout = ET.parse(ROOT / "android/res/layout/remote.xml")
+        self.assertIsNotNone(layout.find(f".//{ANDROID_PACKAGE}.RemoteScreen"))
+
     def test_remote_phone_gestures_and_scopes(self):
-        phone = ROOT / "android/src/io/github/alextjy/luna/nearby"
-        screen = (phone / "RemoteScreen.java").read_text()
-        activity = (phone / "RemoteActivity.java").read_text()
+        screen = (PHONE / "RemoteScreen.java").read_text()
+        activity = (PHONE / "RemoteActivity.java").read_text()
         gestures = set(re.findall(r'pointer\("([a-z]+)"', screen))
         self.assertIn('? "down" : "up"', screen)
         self.assertEqual(gestures | {"up", "down"}, enum("remote.pointer", "kind"))
@@ -464,9 +474,8 @@ class GuiParityTests(unittest.TestCase):
 
     def test_gui_bindings_and_control_catalog_match_both_ways(self):
         mapped = self.desktop_bindings() | self.native_bindings()
-        phone = ROOT / "android/src/io/github/alextjy/luna/nearby"
-        shelf = (phone / "ShelfActivity.java").read_text() + (phone / "ShelfEditor.java").read_text()
-        provider = (phone / "ShelfProvider.java").read_text()
+        shelf = (PHONE / "ShelfActivity.java").read_text() + (PHONE / "ShelfEditor.java").read_text()
+        provider = (PHONE / "ShelfProvider.java").read_text()
         for action, binding in {
             "list": "store.list(", "read": "store.read(", "save": "store().save(",
             "import": "store.load(", "export": "Intent.ACTION_CREATE_DOCUMENT", "delete": "store.delete(",
